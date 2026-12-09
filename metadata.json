@@ -1,0 +1,6 @@
+{
+  "name": "IR Wazifa Library",
+  "description": "Offline trilingual (Bangla, Urdu, English) Shajrah-e-Aliyah Qadiriyyah Razawiyyah Ziyaiyyah Attariyyah daily Awrad, complete Quranic Surahs, smart Tasbih counter, and custom font manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

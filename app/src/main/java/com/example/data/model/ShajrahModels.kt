@@ -1,0 +1,198 @@
+package com.example.data.model
+
+enum class AppLanguage(val code: String, val nativeLabel: String, val isRtl: Boolean) {
+    BANGLA("bn", "বাংলা", false),
+    URDU("ur", "اردو", true),
+    ENGLISH("en", "EN", false);
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage =
+            entries.firstOrNull { it.code == code } ?: BANGLA
+    }
+}
+
+enum class AppThemeMode(val key: String) {
+    LIGHT("light"),
+    DARK("dark"),
+    SYSTEM("system");
+
+    companion object {
+        fun fromKey(key: String?): AppThemeMode =
+            entries.firstOrNull { it.key == key } ?: LIGHT
+    }
+}
+
+enum class CardDensity(val key: String, val horizontalDp: Int, val verticalDp: Int, val spacingDp: Int) {
+    COMPACT("compact", 12, 10, 8),
+    STANDARD("standard", 16, 14, 12),
+    COMFORTABLE("comfortable", 20, 18, 16);
+
+    companion object {
+        fun fromKey(key: String?): CardDensity =
+            entries.firstOrNull { it.key == key } ?: STANDARD
+    }
+}
+
+enum class DailyResetMode(val key: String) {
+    MIDNIGHT("midnight"),
+    FAJR("fajr"),
+    MANUAL("manual");
+
+    companion object {
+        fun fromKey(key: String?): DailyResetMode =
+            entries.firstOrNull { it.key == key } ?: MIDNIGHT
+    }
+}
+
+enum class FontSlot(val key: String) {
+    ARABIC("arabic"),
+    BANGLA("bangla"),
+    ENGLISH("english"),
+    URDU("urdu")
+}
+
+data class LocalizedText(
+    val bn: String,
+    val ur: String,
+    val en: String
+) {
+    fun get(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BANGLA -> bn
+        AppLanguage.URDU -> ur
+        AppLanguage.ENGLISH -> en
+    }
+
+    fun matchesQuery(query: String): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return bn.contains(q, ignoreCase = true) ||
+            ur.contains(q, ignoreCase = true) ||
+            en.contains(q, ignoreCase = true)
+    }
+
+    companion object {
+        val Empty = LocalizedText("", "", "")
+        fun uniform(value: String) = LocalizedText(value, value, value)
+    }
+}
+
+data class CounterPreset(
+    val label: LocalizedText,
+    val target: Int
+)
+
+data class ArabicBlock(
+    val subTitle: LocalizedText? = null,
+    val bismillah: String? = null,
+    val arabic: String,
+    val translation: LocalizedText = LocalizedText.Empty,
+    val isPoetry: Boolean = false
+)
+
+data class SurahAyah(
+    val number: Int,
+    val arabic: String,
+    val translation: LocalizedText
+)
+
+data class AmalItem(
+    val id: String,
+    val profileId: String,
+    val sectionId: String,
+    val serial: String,
+    val title: LocalizedText,
+    val countTarget: Int = 1,
+    val countLabel: LocalizedText = LocalizedText.Empty,
+    val counterPresets: List<CounterPreset> = emptyList(),
+    val bismillah: String? = null,
+    val arabicBlocks: List<ArabicBlock> = emptyList(),
+    val isLongSurah: Boolean = false,
+    val ayahs: List<SurahAyah> = emptyList(),
+    val translation: LocalizedText = LocalizedText.Empty,
+    val virtue: LocalizedText = LocalizedText.Empty,
+    val isInfoOnly: Boolean = false,
+    val isCustom: Boolean = false
+) {
+    val hasCounter: Boolean
+        get() = countTarget > 1 || counterPresets.isNotEmpty()
+}
+
+data class AmalSection(
+    val id: String,
+    val serial: String,
+    val title: LocalizedText,
+    val note: LocalizedText = LocalizedText.Empty,
+    val amals: List<AmalItem> = emptyList()
+)
+
+data class ProfileData(
+    val id: String,
+    val order: Int,
+    val title: LocalizedText,
+    val subtitle: LocalizedText,
+    val guidelines: LocalizedText,
+    val sections: List<AmalSection>
+) {
+    val allAmals: List<AmalItem>
+        get() = sections.flatMap { it.amals }
+
+    val trackableAmals: List<AmalItem>
+        get() = allAmals.filter { !it.isInfoOnly || it.countTarget > 0 }
+}
+
+data class AmalProgress(
+    val amalId: String,
+    val completed: Boolean = false,
+    val currentCount: Int = 0,
+    val targetCount: Int = 1
+)
+
+data class AppSettings(
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
+    val language: AppLanguage = AppLanguage.BANGLA,
+    val liquidGlassBlur: Boolean = true,
+    val backgroundAnimation: Boolean = true,
+    val arabicFontSizeSp: Float = 26f,
+    val bodyFontSizeSp: Float = 15.5f,
+    val arabicLineHeightMultiplier: Float = 1.75f,
+    val cardDensity: CardDensity = CardDensity.STANDARD,
+    val defaultShowTranslation: Boolean = false,
+    val defaultShowVirtue: Boolean = false,
+    val arabicFontKey: String = "amiri",
+    val banglaFontKey: String = "hind_siliguri",
+    val englishFontKey: String = "plus_jakarta_sans",
+    val urduFontKey: String = "noto_nastaliq_urdu",
+    val customArabicFontPath: String = "",
+    val customArabicFontName: String = "",
+    val customBanglaFontPath: String = "",
+    val customBanglaFontName: String = "",
+    val customEnglishFontPath: String = "",
+    val customEnglishFontName: String = "",
+    val customUrduFontPath: String = "",
+    val customUrduFontName: String = "",
+    val hapticEnabled: Boolean = true,
+    val keepScreenAwake: Boolean = true,
+    val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
+    val lastResetStamp: String = ""
+) {
+    fun customFontPath(slot: FontSlot): String = when (slot) {
+        FontSlot.ARABIC -> customArabicFontPath
+        FontSlot.BANGLA -> customBanglaFontPath
+        FontSlot.ENGLISH -> customEnglishFontPath
+        FontSlot.URDU -> customUrduFontPath
+    }
+
+    fun customFontName(slot: FontSlot): String = when (slot) {
+        FontSlot.ARABIC -> customArabicFontName
+        FontSlot.BANGLA -> customBanglaFontName
+        FontSlot.ENGLISH -> customEnglishFontName
+        FontSlot.URDU -> customUrduFontName
+    }
+
+    fun selectedFontKey(slot: FontSlot): String = when (slot) {
+        FontSlot.ARABIC -> arabicFontKey
+        FontSlot.BANGLA -> banglaFontKey
+        FontSlot.ENGLISH -> englishFontKey
+        FontSlot.URDU -> urduFontKey
+    }
+}

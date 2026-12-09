@@ -1,0 +1,385 @@
+{
+  "id": "anytime",
+  "order": 6,
+  "title": {
+    "bn": "সারাদিনে যেকোনো সময়ের আমল",
+    "ur": "دن یا رات میں کسی بھی وقت کے اعمال",
+    "en": "Anytime Daily Amals"
+  },
+  "subtitle": {
+    "bn": "দৈনিক ৪টি আমল, ইলমের দোয়া, হাজত পূরণ ও সাপ্তাহিক খতম",
+    "ur": "روزانہ 4 اعمال، علم کی دعا، حاجت برآری اور ہفتہ وار ختم",
+    "en": "4 Daily Litanies, Study Dua, Needs & 7-Day Khatm"
+  },
+  "guidelines": {
+    "bn": "• এই আমলগুলোর জন্য দিনের বা রাতের নির্দিষ্ট কোনো ওয়াক্তের বাধ্যবাধকতা নেই। সারাদিনে বা রাতে সুবিধামতো যেকোনো সময় আদায় করতে পারবেন।\n• প্রতিটি অযীফার শুরুতে ও শেষে দরূদ শরীফ পাঠ করবেন।",
+    "ur": "• ان اعمال کے لیے دن یا رات کے کسی خاص وقت کی قید نہیں۔\n• ہر ورد کے اول و آخر درود شریف پڑھیں۔",
+    "en": "• These amals have no fixed prayer-time restriction and may be recited at any convenient time day or night.\n• Recite Durood Shareef before and after each litany."
+  },
+  "sections": [
+    {
+      "id": "any_s1",
+      "serial": "1",
+      "title": {
+        "bn": "বিভাগ ১: দিন বা রাতে যেকোনো এক সময় রোজানা পড়ার ৪টি আমল",
+        "ur": "حصہ 1: دن یا رات میں کسی بھی ایک وقت روزانہ پڑھیں",
+        "en": "Section 1: Four Daily Amals (Any Time Day or Night)"
+      },
+      "note": {
+        "bn": "প্রতিদিন যেকোনো সুবিধাজনক সময়ে আদায় করুন।",
+        "ur": "روزانہ کسی بھی مناسب وقت میں ادا کریں۔",
+        "en": "Recite once daily at any convenient time."
+      },
+      "amals": [
+        {
+          "id": "any_s1_1",
+          "serial": "1",
+          "title": {
+            "bn": "ইস্তিগফার",
+            "ur": "استغفار",
+            "en": "Istighfar"
+          },
+          "countTarget": 70,
+          "countLabel": {
+            "bn": "৭০ বার",
+            "ur": "70 بار",
+            "en": "70 times"
+          },
+          "arabicBlocks": [
+            {
+              "arabic": "اَسْتَغْفِرُ اللّٰهَ الْعَظِيْمَ وَاَتُوْبُ اِلَيْهِ",
+              "translation": {
+                "bn": "আমি মহান আল্লাহর নিকট ক্ষমা প্রার্থনা করছি এবং তাঁরই দরবারে তওবা করছি।",
+                "ur": "میں عظمت والے اللہ سے بخشش مانگتا ہوں اور اسی کی بارگاہ میں توبہ کرتا ہوں۔",
+                "en": "I seek forgiveness from Allah the Almighty and repent to Him."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "প্রতিদিন নিয়মিত ৭০ বার ইস্তিগফার পাঠ করুন।",
+            "ur": "روزانہ 70 بار استغفار کا معمول بنائیں۔",
+            "en": "Maintain a daily habit of 70x Istighfar."
+          }
+        },
+        {
+          "id": "any_s1_2",
+          "serial": "2",
+          "title": {
+            "bn": "যিকিরে তাওহীদ",
+            "ur": "ذکرِ توحید",
+            "en": "Zikr of Tawheed"
+          },
+          "countTarget": 166,
+          "countLabel": {
+            "bn": "১৬৬ বার",
+            "ur": "166 بار",
+            "en": "166 times"
+          },
+          "arabicBlocks": [
+            {
+              "arabic": "لَا اِلٰهَ اِلَّا اللّٰهُ",
+              "translation": {
+                "bn": "আল্লাহ ব্যতীত কোনো উপাস্য নেই।",
+                "ur": "اللہ کے سوا کوئی معبود نہیں۔",
+                "en": "There is no deity except Allah."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "দৈনিক ১৬৬ বার যিকিরে তাওহীদ পাঠ করুন।",
+            "ur": "روزانہ 166 بار کلمۂ توحید کا ورد کریں۔",
+            "en": "Recite the Kalimah of Tawheed 166 times daily."
+          }
+        },
+        {
+          "id": "any_s1_3",
+          "serial": "3",
+          "title": {
+            "bn": "কালেমায়ে রিসালাত",
+            "ur": "کلمۂ رسالت",
+            "en": "Kalimah of Risalah"
+          },
+          "countTarget": 3,
+          "countLabel": {
+            "bn": "৩ বার",
+            "ur": "3 بار",
+            "en": "3 times"
+          },
+          "arabicBlocks": [
+            {
+              "arabic": "مُحَمَّدٌ رَّسُوْلُ اللّٰهِ صَلَّى اللّٰهُ تَعَالٰى عَلَيْهِ وَاٰلِهٖ وَسَلَّمَ",
+              "translation": {
+                "bn": "হযরত মুহাম্মাদ (সাল্লাল্লাহু তাআলা আলাইহি ওয়া আলিহী ওয়া সাল্লাম) আল্লাহর রাসূল।",
+                "ur": "حضرت محمد (صلی اللہ تعالیٰ علیہ وآلہ وسلم) اللہ کے رسول ہیں۔",
+                "en": "Muhammad (peace and blessings be upon him) is the Messenger of Allah."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "১৬৬ বার লা ইলাহা ইল্লাল্লাহ পড়ার পর ৩ বার পাঠ করুন।",
+            "ur": "166 بار کلمۂ توحید کے بعد 3 بار پڑھیں۔",
+            "en": "Recite 3 times following the 166x Zikr of Tawheed."
+          }
+        },
+        {
+          "id": "any_s1_4",
+          "serial": "4",
+          "title": {
+            "bn": "যেকোনো দরূদ শরীফ",
+            "ur": "کوئی سا بھی درود شریف",
+            "en": "Any Durood Shareef"
+          },
+          "countTarget": 111,
+          "countLabel": {
+            "bn": "১১১ বার",
+            "ur": "111 بار",
+            "en": "111 times"
+          },
+          "arabicBlocks": [
+            {
+              "subTitle": {
+                "bn": "উদাহরণস্বরূপ সংক্ষিপ্ত দরূদ শরীফ",
+                "ur": "مختصر درود شریف",
+                "en": "Concise Durood Shareef"
+              },
+              "arabic": "صَلَّى اللّٰهُ تَعَالٰى عَلٰى مُحَمَّدٍ",
+              "translation": {
+                "bn": "আল্লাহ তাআলা হযরত মুহাম্মাদ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম)-এর ওপর রহমত বর্ষণ করুন।",
+                "ur": "اللہ تعالیٰ حضرت محمد صلی اللہ علیہ وسلم پر رحمت نازل فرمائے۔",
+                "en": "May Allah send peace and blessings upon Muhammad."
+              }
+            },
+            {
+              "subTitle": {
+                "bn": "অথবা দরূদে গাউসিয়া",
+                "ur": "یا درودِ غوثیہ",
+                "en": "Or Durood-e-Ghausiyyah"
+              },
+              "arabic": "اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا وَمَوْلَانَا مُحَمَّدٍ مَّعْدِنِ الْجُوْدِ وَالْكَرَمِ وَاٰلِهٖ وَبَارِكْ وَسَلِّمْ",
+              "translation": {
+                "bn": "হে আল্লাহ! আমাদের সর্দার ও অভিভাবক, দানশীলতা ও সম্মানের খনি হযরত মুহাম্মাদ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম) এবং তাঁর পরিবার-পরিজনের ওপর রহমত, বরকত ও শান্তি বর্ষণ করুন।",
+                "ur": "اے اللہ! ہمارے سردار و مولا حضرت محمد (صلی اللہ علیہ وسلم) اور ان کی آل پر رحمت، برکت اور سلامتی نازل فرما۔",
+                "en": "O Allah! Send peace, blessings, and salutations upon our Master and Leader Muhammad, the mine of generosity and nobility, and upon his family."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "হযরত উমর বিন খাত্তাব (রাদিয়াল্লাহু আনহু) বলেন: নিশ্চয়ই দোয়া আসমান ও জমিনের মাঝে ঝুলন্ত থাকে এবং তার কোনো অংশ ওপরে ওঠে না, যতক্ষণ না তোমরা তোমাদের প্রিয় নবী (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম)-এর ওপর দরূদ শরীফ পাঠ করো।\n(সূত্র: তিরমিযী, খণ্ড ২, পৃষ্ঠা ২৮, হাদীস ৪৮৬)",
+            "ur": "حضرت عمر بن خطاب رضی اللہ عنہ فرماتے ہیں: بے شک دعا آسمان و زمین کے درمیان معلق رہتی ہے اور اوپر نہیں جاتی جب تک تم اپنے نبی صلی اللہ علیہ وسلم پر درود نہ پڑھو۔\n(ترمذی، ج 2، ص 28، حدیث 486)",
+            "en": "Hazrat Umar ibn al-Khattab (Radiyallahu Anhu) said: Indeed, supplication remains suspended between the heavens and the earth and does not ascend until you send Durood upon your Beloved Prophet (peace and blessings be upon him).\n(Tirmidhi, Vol. 2, p. 28, Hadith 486)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "any_s2",
+      "serial": "2",
+      "title": {
+        "bn": "বিভাগ ২: দ্বীনি কিতাব বা সবক পড়ার দোয়া",
+        "ur": "حصہ 2: کتاب پڑھنے کی دعا",
+        "en": "Section 2: Dua Before Reading a Religious Book or Lesson"
+      },
+      "note": {
+        "bn": "আগে ও পরে ১ বার দরূদ শরীফ পড়ুন।",
+        "ur": "اول و آخر ایک بار درود شریف پڑھیں۔",
+        "en": "Recite Durood Shareef once before and after."
+      },
+      "amals": [
+        {
+          "id": "any_s2_1",
+          "serial": "1",
+          "title": {
+            "bn": "দ্বীনি কিতাব বা সবক পড়ার দোয়া",
+            "ur": "دینی کتاب یا اسلامی سبق پڑھنے کی دعا",
+            "en": "Dua Before Studying a Religious Book or Lesson"
+          },
+          "countTarget": 1,
+          "countLabel": {
+            "bn": "১ বার",
+            "ur": "1 بار",
+            "en": "1 time"
+          },
+          "arabicBlocks": [
+            {
+              "arabic": "اَللّٰهُمَّ افْتَحْ عَلَيْنَا حِكْمَتَكَ وَانْشُرْ عَلَيْنَا رَحْمَتَكَ يَا ذَا الْجَلَالِ وَالْاِكْرَامِ",
+              "translation": {
+                "bn": "হে আল্লাহ! আমাদের ওপর আপনার ইলম ও হিকমতের দরজা খুলে দিন এবং আমাদের ওপর আপনার রহমত নাযিল করুন! হে মহিমাময় ও সম্মানিত!",
+                "ur": "اے اللہ عزوجل! ہم پر علم و حکمت کے دروازے کھول دے اور ہم پر اپنی رحمت نازل فرما! اے عظمت اور بزرگی والے!",
+                "en": "O Allah! Open the doors of knowledge and wisdom for us, and shower Your mercy upon us, O Possessor of Majesty and Honor!"
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "দ্বীনি কিতাব বা ইসলামি সবক পড়ার আগে এই দোয়া পড়ে নিলে ইনশাআল্লাহ যা কিছু পড়বেন তা মনে থাকবে।\n(সূত্র: মুস্তাতরাফ, খণ্ড ১, পৃষ্ঠা ৪০)",
+            "ur": "دینی کتاب یا اسلامی سبق پڑھنے سے پہلے پڑھنے سے ان شاء اللہ جو کچھ پڑھیں گے یاد رہے گا۔\n(مستطرف، ج 1، ص 40)",
+            "en": "In-sha-Allah, you will remember whatever you read or study.\n(Al-Mustatraf, Vol. 1, p. 40)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "any_s3",
+      "serial": "3",
+      "title": {
+        "bn": "বিভাগ ৩: কাজ আটকে গেলে / জায়েজ হাজত পূরণ ও শত্রু দমনের আমল",
+        "ur": "حصہ 3: کام اٹک گئے ہوں تو (جائز حاجات، کامیابی اور دشمنوں کی مغلوبی)",
+        "en": "Section 3: For Stuck Tasks, Lawful Needs & Defeating Enemies"
+      },
+      "note": {
+        "bn": "সতর্কতা: যখন কোনো বিশেষ হাজত বা সমস্যা সামনে আসে, তখন নির্ধারিত সংখ্যা অনুযায়ীই পড়বেন; ইচ্ছাকৃতভাবে সংখ্যা কম বা বেশি করবেন না। কারণ চাবির দাঁত কম বা বেশি হলে তালা খোলে না। আর যদি কোনো বিশেষ হাজত না থাকে, তবে নিচের ১ ও ২ নম্বর আমল প্রতিদিন ১০০ বার করে (আগে ও পরে ৩ বার দরূদ) পড়বেন।",
+        "ur": "نوٹ: کسی خاص حاجت کے وقت مقررہ تعداد میں قصداً کمی یا زیادتی نہ کریں۔ اگر کوئی مخصوص حاجت درپیش نہ ہو تو پہلا اور دوسرا عمل 100، 100 بار روزانہ اول و آخر 3 بار درود شریف کے ساتھ پڑھیں۔",
+        "en": "Caution: When reciting for a specific need, do not intentionally increase or decrease the exact count. If there is no specific need, recite items 1 and 2 100 times daily with 3x Durood before and after."
+      },
+      "amals": [
+        {
+          "id": "any_s3_1",
+          "serial": "1",
+          "title": {
+            "bn": "মকসদ পূরণের মুজাররাব আমল",
+            "ur": "مقصد برآری کا مجرب عمل",
+            "en": "Proven Amal for Fulfilling Lawful Needs"
+          },
+          "countTarget": 874,
+          "countLabel": {
+            "bn": "৮৭৪ বার (সাধারণ অবস্থায় ১০০ বার)",
+            "ur": "874 بار (عام حالت میں 100 بار)",
+            "en": "874 times (100x regularly)"
+          },
+          "counterPresets": [
+            {
+              "label": {
+                "bn": "বিশেষ হাজতের জন্য (৮৭৪ বার)",
+                "ur": "خاص حاجت کے لیے (874 بار)",
+                "en": "For specific need (874x)"
+              },
+              "target": 874
+            },
+            {
+              "label": {
+                "bn": "সাধারণ দৈনিক পাঠ (১০০ বার)",
+                "ur": "روزانہ عام ورد (100 بار)",
+                "en": "Regular daily (100x)"
+              },
+              "target": 100
+            }
+          ],
+          "arabicBlocks": [
+            {
+              "subTitle": {
+                "bn": "আগে ও পরে ১১ বার দরূদ শরীফ",
+                "ur": "اول و آخر 11، 11 بار درود شریف",
+                "en": "11x Durood before & after"
+              },
+              "arabic": "اَللّٰهُ رَبِّيْ لَا شَرِيْكَ لَهٗ",
+              "translation": {
+                "bn": "আল্লাহ তাআলা আমার প্রতিপালক, তাঁর কোনো শরীক নেই।",
+                "ur": "اللہ عزوجل میرا رب ہے، اس کا کوئی شریک نہیں۔",
+                "en": "Allah is my Lord; He has no partner."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "উদ্দেশ্য পূরণ হওয়া পর্যন্ত প্রতিদিন পড়ুন। সময়ের কোনো বাধ্যবাধকতা নেই। অজুসহ কিবলামুখী হয়ে দু'জানু হয়ে বসে পড়বেন। এছাড়া এই কালেমাটি ওঠা-বসা, চলাফেরা, অজু-বেঅজু সর্বাবস্থায় গণনা ছাড়াই অগণিত বার জবানে জারি রাখুন। ইনশাআল্লাহ মনের জায়েজ উদ্দেশ্য পূরণ হবে।",
+            "ur": "مراد حاصل ہونے تک روزانہ پڑھیں، وقت کی کوئی قید نہیں۔ باوضو قبلہ رو دو زانو بیٹھ کر پڑھیں اور اسی کلمہ کو اٹھتے بیٹھتے، چلتے پھرتے، وضو بے وضو ہر حال میں بے گنتی زبان پر جاری رکھیں۔",
+            "en": "Recite daily until your need is fulfilled (no time restriction), sitting on your knees facing Qiblah with Wudu. Also keep reciting it uncounted in every state (walking, sitting, with or without Wudu)."
+          }
+        },
+        {
+          "id": "any_s3_2",
+          "serial": "2",
+          "title": {
+            "bn": "দুশ্চিন্তা, ভয়-ভীতি ও হাজত পূরণের আমল",
+            "ur": "گھبراہٹ اور حاجت برآری کا عمل",
+            "en": "Amal for Anxiety, Fear & Fulfilling Needs"
+          },
+          "countTarget": 450,
+          "countLabel": {
+            "bn": "৪৫০ বার (সাধারণ অবস্থায় ১০০ বার)",
+            "ur": "450 بار (عام حالت میں 100 بار)",
+            "en": "450 times (100x regularly)"
+          },
+          "counterPresets": [
+            {
+              "label": {
+                "bn": "বিশেষ হাজতের জন্য (৪৫০ বার)",
+                "ur": "خاص حاجت کے لیے (450 بار)",
+                "en": "For specific need (450x)"
+              },
+              "target": 450
+            },
+            {
+              "label": {
+                "bn": "সাধারণ দৈনিক পাঠ (১০০ বার)",
+                "ur": "روزانہ عام ورد (100 بار)",
+                "en": "Regular daily (100x)"
+              },
+              "target": 100
+            }
+          ],
+          "arabicBlocks": [
+            {
+              "subTitle": {
+                "bn": "আগে ও পরে ১১ বার দরূদ শরীফ",
+                "ur": "اول و آخر 11، 11 بار درود شریف",
+                "en": "11x Durood before & after"
+              },
+              "arabic": "حَسْبُنَا اللّٰهُ وَنِعْمَ الْوَكِيْلُ",
+              "translation": {
+                "bn": "আমাদের জন্য আল্লাহই যথেষ্ট এবং তিনি কতই না উত্তম কর্মবিধায়ক! (সূরা আলে-ইমরান: ১৭৩)",
+                "ur": "ترجمۂ کنز الایمان: اللہ عزوجل ہم کو بس ہے اور کیا اچھا کارساز۔ (آل عمران: 173)",
+                "en": "Allah is sufficient for us, and He is the best Disposer of affairs. (Surah Aal-e-Imran: 173)"
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "উদ্দেশ্য পূরণ হওয়া পর্যন্ত প্রতিদিন পড়ুন। সময়ের কোনো বাধ্যবাধকতা নেই। মকসদ পূরণের জন্য এটি অত্যন্ত উত্তম আমল। তাছাড়া যখনই মনে ভয়-ভীতি বা অস্থিরতা (ঘাবড়ানো) অনুভব হবে, এই কালেমা বেশি বেশি পাঠ করলে ইনশাআল্লাহ অস্থিরতা থেকে মুক্তি মিলবে।\n(দ্রষ্টব্য: এই অধ্যায়ের ৩ নম্বর আমলটি ১১১ বার এশার পর পড়ার জন্য নির্ধারিত, যা এশার প্রোফাইলে যুক্ত আছে।)",
+            "ur": "تا حصولِ مراد روزانہ پڑھیں (وقت کی کوئی قید نہیں)۔ نیز جس وقت گھبراہٹ ہو تو اس کلمے کی کثرت گھبراہٹ سے چھٹکارے کا باعث ہوگی۔\n(نوٹ: اس باب کا تیسرا عمل بعد نمازِ عشاء 111 بار پڑھنے کا ہے جو عشاء کی پروفائل میں درج ہے۔)",
+            "en": "Recite daily until your need is fulfilled (no time restriction). Also, reciting it abundantly during anxiety or panic brings relief, In-sha-Allah.\n(Note: Item 3 of this section is recited 111 times after Isha prayer and is included in the Isha profile.)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "any_s4",
+      "serial": "4",
+      "title": {
+        "bn": "বিভাগ ৪: ৭ দিনে খতমে কুরআনের সাপ্তাহিক তর্তীব",
+        "ur": "حصہ 4: ختمِ قرآن کی ہفتہ وار ترتیب (حاجت برآری کے لیے)",
+        "en": "Section 4: Weekly 7-Day Quran Completion Schedule"
+      },
+      "note": {
+        "bn": "জুমার দিন শুরু করে বৃহস্পতিবার কুরআন খতম করুন।",
+        "ur": "جمعہ کے دن سے شروع کریں اور جمعرات کو قرآن ختم کریں۔",
+        "en": "Start on Friday and complete on Thursday."
+      },
+      "amals": [
+        {
+          "id": "any_s4_1",
+          "serial": "1",
+          "title": {
+            "bn": "৭ দিনে খতমে কুরআনের তর্তীব (হাজত পূরণের জন্য)",
+            "ur": "ہفتہ وار ختمِ قرآن کا جدول",
+            "en": "7-Day Quran Khatm Schedule (For Lawful Needs)"
+          },
+          "countTarget": 12,
+          "countLabel": {
+            "bn": "৭ দিন (লক্ষ্য ১২ খতম)",
+            "ur": "7 دن (12 مرتبہ)",
+            "en": "7 Days (12x Khatm)"
+          },
+          "isInfoOnly": true,
+          "translation": {
+            "bn": "আউলিয়ায়ে কামিলীন (রহিমাহুমুল্লাহ) বলেন: নিঃসন্দেহে কুরআন তিলাওয়াত হাজত পূরণের জন্য অত্যন্ত পরীক্ষিত আমল। প্রতিদিন আদবসহ যতটুকু সম্ভব তিলাওয়াত করতে থাকুন। নিচের নিয়ম অনুযায়ী জুমার দিন শুরু করে বৃহস্পতিবার কুরআন খতম করুন:\n\n• শুক্রবার (জুমাবার): সূরা আল-ফাতিহা থেকে সূরা আল-মায়িদা পর্যন্ত\n• শনিবার: সূরা আল-আন'আম থেকে সূরা আত-তাওবা পর্যন্ত\n• রবিবার: সূরা ইউনুস থেকে সূরা মারইয়াম পর্যন্ত\n• সোমবার: সূরা ত্বহা থেকে সূরা আল-কাসাস পর্যন্ত\n• মঙ্গলবার: সূরা আল-আনকাবূত থেকে সূরা সোয়াদ পর্যন্ত\n• বুধবার: সূরা আয-যুমার থেকে সূরা আর-রহমান পর্যন্ত\n• বৃহস্পতিবার: সূরা আল-ওয়াকিয়া থেকে সূরা আন-নাস পর্যন্ত",
+            "ur": "جمعہ کے دن سے شروع کریں اور جمعرات کو قرآن ختم کریں:\n\n• بروز جمعہ: سورۂ فاتحہ تا سورۂ مائدہ\n• بروز ہفتہ: سورۂ انعام تا سورۂ توبہ\n• بروز اتوار: سورۂ یونس تا سورۂ مریم\n• بروز پیر: سورۂ طٰہٰ تا سورۂ قصص\n• بروز منگل: سورۂ عنکبوت تا سورۂ صٓ\n• بروز بدھ: سورۂ زمر تا سورۂ رحمٰن\n• بروز جمعرات: سورۂ واقعہ تا سورۂ ناس",
+            "en": "Start on Friday and complete on Thursday in solitude without speaking during recitation:\n\n• Friday: Surah Al-Fatihah to Surah Al-Ma'idah\n• Saturday: Surah Al-An'am to Surah At-Tawbah\n• Sunday: Surah Yunus to Surah Maryam\n• Monday: Surah Ta-Ha to Surah Al-Qasas\n• Tuesday: Surah Al-Ankabut to Surah Sad\n• Wednesday: Surah Az-Zumar to Surah Ar-Rahman\n• Thursday: Surah Al-Waqi'ah to Surah An-Nas"
+          },
+          "virtue": {
+            "bn": "নির্দেশনা ও ফজিলত: নির্জন স্থানে বসে পড়বেন এবং তিলাওয়াতের মাঝে কারো সাথে কথা বলবেন না। যেকোনো গুরুত্বপূর্ণ ও জায়েজ কাজ হাসিলের জন্য একটানা ১২ বার এই খতমে শরীফ আদায় করাকে মহৌষধ (ইকসীরে আজম) হিসেবে বিশ্বাস করুন।",
+            "ur": "ہدایت: خلوت و تنہائی میں پڑھیں، درمیانِ تلاوت بات نہ کریں۔ ہر مہم و جائز کام کے حصول کے لیے لگاتار 12 مرتبہ ختمِ شریف کو اکسیرِ اعظم یقین کریں۔",
+            "en": "Recite in solitude without speaking during recitation. Completing this schedule 12 consecutive times is a proven spiritual remedy (Iksir-e-Azam) for major lawful needs."
+          }
+        }
+      ]
+    }
+  ]
+}

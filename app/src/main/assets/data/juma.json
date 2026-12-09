@@ -1,0 +1,258 @@
+{
+  "id": "juma",
+  "order": 7,
+  "title": {
+    "bn": "জুমার আমল, শাজারায়ে আলিয়া ও নিয়মাবলি",
+    "ur": "جمعہ کا عمل، شجرۂ عالیہ اور قواعد",
+    "en": "Friday Amal, Shajrah Aliyah & Rules"
+  },
+  "subtitle": {
+    "bn": "দরূদে রজভীয়া, মনযূম শাজারা, ৭টি মাদানী ফুল ও মাশায়েখ তালিকা",
+    "ur": "درودِ رضویہ، منظوم شجرہ، 7 مدنی پھول اور مشائخ کی فہرست",
+    "en": "Durood-e-Razawiyyah, Poetic Shajrah, 7 Rules & Mashayikh"
+  },
+  "guidelines": {
+    "bn": "• সিলসিলায়ে আলিয়া কাদেরিয়া রজভীয়ায় দাখিল (মুরীদ) প্রত্যেক ইসলামি ভাই ও বোনের জন্য এই শাজারা শরীফের আওরাদ ও ওযাইফ পড়ার অনুমতি রয়েছে।\n• প্রতিটি হরফ সঠিক মাখরাজসহ আদায় করুন।",
+    "ur": "• سلسلہ عالیہ قادریہ رضویہ میں داخل ہر اسلامی بھائی اور اسلامی بہن کو یہ اوراد پڑھنے کی اجازت ہے۔\n• تمام اوراد کے ہر حرف کو درست مخرج کے ساتھ ادا کریں۔",
+    "en": "• Every Islamic brother and sister initiated into the Qadiriyyah Razawiyyah order has permission to recite these litanies.\n• Pronounce every Arabic letter accurately from its proper Makhraj."
+  },
+  "sections": [
+    {
+      "id": "juma_s1",
+      "serial": "1",
+      "title": {
+        "bn": "বিভাগ ১: শাজারা শরীফ পড়ার ৭টি মাদানী ফুল (শর্তাবলি ও আদব)",
+        "ur": "حصہ 1: شجرہ شریف پڑھنے کے 7 مدنی پھول (شرائط و آداب)",
+        "en": "Section 1: Seven Rules & Etiquettes for Reciting Shajrah Shareef"
+      },
+      "note": {
+        "bn": "আওরাদ ও ওযাইফ পাঠের জরুরি শর্তাবলি।",
+        "ur": "اوراد و وظائف پڑھنے کے ضروری شرائط و آداب۔",
+        "en": "Essential etiquettes and permissions for recitation."
+      },
+      "amals": [
+        {
+          "id": "juma_s1_1",
+          "serial": "1",
+          "title": {
+            "bn": "৭টি মাদানী ফুল (শর্তাবলি ও আদব)",
+            "ur": "7 مدنی پھول (شرائط و آداب)",
+            "en": "Seven Rules & Etiquettes (7 Madani Pearls)"
+          },
+          "countTarget": 0,
+          "countLabel": {
+            "bn": "৭টি নিয়ম",
+            "ur": "7 قواعد",
+            "en": "7 Rules"
+          },
+          "isInfoOnly": true,
+          "translation": {
+            "bn": "১. সিলসিলায়ে আলিয়া কাদেরিয়া রজভীয়ায় দাখিল (মুরীদ) প্রত্যেক ইসলামি ভাই ও ইসলামি বোনের জন্য এই শাজারা শরীফের আওরাদ ও ওযাইফ পড়ার অনুমতি রয়েছে।\n২. শাজারা শরীফে উল্লিখিত সমস্ত আওরাদ ও ওযাইফের প্রতিটি হরফ তার সঠিক মাখরাজসহ আদায় করা আবশ্যক। (বিস্তারিত: বাহারে শরীয়ত, খণ্ড ১, পৃষ্ঠা ৫৫৭)\n৩. আলিফ ও আইন, সিন ও সোয়াদ, হা ও হ্বা ইত্যাদির আবশ্যকীয় পার্থক্য যে করতে পারে না—এমনকি অর্থ পরিবর্তিত হয়ে যায়—তার জন্য এই আওরাদ পড়ার অনুমতি নেই। ভুল পড়লে ক্ষতির আশঙ্কা রয়েছে। তাই সঠিক কুরআন জানা কোনো সুন্নি কারী বা সুন্নি আলেমকে এগুলো শুনিয়ে শুদ্ধ করে নিন।\n৪. যে আওরাদগুলোর ক্ষেত্রে ধারাবাহিকভাবে (তারতীব অনুযায়ী) পড়ার কথা লেখা আছে, সেগুলো তারতীব অনুযায়ী পড়লে ইনশাআল্লাহ অধিক বরকত লাভ হবে।\n৫. নিজের জন্য ততটুকুই আওরাদ নির্বাচন করুন যতটুকু নিয়মিত আদায় করতে পারবেন।\n৬. আওরাদের অনুবাদ পড়া জরুরি নয়।\n৭. প্রতিটি অযীফার শুরুতে ও শেষে ১ বার করে দরূদ শরীফ পড়ুন। তবে এক বৈঠকে একাধিক আওরাদ পড়লে শুরুতে ১ বার এবং সমস্ত আওরাদ শেষ করার পর ১ বার দরূদ শরীফ পড়ার অবকাশ রয়েছে।",
+            "ur": "1. سلسلہ عالیہ قادریہ رضویہ میں داخل ہر اسلامی بھائی اور اسلامی بہن کو یہ اوراد پڑھنے کی اجازت ہے۔\n2. تمام اوراد و وظائف کے ہر حرف کو اس کے درست مخرج کے ساتھ ادا کرنا لازمی ہے۔\n3. الف اور ع، س اور ص، ہ اور ح وغیرہ میں لازمی فرق نہ کر سکنے والے کو غلط پڑھنے کی اجازت نہیں؛ کسی صحیح قرآن جاننے والے سنی قاری یا عالم کو سنا دیں۔\n4. جن اوراد کے لیے ترتیب وار پڑھنا لکھا ہے، بالترتیب پڑھیں تو برکتیں زیادہ ملیں گی۔\n5. اپنے لیے اتنے ہی اوراد منتخب کریں جتنے آپ نبھا سکیں۔\n6. اوراد کے ترجمے پڑھنا ضروری نہیں۔\n7. ہر ورد کے اول و آخر ایک بار درود شریف پڑھیں (ایک نشست میں زیادہ اوراد ہوں تو شروع میں ایک بار اور سب کے آخر میں ایک بار پڑھ سکتے ہیں)۔",
+            "en": "1. Every Islamic brother and sister initiated into the Qadiriyyah Razawiyyah order has permission to recite these litanies.\n2. Every Arabic letter must be pronounced accurately from its proper articulation point (Makhraj).\n3. Anyone who cannot distinguish letters that change meaning (e.g., Alif/Ayn, Seen/Saad, Ha/Haa) should first have their recitation corrected by a qualified Sunni Qari or scholar.\n4. Where sequence (Tarteeb) is specified, following the sequence brings greater blessings.\n5. Select only as many litanies as you can maintain consistently.\n6. Reciting the translations is not required.\n7. Recite Durood Shareef once before and after each litany (or once at the start and end of a single sitting)."
+          },
+          "virtue": {
+            "bn": "শাজারা শরীফের আদব ও শর্ত মেনে আমল করলে অধিক ফয়েজ ও বরকত হাসিল হয়।",
+            "ur": "آداب اور شرائط کی پابندی سے زیادہ برکتیں حاصل ہوتی ہیں۔",
+            "en": "Observing these etiquettes brings greater spiritual blessings and consistency."
+          }
+        }
+      ]
+    },
+    {
+      "id": "juma_s2",
+      "serial": "2",
+      "title": {
+        "bn": "বিভাগ ২: জুমার দিনের বিশেষ আমল — দরূদে রজভীয়া",
+        "ur": "حصہ 2: جمعہ کا خاص عمل — درودِ رضویہ",
+        "en": "Section 2: Friday Special Amal — Durood-e-Razawiyyah"
+      },
+      "note": {
+        "bn": "জুমার নামাজের পর দাঁড়িয়ে মদীনা মুনাওয়ারার দিকে মুখ করে ১০০ বার।",
+        "ur": "بعد نمازِ جمعہ مدینۂ طیبہ کی طرف منہ کر کے کھڑے ہو کر 100 بار۔",
+        "en": "Stand facing Madinah after Jumu'ah prayer and recite 100 times."
+      },
+      "amals": [
+        {
+          "id": "juma_s2_1",
+          "serial": "1",
+          "title": {
+            "bn": "দরূদে রজভীয়া (জুমার বিশেষ দরূদ)",
+            "ur": "درودِ رضویہ (جمعہ کا خاص درود)",
+            "en": "Durood-e-Razawiyyah (Friday Special Durood)"
+          },
+          "countTarget": 100,
+          "countLabel": {
+            "bn": "১০০ বার",
+            "ur": "100 بار",
+            "en": "100 times"
+          },
+          "arabicBlocks": [
+            {
+              "arabic": "صَلَّى اللّٰهُ عَلَى النَّبِيِّ الْاُمِّيِّ وَاٰلِهٖ، صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ، صَلٰوةً وَّسَلَامًا عَلَيْكَ يَا رَسُوْلَ اللّٰهِ",
+              "translation": {
+                "bn": "আল্লাহ তাআলা উম্মী নবী ও তাঁর পরিবার-পরিজনের ওপর রহমত বর্ষণ করুন। আল্লাহ তাঁর ওপর রহমত ও শান্তি বর্ষণ করুন। হে আল্লাহর রাসূল! আপনার ওপর দরূদ ও সালাম বর্ষিত হোক।",
+                "ur": "اللہ تعالیٰ نبیِ اُمی اور ان کی آل پر رحمت نازل فرمائے، اللہ ان پر درود و سلام بھیجے، اے اللہ کے رسول! آپ پر درود و سلام ہو۔",
+                "en": "May Allah send blessings upon the Unlettered Prophet and his family; may Allah send peace and blessings upon him; blessings and peace be upon you, O Messenger of Allah!"
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "পড়ার নিয়ম: জুমার নামাজের পর জামাতের সাথে (সমবেতভাবে) মদীনা মুনাওয়ারার দিকে মুখ করে হাত বেঁধে দাঁড়িয়ে ১০০ বার পড়ুন। যেখানে জুমা হয় না, সেখানে জুমার দিন ফজর, যোহর অথবা আসরের নামাজের পর পড়বেন। একাকী হলে একাকী পড়বেন এবং ইসলামি বোনেরা নিজ নিজ ঘরে পড়বেন। (বাংলাদেশ, ভারত ও পাকিস্তানে কিবলামুখী হয়ে দাঁড়ালেই মদীনা মুনাওয়ারার দিকে মুখ হয়ে যায়।)\n\n১৭টি মহাপুরস্কার (হায়াতে আলা হযরত, খণ্ড ১, পৃষ্ঠা ৭১৩-৭১৪):\n১. আল্লাহ তাআলা তার ওপর ৩,০০০ রহমত নাযিল করবেন।\n২. তাঁর ওপর ২,০০০ বার সালাম প্রেরণ করবেন।\n৩. তার আমলনামায় ৫,০০০ নেকি লিপিবদ্ধ করবেন।\n৪. তার ৫,০০০ গুনাহ ক্ষমা করে দেবেন।\n৫. তার ৫,০০০ মর্যাদা বুলন্দ করবেন।\n৬. তার কপালে লিখে দেবেন যে সে মুনাফিক নয়।\n৭. তার কপালে লিখে দেবেন যে সে জাহান্নাম থেকে মুক্ত।\n৮. কিয়ামতের দিন আল্লাহ তাকে শহীদদের সাথে রাখবেন।\n৯. তার সম্পদে বরকত ও উন্নতি দান করবেন।\n১০. তার সন্তান ও বংশধরদের মাঝে বরকত দান করবেন।\n১১. শত্রুদের ওপর তাকে বিজয় দান করবেন।\n১২. মানুষের অন্তরে তার প্রতি ভালোবাসা সৃষ্টি করে দেবেন।\n১৩. কোনো একদিন স্বপ্নে রাসূলুল্লাহ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম)-এর যিয়ারতের সৌভাগ্য দান করবেন।\n১৪. তার ঈমানের ওপর খাতেমা (মৃত্যু) হবে।\n১৫. কিয়ামতের দিন রাসূলুল্লাহ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম) তার সাথে মুসাফাহা করবেন।\n১৬. রাসূলুল্লাহ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম)-এর শাফায়াত তার জন্য ওয়াজিব হয়ে যাবে।\n১৭. আল্লাহ তাআলা তার ওপর এমনভাবে সন্তুষ্ট হবেন যে আর কখনো অসন্তুষ্ট হবেন না।",
+            "ur": "طریقہ: بعد نمازِ جمعہ مجمع کے ساتھ مدینۂ طیبہ کی طرف منہ کر کے دست بستہ کھڑے ہو کر 100 بار پڑھیں۔ جہاں جمعہ نہ ہوتا ہو، جمعہ کے دن فجر، ظہر یا عصر کے بعد پڑھیں۔ اکیلے ہوں تو تنہا اور اسلامی بہنیں اپنے گھروں میں پڑھیں (پاک و ہند و بنگلہ دیش میں قبلہ رو کھڑے ہونے سے مدینۂ منورہ کی طرف رخ ہو جاتا ہے)۔\n\nدرود و سلام کے 17 مدنی پھول (حیاتِ اعلیٰ حضرت، ج 1، ص 713-714):\n1. تین ہزار رحمتیں اتریں گی۔\n2. دو ہزار بار اللہ اپنا سلام بھیجے گا۔\n3. پانچ ہزار نیکیاں لکھی جائیں گی۔\n4. پانچ ہزار گناہ معاف ہوں گے۔\n5. پانچ ہزار درجے بلند ہوں گے۔\n6. پیشانی پر لکھ دیا جائے گا کہ یہ منافق نہیں۔\n7. پیشانی پر تحریر ہوگا کہ دوزخ سے آزاد ہے۔\n8. قیامت کے دن شہیدوں کے ساتھ رکھا جائے گا۔\n9. مال میں ترقی ملے گی۔\n10. اولاد اور نسل میں برکت ہوگی۔\n11. دشمنوں پر غلبہ ملے گا۔\n12. دلوں میں محبت رکھی جائے گی۔\n13. کسی دن خواب میں زیارتِ رسول صلی اللہ علیہ وسلم نصیب ہوگی۔\n14. ایمان پر خاتمہ ہوگا۔\n15. قیامت میں رسول اللہ صلی اللہ علیہ وسلم مصافحہ فرمائیں گے۔\n16. شفاعتِ رسول واجب ہوگی۔\n17. اللہ عزوجل ایسا راضی ہوگا کہ کبھی ناراض نہ ہوگا۔",
+            "en": "Method: After Jumu'ah prayer, stand respectfully with folded hands facing Madinah Munawwarah and recite 100 times (in Bangladesh, India, and Pakistan, facing Qiblah faces Madinah). Where Jumu'ah is not held (or for sisters at home), recite after Fajr, Zuhr, or Asr.\n\n17 Virtues (Hayat-e-A'la Hazrat, Vol. 1, pp. 713–714):\n1. 3,000 mercies descend.\n2. Allah sends 2,000 salutations.\n3. 5,000 good deeds recorded.\n4. 5,000 sins forgiven.\n5. 5,000 ranks elevated.\n6. Written on the forehead that one is not a hypocrite.\n7. Written on the forehead that one is free from Hellfire.\n8. Placed with the martyrs on Judgment Day.\n9. Growth in wealth.\n10. Blessings in offspring.\n11. Victory over enemies.\n12. Love placed in people's hearts.\n13. Blessed with seeing the Beloved Prophet (peace be upon him) in a dream.\n14. Passing away with Iman.\n15. Handshake with the Beloved Prophet (peace be upon him) on Judgment Day.\n16. Intercession (Shafa'ah) becomes guaranteed.\n17. Allah becomes permanently pleased with the reciter."
+          }
+        }
+      ]
+    },
+    {
+      "id": "juma_s3",
+      "serial": "3",
+      "title": {
+        "bn": "বিভাগ ৩: মনযূম শাজারায়ে আলিয়া (ফাতিহায়ে সিলসিলার জন্য)",
+        "ur": "حصہ 3: منظوم شجرۂ عالیہ (فاتحۂ سلسلہ کے لیے)",
+        "en": "Section 3: Poetic Shajrah-e-Aliyah (For Daily Fajr Fatihah)"
+      },
+      "note": {
+        "bn": "মূল উর্দু-আরবি পাঠ (বইয়ের ৬৮–৭২ পৃষ্ঠা অনুযায়ী, ২৩টি শের)।",
+        "ur": "اصل اردو-عربی متن (23 اشعار)۔",
+        "en": "Original Urdu-Arabic poetic text as printed on pp. 68–72 (23 couplets)."
+      },
+      "amals": [
+        {
+          "id": "juma_s3_1",
+          "serial": "1",
+          "title": {
+            "bn": "মনযূম শাজারায়ে আলিয়া (সম্পূর্ণ ২৩ শের) ও দরূদে গাউসিয়া",
+            "ur": "منظوم شجرۂ عالیہ (مکمل 23 اشعار) اور درودِ غوثیہ",
+            "en": "Complete Poetic Shajrah-e-Aliyah (23 Couplets) & Durood-e-Ghausiyyah"
+          },
+          "countTarget": 1,
+          "countLabel": {
+            "bn": "১ বার (ফজরের পর)",
+            "ur": "1 بار (بعد فجر)",
+            "en": "1 time (After Fajr)"
+          },
+          "arabicBlocks": [
+            {
+              "subTitle": {
+                "bn": "মনযূম শাজারায়ে আলিয়া (২৩টি শের)",
+                "ur": "منظوم شجرۂ عالیہ (23 اشعار)",
+                "en": "Poetic Shajrah-e-Aliyah (23 Couplets)"
+              },
+              "arabic": "یا الٰہی رحم فرما مصطفٰے کے واسطے\nیا رسول اللہ کرم کیجئے خدا کے واسطے\n\nمشکلیں حل کر شہِ مشکل کشا کے واسطے\nکر بلائیں رد شہیدِ کربلا کے واسطے\n\nسیّدِ سجاد کے صدقے میں ساجد رکھ مجھے\nعلمِ حق دے باقرِ علمِ ہُدیٰ کے واسطے\n\nصدقِ صادق کا تصدّق صادق الاسلام کر\nبے غضب راضی ہو کاظم اور رضا کے واسطے\n\nبہرِ معروف و سَری معروف دے بے خود سَری\nجندِ حق میں گن جنیدِ باصفا کے واسطے\n\nبہرِ شبلی شیرِ حق دنیا کے کتّوں سے بچا\nایک کا رکھ عبدِ واحد بے ریا کے واسطے\n\nبُوالفرح کا صدقہ کر غم کو فرح دے حسن و سعد\nبُوالحسن اور بُوسعیدِ سعد زا کے واسطے\n\nقادری کر قادری رکھ قادریوں میں اٹھا\nقدرِ عبد القادرِ قدرت نما کے واسطے\n\nاَحْسَنَ اللّٰهُ لَهُمْ رِزْقًا سے دے رزقِ حسن\nبندۂ رزاق تاج الاصفیا کے واسطے\n\nنصرِ ابی صالح کا صدقہ صالح و منصور رکھ\nدے حیاتِ دیں محیّ جاں فزا کے واسطے\n\nطورِ عرفان و علو و حمد و حسنیٰ و بہا\nدے علی موسیٰ حسن احمد بہا کے واسطے\n\nبہرِ ابراہیم مجھ پر نارِ غم گلزار کر\nبھیک دے داتا بھکاری بادشا کے واسطے\n\nخانۂ دل کو ضیا دے روئے ایماں کو جمال\nشہ ضیا مولیٰ جمال الاولیا کے واسطے\n\nدے محمد کے لیے روزی کر احمد کے لیے\nخوانِ فضل اللہ سے حصہ گدا کے واسطے\n\nدین و دنیا کے مجھے برکات دے برکات سے\nعشقِ حق دے عشقی، عشقِ انتما کے واسطے\n\nحبِّ اہلِ بیت دے آلِ محمد کے لیے\nکر شہیدِ عشق، حمزہ پیشوا کے واسطے\n\nدل کو اچھا تن کو ستھرا جان کو پرنور کر\nاچھے پیارے شمسِ دیں بدر العلیٰ کے واسطے\n\nدو جہاں میں خادمِ آلِ رسول اللہ کر\nحضرتِ آلِ رسولِ مقتدا کے واسطے\n\nکر عطا احمد رضائے احمدِ مرسل مجھے\nمیرے مولیٰ حضرتِ احمد رضا کے واسطے\n\nپرضیا کر میرا چہرہ حشر میں اے کبریا\nشہ ضیاء الدین پیرِ باصفا کے واسطے\n\nاَحْيِنَا فِي الدِّيْنِ وَالدُّنْيَا سَلَامٌ بِالسَّلَامِ\nقادری عبد السلامِ خوش ادا کے واسطے\n\nعشقِ احمد میں عطا کر چشمِ تر سوزِ جگر\nیا خدا الیاس کو احمد رضا کے واسطے\n\nصدقہ ان اعیاں کا دے چھ عین عزّ، علم و عمل\nعفو و عرفاں عافیت اس بے نوا کے واسطے",
+              "isPoetry": true,
+              "translation": {
+                "bn": "প্রতিদিন ফজরের নামাজের পর ফাতিহায়ে সিলসিলায় এই সম্পূর্ণ শাজারায়ে আলিয়া ১ বার পাঠ করবেন; এরপর ৭ বার দরূদে গাউসিয়া, ১ বার সূরা ফাতিহা, ১ বার আয়াতুল কুরসি, ৭ বার সূরা ইখলাস এবং ৩ বার দরূদে গাউসিয়া পড়ে ঈসালে সওয়াব করবেন।",
+                "ur": "روزانہ بعد نمازِ فجر فاتحۂ سلسلہ میں یہ مکمل شجرۂ عالیہ 1 بار پڑھیں، پھر 7 بار درودِ غوثیہ، 1 بار سورۂ فاتحہ، 1 بار آیۃ الکرسی، 7 بار سورۂ اخلاص اور 3 بار درودِ غوثیہ پڑھ کر ایصالِ ثواب کریں۔",
+                "en": "Recite this complete poetic Shajrah-e-Aliyah once daily after Fajr for Fatihah of the Spiritual Order, followed by 7x Durood-e-Ghausiyyah, 1x Surah Al-Fatihah, 1x Ayatul Kursi, 7x Surah Al-Ikhlas, and 3x Durood-e-Ghausiyyah."
+              }
+            },
+            {
+              "subTitle": {
+                "bn": "দরূদে গাউসিয়া",
+                "ur": "درودِ غوثیہ",
+                "en": "Durood-e-Ghausiyyah"
+              },
+              "arabic": "اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا وَمَوْلَانَا مُحَمَّدٍ مَّعْدِنِ الْجُوْدِ وَالْكَرَمِ وَاٰلِهٖ وَبَارِكْ وَسَلِّمْ",
+              "translation": {
+                "bn": "হে আল্লাহ! আমাদের সর্দার ও অভিভাবক, দানশীলতা ও সম্মানের খনি হযরত মুহাম্মাদ (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম) এবং তাঁর পরিবার-পরিজনের ওপর রহমত, বরকত ও শান্তি বর্ষণ করুন।",
+                "ur": "اے اللہ! ہمارے سردار و مولا حضرت محمد (صلی اللہ علیہ وسلم) جو سخاوت و کرم کی کان ہیں اور ان کی آل پر رحمت، برکت اور سلامتی نازل فرما۔",
+                "en": "O Allah! Send peace, blessings, and salutations upon our Master and Leader Muhammad, the mine of generosity and nobility, and upon his family."
+              }
+            }
+          ],
+          "virtue": {
+            "bn": "সিলসিলায়ে আলিয়া কাদেরিয়া রজভীয়া জিয়াঈয়া আত্তারিয়ার মহান মাশায়েখে কিরামের উসিলায় দোয়া ও ফাতিহা।",
+            "ur": "سلسلہ عالیہ قادریہ رضویہ ضیائیہ عطاریہ کے مشائخ کرام کے وسیلے سے دعا اور فاتحہ۔",
+            "en": "Supplication and Fatihah through the blessed spiritual chain of the Qadiriyyah Razawiyyah Ziyaiyyah Attariyyah Mashayikh."
+          }
+        }
+      ]
+    },
+    {
+      "id": "juma_s4",
+      "serial": "4",
+      "title": {
+        "bn": "বিভাগ ৪: মাশায়েখে কিরামের উরস (ওফাত তারিখ) ও মাজার শরীফ",
+        "ur": "حصہ 4: مشائخ کرام کے عرس (تاریخِ وصال) اور مزاراتِ شریفہ",
+        "en": "Section 4: Urs Dates & Shrines of the Mashayikh"
+      },
+      "note": {
+        "bn": "সিলসিলায়ে আলিয়ার ৪০ জন মহান মাশায়েখে কিরামের পবিত্র তালিকা।",
+        "ur": "سلسلہ عالیہ کے 40 مشائخ کرام کی فہرست۔",
+        "en": "Chronological list of all 40 spiritual masters of the Order."
+      },
+      "amals": [
+        {
+          "id": "juma_s4_1",
+          "serial": "1",
+          "title": {
+            "bn": "মাশায়েখে কিরামের উরস ও মাজার শরীফের তালিকা (৪০ জন)",
+            "ur": "مشائخ کرام کے عرس اور مزارات (40 بزرگ)",
+            "en": "Urs Dates & Shrines of the 40 Mashayikh"
+          },
+          "countTarget": 0,
+          "countLabel": {
+            "bn": "৪০ জন বুযুর্গ",
+            "ur": "40 مشائخ",
+            "en": "40 Mashayikh"
+          },
+          "isInfoOnly": true,
+          "translation": {
+            "bn": "১. শাহেনশাহে মদীনা (সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম) — ১২ রবিউল আউয়াল ১১ হি. — মদীনা মুনাওয়ারা\n২. হযরত মওলা আলী (রাদি.) — ২১ রমজান ৪০ হি. — নাজাফ শরীফ\n৩. হযরত ইমাম হুসাইন (রাদি.) — ১০ মহররম ৬১ হি. — কারবালায়ে মুআল্লা\n৪. হযরত ইমাম জয়নুল আবেদীন (রহ.) — ১৪ রবিউল আউয়াল ৯৪ হি. — মদীনা তাইয়্যেবা\n৫. হযরত ইমাম বাকের (রহ.) — ৭ যিলহজ ১১৪ হি. — মদীনা তাইয়্যেবা\n৬. হযরত ইমাম জাফর সাদিক (রহ.) — ১৫ রজব ১৪৮ হি. — মদীনা তাইয়্যেবা\n৭. হযরত ইমাম মূসা কাজিম (রহ.) — ৫ রজব ১৮৩ হি. — বাগদাদ শরীফ\n৮. হযরত ইমাম আলী রেজা (রহ.) — ২১ রমজান ২০৩ হি. — মাশহাদ মুকাদ্দাস\n৯. হযরত মারুফ কারখী (রহ.) — ২ মহররম ২০০ হি. — বাগদাদ শরীফ\n১০. হযরত ইমাম সারী সাকতী (রহ.) — ৬ রমজান ২৫৩ হি. — বাগদাদ শরীফ\n১১. হযরত ইমাম জুনাইদ বাগদাদী (রহ.) — ২৭ রজব ২৯৮ হি. — বাগদাদ শরীফ\n১২. হযরত ইমাম শিবলী (রহ.) — ২৭ যিলহজ ৩৩৪ হি. — বাগদাদ শরীফ\n১৩. হযরত ইমাম শায়খ আব্দুল ওয়াহিদ (রহ.) — ২৬ জুমাদাল উখরা ৪১০ হি. — বাগদাদ শরীফ\n১৪. হযরত ইমাম আবুল ফারাহ তারতূসী (রহ.) — ৩ শাবান ৪৪৭ হি. — বাগদাদ শরীফ\n১৫. হযরত ইমাম আবুল হাসান হানকারী (রহ.) — ১ মহররম ৪৮৬ হি. — বাগদাদ শরীফ\n১৬. হযরত ইমাম আবু সাঈদ মাখযূমী (রহ.) — ১২ মহররম ৫১৩ হি. — বাগদাদ শরীফ\n১৭. হযরত গাউসে আজম (রহ.) — ১১ রবিউস সানি ৫৬১ হি. — বাগদাদ শরীফ\n১৮. হযরত সাইয়্যিদ আব্দুর রাজ্জাক (রহ.) — ৬ শাওয়াল ৬২৩ হি. — বাগদাদ শরীফ\n১৯. হযরত সাইয়্যিদ আবু সালিহ নাসর (রহ.) — ২৭ রজব ৬৩২ হি. — বাগদাদ শরীফ\n২০. হযরত সাইয়্যিদ মুহিউদ্দীন আবু নাসর (রহ.) — ২৭ রবিউল আউয়াল ৬৫৬ হি. — বাগদাদ শরীফ\n২১. হযরত সাইয়্যিদ আলী বাগদাদী (রহ.) — ২৩ শাওয়াল ৭৩৯ হি. — বাগদাদ শরীফ\n২২. হযরত সাইয়্যিদ মূসা (রহ.) — ১৩ রজব ৭৬৩ হি. — বাগদাদ শরীফ\n২৩. হযরত সাইয়্যিদ হাসান (রহ.) — ২৬ সফর ৭৮১ হি. — বাগদাদ শরীফ\n২৪. হযরত সাইয়্যিদ আহমদ জিলানী (রহ.) — ১৯ মহররম ৮৫৩ হি. — বাগদাদ শরীফ\n২৫. হযরত শায়খ বাহাউদ্দীন (রহ.) — ১১ যিলহজ ৯২১ হি. — দৌলতাবাদ\n২৬. হযরত ইবরাহীম এরচী (রহ.) — ১৫ রবিউস সানি ৯৫৩ হি. — দিল্লী\n২৭. হযরত মুহাম্মাদ নিযামুদ্দীন ভিকারী (রহ.) — ৯ যিলকদ ৯৮১ হি. — কাকোরী শরীফ\n২৮. হযরত কাজী জিয়াউদ্দীন মারূফ জিয়া (রহ.) — ২১ রজব ৯৮৯ হি. — উন্নাও\n২৯. হযরত জামালুল আউলিয়া (রহ.) — ঈদুল ফিতরের রাত ১০৪৭ হি. — কোড়া জাহানাবাদ\n৩০. হযরত সাইয়্যিদ মুহাম্মাদ কালপভী (রহ.) — ৬ শাবান ১০৭১ হি. — কালপী শরীফ\n৩১. হযরত সাইয়্যিদ আহমদ কালপভী (রহ.) — ১৯ সফর ১০৮৪ হি. — কালপী শরীফ\n৩২. হযরত সাইয়্যিদ ফজলুল্লাহ (রহ.) — ১৪ যিলকদ ১১১১ হি. — কালপী শরীফ\n৩৩. হযরত সাইয়্যিদ বরকতুল্লাহ (রহ.) — ১০ মহররম ১১৪২ হি. — মারহারা মুতাহহারা\n৩৪. হযরত সাইয়্যিদ আলে মুহাম্মাদ (রহ.) — ১৬ রমজান ১১৬৪ হি. — মারহারা মুতাহহারা\n৩৫. হযরত শাহ হামযা (রহ.) — ১৪ মহররম ১১৯৮ হি. — মারহারা মুতাহহারা\n৩৬. হযরত সাইয়্যিদ শাহ আলে আহমদ আচ্ছে মিয়া (রহ.) — ১৭ রবিউল আউয়াল ১২৩৫ হি. — মারহারা মুতাহহারা\n৩৭. হযরত সাইয়্যিদ শাহ আলে রাসূল (রহ.) — ১৮ যিলহজ ১২৯৬ হি. — মারহারা মুতাহহারা\n৩৮. ইমাম আহমদ রেজা খান (রহ.) — ২৫ সফর ১৩৪০ হি. — বেরেলী শরীফ\n৩৯. শায়খ জিয়াউদ্দীন মাদানী (রহ.) — ৪ যিলহজ ১৪০১ হি. — মদীনা তাইয়্যেবা\n৪০. হযরত মাওলানা আব্দুস সালাম কাদেরী (রহ.)",
+            "ur": "1. شہنشاہِ مدینہ (صلی اللہ علیہ وسلم) — 12 ربیع الاول 11 ھ — مدینۂ منورہ\n2. حضرت مولا علی (رضی اللہ عنہ) — 21 رمضان 40 ھ — نجف اشرف\n3. حضرت امام حسین (رضی اللہ عنہ) — 10 محرم 61 ھ — کربلائے معلیٰ\n4. حضرت امام زین العابدین (رحمۃ اللہ علیہ) — 14 ربیع الاول 94 ھ — مدینۂ طیبہ\n5. حضرت امام باقر (رحمۃ اللہ علیہ) — 7 ذوالحجہ 114 ھ — مدینۂ طیبہ\n6. حضرت امام جعفر صادق (رحمۃ اللہ علیہ) — 15 رجب 148 ھ — مدینۂ طیبہ\n7. حضرت امام موسیٰ کاظم (رحمۃ اللہ علیہ) — 5 رجب 183 ھ — بغداد شریف\n8. حضرت امام علی رضا (رحمۃ اللہ علیہ) — 21 رمضان 203 ھ — مشہد مقدس\n9. حضرت معروف کرخی (رحمۃ اللہ علیہ) — 2 محرم 200 ھ — بغداد شریف\n10. حضرت امام سری سقطی (رحمۃ اللہ علیہ) — 6 رمضان 253 ھ — بغداد شریف\n11. حضرت امام جنید بغدادی (رحمۃ اللہ علیہ) — 27 رجب 298 ھ — بغداد شریف\n12. حضرت امام شبلی (رحمۃ اللہ علیہ) — 27 ذوالحجہ 334 ھ — بغداد شریف\n13. حضرت امام شیخ عبد الواحد (رحمۃ اللہ علیہ) — 26 جمادی الاخریٰ 410 ھ — بغداد شریف\n14. حضرت امام ابو الفرح طرطوسی (رحمۃ اللہ علیہ) — 3 شعبان 447 ھ — بغداد شریف\n15. حضرت امام ابو الحسن ہنکاری (رحمۃ اللہ علیہ) — 1 محرم 486 ھ — بغداد شریف\n16. حضرت امام ابو سعید مخزومی (رحمۃ اللہ علیہ) — 12 محرم 513 ھ — بغداد شریف\n17. حضرت غوثِ اعظم (رحمۃ اللہ علیہ) — 11 ربیع الثانی 561 ھ — بغداد شریف\n18. حضرت سید عبد الرزاق (رحمۃ اللہ علیہ) — 6 شوال 623 ھ — بغداد شریف\n19. حضرت سید ابو صالح نصر (رحمۃ اللہ علیہ) — 27 رجب 632 ھ — بغداد شریف\n20. حضرت سید محی الدین ابو نصر (رحمۃ اللہ علیہ) — 27 ربیع الاول 656 ھ — بغداد شریف\n21. حضرت سید علی بغدادی (رحمۃ اللہ علیہ) — 23 شوال 739 ھ — بغداد شریف\n22. حضرت سید موسیٰ (رحمۃ اللہ علیہ) — 13 رجب 763 ھ — بغداد شریف\n23. حضرت سید حسن (رحمۃ اللہ علیہ) — 26 صفر 781 ھ — بغداد شریف\n24. حضرت سید احمد جیلانی (رحمۃ اللہ علیہ) — 19 محرم 853 ھ — بغداد شریف\n25. حضرت شیخ بہاء الدین (رحمۃ اللہ علیہ) — 11 ذوالحجہ 921 ھ — دولت آباد\n26. حضرت ابراہیم ایرجی (رحمۃ اللہ علیہ) — 15 ربیع الثانی 953 ھ — دہلی\n27. حضرت محمد نظام الدین بھکاری (رحمۃ اللہ علیہ) — 9 ذوالقعدہ 981 ھ — کاکوری شریف\n28. حضرت قاضی ضیاء الدین معروف ضیا (رحمۃ اللہ علیہ) — 21 رجب 989 ھ — اناؤ\n29. حضرت جمال الاولیا (رحمۃ اللہ علیہ) — شبِ عید الفطر 1047 ھ — کوڑہ جہان آباد\n30. حضرت سید محمد کالپوی (رحمۃ اللہ علیہ) — 6 شعبان 1071 ھ — کالپی شریف\n31. حضرت سید احمد کالپوی (رحمۃ اللہ علیہ) — 19 صفر 1084 ھ — کالپی شریف\n32. حضرت سید فضل اللہ (رحمۃ اللہ علیہ) — 14 ذوالقعدہ 1111 ھ — کالپی شریف\n33. حضرت سید برکت اللہ (رحمۃ اللہ علیہ) — 10 محرم 1142 ھ — مارہرہ مطہرہ\n34. حضرت سید آلِ محمد (رحمۃ اللہ علیہ) — 16 رمضان 1164 ھ — مارہرہ مطہرہ\n35. حضرت شاہ حمزہ (رحمۃ اللہ علیہ) — 14 محرم 1198 ھ — مارہرہ مطہرہ\n36. حضرت سید شاہ آلِ احمد اچھے میاں (رحمۃ اللہ علیہ) — 17 ربیع الاول 1235 ھ — مارہرہ مطہرہ\n37. حضرت سید شاہ آلِ رسول (رحمۃ اللہ علیہ) — 18 ذوالحجہ 1296 ھ — مارہرہ مطہرہ\n38. امام احمد رضا خان (رحمۃ اللہ علیہ) — 25 صفر 1340 ھ — بریلی شریف\n39. شیخ ضیاء الدین مدنی (رحمۃ اللہ علیہ) — 4 ذوالحجہ 1401 ھ — مدینۂ طیبہ\n40. حضرت مولانا عبد السلام قادری (رحمۃ اللہ علیہ)",
+            "en": "1. The Beloved Prophet (peace & blessings be upon him) — 12 Rabi' al-Awwal 11 AH — Madinah Munawwarah\n2. Hazrat Mawla Ali (Radiyallahu Anhu) — 21 Ramadan 40 AH — Najaf Shareef\n3. Hazrat Imam Husayn (Radiyallahu Anhu) — 10 Muharram 61 AH — Karbala Mu'alla\n4. Hazrat Imam Zayn-ul-Abidin (Rahmatullahi Alayh) — 14 Rabi' al-Awwal 94 AH — Madinah Tayyibah\n5. Hazrat Imam Baqir (Rahmatullahi Alayh) — 7 Dhul-Hijjah 114 AH — Madinah Tayyibah\n6. Hazrat Imam Ja'far Sadiq (Rahmatullahi Alayh) — 15 Rajab 148 AH — Madinah Tayyibah\n7. Hazrat Imam Musa Kazim (Rahmatullahi Alayh) — 5 Rajab 183 AH — Baghdad Shareef\n8. Hazrat Imam Ali Rida (Rahmatullahi Alayh) — 21 Ramadan 203 AH — Mashhad Muqaddas\n9. Hazrat Ma'ruf Karkhi (Rahmatullahi Alayh) — 2 Muharram 200 AH — Baghdad Shareef\n10. Hazrat Imam Sari Saqati (Rahmatullahi Alayh) — 6 Ramadan 253 AH — Baghdad Shareef\n11. Hazrat Imam Junayd Baghdadi (Rahmatullahi Alayh) — 27 Rajab 298 AH — Baghdad Shareef\n12. Hazrat Imam Shibli (Rahmatullahi Alayh) — 27 Dhul-Hijjah 334 AH — Baghdad Shareef\n13. Hazrat Imam Shaykh Abdul Wahid (Rahmatullahi Alayh) — 26 Jumada al-Ukhra 410 AH — Baghdad Shareef\n14. Hazrat Imam Abul-Farah Tartusi (Rahmatullahi Alayh) — 3 Sha'ban 447 AH — Baghdad Shareef\n15. Hazrat Imam Abul-Hasan Hankari (Rahmatullahi Alayh) — 1 Muharram 486 AH — Baghdad Shareef\n16. Hazrat Imam Abu Sa'id Makhzumi (Rahmatullahi Alayh) — 12 Muharram 513 AH — Baghdad Shareef\n17. Hazrat Ghaus-e-Azam (Rahmatullahi Alayh) — 11 Rabi' al-Thani 561 AH — Baghdad Shareef\n18. Hazrat Sayyid Abdur Razzaq (Rahmatullahi Alayh) — 6 Shawwal 623 AH — Baghdad Shareef\n19. Hazrat Sayyid Abu Salih Nasr (Rahmatullahi Alayh) — 27 Rajab 632 AH — Baghdad Shareef\n20. Hazrat Sayyid Muhiyuddin Abu Nasr (Rahmatullahi Alayh) — 27 Rabi' al-Awwal 656 AH — Baghdad Shareef\n21. Hazrat Sayyid Ali Baghdadi (Rahmatullahi Alayh) — 23 Shawwal 739 AH — Baghdad Shareef\n22. Hazrat Sayyid Musa (Rahmatullahi Alayh) — 13 Rajab 763 AH — Baghdad Shareef\n23. Hazrat Sayyid Hasan (Rahmatullahi Alayh) — 26 Safar 781 AH — Baghdad Shareef\n24. Hazrat Sayyid Ahmad Jilani (Rahmatullahi Alayh) — 19 Muharram 853 AH — Baghdad Shareef\n25. Hazrat Shaykh Bahauddin (Rahmatullahi Alayh) — 11 Dhul-Hijjah 921 AH — Daulatabad\n26. Hazrat Ibrahim Erchi (Rahmatullahi Alayh) — 15 Rabi' al-Thani 953 AH — Delhi\n27. Hazrat Muhammad Nizamuddin Bhikari (Rahmatullahi Alayh) — 9 Dhul-Qa'dah 981 AH — Kakori Shareef\n28. Hazrat Qazi Ziyauddin Ma'ruf Ziya (Rahmatullahi Alayh) — 21 Rajab 989 AH — Unnao\n29. Hazrat Jamal-ul-Awliya (Rahmatullahi Alayh) — Night of Eid-ul-Fitr 1047 AH — Kora Jahanabad\n30. Hazrat Sayyid Muhammad Kalpawi (Rahmatullahi Alayh) — 6 Sha'ban 1071 AH — Kalpi Shareef\n31. Hazrat Sayyid Ahmad Kalpawi (Rahmatullahi Alayh) — 19 Safar 1084 AH — Kalpi Shareef\n32. Hazrat Sayyid Fazlullah (Rahmatullahi Alayh) — 14 Dhul-Qa'dah 1111 AH — Kalpi Shareef\n33. Hazrat Sayyid Barkatullah (Rahmatullahi Alayh) — 10 Muharram 1142 AH — Marehra Mutahharah\n34. Hazrat Sayyid Aal-e-Muhammad (Rahmatullahi Alayh) — 16 Ramadan 1164 AH — Marehra Mutahharah\n35. Hazrat Shah Hamzah (Rahmatullahi Alayh) — 14 Muharram 1198 AH — Marehra Mutahharah\n36. Hazrat Sayyid Shah Aal-e-Ahmad Achhay Miyan (Rahmatullahi Alayh) — 17 Rabi' al-Awwal 1235 AH — Marehra Mutahharah\n37. Hazrat Sayyid Shah Aal-e-Rasool (Rahmatullahi Alayh) — 18 Dhul-Hijjah 1296 AH — Marehra Mutahharah\n38. Imam Ahmad Raza Khan (Rahmatullahi Alayh) — 25 Safar 1340 AH — Bareilly Shareef\n39. Shaykh Ziyauddin Madani (Rahmatullahi Alayh) — 4 Dhul-Hijjah 1401 AH — Madinah Tayyibah\n40. Hazrat Mawlana Abdus Salam Qadiri (Rahmatullahi Alayh)"
+          },
+          "virtue": {
+            "bn": "মাশায়েখে কিরামের পবিত্র উরসের তারিখে বিশেষভাবে ঈসালে সওয়াব ও ফাতিহা খানি করা উত্তম।",
+            "ur": "مشائخ کرام کے عرس کی تاریخوں میں خاص طور پر ایصالِ ثواب اور فاتحہ خوانی کرنا بہتر ہے۔",
+            "en": "Offer Isal-e-Sawab and Fatihah especially on the blessed Urs dates of the Mashayikh."
+          }
+        }
+      ]
+    },
+    {
+      "id": "juma_s5",
+      "serial": "5",
+      "title": {
+        "bn": "বিভাগ ৫: নেকির দাওয়াতের ৬টি গুরুত্বপূর্ণ নসিহত",
+        "ur": "حصہ 5: نیکی کی دعوت کی 6 اہم نصیحتیں",
+        "en": "Section 5: Six Important Advices (Nasihat)"
+      },
+      "note": {
+        "bn": "শরীয়ত ও সুন্নাতের পাবন্দির সংক্ষিপ্ত নির্দেশনা।",
+        "ur": "شریعت اور سنت کی پابندی کی مختصر ہدایات۔",
+        "en": "Essential reminders for steadfastness in Shariah and Sunnah."
+      },
+      "amals": [
+        {
+          "id": "juma_s5_1",
+          "serial": "1",
+          "title": {
+            "bn": "৬টি গুরুত্বপূর্ণ নসিহত (সংক্ষিপ্ত)",
+            "ur": "6 اہم نصیحتیں (مختصر)",
+            "en": "Six Essential Advices"
+          },
+          "countTarget": 0,
+          "countLabel": {
+            "bn": "৬টি নসিহত",
+            "ur": "6 نصیحتیں",
+            "en": "6 Advices"
+          },
+          "isInfoOnly": true,
+          "translation": {
+            "bn": "১. প্রত্যেক প্রাপ্তবয়স্ক ও জ্ঞানসম্পন্ন মুসলিমের ওপর দৈনিক পাঁচ ওয়াক্ত নামাজ ফরজ এবং পুরুষদের জন্য মসজিদে জামাতের সাথে আদায় করা ওয়াজিব।\n২. পূর্বের কাজা নামাজ বাকি থাকলে হিসাব করে দ্রুত আদায় করে নিন; কারণ ফরজ কাজা বাকি থাকা অবস্থায় নফল কবুল হয় না।\n৩. রমজানের কাজা রোজা থাকলে পরবর্তী রমজান আসার আগেই আদায় করে নিন।\n৪. সাহেবে নিসাব হলে নিয়মিত যাকাত আদায় করুন এবং পূর্বের বকেয়া থাকলে হিসাব করে পরিশোধ করুন।\n৫. সামর্থ্য থাকলে ফরজ হজ আদায় করুন।\n৬. মিথ্যা, গীবত, চোগলখোরি, গালিগালাজ, ব্যভিচার, জুলুম, খিয়ানত, রিয়া, অহংকার, দাড়ি মুণ্ডানো বা এক মুষ্টির কম করা, গান-বাজনা ও ফিল্ম-ড্রামা ইত্যাদি সর্বপ্রকার গুনাহ থেকে বেঁচে থাকুন এবং আহলে সুন্নাত ওয়াল জামাতের আকিদায় অটল থাকুন।",
+            "ur": "1. ہر عاقل و بالغ مسلمان پر روزانہ پانچ وقت کی نماز فرض ہے اور مردوں کے لیے مسجد میں جماعت کے ساتھ ادا کرنا واجب ہے۔\n2. گزشتہ قضا نمازیں باقی ہوں تو حساب کر کے جلد ادا کر لیں، کیونکہ فرض قضا باقی ہوتے ہوئے نفل قبول نہیں ہوتے۔\n3. رمضان کے قضا روزے ہوں تو اگلا رمضان آنے سے پہلے ادا کر لیں۔\n4. صاحبِ نصاب ہوں تو باقاعدگی سے زکوٰۃ ادا کریں اور گزشتہ بقایا ہو تو حساب کر کے ادا کریں۔\n5. استطاعت ہو تو فرض حج ادا کریں۔\n6. جھوٹ، غیبت، چغلی، گالی گلوچ، بدکاری، ظلم، خیانت، ریاکاری، تکبر، داڑھی منڈوانا یا ایک مشت سے کم کرنا، گانے باجے اور فلم ڈراموں وغیرہ تمام گناہوں سے بچیں اور اہلِ سنت و جماعت کے عقیدے پر قائم رہیں۔",
+            "en": "1. Five daily prayers are obligatory (Fard) upon every sane, adult Muslim, and offering them in congregation in the masjid is Wajib for men.\n2. Calculate and promptly make up any missed obligatory (Qaza) prayers, as voluntary prayers are not accepted while missed obligatory prayers remain unfulfilled.\n3. Make up any missed Ramadan fasts before the arrival of the next Ramadan.\n4. If eligible (Sahib-e-Nisab), pay Zakat regularly and settle any overdue Zakat from previous years.\n5. Perform the obligatory Hajj pilgrimage if you have the means.\n6. Abstain from all sins—including lying, backbiting, tale-bearing, foul speech, immorality, oppression, betrayal, showing off, arrogance, shaving the beard or trimming it shorter than a fist-length, music, and sinful media—and remain steadfast upon the creed of Ahl-us-Sunnah wal-Jama'ah."
+          },
+          "virtue": {
+            "bn": "আল্লাহ তাআলা আমাদের সকলকে শরীয়ত ও সুন্নাতের ওপর অটল থাকার তাওফিক দান করুন। আমীন!",
+            "ur": "اللہ تعالیٰ ہم سب کو شریعت و سنت پر استقامت عطا فرمائے۔ آمین!",
+            "en": "May Allah grant us all steadfastness upon the Shariah and Sunnah. Ameen!"
+          }
+        }
+      ]
+    }
+  ]
+}

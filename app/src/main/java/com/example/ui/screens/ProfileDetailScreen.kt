@@ -1,0 +1,969 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.AmalItem
+import com.example.data.model.AmalProgress
+import com.example.data.model.ProfileData
+import com.example.i18n.formatDigits
+import com.example.ui.components.ConfirmDeleteAmalDialog
+import com.example.ui.components.CustomAmalDialog
+import com.example.ui.components.GlassPillButton
+import com.example.ui.components.LiquidGlassCard
+import com.example.ui.theme.LocalAppFonts
+import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.LocalStrings
+
+@Composable
+fun ProfileDetailScreen(
+    profile: ProfileData,
+    progressMap: Map<String, AmalProgress>,
+    bookmarkIds: Set<String>,
+    highlightAmalId: String?,
+    onBack: () -> Unit,
+    onStepArabicSize: (Float) -> Unit,
+    onToggleComplete: (AmalItem) -> Unit,
+    onToggleBookmark: (String) -> Unit,
+    onOpenCounter: (String) -> Unit,
+    onOpenFocusSurah: (String) -> Unit,
+    onSaveCustomAmal: (
+        existingId: String?,
+        profileId: String,
+        sectionId: String,
+        title: String,
+        arabic: String,
+        translation: String,
+        virtue: String,
+        countTarget: Int
+    ) -> Unit,
+    onDeleteCustomAmal: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val language = settings.language
+
+    var guidelinesExpanded by remember(profile.id) { mutableStateOf(false) }
+    var showAddEditDialog by remember { mutableStateOf(false) }
+    var editingAmal by remember { mutableStateOf<AmalItem?>(null) }
+    var pendingDeleteAmalId by remember { mutableStateOf<String?>(null) }
+
+    val listState = rememberLazyListState()
+
+    val completedCount = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
+    val totalTrackable = profile.trackableAmals.size.coerceAtLeast(1)
+
+    // Scroll to highlighted amal if jumped from Search/Bookmarks
+    LaunchedEffect(highlightAmalId, profile.id) {
+        if (!highlightAmalId.isNullOrBlank()) {
+            var idx = if (profile.guidelines.get(language).isNotBlank()) 1 else 0
+            loop@ for (section in profile.sections) {
+                idx += 1 // section header
+                for (amal in section.amals) {
+                    if (amal.id == highlightAmalId) {
+                        listState.animateScrollToItem(idx)
+                        break@loop
+                    }
+                    idx += 1
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Sticky Liquid Glass Header
+        LiquidGlassCard(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            cornerRadius = 22.dp,
+            strongSurface = true,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("detail_back_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.backDesc,
+                            tint = colors.titleText
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = profile.title.get(language),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${formatDigits(completedCount, language)} / ${formatDigits(totalTrackable, language)} ${strings.completedLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        onClick = { onStepArabicSize(-2f) },
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("detail_font_minus")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "A-",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { onStepArabicSize(2f) },
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("detail_font_plus")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "A+",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            editingAmal = null
+                            showAddEditDialog = true
+                        },
+                        shape = CircleShape,
+                        color = colors.primaryAccent,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("detail_add_amal_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = strings.addAmal,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scrollable Section & Amal Cards
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = 4.dp,
+                bottom = 36.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(settings.cardDensity.spacingDp.dp)
+        ) {
+            val guideText = profile.guidelines.get(language)
+            if (guideText.isNotBlank()) {
+                item(key = "guidelines_banner") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_card"),
+                        cornerRadius = 20.dp,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                        onClick = { guidelinesExpanded = !guidelinesExpanded },
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.guidelinesTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (guidelinesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = guidelinesExpanded,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                Text(
+                                    text = guideText,
+                                    fontSize = settings.bodyFontSizeSp.sp,
+                                    lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                    color = colors.bodyText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            profile.sections.forEach { section ->
+                item(key = "sec_${section.id}") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 4.dp, height = 22.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primaryAccent)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = section.title.get(language),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val note = section.note.get(language)
+                        if (note.isNotBlank()) {
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                modifier = Modifier.padding(start = 14.dp)
+                            )
+                        }
+                    }
+                }
+
+                items(section.amals, key = { it.id }) { amal ->
+                    AmalGlassCard(
+                        amal = amal,
+                        progress = progressMap[amal.id],
+                        isBookmarked = amal.id in bookmarkIds,
+                        isHighlighted = amal.id == highlightAmalId,
+                        onToggleComplete = { onToggleComplete(amal) },
+                        onToggleBookmark = { onToggleBookmark(amal.id) },
+                        onOpenCounter = { onOpenCounter(amal.id) },
+                        onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
+                        onEditCustom = {
+                            editingAmal = amal
+                            showAddEditDialog = true
+                        },
+                        onDeleteCustom = {
+                            pendingDeleteAmalId = amal.id
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddEditDialog) {
+        CustomAmalDialog(
+            profile = profile,
+            editingAmal = editingAmal,
+            onSave = { existingId, sectionId, title, arabic, translation, virtue, countTarget ->
+                onSaveCustomAmal(
+                    existingId,
+                    profile.id,
+                    sectionId,
+                    title,
+                    arabic,
+                    translation,
+                    virtue,
+                    countTarget
+                )
+                showAddEditDialog = false
+                editingAmal = null
+            },
+            onDismiss = {
+                showAddEditDialog = false
+                editingAmal = null
+            }
+        )
+    }
+
+    pendingDeleteAmalId?.let { delId ->
+        ConfirmDeleteAmalDialog(
+            onConfirm = {
+                onDeleteCustomAmal(delId)
+                pendingDeleteAmalId = null
+            },
+            onDismiss = { pendingDeleteAmalId = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AmalGlassCard(
+    amal: AmalItem,
+    progress: AmalProgress?,
+    isBookmarked: Boolean,
+    isHighlighted: Boolean,
+    onToggleComplete: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onOpenCounter: () -> Unit,
+    onOpenFocusSurah: () -> Unit,
+    onEditCustom: () -> Unit,
+    onDeleteCustom: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val fonts = LocalAppFonts.current
+    val language = settings.language
+
+    val isDone = progress?.completed == true
+    val currentCount = progress?.currentCount ?: 0
+    val targetCount = progress?.targetCount?.takeIf { it > 0 } ?: amal.countTarget.coerceAtLeast(1)
+
+    var showTranslation by remember(amal.id, settings.defaultShowTranslation) {
+        mutableStateOf(settings.defaultShowTranslation || amal.isInfoOnly)
+    }
+    var showVirtue by remember(amal.id, settings.defaultShowVirtue) {
+        mutableStateOf(settings.defaultShowVirtue)
+    }
+
+    val translationText = amal.translation.get(language)
+    val hasBlockTranslations = amal.arabicBlocks.any { it.translation.get(language).isNotBlank() }
+    val hasAnyTranslation = translationText.isNotBlank() || hasBlockTranslations || amal.ayahs.isNotEmpty()
+    val virtueText = amal.virtue.get(language)
+
+    val borderCol = when {
+        isHighlighted -> colors.primaryAccent
+        isDone -> colors.doneAccent.copy(alpha = 0.60f)
+        else -> colors.glassBorder
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("amal_card_${amal.id}"),
+        cornerRadius = 22.dp,
+        borderColor = borderCol,
+        borderWidth = if (isHighlighted || isDone) 1.5.dp else 1.dp,
+        contentPadding = PaddingValues(
+            horizontal = settings.cardDensity.horizontalDp.dp,
+            vertical = settings.cardDensity.verticalDp.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top Row: Serial Pill + Title + Count Pill + Bookmark + Complete Checkmark
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (amal.serial.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f))
+                                .border(1.dp, colors.primaryAccent.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = formatDigits(amal.serial, language),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = amal.title.get(language),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val countBadgeText = amal.countLabel.get(language)
+                            if (countBadgeText.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f))
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = countBadgeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            if (amal.isCustom) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.doneAccent.copy(alpha = 0.16f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = strings.customAmalBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.doneAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Action Icons: Bookmark & Complete Check
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onToggleBookmark,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("bookmark_btn_${amal.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
+                            tint = if (isBookmarked) colors.primaryAccent else colors.mutedText
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleComplete,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("complete_btn_${amal.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                            contentDescription = if (isDone) strings.completedBadge else strings.markDone,
+                            tint = if (isDone) colors.doneAccent else colors.mutedText
+                        )
+                    }
+                }
+            }
+
+            // Optional Bismillah
+            if (!amal.bismillah.isNullOrBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = amal.bismillah,
+                        fontFamily = fonts.arabic,
+                        fontSize = (settings.arabicFontSizeSp - 2f).coerceAtLeast(18f).sp,
+                        lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
+                        color = colors.primaryAccent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Standard Arabic Blocks (Always RTL)
+            if (amal.arabicBlocks.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    amal.arabicBlocks.forEach { block ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.arabicSurface)
+                                .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val sub = block.subTitle?.get(language)
+                            if (!sub.isNullOrBlank()) {
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (!block.bismillah.isNullOrBlank()) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = block.bismillah,
+                                        fontFamily = fonts.arabic,
+                                        fontSize = (settings.arabicFontSizeSp - 3f).coerceAtLeast(17f).sp,
+                                        lineHeight = (settings.arabicFontSizeSp * 1.55f).sp,
+                                        color = colors.primaryAccent,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                            if (block.arabic.isNotBlank()) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = block.arabic,
+                                        fontFamily = if (block.isPoetry) fonts.urdu else fonts.arabic,
+                                        fontSize = settings.arabicFontSizeSp.sp,
+                                        lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
+                                        color = colors.titleText,
+                                        textAlign = if (block.isPoetry) TextAlign.Center else TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                            if (showTranslation && block.translation.get(language).isNotBlank()) {
+                                HorizontalDivider(color = colors.glassBorder)
+                                Text(
+                                    text = block.translation.get(language),
+                                    fontSize = settings.bodyFontSizeSp.sp,
+                                    lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                    color = colors.bodyText,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Long Surah Collapsible Card (Fast Isha scrolling — expands on tap or opens full-screen Focus Mode)
+            if (amal.isLongSurah && amal.ayahs.isNotEmpty()) {
+                var surahExpandedInline by remember(amal.id) { mutableStateOf(false) }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.arabicSurface)
+                        .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${formatDigits(amal.ayahs.size, language)} ${strings.totalAyahsSuffix}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        GlassPillButton(
+                            onClick = onOpenFocusSurah,
+                            selected = true,
+                            modifier = Modifier.testTag("focus_mode_btn_${amal.id}"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.readingFocusBtn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Subtle inline toggle pill so the Isha list stays light and ultra-responsive
+                    GlassPillButton(
+                        onClick = { surahExpandedInline = !surahExpandedInline },
+                        selected = surahExpandedInline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("expand_surah_btn_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (surahExpandedInline) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (surahExpandedInline) strings.collapseSurahBtn else strings.expandSurahBtn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = surahExpandedInline,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HorizontalDivider(color = colors.glassBorder)
+                            // Render EVERY Ayah completely when expanded (zero omissions!)
+                            amal.ayahs.forEach { ayah ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = "${ayah.arabic} ﴿${formatDigits(ayah.number, language)}﴾",
+                                                fontFamily = fonts.arabic,
+                                                fontSize = settings.arabicFontSizeSp.sp,
+                                                lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
+                                                color = colors.titleText,
+                                                textAlign = TextAlign.Start,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                    if (showTranslation) {
+                                        val tr = ayah.translation.get(language)
+                                        if (tr.isNotBlank()) {
+                                            Text(
+                                                text = "${formatDigits(ayah.number, language)}. $tr",
+                                                fontSize = settings.bodyFontSizeSp.sp,
+                                                lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                                color = colors.bodyText,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                    if (ayah.number < amal.ayahs.size) {
+                                        HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Glass Action Pill Row: Translation, Virtue, Smart Counter, Custom Edit/Delete
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (hasAnyTranslation && !amal.isInfoOnly) {
+                    GlassPillButton(
+                        onClick = { showTranslation = !showTranslation },
+                        selected = showTranslation,
+                        modifier = Modifier.testTag("toggle_translation_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = null,
+                            tint = if (showTranslation) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.translationBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showTranslation) colors.primaryAccent else colors.bodyText,
+                            fontWeight = if (showTranslation) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+
+                if (virtueText.isNotBlank()) {
+                    GlassPillButton(
+                        onClick = { showVirtue = !showVirtue },
+                        selected = showVirtue,
+                        modifier = Modifier.testTag("toggle_virtue_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (showVirtue) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.virtueBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showVirtue) colors.primaryAccent else colors.bodyText,
+                            fontWeight = if (showVirtue) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+
+                if (amal.hasCounter) {
+                    GlassPillButton(
+                        onClick = onOpenCounter,
+                        selected = currentCount > 0,
+                        accentColor = if (isDone) colors.doneAccent else colors.primaryAccent,
+                        modifier = Modifier.testTag("open_counter_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TouchApp,
+                            contentDescription = null,
+                            tint = if (isDone) colors.doneAccent else colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${strings.counterBtn} (${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isDone) colors.doneAccent else colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (amal.isCustom) {
+                    GlassPillButton(
+                        onClick = onEditCustom,
+                        modifier = Modifier.testTag("edit_custom_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = strings.editAmal,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    GlassPillButton(
+                        onClick = onDeleteCustom,
+                        modifier = Modifier.testTag("delete_custom_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = strings.deleteAmal,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Expandable Whole-Amal Translation Panel (or Info-only panel like Urs dates / Advices / Madani Pearls)
+            AnimatedVisibility(
+                visible = showTranslation && translationText.isNotBlank(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.07f))
+                        .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!amal.isInfoOnly) {
+                        Text(
+                            text = strings.translationBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = translationText,
+                        fontSize = settings.bodyFontSizeSp.sp,
+                        lineHeight = (settings.bodyFontSizeSp * 1.6f).sp,
+                        color = colors.bodyText
+                    )
+                }
+            }
+
+            // Expandable Virtue Panel
+            AnimatedVisibility(
+                visible = showVirtue && virtueText.isNotBlank(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f))
+                        .border(1.dp, colors.doneAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = strings.virtueBtn,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.doneAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = virtueText,
+                        fontSize = settings.bodyFontSizeSp.sp,
+                        lineHeight = (settings.bodyFontSizeSp * 1.6f).sp,
+                        color = colors.bodyText
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,718 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import com.example.data.model.AmalItem
+import com.example.data.model.AmalProgress
+import com.example.i18n.formatDigits
+import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.LocalStrings
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TasbihCounterSheet(
+    amal: AmalItem,
+    progress: AmalProgress?,
+    onUpdateCount: (count: Int, target: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val language = settings.language
+    val context = LocalContext.current
+
+    val initialTarget = remember(amal.id) {
+        progress?.targetCount?.takeIf { it > 0 }
+            ?: amal.counterPresets.firstOrNull()?.target
+            ?: amal.countTarget.coerceAtLeast(1)
+    }
+
+    var selectedPresetIdx by remember(amal.id) {
+        val idx = amal.counterPresets.indexOfFirst { it.target == initialTarget }
+        mutableIntStateOf(if (idx >= 0) idx else 0)
+    }
+    var targetCount by remember(amal.id) { mutableIntStateOf(initialTarget) }
+    var currentCount by remember(amal.id, progress?.currentCount) {
+        mutableIntStateOf(progress?.currentCount ?: 0)
+    }
+    var isFullScreenMode by remember(amal.id) { mutableStateOf(false) }
+
+    val ratio = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val reached = currentCount >= targetCount
+
+    fun handleIncrement() {
+        val next = currentCount + 1
+        currentCount = next
+        onUpdateCount(next, targetCount)
+        if (settings.hapticEnabled) {
+            val isComplete = next == targetCount
+            val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
+            performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+        }
+    }
+
+    fun handleDecrement() {
+        if (currentCount > 0) {
+            val next = currentCount - 1
+            currentCount = next
+            onUpdateCount(next, targetCount)
+        }
+    }
+
+    fun handleReset() {
+        currentCount = 0
+        onUpdateCount(0, targetCount)
+    }
+
+    if (isFullScreenMode) {
+        FullScreenTasbihDialog(
+            amalTitle = amal.title.get(language),
+            currentCount = currentCount,
+            targetCount = targetCount,
+            ratio = ratio,
+            reached = reached,
+            onTapIncrement = ::handleIncrement,
+            onDecrement = ::handleDecrement,
+            onReset = ::handleReset,
+            onExitFullScreen = { isFullScreenMode = false }
+        )
+        return
+    }
+
+    val tapInteraction = remember { MutableInteractionSource() }
+    val isTapped by tapInteraction.collectIsPressedAsState()
+    val bounceScale by animateFloatAsState(
+        targetValue = if (isTapped) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tasbih_tap_bounce"
+    )
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong,
+        contentColor = colors.titleText,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.tasbihTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = amal.title.get(language),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("tasbih_close_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = strings.close,
+                        tint = colors.mutedText
+                    )
+                }
+            }
+
+            // Optional Presets Selector
+            if (amal.counterPresets.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = strings.selectTargetPreset,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        amal.counterPresets.forEachIndexed { idx, preset ->
+                            val selected = idx == selectedPresetIdx
+                            GlassPillButton(
+                                onClick = {
+                                    selectedPresetIdx = idx
+                                    targetCount = preset.target.coerceAtLeast(1)
+                                    currentCount = 0
+                                    onUpdateCount(0, targetCount)
+                                },
+                                selected = selected,
+                                modifier = Modifier.testTag("tasbih_preset_$idx"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "${preset.label.get(language)} (${formatDigits(preset.target, language)})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Completion Banner
+            AnimatedVisibility(visible = reached) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f))
+                        .border(1.dp, colors.doneAccent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = colors.doneAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.targetReached,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.doneAccent,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // Big Circular Tap Zone with Animated Progress Ring
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 2.dp)
+                    .size(226.dp)
+                    .graphicsLayer {
+                        scaleX = bounceScale
+                        scaleY = bounceScale
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                (if (reached) colors.doneAccent else colors.primaryAccent)
+                                    .copy(alpha = if (colors.isDark) 0.26f else 0.14f),
+                                colors.glassSurface
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = (if (reached) colors.doneAccent else colors.primaryAccent).copy(alpha = 0.45f),
+                        shape = CircleShape
+                    )
+                    .clickable(
+                        interactionSource = tapInteraction,
+                        indication = ripple(color = colors.primaryAccent),
+                        onClick = ::handleIncrement
+                    )
+                    .testTag("tasbih_tap_circle"),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressRing(
+                    progress = ratio,
+                    strokeWidth = 11.dp,
+                    progressColor = if (reached) colors.doneAccent else colors.primaryAccent,
+                    secondaryColor = if (reached) colors.doneAccent else colors.secondaryAccent,
+                    modifier = Modifier
+                        .size(210.dp)
+                        .padding(4.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = formatDigits(currentCount, language),
+                            fontSize = 46.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (reached) colors.doneAccent else colors.titleText
+                        )
+                        Text(
+                            text = "/ ${formatDigits(targetCount, language)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = strings.tapToCount,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Eyes-Closed Full-Screen Tap Counter Launcher Button
+            GlassPillButton(
+                onClick = { isFullScreenMode = true },
+                selected = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tasbih_fullscreen_btn"),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Fullscreen,
+                        contentDescription = null,
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.fullScreenCounterBtn,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Bottom Control Buttons (-1 & Reset)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    onClick = ::handleDecrement,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 50.dp)
+                        .testTag("tasbih_minus_btn"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Remove,
+                            contentDescription = null,
+                            tint = colors.bodyText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.minusOne,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.bodyText
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = ::handleReset,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 50.dp)
+                        .testTag("tasbih_reset_btn"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.reset,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.primaryAccent
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun FullScreenTasbihDialog(
+    amalTitle: String,
+    currentCount: Int,
+    targetCount: Int,
+    ratio: Float,
+    reached: Boolean,
+    onTapIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onReset: () -> Unit,
+    onExitFullScreen: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val language = LocalAppSettings.current.language
+
+    val tapInteraction = remember { MutableInteractionSource() }
+    val pressed by tapInteraction.collectIsPressedAsState()
+    val pulseScale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "fullscreen_tasbih_pulse"
+    )
+
+    Dialog(
+        onDismissRequest = onExitFullScreen,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        // Always keep screen awake during eyes-closed full-screen counting
+        val dialogView = LocalView.current
+        DisposableEffect(dialogView) {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
+        LiquidGlassBackground {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // Safe top control strip (tucked out of thumb tap area)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassPillButton(
+                        onClick = onExitFullScreen,
+                        modifier = Modifier.testTag("fullscreen_tasbih_exit_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.FullscreenExit,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.exitFullScreenCounter,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            onClick = onDecrement,
+                            shape = CircleShape,
+                            color = colors.glassSurfaceStrong,
+                            border = BorderStroke(1.dp, colors.glassBorder),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fullscreen_tasbih_minus")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = strings.minusOne,
+                                    tint = colors.bodyText
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onReset,
+                            shape = CircleShape,
+                            color = colors.glassSurfaceStrong,
+                            border = BorderStroke(1.dp, colors.glassBorder),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fullscreen_tasbih_reset")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = strings.reset,
+                                    tint = colors.primaryAccent
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Giant Whole-Screen Eyes-Closed Tap Surface
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = tapInteraction,
+                            indication = ripple(color = colors.primaryAccent),
+                            onClick = onTapIncrement
+                        )
+                        .testTag("fullscreen_tasbih_tap_surface")
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
+                        Text(
+                            text = amalTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(286.dp)
+                                .graphicsLayer {
+                                    scaleX = pulseScale
+                                    scaleY = pulseScale
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressRing(
+                                progress = ratio,
+                                strokeWidth = 14.dp,
+                                progressColor = if (reached) colors.doneAccent else colors.primaryAccent,
+                                secondaryColor = if (reached) colors.doneAccent else colors.secondaryAccent,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = formatDigits(currentCount, language),
+                                        fontSize = 66.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (reached) colors.doneAccent else colors.titleText
+                                    )
+                                    Text(
+                                        text = "/ ${formatDigits(targetCount, language)}",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = colors.mutedText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
+                        if (reached) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                                    .border(1.dp, colors.doneAccent.copy(alpha = 0.6f), CircleShape)
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = strings.targetReached,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.doneAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = strings.fullScreenCounterHint,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun performHapticTap(context: Context, isComplete: Boolean, isMilestone: Boolean = false) {
+    runCatching {
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator
+        } else {
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator?.hasVibrator() == true) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = when {
+                    isComplete -> VibrationEffect.createWaveform(
+                        longArrayOf(0, 120, 80, 220, 80, 320),
+                        -1
+                    )
+                    isMilestone -> VibrationEffect.createWaveform(
+                        longArrayOf(0, 45, 45, 55),
+                        -1
+                    )
+                    else -> VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE)
+                }
+                vibrator.vibrate(effect)
+            } else {
+                vibrator.vibrate(
+                    when {
+                        isComplete -> 420L
+                        isMilestone -> 85L
+                        else -> 18L
+                    }
+                )
+            }
+        }
+    }
+}

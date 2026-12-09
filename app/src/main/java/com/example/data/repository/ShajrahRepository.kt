@@ -1,0 +1,460 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.data.local.AmalProgressEntity
+import com.example.data.local.BookmarkEntity
+import com.example.data.local.CustomAmalEntity
+import com.example.data.local.SettingsStore
+import com.example.data.local.ShajrahDao
+import com.example.data.model.AmalItem
+import com.example.data.model.AmalProgress
+import com.example.data.model.AmalSection
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppSettings
+import com.example.data.model.AppThemeMode
+import com.example.data.model.ArabicBlock
+import com.example.data.model.CardDensity
+import com.example.data.model.CounterPreset
+import com.example.data.model.DailyResetMode
+import com.example.data.model.LocalizedText
+import com.example.data.model.ProfileData
+import com.example.data.model.SurahAyah
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+import java.util.UUID
+
+class ShajrahRepository(
+    private val context: Context,
+    private val dao: ShajrahDao,
+    val settingsStore: SettingsStore
+) {
+    private val builtInProfilesFlow = MutableStateFlow<List<ProfileData>>(emptyList())
+
+    val profilesFlow: Flow<List<ProfileData>> = combine(
+        builtInProfilesFlow,
+        dao.observeCustomAmals()
+    ) { builtIn, customs ->
+        mergeCustomAmals(builtIn, customs)
+    }
+
+    val progressMapFlow: Flow<Map<String, AmalProgress>> = dao.observeProgress().map { list ->
+        list.associate { entity ->
+            entity.amalId to AmalProgress(
+                amalId = entity.amalId,
+                completed = entity.completed,
+                currentCount = entity.currentCount,
+                targetCount = entity.targetCount
+            )
+        }
+    }
+
+    val bookmarkIdsFlow: Flow<Set<String>> = dao.observeBookmarks().map { list ->
+        list.map { it.amalId }.toSet()
+    }
+
+    val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
+
+    suspend fun loadBuiltInProfiles() = withContext(Dispatchers.IO) {
+        if (builtInProfilesFlow.value.isNotEmpty()) return@withContext
+        val fileNames = listOf(
+            "fajr.json",
+            "zuhr.json",
+            "asr.json",
+            "maghrib.json",
+            "isha.json",
+            "anytime.json",
+            "juma.json"
+        )
+        val loaded = fileNames.map { name ->
+            val raw = context.assets.open("data/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            parseProfile(JSONObject(raw))
+        }.sortedBy { it.order }
+        builtInProfilesFlow.value = loaded
+    }
+
+    suspend fun checkAndApplyDailyAutoReset() {
+        val settings = settingsStore.currentSettings()
+        if (settings.dailyResetMode == DailyResetMode.MANUAL) return
+        val currentStamp = computeResetStamp(settings.dailyResetMode)
+        if (settings.lastResetStamp.isEmpty()) {
+            settingsStore.updateLastResetStamp(currentStamp)
+        } else if (settings.lastResetStamp != currentStamp) {
+            dao.clearAllProgress()
+            settingsStore.updateLastResetStamp(currentStamp)
+        }
+    }
+
+    private fun computeResetStamp(mode: DailyResetMode): String {
+        val cal = Calendar.getInstance()
+        if (mode == DailyResetMode.FAJR && cal.get(Calendar.HOUR_OF_DAY) < 4) {
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}-${mode.key}"
+    }
+
+    suspend fun toggleCompleted(amal: AmalItem, current: AmalProgress?) {
+        val nowDone = !(current?.completed ?: false)
+        val target = current?.targetCount ?: amal.countTarget.coerceAtLeast(1)
+        val newCount = if (nowDone) target else 0
+        dao.upsertProgress(
+            AmalProgressEntity(
+                amalId = amal.id,
+                completed = nowDone,
+                currentCount = newCount,
+                targetCount = target
+            )
+        )
+    }
+
+    suspend fun updateCounter(amalId: String, count: Int, target: Int, autoComplete: Boolean) {
+        val safeCount = count.coerceAtLeast(0)
+        val safeTarget = target.coerceAtLeast(1)
+        val done = autoComplete && safeCount >= safeTarget
+        dao.upsertProgress(
+            AmalProgressEntity(
+                amalId = amalId,
+                completed = done,
+                currentCount = safeCount,
+                targetCount = safeTarget
+            )
+        )
+    }
+
+    suspend fun resetTodayProgress() {
+        dao.clearAllProgress()
+        val settings = settingsStore.currentSettings()
+        settingsStore.updateLastResetStamp(computeResetStamp(settings.dailyResetMode))
+    }
+
+    suspend fun toggleBookmark(amalId: String, currentlyBookmarked: Boolean) {
+        if (currentlyBookmarked) {
+            dao.deleteBookmark(amalId)
+        } else {
+            dao.upsertBookmark(BookmarkEntity(amalId = amalId))
+        }
+    }
+
+    suspend fun saveCustomAmal(
+        existingId: String?,
+        profileId: String,
+        sectionId: String,
+        title: String,
+        arabic: String,
+        translation: String,
+        virtue: String,
+        countTarget: Int
+    ) {
+        val id = existingId ?: "custom_${UUID.randomUUID().toString().take(8)}"
+        dao.upsertCustomAmal(
+            CustomAmalEntity(
+                id = id,
+                profileId = profileId,
+                sectionId = sectionId,
+                title = title.trim(),
+                arabic = arabic.trim(),
+                translation = translation.trim(),
+                virtue = virtue.trim(),
+                countTarget = countTarget.coerceAtLeast(1)
+            )
+        )
+    }
+
+    suspend fun deleteCustomAmal(id: String) {
+        dao.deleteCustomAmal(id)
+        dao.deleteBookmark(id)
+    }
+
+    suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
+        val settings = settingsStore.currentSettings()
+        val customs = dao.getAllCustomAmalsOnce()
+        val progress = dao.getAllProgressOnce()
+        val bookmarks = dao.getAllBookmarksOnce()
+
+        val root = JSONObject().apply {
+            put("version", 1)
+            put("exportedAt", System.currentTimeMillis())
+            put("settings", JSONObject().apply {
+                put("themeMode", settings.themeMode.key)
+                put("language", settings.language.code)
+                put("liquidGlassBlur", settings.liquidGlassBlur)
+                put("backgroundAnimation", settings.backgroundAnimation)
+                put("arabicFontSizeSp", settings.arabicFontSizeSp.toDouble())
+                put("bodyFontSizeSp", settings.bodyFontSizeSp.toDouble())
+                put("arabicLineHeightMultiplier", settings.arabicLineHeightMultiplier.toDouble())
+                put("cardDensity", settings.cardDensity.key)
+                put("defaultShowTranslation", settings.defaultShowTranslation)
+                put("defaultShowVirtue", settings.defaultShowVirtue)
+                put("arabicFontKey", settings.arabicFontKey)
+                put("banglaFontKey", settings.banglaFontKey)
+                put("englishFontKey", settings.englishFontKey)
+                put("urduFontKey", settings.urduFontKey)
+                put("hapticEnabled", settings.hapticEnabled)
+                put("keepScreenAwake", settings.keepScreenAwake)
+                put("dailyResetMode", settings.dailyResetMode.key)
+            })
+            put("customAmals", JSONArray().apply {
+                customs.forEach { c ->
+                    put(JSONObject().apply {
+                        put("id", c.id)
+                        put("profileId", c.profileId)
+                        put("sectionId", c.sectionId)
+                        put("title", c.title)
+                        put("arabic", c.arabic)
+                        put("translation", c.translation)
+                        put("virtue", c.virtue)
+                        put("countTarget", c.countTarget)
+                        put("createdAt", c.createdAt)
+                    })
+                }
+            })
+            put("progress", JSONArray().apply {
+                progress.forEach { p ->
+                    put(JSONObject().apply {
+                        put("amalId", p.amalId)
+                        put("completed", p.completed)
+                        put("currentCount", p.currentCount)
+                        put("targetCount", p.targetCount)
+                    })
+                }
+            })
+            put("bookmarks", JSONArray().apply {
+                bookmarks.forEach { b -> put(b.amalId) }
+            })
+        }
+        root.toString(2)
+    }
+
+    suspend fun importBackupJson(rawJson: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(rawJson)
+            if (root.has("settings")) {
+                val s = root.getJSONObject("settings")
+                val restored = AppSettings(
+                    themeMode = AppThemeMode.fromKey(s.optString("themeMode", "light")),
+                    language = AppLanguage.fromCode(s.optString("language", "bn")),
+                    liquidGlassBlur = s.optBoolean("liquidGlassBlur", true),
+                    backgroundAnimation = s.optBoolean("backgroundAnimation", true),
+                    arabicFontSizeSp = s.optDouble("arabicFontSizeSp", 26.0).toFloat(),
+                    bodyFontSizeSp = s.optDouble("bodyFontSizeSp", 15.5).toFloat(),
+                    arabicLineHeightMultiplier = s.optDouble("arabicLineHeightMultiplier", 1.75).toFloat(),
+                    cardDensity = CardDensity.fromKey(s.optString("cardDensity", "standard")),
+                    defaultShowTranslation = s.optBoolean("defaultShowTranslation", false),
+                    defaultShowVirtue = s.optBoolean("defaultShowVirtue", false),
+                    arabicFontKey = s.optString("arabicFontKey", "amiri"),
+                    banglaFontKey = s.optString("banglaFontKey", "hind_siliguri"),
+                    englishFontKey = s.optString("englishFontKey", "plus_jakarta_sans"),
+                    urduFontKey = s.optString("urduFontKey", "noto_nastaliq_urdu"),
+                    hapticEnabled = s.optBoolean("hapticEnabled", true),
+                    keepScreenAwake = s.optBoolean("keepScreenAwake", true),
+                    dailyResetMode = DailyResetMode.fromKey(s.optString("dailyResetMode", "midnight"))
+                )
+                settingsStore.applyRestoredSettings(restored)
+            }
+            if (root.has("customAmals")) {
+                dao.clearCustomAmals()
+                val arr = root.getJSONArray("customAmals")
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    dao.upsertCustomAmal(
+                        CustomAmalEntity(
+                            id = o.getString("id"),
+                            profileId = o.getString("profileId"),
+                            sectionId = o.getString("sectionId"),
+                            title = o.getString("title"),
+                            arabic = o.optString("arabic", ""),
+                            translation = o.optString("translation", ""),
+                            virtue = o.optString("virtue", ""),
+                            countTarget = o.optInt("countTarget", 1),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+            if (root.has("progress")) {
+                dao.clearAllProgress()
+                val arr = root.getJSONArray("progress")
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    dao.upsertProgress(
+                        AmalProgressEntity(
+                            amalId = o.getString("amalId"),
+                            completed = o.optBoolean("completed", false),
+                            currentCount = o.optInt("currentCount", 0),
+                            targetCount = o.optInt("targetCount", 1)
+                        )
+                    )
+                }
+            }
+            if (root.has("bookmarks")) {
+                dao.clearBookmarks()
+                val arr = root.getJSONArray("bookmarks")
+                for (i in 0 until arr.length()) {
+                    dao.upsertBookmark(BookmarkEntity(amalId = arr.getString(i)))
+                }
+            }
+        }
+    }
+
+    private fun mergeCustomAmals(
+        builtIn: List<ProfileData>,
+        customs: List<CustomAmalEntity>
+    ): List<ProfileData> {
+        if (customs.isEmpty()) return builtIn
+        val byProfile = customs.groupBy { it.profileId }
+        return builtIn.map { profile ->
+            val profileCustoms = byProfile[profile.id].orEmpty()
+            if (profileCustoms.isEmpty()) {
+                profile
+            } else {
+                val updatedSections = profile.sections.map { section ->
+                    val sectionCustoms = profileCustoms.filter { it.sectionId == section.id }
+                    if (sectionCustoms.isEmpty()) {
+                        section
+                    } else {
+                        val mapped = sectionCustoms.mapIndexed { idx, c ->
+                            AmalItem(
+                                id = c.id,
+                                profileId = c.profileId,
+                                sectionId = c.sectionId,
+                                serial = "+${idx + 1}",
+                                title = LocalizedText.uniform(c.title),
+                                countTarget = c.countTarget,
+                                countLabel = LocalizedText(
+                                    bn = "${c.countTarget} বার",
+                                    ur = "${c.countTarget} بار",
+                                    en = "${c.countTarget} times"
+                                ),
+                                arabicBlocks = if (c.arabic.isNotBlank()) {
+                                    listOf(
+                                        ArabicBlock(
+                                            arabic = c.arabic,
+                                            translation = LocalizedText.uniform(c.translation)
+                                        )
+                                    )
+                                } else emptyList(),
+                                translation = LocalizedText.uniform(c.translation),
+                                virtue = LocalizedText.uniform(c.virtue),
+                                isInfoOnly = c.arabic.isBlank(),
+                                isCustom = true
+                            )
+                        }
+                        section.copy(amals = section.amals + mapped)
+                    }
+                }
+                profile.copy(sections = updatedSections)
+            }
+        }
+    }
+
+    private fun parseProfile(obj: JSONObject): ProfileData {
+        val profileId = obj.getString("id")
+        val sectionsArr = obj.getJSONArray("sections")
+        val sections = buildList {
+            for (i in 0 until sectionsArr.length()) {
+                val sObj = sectionsArr.getJSONObject(i)
+                val sectionId = sObj.getString("id")
+                val amalsArr = sObj.getJSONArray("amals")
+                val amals = buildList {
+                    for (j in 0 until amalsArr.length()) {
+                        add(parseAmal(amalsArr.getJSONObject(j), profileId, sectionId))
+                    }
+                }
+                add(
+                    AmalSection(
+                        id = sectionId,
+                        serial = sObj.optString("serial", "${i + 1}"),
+                        title = parseLocalized(sObj.optJSONObject("title")),
+                        note = parseLocalized(sObj.optJSONObject("note")),
+                        amals = amals
+                    )
+                )
+            }
+        }
+        return ProfileData(
+            id = profileId,
+            order = obj.optInt("order", 0),
+            title = parseLocalized(obj.optJSONObject("title")),
+            subtitle = parseLocalized(obj.optJSONObject("subtitle")),
+            guidelines = parseLocalized(obj.optJSONObject("guidelines")),
+            sections = sections
+        )
+    }
+
+    private fun parseAmal(obj: JSONObject, profileId: String, sectionId: String): AmalItem {
+        val presetsArr = obj.optJSONArray("counterPresets")
+        val presets = buildList {
+            if (presetsArr != null) {
+                for (i in 0 until presetsArr.length()) {
+                    val p = presetsArr.getJSONObject(i)
+                    add(CounterPreset(parseLocalized(p.optJSONObject("label")), p.optInt("target", 1)))
+                }
+            }
+        }
+        val blocksArr = obj.optJSONArray("arabicBlocks")
+        val blocks = buildList {
+            if (blocksArr != null) {
+                for (i in 0 until blocksArr.length()) {
+                    val b = blocksArr.getJSONObject(i)
+                    add(
+                        ArabicBlock(
+                            subTitle = if (b.has("subTitle")) parseLocalized(b.optJSONObject("subTitle")) else null,
+                            bismillah = b.optString("bismillah", "").takeIf { it.isNotBlank() },
+                            arabic = b.optString("arabic", ""),
+                            translation = parseLocalized(b.optJSONObject("translation")),
+                            isPoetry = b.optBoolean("isPoetry", false)
+                        )
+                    )
+                }
+            }
+        }
+        val ayahsArr = obj.optJSONArray("ayahs")
+        val ayahs = buildList {
+            if (ayahsArr != null) {
+                for (i in 0 until ayahsArr.length()) {
+                    val a = ayahsArr.getJSONObject(i)
+                    add(
+                        SurahAyah(
+                            number = a.optInt("number", i + 1),
+                            arabic = a.optString("arabic", ""),
+                            translation = parseLocalized(a.optJSONObject("translation"))
+                        )
+                    )
+                }
+            }
+        }
+        return AmalItem(
+            id = obj.getString("id"),
+            profileId = profileId,
+            sectionId = sectionId,
+            serial = obj.optString("serial", ""),
+            title = parseLocalized(obj.optJSONObject("title")),
+            countTarget = obj.optInt("countTarget", 1),
+            countLabel = parseLocalized(obj.optJSONObject("countLabel")),
+            counterPresets = presets,
+            bismillah = obj.optString("bismillah", "").takeIf { it.isNotBlank() },
+            arabicBlocks = blocks,
+            isLongSurah = obj.optBoolean("isLongSurah", false),
+            ayahs = ayahs,
+            translation = parseLocalized(obj.optJSONObject("translation")),
+            virtue = parseLocalized(obj.optJSONObject("virtue")),
+            isInfoOnly = obj.optBoolean("isInfoOnly", false),
+            isCustom = false
+        )
+    }
+
+    private fun parseLocalized(obj: JSONObject?): LocalizedText {
+        if (obj == null) return LocalizedText.Empty
+        return LocalizedText(
+            bn = obj.optString("bn", ""),
+            ur = obj.optString("ur", ""),
+            en = obj.optString("en", "")
+        )
+    }
+}
