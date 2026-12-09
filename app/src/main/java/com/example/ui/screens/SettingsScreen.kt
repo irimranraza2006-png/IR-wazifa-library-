@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -106,6 +107,7 @@ fun SettingsScreen(
     onSetCardDensity: (CardDensity) -> Unit,
     onSetDefaultShowTranslation: (Boolean) -> Unit,
     onSetDefaultShowVirtue: (Boolean) -> Unit,
+    onSetTapToTranslateQuran: (Boolean) -> Unit,
     onResetLayoutSizes: () -> Unit,
     onImportUploadedFont: (Uri) -> Unit,
     onSelectUploadedFont: (String) -> Unit,
@@ -255,6 +257,69 @@ fun SettingsScreen(
                                     .testTag("theme_system_btn")
                             )
                         }
+                    }
+                }
+            }
+
+            // 1.5 Optional Tap-to-Translate in Main 15-Line Quran Sharif (Default: OFF)
+            item(key = "section_tap_to_translate_quran") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_tap_to_translate_card"),
+                    cornerRadius = 20.dp,
+                    strongSurface = settings.tapToTranslateQuran,
+                    borderColor = if (settings.tapToTranslateQuran) {
+                        colors.primaryAccent.copy(alpha = 0.45f)
+                    } else {
+                        colors.glassBorder
+                    },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.tapToTranslateToggle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = strings.tapToTranslateHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Switch(
+                            checked = settings.tapToTranslateQuran,
+                            onCheckedChange = onSetTapToTranslateQuran,
+                            modifier = Modifier.testTag("tap_to_translate_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.primaryAccent
+                            )
+                        )
                     }
                 }
             }

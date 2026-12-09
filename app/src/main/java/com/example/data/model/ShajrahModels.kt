@@ -175,6 +175,7 @@ data class AppSettings(
     val dismissedUpdateVersionCode: Int = 0,
     val hapticEnabled: Boolean = true,
     val keepScreenAwake: Boolean = true,
+    val tapToTranslateQuran: Boolean = false,
     val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
     val lastResetStamp: String = ""
 ) {

@@ -9,7 +9,12 @@ import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
+import com.example.data.model.QuranParaTranslationBundle
+import com.example.data.model.QuranTapTranslationResult
+import com.example.data.model.QuranTranslatedAyah
+import com.example.data.model.QuranTranslationSurahMeta
 import com.example.data.model.QuranVerse
+import com.example.i18n.formatDigits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +33,7 @@ class QuranRepository(private val context: Context) {
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/content"
         private const val VERSION_URL = "$RAW_BASE_URL/version.json"
         private const val TRANSLATIONS_MANIFEST_URL = "$RAW_BASE_URL/translations/manifest.json"
+        private val PARA_FILE_REGEX = Regex("""para_(\d{2})\.json""")
     }
 
     private val stateFile = File(context.filesDir, "quran_user_state.json")
@@ -48,7 +54,11 @@ class QuranRepository(private val context: Context) {
     private val _syncedTranslationParas = MutableStateFlow<Set<Int>>(emptySet())
     val syncedTranslationParasFlow: StateFlow<Set<Int>> = _syncedTranslationParas.asStateFlow()
 
+    private val _availableTranslationSurahs = MutableStateFlow<Map<Int, IntRange>>(emptyMap())
+    val availableTranslationSurahsFlow: StateFlow<Map<Int, IntRange>> = _availableTranslationSurahs.asStateFlow()
+
     private val juzCache = mutableMapOf<Int, List<QuranVerse>>()
+    private val translationBundleCache = mutableMapOf<Int, QuranParaTranslationBundle>()
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         if (_chapters.value.isEmpty()) {
@@ -108,7 +118,7 @@ class QuranRepository(private val context: Context) {
             _juzMeta.value = jList
         }
         loadLocalUserState()
-        refreshCachedTranslationParas()
+        refreshAvailableTranslations()
     }
 
     suspend fun loadJuzVerses(juzNumber: Int): List<QuranVerse> = withContext(Dispatchers.IO) {
@@ -147,32 +157,204 @@ class QuranRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadLocalTranslationsForJuzs(juzNumbers: Collection<Int>, language: AppLanguage): Map<String, String> =
+    /**
+     * Loads a Kanz-ul-Iman translation bundle for a given Para (1..30).
+     * Checks synced GitHub files first (so remote fixes override bundled assets),
+     * then falls back to offline bundled assets/quran/translations/para_XX.json.
+     */
+    suspend fun loadTranslationBundleForPara(para: Int): QuranParaTranslationBundle? = withContext(Dispatchers.IO) {
+        if (para !in 1..30) return@withContext null
+        translationBundleCache[para]?.let { return@withContext it }
+        val raw = readTranslationParaJson(para) ?: return@withContext null
+        val parsed = runCatching { parseTranslationBundle(para, JSONObject(raw)) }.getOrNull()
+        if (parsed != null) {
+            translationBundleCache[para] = parsed
+        }
+        parsed
+    }
+
+    /**
+     * Combines all currently available Kanz-ul-Iman Para bundles that contain [surahId].
+     * Automatically grows as future Para files (2..30) are added!
+     */
+    suspend fun loadTranslationBundleForSurah(surahId: Int): QuranParaTranslationBundle? = withContext(Dispatchers.IO) {
+        val chapter = _chapters.value.firstOrNull { it.id == surahId } ?: return@withContext null
+        val matchingBundles = chapter.juzNumbers.mapNotNull { juz ->
+            loadTranslationBundleForPara(juz)
+        }
+        if (matchingBundles.isEmpty()) return@withContext null
+
+        val surahMetas = matchingBundles.flatMap { it.surahs }.filter { it.surahNumber == surahId }
+        val ayahs = matchingBundles.flatMap { it.ayahs }.filter { it.surahNumber == surahId }
+        if (ayahs.isEmpty()) return@withContext null
+
+        val firstMeta = surahMetas.firstOrNull()
+        val sortedAyahs = ayahs.sortedBy { it.ayahNumber }
+        val minAyah = sortedAyahs.first().ayahNumber
+        val maxAyah = sortedAyahs.last().ayahNumber
+        val isComplete = sortedAyahs.size >= chapter.ayahCount && minAyah == 1 && maxAyah == chapter.ayahCount
+        val dynamicMeta = LocalizedText(
+            bn = buildString {
+                append(if (chapter.isMakki) "মক্কী" else "মাদানী")
+                append(" | আয়াত: ")
+                if (isComplete) {
+                    append(formatDigits(chapter.ayahCount, AppLanguage.BANGLA))
+                } else {
+                    append("${formatDigits(minAyah, AppLanguage.BANGLA)}–${formatDigits(maxAyah, AppLanguage.BANGLA)} / ${formatDigits(chapter.ayahCount, AppLanguage.BANGLA)}")
+                }
+            },
+            ur = buildString {
+                append(if (chapter.isMakki) "مکی" else "مدنی")
+                append(" | آیات: ")
+                if (isComplete) {
+                    append(formatDigits(chapter.ayahCount, AppLanguage.URDU))
+                } else {
+                    append("${formatDigits(minAyah, AppLanguage.URDU)}–${formatDigits(maxAyah, AppLanguage.URDU)} / ${formatDigits(chapter.ayahCount, AppLanguage.URDU)}")
+                }
+            },
+            en = buildString {
+                append(if (chapter.isMakki) "Makki" else "Madani")
+                append(" | Verses: ")
+                if (isComplete) {
+                    append(chapter.ayahCount)
+                } else {
+                    append("$minAyah–$maxAyah / ${chapter.ayahCount}")
+                }
+            }
+        )
+        val mergedMeta = (firstMeta ?: QuranTranslationSurahMeta(
+            surahNumber = surahId,
+            headerTitle = LocalizedText(
+                bn = chapter.banglaName,
+                ur = chapter.urduName,
+                en = chapter.englishName
+            ),
+            headerMeta = dynamicMeta,
+            bismillahArabic = "",
+            bismillahTranslation = LocalizedText.Empty,
+            shanENuzul = LocalizedText.Empty
+        )).copy(headerMeta = dynamicMeta)
+
+        QuranParaTranslationBundle(
+            para = chapter.startJuz,
+            source = matchingBundles.first().source,
+            surahs = listOf(mergedMeta),
+            ayahs = sortedAyahs
+        )
+    }
+
+    /**
+     * Looks up Kanz-ul-Iman translation + Shan-e-Nuzul for a tapped Ayah in the main 15-line Quran Sharif.
+     * Cleanly handles Surah Al-Fatihah's Hanafi/Indo-Pak verse numbering vs standard 7-ayah Mushaf numbering.
+     */
+    suspend fun lookupTapTranslation(verse: QuranVerse, language: AppLanguage): QuranTapTranslationResult =
         withContext(Dispatchers.IO) {
-            val map = mutableMapOf<String, String>()
-            for (j in juzNumbers.distinct()) {
-                val file = File(translationsDir, "para_%02d.json".format(j))
-                if (!file.exists()) continue
-                runCatching {
-                    val obj = JSONObject(file.readText(Charsets.UTF_8))
-                    val versesObj = obj.optJSONObject("verses") ?: obj
-                    val keys = versesObj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val entry = versesObj.opt(key)
-                        when (entry) {
-                            is JSONObject -> {
-                                val text = entry.optString(language.code, "")
-                                    .ifBlank { entry.optString("bn", "") }
-                                    .ifBlank { entry.optString("en", "") }
-                                if (text.isNotBlank()) map[key] = text
-                            }
-                            is String -> if (entry.isNotBlank()) map[key] = entry
-                        }
+            val bundle = loadTranslationBundleForPara(verse.juzNumber)
+                ?: return@withContext QuranTapTranslationResult(
+                    surahNumber = verse.surahNumber,
+                    ayahNumber = verse.ayahNumber,
+                    juzNumber = verse.juzNumber,
+                    arabicText = verse.textIndoPak,
+                    translationText = null,
+                    shanENuzulText = null,
+                    sourceLabel = "",
+                    isAvailable = false
+                )
+
+            val sourceLabel = bundle.source.get(language)
+            if (verse.surahNumber == 1) {
+                val fatihahMeta = bundle.surahs.firstOrNull { it.surahNumber == 1 }
+                val ayahsByNum = bundle.ayahs.filter { it.surahNumber == 1 }.associateBy { it.ayahNumber }
+                return@withContext when (verse.ayahNumber) {
+                    1 -> QuranTapTranslationResult(
+                        surahNumber = 1,
+                        ayahNumber = 1,
+                        juzNumber = 1,
+                        arabicText = fatihahMeta?.bismillahArabic?.ifBlank { verse.textIndoPak } ?: verse.textIndoPak,
+                        translationText = fatihahMeta?.bismillahTranslation?.get(language)?.takeIf { it.isNotBlank() },
+                        shanENuzulText = fatihahMeta?.shanENuzul?.get(language)?.takeIf { it.isNotBlank() },
+                        sourceLabel = sourceLabel,
+                        isAvailable = true
+                    )
+                    in 2..6 -> {
+                        val ki = ayahsByNum[verse.ayahNumber - 1]
+                        QuranTapTranslationResult(
+                            surahNumber = 1,
+                            ayahNumber = verse.ayahNumber,
+                            juzNumber = 1,
+                            arabicText = ki?.arabic?.ifBlank { verse.textIndoPak } ?: verse.textIndoPak,
+                            translationText = ki?.translation?.get(language)?.takeIf { it.isNotBlank() },
+                            shanENuzulText = ki?.shanENuzul?.get(language)?.takeIf { it.isNotBlank() },
+                            sourceLabel = sourceLabel,
+                            isAvailable = ki != null
+                        )
+                    }
+                    else -> {
+                        // Ayah 7 in 15-line Mushaf combines Kanz-ul-Iman [1:6] and [1:7]
+                        val a6 = ayahsByNum[6]
+                        val a7 = ayahsByNum[7]
+                        val combinedTr = listOfNotNull(
+                            a6?.translation?.get(language)?.takeIf { it.isNotBlank() },
+                            a7?.translation?.get(language)?.takeIf { it.isNotBlank() }
+                        ).joinToString(" ")
+                        val shan = listOfNotNull(
+                            a6?.shanENuzul?.get(language)?.takeIf { it.isNotBlank() },
+                            a7?.shanENuzul?.get(language)?.takeIf { it.isNotBlank() }
+                        ).joinToString("\n")
+                        QuranTapTranslationResult(
+                            surahNumber = 1,
+                            ayahNumber = verse.ayahNumber,
+                            juzNumber = 1,
+                            arabicText = verse.textIndoPak,
+                            translationText = combinedTr.takeIf { it.isNotBlank() },
+                            shanENuzulText = shan.takeIf { it.isNotBlank() },
+                            sourceLabel = sourceLabel,
+                            isAvailable = combinedTr.isNotBlank()
+                        )
                     }
                 }
             }
-            map
+
+            // Surahs 2..114 match 1:1 by surah:ayah key (with adjacent-Para fallback for Juz boundary verses like 3:92)
+            var matchedBundle = bundle
+            var match = bundle.ayahs.firstOrNull {
+                it.surahNumber == verse.surahNumber && it.ayahNumber == verse.ayahNumber
+            }
+            if (match == null) {
+                for (adjPara in listOf(verse.juzNumber + 1, verse.juzNumber - 1)) {
+                    val adjBundle = loadTranslationBundleForPara(adjPara) ?: continue
+                    val adjMatch = adjBundle.ayahs.firstOrNull {
+                        it.surahNumber == verse.surahNumber && it.ayahNumber == verse.ayahNumber
+                    }
+                    if (adjMatch != null) {
+                        matchedBundle = adjBundle
+                        match = adjMatch
+                        break
+                    }
+                }
+            }
+            if (match == null) {
+                return@withContext QuranTapTranslationResult(
+                    surahNumber = verse.surahNumber,
+                    ayahNumber = verse.ayahNumber,
+                    juzNumber = verse.juzNumber,
+                    arabicText = verse.textIndoPak,
+                    translationText = null,
+                    shanENuzulText = null,
+                    sourceLabel = sourceLabel,
+                    isAvailable = false
+                )
+            }
+            QuranTapTranslationResult(
+                surahNumber = verse.surahNumber,
+                ayahNumber = verse.ayahNumber,
+                juzNumber = matchedBundle.para,
+                arabicText = match.arabic.ifBlank { verse.textIndoPak },
+                translationText = match.translation.get(language).takeIf { it.isNotBlank() },
+                shanENuzulText = match.shanENuzul.get(language).takeIf { it.isNotBlank() },
+                sourceLabel = matchedBundle.source.get(language).ifBlank { sourceLabel },
+                isAvailable = true
+            )
         }
 
     suspend fun saveLastRead(lastRead: QuranLastRead) = withContext(Dispatchers.IO) {
@@ -244,6 +426,7 @@ class QuranRepository(private val context: Context) {
             val raw = fetchUrlText(TRANSLATIONS_MANIFEST_URL) ?: return@runCatching 0
             val root = JSONObject(raw)
             val parasArr = root.optJSONArray("availableParas") ?: return@runCatching 0
+            val existingBefore = _syncedTranslationParas.value
             var newlySynced = 0
             for (i in 0 until parasArr.length()) {
                 val paraNum = parasArr.optInt(i, -1)
@@ -254,19 +437,115 @@ class QuranRepository(private val context: Context) {
                 JSONObject(paraJson)
                 val dest = File(translationsDir, "para_%02d.json".format(paraNum))
                 dest.writeText(paraJson, Charsets.UTF_8)
-                newlySynced++
+                translationBundleCache.remove(paraNum)
+                if (paraNum !in existingBefore) newlySynced++
             }
-            refreshCachedTranslationParas()
+            refreshAvailableTranslations()
             newlySynced
         }.getOrDefault(0)
     }
 
-    private fun refreshCachedTranslationParas() {
-        val files = translationsDir.listFiles().orEmpty()
-        val found = files.mapNotNull { file ->
-            Regex("""para_(\d{2})\.json""").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
-        }.toSet()
-        _syncedTranslationParas.value = found
+    private fun readTranslationParaJson(para: Int): String? {
+        val fileName = "para_%02d.json".format(para)
+        val syncedFile = File(translationsDir, fileName)
+        if (syncedFile.exists()) {
+            return runCatching { syncedFile.readText(Charsets.UTF_8) }.getOrNull()
+        }
+        return runCatching {
+            context.assets.open("quran/translations/$fileName")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+    }
+
+    private fun parseTranslationBundle(para: Int, root: JSONObject): QuranParaTranslationBundle {
+        val sourceObj = root.optJSONObject("source")
+        val source = parseLocalized(sourceObj)
+
+        val surahArr = root.optJSONArray("surahs")
+        val surahs = buildList {
+            if (surahArr != null) {
+                for (i in 0 until surahArr.length()) {
+                    val o = surahArr.getJSONObject(i)
+                    add(
+                        QuranTranslationSurahMeta(
+                            surahNumber = o.getInt("surah"),
+                            headerTitle = parseLocalized(o.optJSONObject("headerTitle")),
+                            headerMeta = parseLocalized(o.optJSONObject("headerMeta")),
+                            bismillahArabic = o.optString("bismillahArabic", ""),
+                            bismillahTranslation = parseLocalized(o.optJSONObject("bismillahTranslation")),
+                            shanENuzul = parseLocalized(o.optJSONObject("shanENuzul"))
+                        )
+                    )
+                }
+            }
+        }
+
+        val ayahArr = root.optJSONArray("ayahs")
+        val ayahs = buildList {
+            if (ayahArr != null) {
+                for (i in 0 until ayahArr.length()) {
+                    val o = ayahArr.getJSONObject(i)
+                    add(
+                        QuranTranslatedAyah(
+                            key = o.getString("k"),
+                            surahNumber = o.getInt("s"),
+                            ayahNumber = o.getInt("a"),
+                            arabic = o.optString("ar", ""),
+                            translation = parseLocalized(o.optJSONObject("tr")),
+                            shanENuzul = parseLocalized(o.optJSONObject("sn"))
+                        )
+                    )
+                }
+            }
+        }
+
+        return QuranParaTranslationBundle(
+            para = root.optInt("para", para),
+            source = source,
+            surahs = surahs,
+            ayahs = ayahs
+        )
+    }
+
+    private fun parseLocalized(obj: JSONObject?): LocalizedText {
+        if (obj == null) return LocalizedText.Empty
+        return LocalizedText(
+            bn = obj.optString("bn", ""),
+            ur = obj.optString("ur", ""),
+            en = obj.optString("en", "")
+        )
+    }
+
+    private suspend fun refreshAvailableTranslations() {
+        val bundled = runCatching {
+            context.assets.list("quran/translations").orEmpty()
+                .mapNotNull { PARA_FILE_REGEX.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+                .toSet()
+        }.getOrDefault(emptySet())
+
+        val synced = translationsDir.listFiles().orEmpty()
+            .mapNotNull { PARA_FILE_REGEX.matchEntire(it.name)?.groupValues?.get(1)?.toIntOrNull() }
+            .toSet()
+
+        val allParas = (bundled + synced).toSortedSet()
+        _syncedTranslationParas.value = allParas
+
+        // Build Surah -> available Ayah range map so "By Surah" tab automatically unlocks Surahs!
+        val surahBounds = mutableMapOf<Int, Pair<Int, Int>>()
+        for (p in allParas) {
+            val bundle = loadTranslationBundleForPara(p) ?: continue
+            for (ayah in bundle.ayahs) {
+                val existing = surahBounds[ayah.surahNumber]
+                if (existing == null) {
+                    surahBounds[ayah.surahNumber] = ayah.ayahNumber to ayah.ayahNumber
+                } else {
+                    surahBounds[ayah.surahNumber] =
+                        minOf(existing.first, ayah.ayahNumber) to maxOf(existing.second, ayah.ayahNumber)
+                }
+            }
+        }
+        _availableTranslationSurahs.value = surahBounds.mapValues { (_, pair) -> pair.first..pair.second }
     }
 
     private fun fetchUrlText(urlString: String): String? {

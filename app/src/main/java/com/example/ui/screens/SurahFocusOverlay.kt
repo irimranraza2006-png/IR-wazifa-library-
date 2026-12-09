@@ -65,8 +65,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalItem
 import com.example.i18n.formatDigits
+import com.example.ui.components.ArabicAyahWithCircleMarker
+import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.QuranAyahMedallion
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -147,11 +150,10 @@ fun SurahFocusOverlay(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
+                                    IslamicRichText(
                                         text = amal.title.get(language),
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = colors.titleText,
-                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -297,32 +299,22 @@ fun SurahFocusOverlay(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f))
-                                            .border(1.dp, colors.primaryAccent.copy(alpha = 0.45f), CircleShape)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = "${strings.ayahLabel} ${formatDigits(ayah.number, language)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.primaryAccent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    QuranAyahMedallion(
+                                        numberText = formatDigits(ayah.number, language),
+                                        size = 34.dp
+                                    )
                                 }
 
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = ayah.arabic,
-                                        fontFamily = fonts.arabic,
-                                        fontSize = (settings.arabicFontSizeSp + 2f).sp,
-                                        lineHeight = ((settings.arabicFontSizeSp + 2f) * settings.arabicLineHeightMultiplier).sp,
-                                        color = colors.titleText,
+                                    ArabicAyahWithCircleMarker(
+                                        arabicText = ayah.arabic,
+                                        ayahNumber = ayah.number,
+                                        fontSizeSp = settings.arabicFontSizeSp + 2f,
+                                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                        textColor = colors.titleText,
                                         textAlign = TextAlign.Start,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -331,10 +323,12 @@ fun SurahFocusOverlay(
                                 if (showTranslations) {
                                     val tr = ayah.translation.get(language)
                                     if (tr.isNotBlank()) {
-                                        Text(
+                                        IslamicRichText(
                                             text = tr,
-                                            fontSize = settings.bodyFontSizeSp.sp,
-                                            lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = settings.bodyFontSizeSp.sp,
+                                                lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                            ),
                                             color = colors.bodyText,
                                             modifier = Modifier.fillMaxWidth()
                                         )

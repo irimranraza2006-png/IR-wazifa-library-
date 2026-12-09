@@ -1,28 +1,34 @@
-# Daily Para Translation Sync Format
+# Modular Kanz-ul-Iman Para Translation Format
 
-To publish a new Para's translation (Bangla, Urdu, English) so all installed apps automatically download and cache it offline (no APK reinstall needed):
+To add future Paras (`para_02.json` .. `para_30.json`) so they automatically unlock in **Read with Translation (By Para & By Surah)** and **Tap-to-Translate**:
 
-1. Create `content/translations/para_01.json` (up to `para_30.json`):
+1. Place `para_XX.json` in `content/translations/` (and optionally `app/src/main/assets/quran/translations/` for bundled offline builds) using this modular structure:
 ```json
 {
-  "para": 1,
-  "bn": {
-    "1:1": "পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে শুরু করছি।",
-    "1:2": "সমস্ত প্রশংসা আল্লাহর জন্য, যিনি জগতসমূহের প্রতিপালক।"
+  "para": 2,
+  "source": {
+    "bn": "কানযুল ঈমান (আ'লা হযরত ইমাম আহমদ রেযা খান রহ.)",
+    "ur": "کنز الایمان (اعلیٰ حضرت امام احمد رضا خان رحمۃ اللہ علیہ)",
+    "en": "Kanz-ul-Iman (Imam Ahmad Raza Khan)"
   },
-  "ur": {
-    "1:1": "اللہ کے نام سے شروع جو نہایت مہربان رحم والا ہے۔"
-  },
-  "en": {
-    "1:1": "In the name of Allah, the Entirely Merciful, the Especially Merciful."
-  }
+  "surahs": [],
+  "ayahs": [
+    {
+      "k": "2:142",
+      "s": 2,
+      "a": 142,
+      "ar": "سَیَقُوْلُ السُّفَهَآءُ...",
+      "tr": { "bn": "...", "ur": "...", "en": "..." },
+      "sn": { "bn": "", "ur": "", "en": "" }
+    }
+  ]
 }
 ```
 2. Add the Para number to `content/translations/manifest.json`:
 ```json
 {
-  "version": 2,
-  "availableParas": [1]
+  "version": 3,
+  "availableParas": [1, 2]
 }
 ```
-3. Commit and push to `main`. Users' apps will sync the new Para automatically when online!
+3. Push to `main`. The app automatically unlocks the newly added Para and its Surahs!

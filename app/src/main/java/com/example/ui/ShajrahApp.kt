@@ -65,6 +65,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileDetailScreen
 import com.example.ui.screens.QuranHomeScreen
 import com.example.ui.screens.QuranReaderScreen
+import com.example.ui.screens.QuranTranslationReaderScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SurahFocusOverlay
 import com.example.ui.theme.LocalAppSettings
@@ -173,17 +174,35 @@ fun ShajrahApp(
                         }
 
                         is ScreenDestination.QuranReader -> {
-                            QuranReaderScreen(
-                                request = target.request,
-                                chapters = uiState.quran.chapters,
-                                bookmarks = uiState.quran.bookmarks,
-                                onLoadVerses = viewModel::loadQuranVerses,
-                                onLoadTranslations = viewModel::loadTranslationsForVerses,
-                                onSaveLastRead = viewModel::saveQuranLastRead,
-                                onToggleBookmark = viewModel::toggleQuranBookmark,
-                                onStepArabicSize = viewModel::stepArabicFontSize,
-                                onClose = viewModel::closeQuranReader
-                            )
+                            if (target.request.withTranslation) {
+                                QuranTranslationReaderScreen(
+                                    request = target.request,
+                                    chapters = uiState.quran.chapters,
+                                    juzList = uiState.quran.juzList,
+                                    onLoadBundle = viewModel::loadQuranTranslationBundle,
+                                    onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onClose = viewModel::closeQuranReader
+                                )
+                            } else {
+                                QuranReaderScreen(
+                                    request = target.request,
+                                    chapters = uiState.quran.chapters,
+                                    bookmarks = uiState.quran.bookmarks,
+                                    onLoadVerses = viewModel::loadQuranVerses,
+                                    onLookupTapTranslation = viewModel::lookupTapTranslation,
+                                    onOpenTranslationMode = {
+                                        if (target.request.mode == "surah") {
+                                            viewModel.openQuranSurah(target.request.targetId, withTranslation = true)
+                                        } else {
+                                            viewModel.openQuranJuz(target.request.targetId, withTranslation = true)
+                                        }
+                                    },
+                                    onSaveLastRead = viewModel::saveQuranLastRead,
+                                    onToggleBookmark = viewModel::toggleQuranBookmark,
+                                    onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onClose = viewModel::closeQuranReader
+                                )
+                            }
                         }
 
                         is ScreenDestination.ProfileDetail -> {
@@ -242,6 +261,7 @@ fun ShajrahApp(
                                         onSetCardDensity = viewModel::setCardDensity,
                                         onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
                                         onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
+                                        onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
                                         onResetLayoutSizes = viewModel::resetLayoutSizes,
                                         onImportUploadedFont = viewModel::importUploadedFont,
                                         onSelectUploadedFont = viewModel::selectUploadedFont,

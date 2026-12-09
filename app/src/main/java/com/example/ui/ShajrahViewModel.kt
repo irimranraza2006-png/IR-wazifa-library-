@@ -20,7 +20,9 @@ import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
+import com.example.data.model.QuranParaTranslationBundle
 import com.example.data.model.QuranReaderRequest
+import com.example.data.model.QuranTapTranslationResult
 import com.example.data.model.QuranVerse
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.ShajrahRepository
@@ -50,6 +52,7 @@ data class QuranUiState(
     val lastRead: QuranLastRead? = null,
     val bookmarks: List<QuranBookmark> = emptyList(),
     val syncedTranslationParas: Set<Int> = emptySet(),
+    val availableTranslationSurahs: Map<Int, IntRange> = emptyMap(),
     val isSyncingTranslations: Boolean = false
 )
 
@@ -107,19 +110,28 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
-    private val quranStateFlow = combine(
+    private val quranMetaAndStateFlow = combine(
         quranRepository.chaptersFlow,
         quranRepository.juzMetaFlow,
         quranRepository.lastReadFlow,
-        quranRepository.bookmarksFlow,
-        quranRepository.syncedTranslationParasFlow
-    ) { chapters, juzs, lastRead, bookmarks, syncedParas ->
+        quranRepository.bookmarksFlow
+    ) { chapters, juzs, lastRead, bookmarks ->
         QuranUiState(
             chapters = chapters,
             juzList = juzs,
             lastRead = lastRead,
-            bookmarks = bookmarks,
-            syncedTranslationParas = syncedParas
+            bookmarks = bookmarks
+        )
+    }
+
+    private val quranStateFlow = combine(
+        quranMetaAndStateFlow,
+        quranRepository.syncedTranslationParasFlow,
+        quranRepository.availableTranslationSurahsFlow
+    ) { base, syncedParas, availableSurahs ->
+        base.copy(
+            syncedTranslationParas = syncedParas,
+            availableTranslationSurahs = availableSurahs
         )
     }
 
@@ -271,9 +283,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    suspend fun loadTranslationsForVerses(verses: List<QuranVerse>, language: AppLanguage): Map<String, String> {
-        val juzs = verses.map { it.juzNumber }.distinct()
-        return quranRepository.loadLocalTranslationsForJuzs(juzs, language)
+    suspend fun loadQuranTranslationBundle(request: QuranReaderRequest): QuranParaTranslationBundle? {
+        return if (request.mode == "surah") {
+            quranRepository.loadTranslationBundleForSurah(request.targetId)
+        } else {
+            quranRepository.loadTranslationBundleForPara(request.targetId)
+        }
+    }
+
+    suspend fun lookupTapTranslation(verse: QuranVerse, language: AppLanguage): QuranTapTranslationResult {
+        return quranRepository.lookupTapTranslation(verse, language)
     }
 
     fun saveQuranLastRead(lastRead: QuranLastRead) {
@@ -466,6 +485,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setKeepScreenAwake(enabled: Boolean) {
         viewModelScope.launch { repository.settingsStore.updateKeepScreenAwake(enabled) }
+    }
+
+    fun setTapToTranslateQuran(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateTapToTranslateQuran(enabled) }
     }
 
     fun setDailyResetMode(mode: DailyResetMode) {

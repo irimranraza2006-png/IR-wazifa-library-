@@ -57,6 +57,42 @@ data class QuranVerse(
     val textIndoPak: String
 )
 
+data class QuranTranslationSurahMeta(
+    val surahNumber: Int,
+    val headerTitle: LocalizedText,
+    val headerMeta: LocalizedText,
+    val bismillahArabic: String,
+    val bismillahTranslation: LocalizedText,
+    val shanENuzul: LocalizedText
+)
+
+data class QuranTranslatedAyah(
+    val key: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val arabic: String,
+    val translation: LocalizedText,
+    val shanENuzul: LocalizedText
+)
+
+data class QuranParaTranslationBundle(
+    val para: Int,
+    val source: LocalizedText,
+    val surahs: List<QuranTranslationSurahMeta>,
+    val ayahs: List<QuranTranslatedAyah>
+)
+
+data class QuranTapTranslationResult(
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val juzNumber: Int,
+    val arabicText: String,
+    val translationText: String?,
+    val shanENuzulText: String?,
+    val sourceLabel: String,
+    val isAvailable: Boolean
+)
+
 data class QuranLastRead(
     val mode: String, // "juz" or "surah"
     val targetId: Int, // juz 1..30 or surah 1..114

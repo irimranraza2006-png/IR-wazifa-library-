@@ -77,9 +77,11 @@ import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
 import com.example.data.model.ProfileData
 import com.example.i18n.formatDigits
+import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.ConfirmDeleteAmalDialog
 import com.example.ui.components.CustomAmalDialog
 import com.example.ui.components.GlassPillButton
+import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
@@ -324,10 +326,12 @@ fun ProfileDetailScreen(
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut()
                             ) {
-                                Text(
+                                IslamicRichText(
                                     text = guideText,
-                                    fontSize = settings.bodyFontSizeSp.sp,
-                                    lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = settings.bodyFontSizeSp.sp,
+                                        lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                    ),
                                     color = colors.bodyText
                                 )
                             }
@@ -352,16 +356,15 @@ fun ProfileDetailScreen(
                                     .background(colors.primaryAccent)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
+                            IslamicRichText(
                                 text = section.title.get(language),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colors.titleText
                             )
                         }
                         val note = section.note.get(language)
                         if (note.isNotBlank()) {
-                            Text(
+                            IslamicRichText(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText,
@@ -521,11 +524,10 @@ private fun AmalGlassCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        IslamicRichText(
                             text = amal.title.get(language),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.titleText
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -625,11 +627,10 @@ private fun AmalGlassCard(
                         ) {
                             val sub = block.subTitle?.get(language)
                             if (!sub.isNullOrBlank()) {
-                                Text(
+                                IslamicRichText(
                                     text = sub,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.primaryAccent
                                 )
                             }
                             if (!block.bismillah.isNullOrBlank()) {
@@ -660,10 +661,12 @@ private fun AmalGlassCard(
                             }
                             if (showTranslation && block.translation.get(language).isNotBlank()) {
                                 HorizontalDivider(color = colors.glassBorder)
-                                Text(
+                                IslamicRichText(
                                     text = block.translation.get(language),
-                                    fontSize = settings.bodyFontSizeSp.sp,
-                                    lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = settings.bodyFontSizeSp.sp,
+                                        lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                    ),
                                     color = colors.bodyText,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -767,12 +770,12 @@ private fun AmalGlassCard(
                                         horizontalArrangement = Arrangement.End
                                     ) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            Text(
-                                                text = "${ayah.arabic} ﴿${formatDigits(ayah.number, language)}﴾",
-                                                fontFamily = fonts.arabic,
-                                                fontSize = settings.arabicFontSizeSp.sp,
-                                                lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
-                                                color = colors.titleText,
+                                            ArabicAyahWithCircleMarker(
+                                                arabicText = ayah.arabic,
+                                                ayahNumber = ayah.number,
+                                                fontSizeSp = settings.arabicFontSizeSp,
+                                                lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                                textColor = colors.titleText,
                                                 textAlign = TextAlign.Start,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
@@ -781,10 +784,12 @@ private fun AmalGlassCard(
                                     if (showTranslation) {
                                         val tr = ayah.translation.get(language)
                                         if (tr.isNotBlank()) {
-                                            Text(
+                                            IslamicRichText(
                                                 text = "${formatDigits(ayah.number, language)}. $tr",
-                                                fontSize = settings.bodyFontSizeSp.sp,
-                                                lineHeight = (settings.bodyFontSizeSp * 1.55f).sp,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = settings.bodyFontSizeSp.sp,
+                                                    lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                                ),
                                                 color = colors.bodyText,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
@@ -926,10 +931,12 @@ private fun AmalGlassCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
+                    IslamicRichText(
                         text = translationText,
-                        fontSize = settings.bodyFontSizeSp.sp,
-                        lineHeight = (settings.bodyFontSizeSp * 1.6f).sp,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = settings.bodyFontSizeSp.sp,
+                            lineHeight = (settings.bodyFontSizeSp * 1.6f).sp
+                        ),
                         color = colors.bodyText
                     )
                 }
@@ -956,10 +963,12 @@ private fun AmalGlassCard(
                         color = colors.doneAccent,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
+                    IslamicRichText(
                         text = virtueText,
-                        fontSize = settings.bodyFontSizeSp.sp,
-                        lineHeight = (settings.bodyFontSizeSp * 1.6f).sp,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = settings.bodyFontSizeSp.sp,
+                            lineHeight = (settings.bodyFontSizeSp * 1.6f).sp
+                        ),
                         color = colors.bodyText
                     )
                 }

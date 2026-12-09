@@ -60,6 +60,7 @@ class SettingsStore(private val context: Context) {
         val DISMISSED_UPDATE_CODE = intPreferencesKey("dismissed_update_code")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val KEEP_SCREEN_AWAKE = booleanPreferencesKey("keep_screen_awake")
+        val TAP_TO_TRANSLATE_QURAN = booleanPreferencesKey("tap_to_translate_quran")
         val DAILY_RESET_MODE = stringPreferencesKey("daily_reset_mode")
         val LAST_RESET_STAMP = stringPreferencesKey("last_reset_stamp")
     }
@@ -93,6 +94,7 @@ class SettingsStore(private val context: Context) {
             dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_CODE] ?: 0,
             hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
             keepScreenAwake = prefs[Keys.KEEP_SCREEN_AWAKE] ?: true,
+            tapToTranslateQuran = prefs[Keys.TAP_TO_TRANSLATE_QURAN] ?: false,
             dailyResetMode = DailyResetMode.fromKey(prefs[Keys.DAILY_RESET_MODE]),
             lastResetStamp = prefs[Keys.LAST_RESET_STAMP] ?: ""
         )
@@ -229,6 +231,10 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.KEEP_SCREEN_AWAKE] = enabled }
     }
 
+    suspend fun updateTapToTranslateQuran(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.TAP_TO_TRANSLATE_QURAN] = enabled }
+    }
+
     suspend fun updateDailyResetMode(mode: DailyResetMode) {
         context.shajrahDataStore.edit { it[Keys.DAILY_RESET_MODE] = mode.key }
     }
@@ -251,6 +257,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.DEFAULT_SHOW_VIRTUE] = settings.defaultShowVirtue
             it[Keys.HAPTIC_ENABLED] = settings.hapticEnabled
             it[Keys.KEEP_SCREEN_AWAKE] = settings.keepScreenAwake
+            it[Keys.TAP_TO_TRANSLATE_QURAN] = settings.tapToTranslateQuran
             it[Keys.DAILY_RESET_MODE] = settings.dailyResetMode.key
             if (settings.arabicFontKey != "custom") it[Keys.ARABIC_FONT_KEY] = settings.arabicFontKey
             if (settings.banglaFontKey != "custom") it[Keys.BANGLA_FONT_KEY] = settings.banglaFontKey

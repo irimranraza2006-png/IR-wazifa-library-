@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,19 +24,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,7 +57,9 @@ import com.example.data.model.QuranLastRead
 import com.example.i18n.formatDigits
 import com.example.ui.QuranUiState
 import com.example.ui.components.GlassPillButton
+import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -72,7 +73,7 @@ fun QuranHomeScreen(
     onOpenLastRead: (QuranLastRead) -> Unit,
     onOpenBookmark: (QuranBookmark) -> Unit,
     onRemoveBookmark: (String) -> Unit,
-    onSyncTranslations: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSyncTranslations: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -81,8 +82,11 @@ fun QuranHomeScreen(
     val fonts = LocalAppFonts.current
     val lang = settings.language
 
-    // 0 = Para (1-30), 1 = Surah (1-114), 2 = Translation
+    // 0 = Para (1-30), 1 = Surah (1-114), 2 = Read with Translation (Kanz-ul-Iman)
     var selectedMode by rememberSaveable { mutableIntStateOf(0) }
+    // Inside Translation tab: 0 = By Para (1-30), 1 = By Surah (1-114)
+    var translationSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var comingSoonTargetTitle by remember { mutableStateOf<String?>(null) }
 
     val chapterById = remember(quran.chapters) {
         quran.chapters.associateBy { it.id }
@@ -151,8 +155,16 @@ fun QuranHomeScreen(
             if (quran.lastRead != null) {
                 item(key = "quran_last_read") {
                     val last = quran.lastRead
-                    val surahName = chapterById[last.surahNumber]?.localizedName(lang)
-                        ?: "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}"
+                    val lastChapter = chapterById[last.surahNumber]
+                    val surahName = if (lastChapter != null) {
+                        formatSurahLabelWithoutTransliteration(
+                            chapter = lastChapter,
+                            lang = lang,
+                            formattedNumber = formatDigits(lastChapter.id, lang)
+                        )
+                    } else {
+                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}"
+                    }
                     LiquidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,11 +202,10 @@ fun QuranHomeScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(
+                                IslamicRichText(
                                     text = surahName,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.titleText,
-                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -203,6 +214,17 @@ fun QuranHomeScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.mutedText
                                 )
+                            }
+                            if (lastChapter != null) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = lastChapter.arabicName,
+                                        fontFamily = fonts.arabic,
+                                        fontSize = 18.sp,
+                                        color = colors.primaryAccent,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -223,8 +245,16 @@ fun QuranHomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(quran.bookmarks, key = { it.id }) { bm ->
-                                val surahName = chapterById[bm.surahNumber]?.localizedName(lang)
-                                    ?: "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}"
+                                val bmChapter = chapterById[bm.surahNumber]
+                                val surahName = if (bmChapter != null) {
+                                    formatSurahLabelWithoutTransliteration(
+                                        chapter = bmChapter,
+                                        lang = lang,
+                                        formattedNumber = formatDigits(bmChapter.id, lang)
+                                    )
+                                } else {
+                                    "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}"
+                                }
                                 Surface(
                                     onClick = { onOpenBookmark(bm) },
                                     shape = RoundedCornerShape(16.dp),
@@ -244,11 +274,10 @@ fun QuranHomeScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Column {
-                                            Text(
+                                            IslamicRichText(
                                                 text = surahName,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colors.titleText,
-                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1
                                             )
                                             Text(
@@ -365,106 +394,128 @@ fun QuranHomeScreen(
                 }
 
                 else -> {
-                    item(key = "translation_coming_soon_banner") {
-                        LiquidGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("quran_translation_banner"),
-                            cornerRadius = 22.dp,
-                            strongSurface = true,
-                            borderColor = colors.primaryAccent.copy(alpha = 0.45f)
+                    // 2 Sub-Tabs: By Para | By Surah (clean directly without redundant info banner)
+                    item(key = "translation_sub_tabs") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Translate,
-                                            contentDescription = strings.quranTabTranslation,
-                                            tint = colors.primaryAccent,
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = strings.quranComingSoonTitle,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        if (quran.syncedTranslationParas.isNotEmpty()) {
-                                            Text(
-                                                text = "${formatDigits(quran.syncedTranslationParas.size, lang)} / ${formatDigits(30, lang)} ${strings.quranParaPrefix}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.doneAccent,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
+                            GlassPillButton(
+                                onClick = { translationSubTab = 0 },
+                                selected = translationSubTab == 0,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_tr_subtab_para"),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
                                 Text(
-                                    text = strings.quranComingSoonBody,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.bodyText
+                                    text = strings.quranByParaTab,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (translationSubTab == 0) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (translationSubTab == 0) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
-                                GlassPillButton(
-                                    onClick = onSyncTranslations,
-                                    selected = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("quran_sync_translations_btn")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (quran.isSyncingTranslations) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                strokeWidth = 2.dp,
-                                                color = colors.primaryAccent
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Filled.CloudDownload,
-                                                contentDescription = null,
-                                                tint = colors.primaryAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = strings.quranSyncTranslationsBtn,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = colors.primaryAccent,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
+                            }
+                            GlassPillButton(
+                                onClick = { translationSubTab = 1 },
+                                selected = translationSubTab == 1,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_tr_subtab_surah"),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = strings.quranBySurahTab,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (translationSubTab == 1) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (translationSubTab == 1) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
                             }
                         }
                     }
 
-                    items(quran.juzList, key = { "tr_juz_${it.juz}" }) { juzMeta ->
-                        val isSynced = juzMeta.juz in quran.syncedTranslationParas
-                        TranslationJuzCard(
-                            juzMeta = juzMeta,
-                            isSynced = isSynced,
-                            onClick = { onOpenJuz(juzMeta.juz, true) }
-                        )
+                    if (translationSubTab == 0) {
+                        items(quran.juzList, key = { "tr_juz_${it.juz}" }) { juzMeta ->
+                            val isAvailable = juzMeta.juz in quran.syncedTranslationParas
+                            TranslationJuzCard(
+                                juzMeta = juzMeta,
+                                isAvailable = isAvailable,
+                                arabicFont = fonts.arabic,
+                                onClick = {
+                                    if (isAvailable) {
+                                        onOpenJuz(juzMeta.juz, true)
+                                    } else {
+                                        comingSoonTargetTitle = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)} • ${juzMeta.arabicName}"
+                                    }
+                                }
+                            )
+                        }
+                    } else {
+                        items(quran.chapters, key = { "tr_surah_${it.id}" }) { chapter ->
+                            val availRange = quran.availableTranslationSurahs[chapter.id]
+                            TranslationSurahCard(
+                                chapter = chapter,
+                                availableRange = availRange,
+                                arabicFont = fonts.arabic,
+                                onClick = {
+                                    if (availRange != null) {
+                                        onOpenSurah(chapter.id, true)
+                                    } else {
+                                        comingSoonTargetTitle = formatSurahLabelWithoutTransliteration(
+                                            chapter = chapter,
+                                            lang = lang,
+                                            formattedNumber = formatDigits(chapter.id, lang)
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    // Coming Soon Dialog for unavailable sections
+    comingSoonTargetTitle?.let { targetTitle ->
+        AlertDialog(
+            onDismissRequest = { comingSoonTargetTitle = null },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IslamicRichText(
+                        text = targetTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = strings.quranComingSoonFull,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            text = {
+                Text(
+                    text = strings.quranComingSoonDialogBody,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { comingSoonTargetTitle = null },
+                    modifier = Modifier.testTag("quran_coming_soon_ok_btn")
+                ) {
+                    Text(strings.close, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 
@@ -507,7 +558,7 @@ private fun JuzListCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)} • ${juzMeta.localizedName(lang)}",
+                    text = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)}",
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.titleText,
                     fontWeight = FontWeight.SemiBold,
@@ -571,11 +622,14 @@ private fun SurahListCard(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = chapter.localizedName(lang),
-                    style = MaterialTheme.typography.titleSmall,
+                IslamicRichText(
+                    text = formatSurahLabelWithoutTransliteration(
+                        chapter = chapter,
+                        lang = lang,
+                        formattedNumber = formatDigits(chapter.id, lang)
+                    ),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.titleText,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -604,7 +658,8 @@ private fun SurahListCard(
 @Composable
 private fun TranslationJuzCard(
     juzMeta: QuranJuzMeta,
-    isSynced: Boolean,
+    isAvailable: Boolean,
+    arabicFont: androidx.compose.ui.text.font.FontFamily,
     onClick: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -617,7 +672,7 @@ private fun TranslationJuzCard(
             .testTag("quran_translation_juz_${juzMeta.juz}"),
         cornerRadius = 18.dp,
         onClick = onClick,
-        borderColor = if (isSynced) colors.doneAccent.copy(alpha = 0.55f) else colors.glassBorder,
+        borderColor = if (isAvailable) colors.primaryAccent.copy(alpha = 0.35f) else colors.glassBorder,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(
@@ -627,24 +682,21 @@ private fun TranslationJuzCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        (if (isSynced) colors.doneAccent else colors.primaryAccent)
-                            .copy(alpha = if (colors.isDark) 0.20f else 0.12f)
-                    ),
+                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = formatDigits(juzMeta.juz, lang),
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (isSynced) colors.doneAccent else colors.primaryAccent,
+                    color = colors.primaryAccent,
                     fontWeight = FontWeight.Bold
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)} • ${juzMeta.localizedName(lang)}",
+                    text = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)}",
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.titleText,
                     fontWeight = FontWeight.SemiBold,
@@ -652,26 +704,134 @@ private fun TranslationJuzCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)}",
+                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)} • ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedText
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = if (isSynced) {
-                    colors.doneAccent.copy(alpha = 0.18f)
-                } else {
-                    colors.mutedText.copy(alpha = 0.12f)
+            if (isAvailable) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = juzMeta.arabicName,
+                        fontFamily = arabicFont,
+                        fontSize = 20.sp,
+                        color = colors.primaryAccent,
+                        maxLines = 1
+                    )
                 }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.mutedText.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = strings.quranComingSoonBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslationSurahCard(
+    chapter: QuranChapter,
+    availableRange: IntRange?,
+    arabicFont: androidx.compose.ui.text.font.FontFamily,
+    onClick: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val lang = LocalAppSettings.current.language
+    val isAvailable = availableRange != null
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("quran_translation_surah_${chapter.id}"),
+        cornerRadius = 18.dp,
+        onClick = onClick,
+        borderColor = if (isAvailable) colors.primaryAccent.copy(alpha = 0.35f) else colors.glassBorder,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isSynced) strings.translationBtn else strings.quranComingSoonBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSynced) colors.doneAccent else colors.mutedText,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    text = formatDigits(chapter.id, lang),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primaryAccent,
+                    fontWeight = FontWeight.Bold
                 )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                IslamicRichText(
+                    text = formatSurahLabelWithoutTransliteration(
+                        chapter = chapter,
+                        lang = lang,
+                        formattedNumber = formatDigits(chapter.id, lang)
+                    ),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.titleText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val revLabel = if (chapter.isMakki) strings.quranMakki else strings.quranMadani
+                val subtitleText = if (availableRange != null && availableRange.last < chapter.ayahCount) {
+                    "$revLabel • ${strings.ayahLabel} ${formatDigits(availableRange.first, lang)}–${formatDigits(availableRange.last, lang)} / ${formatDigits(chapter.ayahCount, lang)}"
+                } else {
+                    "$revLabel • ${formatDigits(chapter.ayahCount, lang)} ${strings.totalAyahsSuffix} • ${strings.quranParaPrefix} ${formatDigits(chapter.startJuz, lang)}"
+                }
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = chapter.arabicName,
+                        fontFamily = arabicFont,
+                        fontSize = 20.sp,
+                        color = if (isAvailable) colors.primaryAccent else colors.mutedText,
+                        maxLines = 1
+                    )
+                }
+                if (!isAvailable) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.mutedText.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = strings.quranComingSoonBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
         }
     }
