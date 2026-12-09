@@ -1,10 +1,10 @@
 {
-  "latestVersionCode": 2,
-  "latestVersionName": "1.1",
+  "latestVersionCode": 3,
+  "latestVersionName": "1.2",
   "releaseNotes": {
-    "bn": "সম্পূর্ণ ৩০ পারা বাংলাদেশি হাফিজি কুরআন (অফলাইন), একসাথে একাধিক ওয়াক্তে আমল যোগ করার সুবিধা, সহজ ফন্ট আপলোডার ও অটো-আপডেট সিস্টেম যুক্ত হয়েছে।",
-    "ur": "مکمل 30 پارے ہندوپاک قرآن (آف لائن)، ایک ساتھ متعدد اوقات میں وظیفہ شامل کرنے کی سہولت، سادہ فونٹ اپلوڈر اور آٹو اپڈیٹ سسٹم شامل کیا گیا ہے۔",
-    "en": "Added complete 30-Juz offline Indo-Pak Quran, multi-category custom Amals, streamlined font uploader, and smart update checker."
+    "bn": "সম্পূর্ণ ১–৩০ পারা কানযুল ঈমান অনুবাদ ও শানে নুযুল (বাংলা, উর্দু, ইংরেজি), কুরআনিক গোল আয়াত চিহ্ন, সঠিক আরবি দরূদ ও সম্মানসূচক দোয়া এবং পরিচ্ছন্ন ইন্টারফেস যুক্ত হয়েছে।",
+    "ur": "مکمل 1 تا 30 پارے کنز الایمان ترجمہ و شانِ نزول (بنگالی، اردو، انگریزی)، قرآنی گول آیت نشان، درست عربی درود و القابات اور صاف انٹرفیس شامل کیا گیا ہے۔",
+    "en": "Added complete Paras 1–30 Kanzul Iman translations & Shan-e-Nuzul (Bangla, Urdu, English), circular Quranic ayah medallions, authentic Arabic honorifics, and cleaner UI."
   },
   "downloadUrl": "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/latest"
 }
