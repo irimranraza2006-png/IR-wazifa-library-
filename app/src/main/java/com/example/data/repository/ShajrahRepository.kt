@@ -59,6 +59,8 @@ class ShajrahRepository(
         list.map { it.amalId }.toSet()
     }
 
+    val customAmalsFlow: Flow<List<CustomAmalEntity>> = dao.observeCustomAmals()
+
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
 
     suspend fun loadBuiltInProfiles() = withContext(Dispatchers.IO) {
@@ -164,6 +166,36 @@ class ShajrahRepository(
                 countTarget = countTarget.coerceAtLeast(1)
             )
         )
+    }
+
+    suspend fun saveCustomAmalToTargets(
+        targets: List<Pair<String, String>>,
+        title: String,
+        arabic: String,
+        translation: String,
+        virtue: String,
+        countTarget: Int
+    ) {
+        val safeTargetCount = countTarget.coerceAtLeast(1)
+        val cleanTitle = title.trim()
+        val cleanArabic = arabic.trim()
+        val cleanTranslation = translation.trim()
+        val cleanVirtue = virtue.trim()
+        targets.distinct().forEach { (profileId, sectionId) ->
+            val id = "custom_${UUID.randomUUID().toString().take(8)}"
+            dao.upsertCustomAmal(
+                CustomAmalEntity(
+                    id = id,
+                    profileId = profileId,
+                    sectionId = sectionId,
+                    title = cleanTitle,
+                    arabic = cleanArabic,
+                    translation = cleanTranslation,
+                    virtue = cleanVirtue,
+                    countTarget = safeTargetCount
+                )
+            )
+        }
     }
 
     suspend fun deleteCustomAmal(id: String) {

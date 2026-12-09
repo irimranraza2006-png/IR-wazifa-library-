@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Android APK
@@ -72,3 +75,18 @@ jobs:
           name: IR-Wazifa-Library-APK
           path: dist/IR-Wazifa-Library.apk
           if-no-files-found: error
+
+      - name: Publish Latest GitHub Release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_NAME=$(python3 -c "import json; print(json.load(open('content/version.json'))['latestVersionName'])" 2>/dev/null || echo "latest")
+          TAG="v${VERSION_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
+          else
+            gh release create "$TAG" dist/IR-Wazifa-Library.apk \
+              --title "IR Wazifa Library ${TAG}" \
+              --notes "Latest Android APK build for IR Wazifa Library (${TAG})." \
+              --latest
+          fi

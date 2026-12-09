@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.CustomAmalEntity
 import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDatabase
 import com.example.data.model.AmalItem
@@ -11,12 +12,20 @@ import com.example.data.model.AmalProgress
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
-import com.example.data.model.FontSlot
 import com.example.data.model.ProfileData
+import com.example.data.model.QuranBookmark
+import com.example.data.model.QuranChapter
+import com.example.data.model.QuranJuzMeta
+import com.example.data.model.QuranLastRead
+import com.example.data.model.QuranReaderRequest
+import com.example.data.model.QuranVerse
+import com.example.data.repository.QuranRepository
 import com.example.data.repository.ShajrahRepository
 import com.example.i18n.AppStrings
+import com.example.i18n.formatDigits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,35 +40,36 @@ import kotlinx.coroutines.withContext
 
 enum class MainTab {
     HOME,
-    SEARCH_SAVED,
+    QURAN,
     SETTINGS
 }
 
-data class SearchHit(
-    val profile: ProfileData,
-    val amal: AmalItem
+data class QuranUiState(
+    val chapters: List<QuranChapter> = emptyList(),
+    val juzList: List<QuranJuzMeta> = emptyList(),
+    val lastRead: QuranLastRead? = null,
+    val bookmarks: List<QuranBookmark> = emptyList(),
+    val syncedTranslationParas: Set<Int> = emptySet(),
+    val isSyncingTranslations: Boolean = false
 )
 
 data class ShajrahUiState(
     val isLoading: Boolean = true,
     val profiles: List<ProfileData> = emptyList(),
+    val customAmals: List<CustomAmalEntity> = emptyList(),
     val progressMap: Map<String, AmalProgress> = emptyMap(),
     val bookmarkIds: Set<String> = emptySet(),
     val settings: AppSettings = AppSettings(),
+    val quran: QuranUiState = QuranUiState(),
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
-    val highlightAmalId: String? = null,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
-    val showFontManager: Boolean = false,
-    val searchQuery: String = "",
-    val showBookmarksOnly: Boolean = false
+    val activeQuranRequest: QuranReaderRequest? = null,
+    val availableUpdate: AppUpdateInfo? = null
 ) {
     val selectedProfile: ProfileData?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
-
-    val allAmalsWithProfile: List<SearchHit>
-        get() = profiles.flatMap { p -> p.allAmals.map { a -> SearchHit(p, a) } }
 
     val activeCounterAmal: AmalItem?
         get() = activeCounterAmalId?.let { id ->
@@ -71,24 +81,18 @@ data class ShajrahUiState(
             profiles.asSequence().flatMap { it.allAmals.asSequence() }.firstOrNull { it.id == id }
         }
 
-    val totalTrackableCount: Int
-        get() = profiles.sumOf { it.trackableAmals.size }
-
-    val totalCompletedCount: Int
-        get() = profiles.sumOf { p ->
-            p.trackableAmals.count { progressMap[it.id]?.completed == true }
-        }
+    val visibleUpdatePrompt: AppUpdateInfo?
+        get() = availableUpdate?.takeIf { it.latestVersionCode > settings.dismissedUpdateVersionCode }
 }
 
 private data class NavUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
-    val highlightAmalId: String? = null,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
-    val showFontManager: Boolean = false,
-    val searchQuery: String = "",
-    val showBookmarksOnly: Boolean = false
+    val activeQuranRequest: QuranReaderRequest? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val isSyncingTranslations: Boolean = false
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
@@ -97,32 +101,57 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         dao = ShajrahDatabase.getInstance(application).shajrahDao(),
         settingsStore = SettingsStore(application)
     )
+    private val quranRepository = QuranRepository(application)
 
     private val navState = MutableStateFlow(NavUiState())
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
 
-    val uiState: StateFlow<ShajrahUiState> = combine(
+    private val quranStateFlow = combine(
+        quranRepository.chaptersFlow,
+        quranRepository.juzMetaFlow,
+        quranRepository.lastReadFlow,
+        quranRepository.bookmarksFlow,
+        quranRepository.syncedTranslationParasFlow
+    ) { chapters, juzs, lastRead, bookmarks, syncedParas ->
+        QuranUiState(
+            chapters = chapters,
+            juzList = juzs,
+            lastRead = lastRead,
+            bookmarks = bookmarks,
+            syncedTranslationParas = syncedParas
+        )
+    }
+
+    private val coreDataFlow = combine(
         repository.profilesFlow,
+        repository.customAmalsFlow,
         repository.progressMapFlow,
         repository.bookmarkIdsFlow,
-        repository.settingsFlow,
+        repository.settingsFlow
+    ) { profiles, customs, progress, bookmarks, settings ->
+        CoreBundle(profiles, customs, progress, bookmarks, settings)
+    }
+
+    val uiState: StateFlow<ShajrahUiState> = combine(
+        coreDataFlow,
+        quranStateFlow,
         navState
-    ) { profiles, progress, bookmarks, settings, nav ->
+    ) { core, quran, nav ->
         ShajrahUiState(
-            isLoading = profiles.isEmpty(),
-            profiles = profiles,
-            progressMap = progress,
-            bookmarkIds = bookmarks,
-            settings = settings,
+            isLoading = core.profiles.isEmpty(),
+            profiles = core.profiles,
+            customAmals = core.customAmals,
+            progressMap = core.progressMap,
+            bookmarkIds = core.bookmarkIds,
+            settings = core.settings,
+            quran = quran.copy(isSyncingTranslations = nav.isSyncingTranslations),
             activeTab = nav.activeTab,
             selectedProfileId = nav.selectedProfileId,
-            highlightAmalId = nav.highlightAmalId,
             activeCounterAmalId = nav.activeCounterAmalId,
             focusSurahAmalId = nav.focusSurahAmalId,
-            showFontManager = nav.showFontManager,
-            searchQuery = nav.searchQuery,
-            showBookmarksOnly = nav.showBookmarksOnly
+            activeQuranRequest = nav.activeQuranRequest,
+            availableUpdate = nav.availableUpdate
         )
     }.stateIn(
         scope = viewModelScope,
@@ -135,33 +164,36 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             repository.loadBuiltInProfiles()
             repository.checkAndApplyDailyAutoReset()
         }
+        viewModelScope.launch {
+            quranRepository.initialize()
+        }
+        // Silent background check for app update & new daily Para translations (zero login, offline-safe)
+        viewModelScope.launch {
+            val update = quranRepository.checkForAppUpdate()
+            if (update != null) {
+                navState.value = navState.value.copy(availableUpdate = update)
+            }
+            quranRepository.syncTranslationsFromGitHub()
+        }
     }
 
     private fun currentStrings() = AppStrings.forLanguage(uiState.value.settings.language)
 
-    // Navigation Actions
+    // Navigation
     fun selectTab(tab: MainTab) {
         navState.value = navState.value.copy(
             activeTab = tab,
             selectedProfileId = null,
-            highlightAmalId = null,
-            showFontManager = false
+            activeQuranRequest = null
         )
     }
 
-    fun openProfile(profileId: String, highlightAmalId: String? = null) {
-        navState.value = navState.value.copy(
-            selectedProfileId = profileId,
-            highlightAmalId = highlightAmalId,
-            showFontManager = false
-        )
+    fun openProfile(profileId: String) {
+        navState.value = navState.value.copy(selectedProfileId = profileId)
     }
 
     fun closeProfile() {
-        navState.value = navState.value.copy(
-            selectedProfileId = null,
-            highlightAmalId = null
-        )
+        navState.value = navState.value.copy(selectedProfileId = null)
     }
 
     fun openCounter(amalId: String) {
@@ -180,41 +212,137 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         navState.value = navState.value.copy(focusSurahAmalId = null)
     }
 
-    fun openFontManager() {
-        navState.value = navState.value.copy(showFontManager = true)
+    // Quran Reader Actions
+    fun openQuranJuz(juz: Int, withTranslation: Boolean = false, initialPage: Int? = null) {
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "juz",
+                targetId = juz,
+                withTranslation = withTranslation,
+                initialPage = initialPage
+            )
+        )
     }
 
-    fun closeFontManager() {
-        navState.value = navState.value.copy(showFontManager = false)
+    fun openQuranSurah(surahId: Int, withTranslation: Boolean = false, initialPage: Int? = null) {
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "surah",
+                targetId = surahId,
+                withTranslation = withTranslation,
+                initialPage = initialPage
+            )
+        )
     }
 
-    fun updateSearchQuery(query: String) {
-        navState.value = navState.value.copy(searchQuery = query)
+    fun openQuranLastRead(lastRead: QuranLastRead) {
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = lastRead.mode,
+                targetId = lastRead.targetId,
+                initialPage = lastRead.pageNumber,
+                initialSurah = lastRead.surahNumber,
+                initialAyah = lastRead.ayahNumber
+            )
+        )
     }
 
-    fun setShowBookmarksOnly(onlyBookmarks: Boolean) {
-        navState.value = navState.value.copy(showBookmarksOnly = onlyBookmarks)
+    fun openQuranBookmark(bookmark: QuranBookmark) {
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = bookmark.mode,
+                targetId = bookmark.targetId,
+                initialPage = bookmark.pageNumber,
+                initialSurah = bookmark.surahNumber,
+                initialAyah = bookmark.ayahNumber
+            )
+        )
     }
 
-    // Amal Progress & Bookmark Actions
+    fun closeQuranReader() {
+        navState.value = navState.value.copy(activeQuranRequest = null)
+    }
+
+    suspend fun loadQuranVerses(request: QuranReaderRequest): List<QuranVerse> {
+        return if (request.mode == "surah") {
+            quranRepository.loadSurahVerses(request.targetId)
+        } else {
+            quranRepository.loadJuzVerses(request.targetId)
+        }
+    }
+
+    suspend fun loadTranslationsForVerses(verses: List<QuranVerse>, language: AppLanguage): Map<String, String> {
+        val juzs = verses.map { it.juzNumber }.distinct()
+        return quranRepository.loadLocalTranslationsForJuzs(juzs, language)
+    }
+
+    fun saveQuranLastRead(lastRead: QuranLastRead) {
+        viewModelScope.launch { quranRepository.saveLastRead(lastRead) }
+    }
+
+    fun toggleQuranBookmark(bookmark: QuranBookmark) {
+        viewModelScope.launch {
+            val added = quranRepository.toggleQuranBookmark(bookmark)
+            val s = currentStrings()
+            _snackbarMessages.tryEmit(if (added) s.quranBookmarkSavedMsg else s.quranBookmarkRemovedMsg)
+        }
+    }
+
+    fun removeQuranBookmark(bookmarkId: String) {
+        viewModelScope.launch { quranRepository.removeQuranBookmark(bookmarkId) }
+    }
+
+    fun syncQuranTranslationsNow() {
+        if (navState.value.isSyncingTranslations) return
+        viewModelScope.launch {
+            navState.value = navState.value.copy(isSyncingTranslations = true)
+            val count = quranRepository.syncTranslationsFromGitHub()
+            navState.value = navState.value.copy(isSyncingTranslations = false)
+            val s = currentStrings()
+            val lang = uiState.value.settings.language
+            val msg = if (count > 0) {
+                "${formatDigits(count, lang)} ${s.quranSyncDoneCount}"
+            } else {
+                s.quranSyncDoneZero
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
+    // Update Checker Actions
+    fun dismissUpdateForCurrentRemoteVersion() {
+        val code = uiState.value.availableUpdate?.latestVersionCode ?: return
+        viewModelScope.launch {
+            repository.settingsStore.dismissUpdateVersion(code)
+        }
+    }
+
+    fun checkForUpdatesManually() {
+        viewModelScope.launch {
+            val update = quranRepository.checkForAppUpdate()
+            if (update != null) {
+                // Clear any previous dismissal so the user can view the update dialog immediately
+                repository.settingsStore.dismissUpdateVersion(0)
+                navState.value = navState.value.copy(availableUpdate = update)
+            } else {
+                _snackbarMessages.tryEmit(currentStrings().alreadyUpToDateMsg)
+            }
+        }
+    }
+
+    // Amal Progress & Custom Amals
     fun toggleAmalCompleted(amal: AmalItem) {
         val current = uiState.value.progressMap[amal.id]
-        viewModelScope.launch {
-            repository.toggleCompleted(amal, current)
-        }
+        viewModelScope.launch { repository.toggleCompleted(amal, current) }
     }
 
     fun updateAmalCounter(amalId: String, count: Int, target: Int, autoComplete: Boolean = true) {
-        viewModelScope.launch {
-            repository.updateCounter(amalId, count, target, autoComplete)
-        }
+        viewModelScope.launch { repository.updateCounter(amalId, count, target, autoComplete) }
     }
 
     fun toggleBookmark(amalId: String) {
         val isSaved = amalId in uiState.value.bookmarkIds
-        viewModelScope.launch {
-            repository.toggleBookmark(amalId, isSaved)
-        }
+        viewModelScope.launch { repository.toggleBookmark(amalId, isSaved) }
     }
 
     fun saveCustomAmal(
@@ -241,10 +369,29 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun deleteCustomAmal(amalId: String) {
+    fun saveMultiCategoryCustomAmal(
+        targets: List<Pair<String, String>>,
+        title: String,
+        arabic: String,
+        translation: String,
+        virtue: String,
+        countTarget: Int
+    ) {
         viewModelScope.launch {
-            repository.deleteCustomAmal(amalId)
+            repository.saveCustomAmalToTargets(
+                targets = targets,
+                title = title,
+                arabic = arabic,
+                translation = translation,
+                virtue = virtue,
+                countTarget = countTarget
+            )
+            _snackbarMessages.tryEmit(currentStrings().customAmalSavedCountMsg)
         }
+    }
+
+    fun deleteCustomAmal(amalId: String) {
+        viewModelScope.launch { repository.deleteCustomAmal(amalId) }
     }
 
     // Settings Actions
@@ -254,11 +401,6 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { repository.settingsStore.updateThemeMode(mode) }
-    }
-
-    fun toggleQuickDarkLight(currentlyDark: Boolean) {
-        val next = if (currentlyDark) AppThemeMode.LIGHT else AppThemeMode.DARK
-        setThemeMode(next)
     }
 
     fun setLiquidGlassBlur(enabled: Boolean) {
@@ -302,24 +444,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.resetLayoutSizes() }
     }
 
-    fun selectFont(slot: FontSlot, key: String) {
-        viewModelScope.launch { repository.settingsStore.selectFont(slot, key) }
-    }
-
-    fun resetFontToDefault(slot: FontSlot) {
-        viewModelScope.launch { repository.settingsStore.resetFontToDefault(slot) }
-    }
-
-    fun importCustomFont(slot: FontSlot, uri: Uri) {
+    fun importUploadedFont(uri: Uri) {
         viewModelScope.launch {
-            val result = repository.settingsStore.importCustomFont(slot, uri)
+            val result = repository.settingsStore.importUploadedFont(uri)
             val s = currentStrings()
-            if (result.isSuccess) {
-                _snackbarMessages.tryEmit(s.fontImportSuccess)
-            } else {
-                _snackbarMessages.tryEmit(s.fontImportError)
-            }
+            _snackbarMessages.tryEmit(if (result.isSuccess) s.fontImportSuccess else s.fontImportError)
         }
+    }
+
+    fun selectUploadedFont(fontId: String) {
+        viewModelScope.launch { repository.settingsStore.selectUploadedFont(fontId) }
+    }
+
+    fun deleteUploadedFont(fontId: String) {
+        viewModelScope.launch { repository.settingsStore.deleteUploadedFont(fontId) }
     }
 
     fun setHapticEnabled(enabled: Boolean) {
@@ -372,3 +510,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 }
+
+private data class CoreBundle(
+    val profiles: List<ProfileData>,
+    val customAmals: List<CustomAmalEntity>,
+    val progressMap: Map<String, AmalProgress>,
+    val bookmarkIds: Set<String>,
+    val settings: AppSettings
+)

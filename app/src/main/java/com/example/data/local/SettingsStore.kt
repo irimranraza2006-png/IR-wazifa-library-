@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguage
@@ -16,12 +17,16 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
 import com.example.data.model.FontSlot
+import com.example.data.model.UploadedFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 private val Context.shajrahDataStore: DataStore<Preferences> by preferencesDataStore(name = "shajrah_settings")
 
@@ -50,6 +55,9 @@ class SettingsStore(private val context: Context) {
         val CUSTOM_ENGLISH_NAME = stringPreferencesKey("custom_english_name")
         val CUSTOM_URDU_PATH = stringPreferencesKey("custom_urdu_path")
         val CUSTOM_URDU_NAME = stringPreferencesKey("custom_urdu_name")
+        val UPLOADED_FONTS_JSON = stringPreferencesKey("uploaded_fonts_json")
+        val ACTIVE_CUSTOM_FONT_ID = stringPreferencesKey("active_custom_font_id")
+        val DISMISSED_UPDATE_CODE = intPreferencesKey("dismissed_update_code")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val KEEP_SCREEN_AWAKE = booleanPreferencesKey("keep_screen_awake")
         val DAILY_RESET_MODE = stringPreferencesKey("daily_reset_mode")
@@ -80,6 +88,9 @@ class SettingsStore(private val context: Context) {
             customEnglishFontName = prefs[Keys.CUSTOM_ENGLISH_NAME] ?: "",
             customUrduFontPath = prefs[Keys.CUSTOM_URDU_PATH] ?: "",
             customUrduFontName = prefs[Keys.CUSTOM_URDU_NAME] ?: "",
+            uploadedFonts = parseUploadedFonts(prefs[Keys.UPLOADED_FONTS_JSON]),
+            activeCustomFontId = prefs[Keys.ACTIVE_CUSTOM_FONT_ID] ?: "",
+            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_CODE] ?: 0,
             hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
             keepScreenAwake = prefs[Keys.KEEP_SCREEN_AWAKE] ?: true,
             dailyResetMode = DailyResetMode.fromKey(prefs[Keys.DAILY_RESET_MODE]),
@@ -246,6 +257,97 @@ class SettingsStore(private val context: Context) {
             if (settings.englishFontKey != "custom") it[Keys.ENGLISH_FONT_KEY] = settings.englishFontKey
             if (settings.urduFontKey != "custom") it[Keys.URDU_FONT_KEY] = settings.urduFontKey
         }
+    }
+
+    suspend fun importUploadedFont(uri: Uri): Result<UploadedFont> = withContext(Dispatchers.IO) {
+        runCatching {
+            val displayName = resolveFileName(uri) ?: "CustomFont_${System.currentTimeMillis()}.ttf"
+            val ext = displayName.substringAfterLast('.', "ttf").lowercase()
+            val dir = File(context.filesDir, "custom_fonts").apply { mkdirs() }
+            val fontId = "f_${UUID.randomUUID().toString().take(8)}"
+            val destFile = File(dir, "$fontId.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                destFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Unable to read selected font")
+
+            val tf = android.graphics.Typeface.createFromFile(destFile)
+            if (tf == null) {
+                destFile.delete()
+                error("Unsupported font format")
+            }
+
+            val cleanName = displayName.substringBeforeLast('.')
+            val entry = UploadedFont(id = fontId, name = cleanName, path = destFile.absolutePath)
+            val existing = currentSettings().uploadedFonts
+            val updated = existing + entry
+
+            context.shajrahDataStore.edit { prefs ->
+                prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(updated)
+                prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = entry.id
+            }
+            entry
+        }
+    }
+
+    suspend fun selectUploadedFont(fontId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = fontId
+        }
+    }
+
+    suspend fun deleteUploadedFont(fontId: String) = withContext(Dispatchers.IO) {
+        val current = currentSettings()
+        val target = current.uploadedFonts.firstOrNull { it.id == fontId }
+        if (target != null) {
+            runCatching { File(target.path).delete() }
+        }
+        val remaining = current.uploadedFonts.filterNot { it.id == fontId }
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(remaining)
+            if (current.activeCustomFontId == fontId) {
+                prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = ""
+            }
+        }
+    }
+
+    suspend fun dismissUpdateVersion(versionCode: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_UPDATE_CODE] = versionCode
+        }
+    }
+
+    private fun parseUploadedFonts(raw: String?): List<UploadedFont> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val path = o.optString("path", "")
+                    if (path.isNotBlank() && File(path).exists()) {
+                        add(
+                            UploadedFont(
+                                id = o.getString("id"),
+                                name = o.getString("name"),
+                                path = path
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeUploadedFonts(list: List<UploadedFont>): String {
+        return JSONArray().apply {
+            list.forEach { f ->
+                put(JSONObject().apply {
+                    put("id", f.id)
+                    put("name", f.name)
+                    put("path", f.path)
+                })
+            }
+        }.toString()
     }
 
     private fun resolveFileName(uri: Uri): String? {

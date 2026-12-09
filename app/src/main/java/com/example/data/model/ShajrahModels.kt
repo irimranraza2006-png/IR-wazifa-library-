@@ -170,11 +170,17 @@ data class AppSettings(
     val customEnglishFontName: String = "",
     val customUrduFontPath: String = "",
     val customUrduFontName: String = "",
+    val uploadedFonts: List<UploadedFont> = emptyList(),
+    val activeCustomFontId: String = "",
+    val dismissedUpdateVersionCode: Int = 0,
     val hapticEnabled: Boolean = true,
     val keepScreenAwake: Boolean = true,
     val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
     val lastResetStamp: String = ""
 ) {
+    val activeUploadedFont: UploadedFont?
+        get() = uploadedFonts.firstOrNull { it.id == activeCustomFontId }
+
     fun customFontPath(slot: FontSlot): String = when (slot) {
         FontSlot.ARABIC -> customArabicFontPath
         FontSlot.BANGLA -> customBanglaFontPath

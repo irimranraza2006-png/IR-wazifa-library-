@@ -82,14 +82,8 @@ fun ShajrahLiquidGlassTheme(
     val m3Scheme = if (useDark) ShajrahDarkColorScheme else ShajrahLightColorScheme
     val fonts = remember(
         settings.language,
-        settings.arabicFontKey,
-        settings.banglaFontKey,
-        settings.englishFontKey,
-        settings.urduFontKey,
-        settings.customArabicFontPath,
-        settings.customBanglaFontPath,
-        settings.customEnglishFontPath,
-        settings.customUrduFontPath
+        settings.activeCustomFontId,
+        settings.uploadedFonts
     ) {
         resolveAppFonts(settings)
     }

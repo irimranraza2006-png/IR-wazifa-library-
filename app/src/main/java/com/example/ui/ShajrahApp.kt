@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -9,16 +11,29 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,23 +44,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.model.AppUpdateInfo
+import com.example.data.model.QuranReaderRequest
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.FloatingGlassNavBar
 import com.example.ui.components.LiquidGlassBackground
+import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.TasbihCounterSheet
-import com.example.ui.screens.FontManagerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileDetailScreen
-import com.example.ui.screens.SearchBookmarksScreen
+import com.example.ui.screens.QuranHomeScreen
+import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SurahFocusOverlay
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import com.example.ui.theme.ShajrahLiquidGlassTheme
@@ -53,7 +75,7 @@ import kotlinx.coroutines.delay
 
 private sealed interface ScreenDestination {
     data object Loading : ScreenDestination
-    data object FontManager : ScreenDestination
+    data class QuranReader(val request: QuranReaderRequest) : ScreenDestination
     data class ProfileDetail(val profileId: String) : ScreenDestination
     data class MainTabs(val tab: MainTab) : ScreenDestination
 }
@@ -77,11 +99,12 @@ fun ShajrahApp(
         }
     }
 
-    // Keep Screen Awake while reading or using Tasbih Counter when enabled
+    // Keep Screen Awake while reading Quran, Long Surahs, or using Tasbih Counter
     val view = LocalView.current
     val shouldKeepAwake = uiState.settings.keepScreenAwake ||
         uiState.focusSurahAmalId != null ||
-        uiState.activeCounterAmalId != null
+        uiState.activeCounterAmalId != null ||
+        uiState.activeQuranRequest != null
     DisposableEffect(view, shouldKeepAwake) {
         val window = (view.context as? Activity)?.window
         if (shouldKeepAwake) {
@@ -99,7 +122,7 @@ fun ShajrahApp(
         val strings = LocalStrings.current
         val destination: ScreenDestination = when {
             uiState.isLoading || splashHoldActive -> ScreenDestination.Loading
-            uiState.showFontManager -> ScreenDestination.FontManager
+            uiState.activeQuranRequest != null -> ScreenDestination.QuranReader(uiState.activeQuranRequest!!)
             uiState.selectedProfileId != null -> ScreenDestination.ProfileDetail(uiState.selectedProfileId!!)
             else -> ScreenDestination.MainTabs(uiState.activeTab)
         }
@@ -149,13 +172,17 @@ fun ShajrahApp(
                             }
                         }
 
-                        ScreenDestination.FontManager -> {
-                            FontManagerScreen(
-                                settings = uiState.settings,
-                                onSelectFont = viewModel::selectFont,
-                                onImportCustomFont = viewModel::importCustomFont,
-                                onResetFont = viewModel::resetFontToDefault,
-                                onBack = viewModel::closeFontManager
+                        is ScreenDestination.QuranReader -> {
+                            QuranReaderScreen(
+                                request = target.request,
+                                chapters = uiState.quran.chapters,
+                                bookmarks = uiState.quran.bookmarks,
+                                onLoadVerses = viewModel::loadQuranVerses,
+                                onLoadTranslations = viewModel::loadTranslationsForVerses,
+                                onSaveLastRead = viewModel::saveQuranLastRead,
+                                onToggleBookmark = viewModel::toggleQuranBookmark,
+                                onStepArabicSize = viewModel::stepArabicFontSize,
+                                onClose = viewModel::closeQuranReader
                             )
                         }
 
@@ -166,7 +193,7 @@ fun ShajrahApp(
                                     profile = profile,
                                     progressMap = uiState.progressMap,
                                     bookmarkIds = uiState.bookmarkIds,
-                                    highlightAmalId = uiState.highlightAmalId,
+                                    highlightAmalId = null,
                                     onBack = viewModel::closeProfile,
                                     onStepArabicSize = viewModel::stepArabicFontSize,
                                     onToggleComplete = viewModel::toggleAmalCompleted,
@@ -188,21 +215,23 @@ fun ShajrahApp(
                                     )
                                 }
 
-                                MainTab.SEARCH_SAVED -> {
-                                    SearchBookmarksScreen(
-                                        uiState = uiState,
-                                        onQueryChange = viewModel::updateSearchQuery,
-                                        onToggleBookmarksOnly = viewModel::setShowBookmarksOnly,
-                                        onToggleBookmark = viewModel::toggleBookmark,
-                                        onOpenAmal = { pId, aId -> viewModel.openProfile(pId, aId) },
-                                        onOpenCounter = viewModel::openCounter,
-                                        onOpenFocusSurah = viewModel::openFocusSurah
+                                MainTab.QURAN -> {
+                                    QuranHomeScreen(
+                                        quran = uiState.quran,
+                                        onOpenJuz = { juz, withTr -> viewModel.openQuranJuz(juz, withTr) },
+                                        onOpenSurah = { surahId, withTr -> viewModel.openQuranSurah(surahId, withTr) },
+                                        onOpenLastRead = viewModel::openQuranLastRead,
+                                        onOpenBookmark = viewModel::openQuranBookmark,
+                                        onRemoveBookmark = viewModel::removeQuranBookmark,
+                                        onSyncTranslations = viewModel::syncQuranTranslationsNow
                                     )
                                 }
 
                                 MainTab.SETTINGS -> {
                                     SettingsScreen(
                                         settings = uiState.settings,
+                                        profiles = uiState.profiles,
+                                        customAmals = uiState.customAmals,
                                         onSetThemeMode = viewModel::setThemeMode,
                                         onSetGlassBlur = viewModel::setLiquidGlassBlur,
                                         onSetBgAnim = viewModel::setBackgroundAnimation,
@@ -214,13 +243,18 @@ fun ShajrahApp(
                                         onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
                                         onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
                                         onResetLayoutSizes = viewModel::resetLayoutSizes,
-                                        onOpenFontManager = viewModel::openFontManager,
+                                        onImportUploadedFont = viewModel::importUploadedFont,
+                                        onSelectUploadedFont = viewModel::selectUploadedFont,
+                                        onDeleteUploadedFont = viewModel::deleteUploadedFont,
+                                        onSaveMultiCategoryCustomAmal = viewModel::saveMultiCategoryCustomAmal,
+                                        onDeleteCustomAmal = viewModel::deleteCustomAmal,
                                         onSetHaptic = viewModel::setHapticEnabled,
                                         onSetKeepScreenAwake = viewModel::setKeepScreenAwake,
                                         onSetResetMode = viewModel::setDailyResetMode,
                                         onResetTodayProgress = viewModel::resetTodayProgress,
                                         onExportBackup = viewModel::exportBackupToUri,
-                                        onImportBackup = viewModel::importBackupFromUri
+                                        onImportBackup = viewModel::importBackupFromUri,
+                                        onCheckUpdates = viewModel::checkForUpdatesManually
                                     )
                                 }
                             }
@@ -260,6 +294,16 @@ fun ShajrahApp(
                     )
                 }
 
+                // Non-Annoying Version-Aware Update Prompt (only shown when remoteVersionCode > installed versionCode)
+                if (!splashHoldActive && !uiState.isLoading) {
+                    uiState.visibleUpdatePrompt?.let { updateInfo ->
+                        UpdateAvailableDialog(
+                            updateInfo = updateInfo,
+                            onDismissLater = viewModel::dismissUpdateForCurrentRemoteVersion
+                        )
+                    }
+                }
+
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
@@ -267,6 +311,118 @@ fun ShajrahApp(
                         .navigationBarsPadding()
                         .padding(bottom = if (destination is ScreenDestination.MainTabs) 86.dp else 16.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    updateInfo: AppUpdateInfo,
+    onDismissLater: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val lang = LocalAppSettings.current.language
+    val context = LocalContext.current
+
+    Dialog(onDismissRequest = onDismissLater) {
+        LiquidGlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("update_available_dialog"),
+            cornerRadius = 26.dp,
+            strongSurface = true,
+            borderColor = colors.primaryAccent.copy(alpha = 0.55f),
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = strings.updateAvailableTitle,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = strings.updateAvailableTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primaryAccent.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "${strings.updateVersionBadgePrefix} ${updateInfo.latestVersionName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+
+                val notes = updateInfo.releaseNotes.get(lang)
+                if (notes.isNotBlank()) {
+                    Text(
+                        text = notes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.bodyText,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismissLater,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("update_later_btn")
+                    ) {
+                        Text(strings.updateLaterBtn, color = colors.bodyText)
+                    }
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl))
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                            onDismissLater()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryAccent,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("update_download_btn")
+                    ) {
+                        Text(strings.updateDownloadBtn, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }

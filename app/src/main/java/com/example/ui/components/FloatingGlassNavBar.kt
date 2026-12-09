@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,13 +90,13 @@ fun FloatingGlassNavBar(
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
-                label = strings.navSearchSaved,
-                selectedIcon = Icons.Filled.Bookmarks,
-                unselectedIcon = Icons.Outlined.Bookmarks,
-                selected = activeTab == MainTab.SEARCH_SAVED,
-                testTag = "nav_search_saved",
-                onClick = { onSelectTab(MainTab.SEARCH_SAVED) },
-                modifier = Modifier.weight(1.15f)
+                label = strings.navQuran,
+                selectedIcon = Icons.Filled.MenuBook,
+                unselectedIcon = Icons.Outlined.MenuBook,
+                selected = activeTab == MainTab.QURAN,
+                testTag = "nav_quran",
+                onClick = { onSelectTab(MainTab.QURAN) },
+                modifier = Modifier.weight(1f)
             )
             NavPillItem(
                 label = strings.navSettings,

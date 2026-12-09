@@ -85,10 +85,22 @@ data class AppFonts(
 )
 
 fun resolveAppFonts(settings: AppSettings): AppFonts {
-    val arabic = FontCatalog.resolveFontFamily(FontSlot.ARABIC, settings.arabicFontKey, settings.customArabicFontPath)
-    val bangla = FontCatalog.resolveFontFamily(FontSlot.BANGLA, settings.banglaFontKey, settings.customBanglaFontPath)
-    val english = FontCatalog.resolveFontFamily(FontSlot.ENGLISH, settings.englishFontKey, settings.customEnglishFontPath)
-    val urdu = FontCatalog.resolveFontFamily(FontSlot.URDU, settings.urduFontKey, settings.customUrduFontPath)
+    val activeCustom = settings.activeUploadedFont
+    if (activeCustom != null) {
+        val customFamily = FontCatalog.resolveFontFamily(FontSlot.ARABIC, "custom", activeCustom.path)
+        return AppFonts(
+            arabic = customFamily,
+            bangla = customFamily,
+            english = customFamily,
+            urdu = customFamily,
+            activeUi = customFamily
+        )
+    }
+
+    val arabic = FontCatalog.resolveFontFamily(FontSlot.ARABIC, "amiri", "")
+    val bangla = FontCatalog.resolveFontFamily(FontSlot.BANGLA, "hind_siliguri", "")
+    val english = FontCatalog.resolveFontFamily(FontSlot.ENGLISH, "plus_jakarta_sans", "")
+    val urdu = FontCatalog.resolveFontFamily(FontSlot.URDU, "noto_nastaliq_urdu", "")
     val ui = when (settings.language) {
         AppLanguage.BANGLA -> bangla
         AppLanguage.URDU -> urdu
