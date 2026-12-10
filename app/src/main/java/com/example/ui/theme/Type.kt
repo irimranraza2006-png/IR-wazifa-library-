@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.local.SettingsStore
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.FontSlot
@@ -31,22 +32,22 @@ object FontCatalog {
     )
 
     val banglaPresets = listOf(
-        FontPreset("hind_siliguri", "Hind Siliguri", "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া", R.font.hind_siliguri),
-        FontPreset("noto_sans_bengali", "Noto Sans Bengali", "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া", R.font.noto_sans_bengali),
-        FontPreset("noto_serif_bengali", "Noto Serif Bengali", "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া", R.font.noto_serif_bengali),
-        FontPreset("baloo_da_2", "Baloo Da 2", "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া", R.font.baloo_da_2)
+        FontPreset("hind_siliguri", "Hind Siliguri", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.hind_siliguri),
+        FontPreset("noto_sans_bengali", "Noto Sans Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_sans_bengali),
+        FontPreset("noto_serif_bengali", "Noto Serif Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_serif_bengali),
+        FontPreset("baloo_da_2", "Baloo Da 2", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.baloo_da_2)
     )
 
     val englishPresets = listOf(
-        FontPreset("plus_jakarta_sans", "Plus Jakarta Sans", "Shajrah-e-Aliyah Qadiriyyah", R.font.plus_jakarta_sans),
-        FontPreset("inter", "Inter", "Shajrah-e-Aliyah Qadiriyyah", R.font.inter),
-        FontPreset("outfit", "Outfit", "Shajrah-e-Aliyah Qadiriyyah", R.font.outfit)
+        FontPreset("plus_jakarta_sans", "Plus Jakarta Sans", "Shajra-e-Aaliya Qadiriya", R.font.plus_jakarta_sans),
+        FontPreset("inter", "Inter", "Shajra-e-Aaliya Qadiriya", R.font.inter),
+        FontPreset("outfit", "Outfit", "Shajra-e-Aaliya Qadiriya", R.font.outfit)
     )
 
     val urduPresets = listOf(
-        FontPreset("noto_nastaliq_urdu", "Noto Nastaliq Urdu", "شجرہ عالیہ قادریہ رضویہ عطاریہ", R.font.noto_nastaliq_urdu),
-        FontPreset("gulzar", "Gulzar", "شجرہ عالیہ قادریہ رضویہ عطاریہ", R.font.gulzar),
-        FontPreset("amiri", "Amiri", "شجرہ عالیہ قادریہ رضویہ عطاریہ", R.font.amiri)
+        FontPreset("noto_nastaliq_urdu", "Noto Nastaliq Urdu", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.noto_nastaliq_urdu),
+        FontPreset("gulzar", "Gulzar", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.gulzar),
+        FontPreset("amiri", "Amiri", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.amiri)
     )
 
     fun presetsFor(slot: FontSlot): List<FontPreset> = when (slot) {
@@ -57,21 +58,39 @@ object FontCatalog {
     }
 
     private val customCache = mutableMapOf<String, FontFamily>()
+    private val presetCache = mutableMapOf<Int, FontFamily>()
 
-    fun resolveFontFamily(slot: FontSlot, key: String, customPath: String): FontFamily {
-        if (key == "custom" && customPath.isNotBlank()) {
-            customCache[customPath]?.let { return it }
-            val file = File(customPath)
-            if (file.exists()) {
-                val loaded = runCatching { FontFamily(Typeface.createFromFile(file)) }.getOrNull()
-                if (loaded != null) {
-                    customCache[customPath] = loaded
-                    return loaded
-                }
+    fun loadCustomFontFile(path: String): FontFamily? {
+        if (path.isBlank()) return null
+        customCache[path]?.let { return it }
+        val file = File(path)
+        if (!file.exists()) return null
+        val loaded = runCatching { FontFamily(Typeface.createFromFile(file)) }.getOrNull()
+        if (loaded != null) {
+            customCache[path] = loaded
+        }
+        return loaded
+    }
+
+    fun resolvePresetFamily(slot: FontSlot, key: String): FontFamily {
+        val preset = presetsFor(slot).firstOrNull { it.key == key } ?: presetsFor(slot).first()
+        return presetCache.getOrPut(preset.resId) { FontFamily(Font(preset.resId)) }
+    }
+
+    fun resolveSlotFont(slot: FontSlot, settings: AppSettings): FontFamily {
+        val key = settings.selectedFontKey(slot)
+        if (key.startsWith(SettingsStore.UPLOADED_PREFIX)) {
+            val fontId = key.removePrefix(SettingsStore.UPLOADED_PREFIX)
+            val uploaded = settings.uploadedFonts.firstOrNull { it.id == fontId }
+            if (uploaded != null) {
+                loadCustomFontFile(uploaded.path)?.let { return it }
             }
         }
-        val preset = presetsFor(slot).firstOrNull { it.key == key } ?: presetsFor(slot).first()
-        return FontFamily(Font(preset.resId))
+        if (key == "custom") {
+            val legacyPath = settings.customFontPath(slot)
+            loadCustomFontFile(legacyPath)?.let { return it }
+        }
+        return resolvePresetFamily(slot, key)
     }
 }
 
@@ -84,23 +103,15 @@ data class AppFonts(
     val activeUi: FontFamily
 )
 
+/**
+ * Resolves each script's font independently so an Arabic Quran font NEVER overwrites Bangla/English/Urdu
+ * and a Bangla/English/Urdu font NEVER corrupts Quranic Arabic glyphs.
+ */
 fun resolveAppFonts(settings: AppSettings): AppFonts {
-    val activeCustom = settings.activeUploadedFont
-    if (activeCustom != null) {
-        val customFamily = FontCatalog.resolveFontFamily(FontSlot.ARABIC, "custom", activeCustom.path)
-        return AppFonts(
-            arabic = customFamily,
-            bangla = customFamily,
-            english = customFamily,
-            urdu = customFamily,
-            activeUi = customFamily
-        )
-    }
-
-    val arabic = FontCatalog.resolveFontFamily(FontSlot.ARABIC, "amiri", "")
-    val bangla = FontCatalog.resolveFontFamily(FontSlot.BANGLA, "hind_siliguri", "")
-    val english = FontCatalog.resolveFontFamily(FontSlot.ENGLISH, "plus_jakarta_sans", "")
-    val urdu = FontCatalog.resolveFontFamily(FontSlot.URDU, "noto_nastaliq_urdu", "")
+    val arabic = FontCatalog.resolveSlotFont(FontSlot.ARABIC, settings)
+    val bangla = FontCatalog.resolveSlotFont(FontSlot.BANGLA, settings)
+    val english = FontCatalog.resolveSlotFont(FontSlot.ENGLISH, settings)
+    val urdu = FontCatalog.resolveSlotFont(FontSlot.URDU, settings)
     val ui = when (settings.language) {
         AppLanguage.BANGLA -> bangla
         AppLanguage.URDU -> urdu
@@ -116,7 +127,7 @@ fun resolveAppFonts(settings: AppSettings): AppFonts {
 }
 
 fun buildAppTypography(uiFont: FontFamily, isUrdu: Boolean): Typography {
-    val lineBoost = if (isUrdu) 1.32f else 1.15f
+    val lineBoost = if (isUrdu) 1.38f else 1.22f
     return Typography(
         headlineMedium = TextStyle(
             fontFamily = uiFont,

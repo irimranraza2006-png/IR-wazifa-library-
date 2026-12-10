@@ -19,7 +19,6 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
 import com.example.i18n.AppStrings
-import com.example.i18n.Strings
 
 val LocalLiquidGlassColors = staticCompositionLocalOf { LightLiquidGlassColors }
 val LocalAppFonts = staticCompositionLocalOf { resolveAppFonts(AppSettings()) }
@@ -29,17 +28,17 @@ val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
 private val ShajrahLightColorScheme = lightColorScheme(
     primary = LightPrimaryCyan,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = Color(0xFF0C4A6E),
+    primaryContainer = Color(0xFFD1FAE5),
+    onPrimaryContainer = Color(0xFF064E3B),
     secondary = LightAccentCyan,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCFFAFE),
-    onSecondaryContainer = Color(0xFF164E63),
+    secondaryContainer = Color(0xFFFEF3C7),
+    onSecondaryContainer = Color(0xFF78350F),
     background = SkyBgTop,
     onBackground = LightTitleInk,
     surface = LightGlassSurfaceStrong,
     onSurface = LightTitleInk,
-    surfaceVariant = Color(0xFFE0F7FA),
+    surfaceVariant = Color(0xFFF3EFE6),
     onSurfaceVariant = LightBodyInk,
     outline = LightGlassBorder,
     error = Color(0xFFDC2626),
@@ -49,17 +48,17 @@ private val ShajrahLightColorScheme = lightColorScheme(
 private val ShajrahDarkColorScheme = darkColorScheme(
     primary = DarkPrimaryCyan,
     onPrimary = Color(0xFF042F2E),
-    primaryContainer = Color(0xFF0E3752),
-    onPrimaryContainer = Color(0xFFCFFAFE),
+    primaryContainer = Color(0xFF064E3B),
+    onPrimaryContainer = Color(0xFFD1FAE5),
     secondary = DarkAccentCyan,
-    onSecondary = Color(0xFF082F49),
-    secondaryContainer = Color(0xFF0B2C44),
-    onSecondaryContainer = Color(0xFFE0F2FE),
+    onSecondary = Color(0xFF451A03),
+    secondaryContainer = Color(0xFF1F3834),
+    onSecondaryContainer = Color(0xFFFEF3C7),
     background = NightBgTop,
     onBackground = DarkTitleInk,
     surface = DarkGlassSurfaceStrong,
     onSurface = DarkTitleInk,
-    surfaceVariant = Color(0xFF0C2338),
+    surfaceVariant = Color(0xFF162925),
     onSurfaceVariant = DarkBodyInk,
     outline = DarkGlassBorder,
     error = Color(0xFFF87171),
@@ -82,7 +81,14 @@ fun ShajrahLiquidGlassTheme(
     val m3Scheme = if (useDark) ShajrahDarkColorScheme else ShajrahLightColorScheme
     val fonts = remember(
         settings.language,
-        settings.activeCustomFontId,
+        settings.arabicFontKey,
+        settings.banglaFontKey,
+        settings.englishFontKey,
+        settings.urduFontKey,
+        settings.customArabicFontPath,
+        settings.customBanglaFontPath,
+        settings.customEnglishFontPath,
+        settings.customUrduFontPath,
         settings.uploadedFonts
     ) {
         resolveAppFonts(settings)

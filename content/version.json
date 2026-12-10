@@ -1,10 +1,10 @@
 {
-  "latestVersionCode": 3,
-  "latestVersionName": "1.2",
+  "latestVersionCode": 5,
+  "latestVersionName": "1.4",
   "releaseNotes": {
-    "bn": "সম্পূর্ণ ১–৩০ পারা কানযুল ঈমান অনুবাদ ও শানে নুযুল (বাংলা, উর্দু, ইংরেজি), কুরআনিক গোল আয়াত চিহ্ন, সঠিক আরবি দরূদ ও সম্মানসূচক দোয়া এবং পরিচ্ছন্ন ইন্টারফেস যুক্ত হয়েছে।",
-    "ur": "مکمل 1 تا 30 پارے کنز الایمان ترجمہ و شانِ نزول (بنگالی، اردو، انگریزی)، قرآنی گول آیت نشان، درست عربی درود و القابات اور صاف انٹرفیس شامل کیا گیا ہے۔",
-    "en": "Added complete Paras 1–30 Kanzul Iman translations & Shan-e-Nuzul (Bangla, Urdu, English), circular Quranic ayah medallions, authentic Arabic honorifics, and cleaner UI."
+    "bn": "সম্পূর্ণ নতুন এডিটোরিয়াল ও মিনিমাল ডিজাইন, ১৫-লাইন হাফেজী কুরআনে খাতার মতো রুল লাইন ও মার্জিন, ১-ট্যাপ স্লাইড/স্ক্রল সুইচ ও সরাসরি পৃষ্ঠায় যাওয়ার সুবিধা (১–৬০৪), হোম স্ক্রিনে ২-কলাম ওয়াক্ত গ্রিড ও দ্রুত কুরআন চালু, তাফসীর ও আমলে অহেতুক ব্র্যাকেট ও চিহ্ন মুক্ত পয়েন্ট-ভিত্তিক সাজানো লেখা যুক্ত হয়েছে।",
+    "ur": "نیا ایڈیٹوریل اور صاف ستھرا ڈیزائن، 15 سطری حفاظی قرآن میں سطری لائنیں اور حاشیہ، براہ راست صفحہ جمپ (1–604)، ہوم اسکرین پر مختصر 2-کالم اوقات گرڈ، اور تفسیر و اوراد سے غیر ضروری علامات ہٹا کر نکات کی صورت میں بہتر پیشکش شامل کی گئی ہے۔",
+    "en": "Refreshed Editorial Emerald & Ivory minimalist design, authentic notebook ruled lines and margins in the 15-line Hafezi Quran, slim single-line reader toolbar with Go-to-Page (1–604), compact 2-column Home Waqt grid, and clean point-wise Tafsir and Amal formatting."
   },
   "downloadUrl": "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/latest"
 }

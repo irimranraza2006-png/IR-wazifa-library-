@@ -18,10 +18,15 @@ import com.example.data.model.CounterPreset
 import com.example.data.model.DailyResetMode
 import com.example.data.model.LocalizedText
 import com.example.data.model.ProfileData
+import com.example.data.model.QuranReadingMode
+import com.example.data.model.ShajraCouplet
+import com.example.data.model.ShajraDocument
 import com.example.data.model.SurahAyah
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -36,6 +41,8 @@ class ShajrahRepository(
     val settingsStore: SettingsStore
 ) {
     private val builtInProfilesFlow = MutableStateFlow<List<ProfileData>>(emptyList())
+    private val _shajraFlow = MutableStateFlow<ShajraDocument?>(null)
+    val shajraFlow: StateFlow<ShajraDocument?> = _shajraFlow.asStateFlow()
 
     val profilesFlow: Flow<List<ProfileData>> = combine(
         builtInProfilesFlow,
@@ -79,6 +86,50 @@ class ShajrahRepository(
             parseProfile(JSONObject(raw))
         }.sortedBy { it.order }
         builtInProfilesFlow.value = loaded
+        if (_shajraFlow.value == null) {
+            _shajraFlow.value = runCatching {
+                val raw = context.assets.open("data/shajra_aaliya.json")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                parseShajraDocument(JSONObject(raw))
+            }.getOrNull()
+        }
+    }
+
+    private fun parseShajraDocument(obj: JSONObject): ShajraDocument {
+        val coupletsArr = obj.optJSONArray("couplets")
+        val couplets = buildList {
+            if (coupletsArr != null) {
+                for (i in 0 until coupletsArr.length()) {
+                    val c = coupletsArr.getJSONObject(i)
+                    add(
+                        ShajraCouplet(
+                            number = c.optInt("number", i + 1),
+                            ur = c.optString("ur", ""),
+                            bn = c.optString("bn", ""),
+                            en = c.optString("en", "")
+                        )
+                    )
+                }
+            }
+        }
+        val notesArr = obj.optJSONArray("notes")
+        val notes = buildList {
+            if (notesArr != null) {
+                for (i in 0 until notesArr.length()) {
+                    val text = notesArr.optString(i, "").trim()
+                    if (text.isNotBlank()) add(text)
+                }
+            }
+        }
+        return ShajraDocument(
+            id = obj.optString("id", "shajra_e_aaliya_qadiriya"),
+            title = parseLocalized(obj.optJSONObject("title")),
+            fullTitle = parseLocalized(obj.optJSONObject("fullTitle")),
+            subtitle = parseLocalized(obj.optJSONObject("subtitle")),
+            bismillah = obj.optString("bismillah", ""),
+            couplets = couplets,
+            notes = notes
+        )
     }
 
     suspend fun checkAndApplyDailyAutoReset() {
@@ -229,6 +280,8 @@ class ShajrahRepository(
                 put("urduFontKey", settings.urduFontKey)
                 put("hapticEnabled", settings.hapticEnabled)
                 put("keepScreenAwake", settings.keepScreenAwake)
+                put("tapToTranslateQuran", settings.tapToTranslateQuran)
+                put("quranReadingMode", settings.quranReadingMode.key)
                 put("dailyResetMode", settings.dailyResetMode.key)
             })
             put("customAmals", JSONArray().apply {
@@ -285,6 +338,8 @@ class ShajrahRepository(
                     urduFontKey = s.optString("urduFontKey", "noto_nastaliq_urdu"),
                     hapticEnabled = s.optBoolean("hapticEnabled", true),
                     keepScreenAwake = s.optBoolean("keepScreenAwake", true),
+                    tapToTranslateQuran = s.optBoolean("tapToTranslateQuran", false),
+                    quranReadingMode = QuranReadingMode.fromKey(s.optString("quranReadingMode", "page_slide")),
                     dailyResetMode = DailyResetMode.fromKey(s.optString("dailyResetMode", "midnight"))
                 )
                 settingsStore.applyRestoredSettings(restored)

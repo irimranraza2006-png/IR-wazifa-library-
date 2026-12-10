@@ -15,6 +15,7 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
+import com.example.data.model.FontSlot
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
@@ -22,8 +23,10 @@ import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
 import com.example.data.model.QuranParaTranslationBundle
 import com.example.data.model.QuranReaderRequest
+import com.example.data.model.QuranReadingMode
 import com.example.data.model.QuranTapTranslationResult
 import com.example.data.model.QuranVerse
+import com.example.data.model.ShajraDocument
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.ShajrahRepository
 import com.example.i18n.AppStrings
@@ -59,6 +62,7 @@ data class QuranUiState(
 data class ShajrahUiState(
     val isLoading: Boolean = true,
     val profiles: List<ProfileData> = emptyList(),
+    val shajraDocument: ShajraDocument? = null,
     val customAmals: List<CustomAmalEntity> = emptyList(),
     val progressMap: Map<String, AmalProgress> = emptyMap(),
     val bookmarkIds: Set<String> = emptySet(),
@@ -66,6 +70,7 @@ data class ShajrahUiState(
     val quran: QuranUiState = QuranUiState(),
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
+    val showShajraScreen: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
@@ -91,6 +96,7 @@ data class ShajrahUiState(
 private data class NavUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
+    val showShajraScreen: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
@@ -148,11 +154,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<ShajrahUiState> = combine(
         coreDataFlow,
         quranStateFlow,
+        repository.shajraFlow,
         navState
-    ) { core, quran, nav ->
+    ) { core, quran, shajraDoc, nav ->
         ShajrahUiState(
             isLoading = core.profiles.isEmpty(),
             profiles = core.profiles,
+            shajraDocument = shajraDoc,
             customAmals = core.customAmals,
             progressMap = core.progressMap,
             bookmarkIds = core.bookmarkIds,
@@ -160,6 +168,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             quran = quran.copy(isSyncingTranslations = nav.isSyncingTranslations),
             activeTab = nav.activeTab,
             selectedProfileId = nav.selectedProfileId,
+            showShajraScreen = nav.showShajraScreen,
             activeCounterAmalId = nav.activeCounterAmalId,
             focusSurahAmalId = nav.focusSurahAmalId,
             activeQuranRequest = nav.activeQuranRequest,
@@ -196,16 +205,25 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         navState.value = navState.value.copy(
             activeTab = tab,
             selectedProfileId = null,
+            showShajraScreen = false,
             activeQuranRequest = null
         )
     }
 
     fun openProfile(profileId: String) {
-        navState.value = navState.value.copy(selectedProfileId = profileId)
+        navState.value = navState.value.copy(selectedProfileId = profileId, showShajraScreen = false)
     }
 
     fun closeProfile() {
         navState.value = navState.value.copy(selectedProfileId = null)
+    }
+
+    fun openShajra() {
+        navState.value = navState.value.copy(showShajraScreen = true, selectedProfileId = null)
+    }
+
+    fun closeShajra() {
+        navState.value = navState.value.copy(showShajraScreen = false)
     }
 
     fun openCounter(amalId: String) {
@@ -271,15 +289,30 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun openQuranPage(pageNumber: Int) {
+        val clampedPage = pageNumber.coerceIn(1, 604)
+        val targetJuz = uiState.value.quran.juzList.firstOrNull {
+            clampedPage in it.startPage..it.endPage
+        }?.juz ?: (((clampedPage - 1) / 20) + 1).coerceIn(1, 30)
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "juz",
+                targetId = targetJuz,
+                withTranslation = false,
+                initialPage = clampedPage
+            )
+        )
+    }
+
     fun closeQuranReader() {
         navState.value = navState.value.copy(activeQuranRequest = null)
     }
 
     suspend fun loadQuranVerses(request: QuranReaderRequest): List<QuranVerse> {
         return if (request.mode == "surah") {
-            quranRepository.loadSurahVerses(request.targetId)
+            quranRepository.loadMushafVersesForSurah(request.targetId)
         } else {
-            quranRepository.loadJuzVerses(request.targetId)
+            quranRepository.loadMushafVersesForJuz(request.targetId)
         }
     }
 
@@ -463,16 +496,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.resetLayoutSizes() }
     }
 
-    fun importUploadedFont(uri: Uri) {
+    fun selectFont(slot: FontSlot, key: String) {
+        viewModelScope.launch { repository.settingsStore.selectFont(slot, key) }
+    }
+
+    fun resetFontToDefault(slot: FontSlot) {
+        viewModelScope.launch { repository.settingsStore.resetFontToDefault(slot) }
+    }
+
+    fun importUploadedFontForSlot(slot: FontSlot, uri: Uri) {
         viewModelScope.launch {
-            val result = repository.settingsStore.importUploadedFont(uri)
+            val result = repository.settingsStore.importUploadedFontForSlot(slot, uri)
             val s = currentStrings()
             _snackbarMessages.tryEmit(if (result.isSuccess) s.fontImportSuccess else s.fontImportError)
         }
-    }
-
-    fun selectUploadedFont(fontId: String) {
-        viewModelScope.launch { repository.settingsStore.selectUploadedFont(fontId) }
     }
 
     fun deleteUploadedFont(fontId: String) {
@@ -489,6 +526,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setTapToTranslateQuran(enabled: Boolean) {
         viewModelScope.launch { repository.settingsStore.updateTapToTranslateQuran(enabled) }
+    }
+
+    fun setQuranReadingMode(mode: QuranReadingMode) {
+        viewModelScope.launch { repository.settingsStore.updateQuranReadingMode(mode) }
     }
 
     fun setDailyResetMode(mode: DailyResetMode) {

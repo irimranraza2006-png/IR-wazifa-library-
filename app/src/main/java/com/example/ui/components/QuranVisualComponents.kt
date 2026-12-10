@@ -38,41 +38,148 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val ARABIC_RUN_REGEX =
+private val ARABIC_OR_URDU_RUN_REGEX =
     Regex("""[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*""")
+private val BANGLA_RUN_REGEX =
+    Regex("""[\u0980-\u09FF]+(?:\s+[\u0980-\u09FF]+)*""")
+private val URDU_MARKER_CHARS = setOf('ے', 'پ', 'ٹ', 'ڈ', 'ڑ', 'ں', 'ہ', 'ک', 'گ', 'چ', 'ژ', 'ھ', '۔')
+private val AYAH_END_GLYPH_REGEX = Regex("""\s*\u06DD([\u0660-\u0669\u06F0-\u06F90-9]*)\s*""")
+private val STRAY_CONTROL_REGEX = Regex("""[\uFEFF\u200E\u200F\u202A-\u202E\u2066-\u2069]""")
+private val EMPTY_BRACKET_REGEX = Regex("""\(\s*\)|\[\s*]|\{\s*\}""")
+
+private val STRAY_SYMBOLS_REGEX = Regex("""[{}«»﴿﴾*#]+""")
+private val REPEATED_DASHES_REGEX = Regex("""\s*[-_]{3,}\s*""")
+private val EXTRA_PAREN_SPACE_OPEN = Regex("""\(\s+""")
+private val EXTRA_PAREN_SPACE_CLOSE = Regex("""\s+\)""")
+private val REFERENCE_PAREN_REGEX = Regex("""\(\s*(সূত্র|حوالہ|Ref|Source)\s*[:：]\s*([^)]+)\)""", RegexOption.IGNORE_CASE)
+private val INLINE_NUMBER_SPLIT_REGEX = Regex("""(?<!\n)\s+(?=(?:[০-৯0-9]{1,2}[.)]|•)\s+)""")
 
 /**
- * Formats mixed Bangla/English + Arabic text so `ﷺ` and Arabic honorifics/titles
- * (`عَلَيْهِ السَّلَامُ`, `رَضِيَ اللَّهُ عَنْهُ`, `رَحْمَةُ اللَّهِ عَلَيْهِ`, Arabic Surah/Para names)
- * always render with the dedicated Quranic Arabic font (`amiri.ttf`) instead of UI Latin/Bengali fallback.
+ * Sanitizes Quranic Arabic text so custom fonts never produce tofu/CJK fallback glyphs
+ * or colliding control marks.
+ */
+fun sanitizeQuranicArabicText(text: String): String {
+    if (text.isEmpty()) return ""
+    return text
+        .replace(STRAY_CONTROL_REGEX, "")
+        .replace("\u06DD", "")
+        .replace(Regex("""[ \t]{2,}"""), " ")
+        .trim()
+}
+
+/**
+ * Cleans stray brackets, braces, decorative symbols, and awkward whitespace from localized prose
+ * while cleanly unwrapping parenthesized source references.
+ */
+fun cleanDisplayProse(text: String): String {
+    if (text.isEmpty()) return ""
+    var cleaned = text
+        .replace(STRAY_CONTROL_REGEX, "")
+        .replace(EMPTY_BRACKET_REGEX, "")
+        .replace(STRAY_SYMBOLS_REGEX, "")
+        .replace(REPEATED_DASHES_REGEX, "\n")
+        .replace("[", "")
+        .replace("]", "")
+        .replace(EXTRA_PAREN_SPACE_OPEN, "(")
+        .replace(EXTRA_PAREN_SPACE_CLOSE, ")")
+        .replace(REFERENCE_PAREN_REGEX) { mr ->
+            val label = mr.groupValues[1].trim()
+            val ref = mr.groupValues[2].trim()
+            "\n$label: $ref"
+        }
+        .replace(Regex("""[ \t]{2,}"""), " ")
+        .replace(Regex(""" *\n *"""), "\n")
+        .replace(Regex("""\n{3,}"""), "\n\n")
+        .trim()
+    return cleaned
+}
+
+data class StructuredProseLine(
+    val text: String,
+    val isBulletPoint: Boolean = false,
+    val isReference: Boolean = false,
+    val isHeading: Boolean = false
+)
+
+/**
+ * Converts cleaned multi-sentence prose (Amal instructions, virtues, guidelines) into crisp
+ * scannable points and subtle reference lines so readers clearly see what to read and how.
+ */
+fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
+    val cleaned = cleanDisplayProse(rawText)
+    if (cleaned.isBlank()) return emptyList()
+    val expanded = cleaned.replace(INLINE_NUMBER_SPLIT_REGEX, "\n")
+    return expanded.split('\n')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .map { line ->
+            val isRef = line.startsWith("সূত্র:") ||
+                line.startsWith("সূত্র :") ||
+                line.startsWith("حوالہ:") ||
+                line.startsWith("Ref:") ||
+                line.startsWith("Source:")
+            val isBullet = !isRef && (
+                line.startsWith("•") ||
+                    line.startsWith("- ") ||
+                    Regex("""^[০-৯0-9]{1,2}[.)]\s+.*""").matches(line)
+                )
+            val normalizedText = if (line.startsWith("•") || line.startsWith("- ")) {
+                line.removePrefix("•").removePrefix("-").trim()
+            } else {
+                line
+            }
+            val isHeading = !isRef && !isBullet && normalizedText.length <= 48 &&
+                (normalizedText.endsWith(":") || normalizedText.endsWith("："))
+            StructuredProseLine(
+                text = normalizedText,
+                isBulletPoint = isBullet,
+                isReference = isRef,
+                isHeading = isHeading
+            )
+        }
+}
+
+/**
+ * Formats multi-script Islamic text (Bangla + Arabic + Urdu + English) so EVERY script
+ * renders strictly in its own configured font (`fonts.bangla`, `fonts.arabic`, `fonts.urdu`, `fonts.english`)
+ * with zero cross-script fallback corruption.
  */
 fun formatIslamicRichText(
     text: String,
     arabicFont: FontFamily,
+    urduFont: FontFamily = arabicFont,
+    banglaFont: FontFamily? = null,
     arabicColor: Color? = null,
     arabicFontSize: TextUnit = TextUnit.Unspecified
 ): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
+    val cleaned = cleanDisplayProse(text)
     return buildAnnotatedString {
-        var cursor = 0
-        for (match in ARABIC_RUN_REGEX.findAll(text)) {
-            if (match.range.first > cursor) {
-                append(text.substring(cursor, match.range.first))
-            }
-            val span = match.value
-            pushStyle(
-                SpanStyle(
-                    fontFamily = arabicFont,
-                    color = arabicColor ?: Color.Unspecified,
-                    fontSize = arabicFontSize
+        append(cleaned)
+        // Style Bangla runs with the dedicated Bangla font if provided
+        if (banglaFont != null) {
+            for (m in BANGLA_RUN_REGEX.findAll(cleaned)) {
+                addStyle(
+                    style = SpanStyle(fontFamily = banglaFont),
+                    start = m.range.first,
+                    end = m.range.last + 1
                 )
-            )
-            append(span)
-            pop()
-            cursor = match.range.last + 1
+            }
         }
-        if (cursor < text.length) {
-            append(text.substring(cursor))
+        // Style Arabic / Urdu runs with their respective dedicated fonts
+        for (match in ARABIC_OR_URDU_RUN_REGEX.findAll(cleaned)) {
+            val span = match.value
+            val isUrduRun = span.any { it in URDU_MARKER_CHARS } && span.length >= 6
+            val targetFont = if (isUrduRun) urduFont else arabicFont
+            addStyle(
+                style = SpanStyle(
+                    fontFamily = targetFont,
+                    color = if (isUrduRun) Color.Unspecified else (arabicColor ?: Color.Unspecified),
+                    fontSize = if (isUrduRun) TextUnit.Unspecified else arabicFontSize
+                ),
+                start = match.range.first,
+                end = match.range.last + 1
+            )
         }
     }
 }
@@ -100,10 +207,12 @@ fun IslamicRichText(
             TextUnit.Unspecified
         }
     }
-    val annotated = remember(text, fonts.arabic, arabicColor, resolvedArabicSize) {
+    val annotated = remember(text, fonts.arabic, fonts.urdu, fonts.bangla, arabicColor, resolvedArabicSize) {
         formatIslamicRichText(
             text = text,
             arabicFont = fonts.arabic,
+            urduFont = fonts.urdu,
+            banglaFont = fonts.bangla,
             arabicColor = arabicColor,
             arabicFontSize = resolvedArabicSize
         )
@@ -119,8 +228,169 @@ fun IslamicRichText(
     )
 }
 
+@Composable
+fun StructuredProseView(
+    text: String,
+    bodyStyle: TextStyle,
+    bodyColor: Color,
+    accentColor: Color,
+    mutedColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val lines = remember(text) { parseStructuredProseLines(text) }
+    androidx.compose.foundation.layout.Column(
+        modifier = modifier,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp)
+    ) {
+        lines.forEach { line ->
+            when {
+                line.isHeading -> {
+                    IslamicRichText(
+                        text = line.text,
+                        style = bodyStyle.copy(fontWeight = FontWeight.Bold),
+                        color = accentColor
+                    )
+                }
+                line.isReference -> {
+                    IslamicRichText(
+                        text = line.text,
+                        style = bodyStyle.copy(
+                            fontSize = (bodyStyle.fontSize.value * 0.88f).coerceAtLeast(12f).sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = mutedColor
+                    )
+                }
+                line.isBulletPoint -> {
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = "•",
+                            style = bodyStyle.copy(fontWeight = FontWeight.Bold),
+                            color = accentColor
+                        )
+                        IslamicRichText(
+                            text = line.text,
+                            style = bodyStyle,
+                            color = bodyColor,
+                            arabicColor = accentColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                else -> {
+                    IslamicRichText(
+                        text = line.text,
+                        style = bodyStyle,
+                        color = bodyColor,
+                        arabicColor = accentColor
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
- * Circular scalloped Quranic Ayah rosette medallion (like printed Mushaf end-of-ayah markers)
+ * Renders any Arabic/Quranic text block (such as Wazifa Surahs like Ikhlas/Falaq/Nas, Ayat al-Kursi,
+ * Duas, or multi-ayah passages) replacing every raw `۝` (U+06DD) character with a clean,
+ * non-overlapping scalloped circular `QuranAyahMedallion` rosette!
+ */
+@Composable
+fun QuranicArabicText(
+    arabicText: String,
+    fontSizeSp: Float,
+    lineHeightMultiplier: Float,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start,
+    medallionColor: Color = LocalLiquidGlassColors.current.primaryAccent,
+    fontFamily: FontFamily = LocalAppFonts.current.arabic
+) {
+    val hasAyahMarkers = remember(arabicText) { arabicText.contains('\u06DD') }
+    if (!hasAyahMarkers) {
+        val clean = remember(arabicText) { sanitizeQuranicArabicText(arabicText) }
+        Text(
+            text = clean,
+            fontFamily = fontFamily,
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+            color = textColor,
+            textAlign = textAlign,
+            modifier = modifier
+        )
+        return
+    }
+
+    val parsed = remember(arabicText) {
+        val markers = mutableListOf<Pair<String, String>>() // key -> digits
+        var autoCounter = 1
+        val annotated = buildAnnotatedString {
+            var cursor = 0
+            for (m in AYAH_END_GLYPH_REGEX.findAll(arabicText)) {
+                val segment = arabicText.substring(cursor, m.range.first)
+                    .replace(STRAY_CONTROL_REGEX, "")
+                append(segment)
+                val rawDigits = m.groupValues[1].trim()
+                val displayDigits = if (rawDigits.isNotBlank()) rawDigits else toArabicIndicDigits(autoCounter)
+                autoCounter++
+                val key = "m_${markers.size}_$displayDigits"
+                markers.add(key to displayDigits)
+                append("\u00A0")
+                appendInlineContent(key, "۝")
+                append(" ")
+                cursor = m.range.last + 1
+            }
+            if (cursor < arabicText.length) {
+                append(arabicText.substring(cursor).replace(STRAY_CONTROL_REGEX, ""))
+            }
+        }
+        annotated to markers
+    }
+
+    val medallionSp = remember(fontSizeSp) { (fontSizeSp * 1.12f).coerceIn(20f, 40f) }
+    val inlineContent = remember(parsed.second, medallionSp, medallionColor, fontFamily) {
+        parsed.second.associate { (key, digits) ->
+            key to InlineTextContent(
+                placeholder = Placeholder(
+                    width = medallionSp.sp,
+                    height = medallionSp.sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                )
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    QuranAyahMedallion(
+                        numberText = digits,
+                        size = (medallionSp * 0.94f).dp,
+                        ringColor = medallionColor,
+                        fillColor = medallionColor.copy(alpha = 0.12f),
+                        textColor = medallionColor,
+                        fontFamily = fontFamily
+                    )
+                }
+            }
+        }
+    }
+
+    Text(
+        text = parsed.first,
+        inlineContent = inlineContent,
+        fontFamily = fontFamily,
+        fontSize = fontSizeSp.sp,
+        lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+        color = textColor,
+        textAlign = textAlign,
+        modifier = modifier
+    )
+}
+
+/**
+ * Circular scalloped Quranic Ayah rosette medallion (like printed Bangladeshi Hafezi Mushaf markers)
  * with the ayah number cleanly centered inside the circle.
  */
 @Composable
@@ -140,7 +410,7 @@ fun QuranAyahMedallion(
             digitCount == 2 -> 0.40f
             else -> 0.46f
         }
-        base.coerceAtLeast(9f).sp
+        base.coerceAtLeast(8.5f).sp
     }
 
     Box(
@@ -152,11 +422,10 @@ fun QuranAyahMedallion(
             val h = this.size.height
             val cx = w / 2f
             val cy = h / 2f
-            val outerR = minOf(w, h) * 0.46f
-            val innerR = outerR * 0.78f
-            val strokeThin = (minOf(w, h) * 0.045f).coerceAtLeast(1.1f)
+            val outerR = minOf(w, h) * 0.45f
+            val innerR = outerR * 0.76f
+            val strokeThin = (minOf(w, h) * 0.048f).coerceAtLeast(1.05f)
 
-            // Subtle 8-point scalloped Quranic rosette silhouette
             val petals = 8
             val steps = 64
             val path = Path()
@@ -173,11 +442,11 @@ fun QuranAyahMedallion(
             drawPath(path = path, color = fillColor)
             drawPath(
                 path = path,
-                color = ringColor.copy(alpha = 0.88f),
+                color = ringColor.copy(alpha = 0.90f),
                 style = Stroke(width = strokeThin)
             )
             drawCircle(
-                color = ringColor.copy(alpha = 0.55f),
+                color = ringColor.copy(alpha = 0.58f),
                 radius = innerR,
                 center = Offset(cx, cy),
                 style = Stroke(width = (strokeThin * 0.72f).coerceAtLeast(0.8f))
@@ -214,7 +483,7 @@ fun rememberInlineAyahMedallionContent(
 ): Map<String, InlineTextContent> {
     val fonts = LocalAppFonts.current
     val digits = remember(ayahNumber) { toArabicIndicDigits(ayahNumber) }
-    val sizeSp = remember(fontSizeSp) { (fontSizeSp * 1.18f).coerceIn(22f, 44f) }
+    val sizeSp = remember(fontSizeSp) { (fontSizeSp * 1.16f).coerceIn(20f, 42f) }
     return remember(key, digits, sizeSp, ringColor, fonts.arabic) {
         mapOf(
             key to InlineTextContent(
@@ -230,7 +499,7 @@ fun rememberInlineAyahMedallionContent(
                 ) {
                     QuranAyahMedallion(
                         numberText = digits,
-                        size = (sizeSp * 0.96f).dp,
+                        size = (sizeSp * 0.94f).dp,
                         ringColor = ringColor,
                         fillColor = ringColor.copy(alpha = 0.12f),
                         textColor = ringColor,
@@ -254,6 +523,7 @@ fun ArabicAyahWithCircleMarker(
 ) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
+    val cleanText = remember(arabicText) { sanitizeQuranicArabicText(arabicText) }
     val inlineKey = "ayah_medallion_$ayahNumber"
     val inlineContent = rememberInlineAyahMedallionContent(
         key = inlineKey,
@@ -261,10 +531,10 @@ fun ArabicAyahWithCircleMarker(
         fontSizeSp = fontSizeSp,
         ringColor = colors.primaryAccent
     )
-    val annotated = remember(arabicText, inlineKey) {
+    val annotated = remember(cleanText, inlineKey) {
         buildAnnotatedString {
-            append(arabicText.trim())
-            append(" ")
+            append(cleanText)
+            append("\u00A0")
             appendInlineContent(inlineKey, "۝")
         }
     }
@@ -287,9 +557,7 @@ fun surahPrefixFor(lang: AppLanguage): String = when (lang) {
 }
 
 /**
- * Formats a Surah title for UI without writing Arabic pronunciations in Bangla.
- * In Bangla & English, displays Surah number + its translated meaning (if non-transliteration),
- * while the Arabic Surah name (`سُورَةُ ...`) is always rendered in Arabic script.
+ * Formats a Surah title cleanly for UI without awkward transliteration clutter.
  */
 fun formatSurahLabelWithoutTransliteration(
     chapter: QuranChapter?,

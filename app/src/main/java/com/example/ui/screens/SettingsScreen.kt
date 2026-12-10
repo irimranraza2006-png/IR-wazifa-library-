@@ -31,22 +31,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,25 +70,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.local.SettingsStore
 import com.example.data.local.CustomAmalEntity
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
-import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
+import com.example.data.model.FontSlot
 import com.example.data.model.ProfileData
+import com.example.data.model.QuranReadingMode
 import com.example.i18n.formatDigits
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MultiCategoryCustomAmalDialog
+import com.example.ui.theme.FontCatalog
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import kotlin.math.roundToInt
@@ -98,20 +105,19 @@ fun SettingsScreen(
     profiles: List<ProfileData>,
     customAmals: List<CustomAmalEntity>,
     onSetThemeMode: (AppThemeMode) -> Unit,
-    onSetGlassBlur: (Boolean) -> Unit,
-    onSetBgAnim: (Boolean) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
+    onSelectFont: (FontSlot, String) -> Unit,
+    onResetFontToDefault: (FontSlot) -> Unit,
+    onImportUploadedFontForSlot: (FontSlot, Uri) -> Unit,
+    onDeleteUploadedFont: (String) -> Unit,
+    onSetQuranReadingMode: (QuranReadingMode) -> Unit,
     onSetArabicSize: (Float) -> Unit,
     onSetBodySize: (Float) -> Unit,
     onSetArabicLineHeight: (Float) -> Unit,
-    onSetCardDensity: (CardDensity) -> Unit,
     onSetDefaultShowTranslation: (Boolean) -> Unit,
     onSetDefaultShowVirtue: (Boolean) -> Unit,
     onSetTapToTranslateQuran: (Boolean) -> Unit,
     onResetLayoutSizes: () -> Unit,
-    onImportUploadedFont: (Uri) -> Unit,
-    onSelectUploadedFont: (String) -> Unit,
-    onDeleteUploadedFont: (String) -> Unit,
     onSaveMultiCategoryCustomAmal: (
         targets: List<Pair<String, String>>,
         title: String,
@@ -127,6 +133,7 @@ fun SettingsScreen(
     onResetTodayProgress: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
+    onSyncQuranContent: () -> Unit,
     onCheckUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -137,11 +144,12 @@ fun SettingsScreen(
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>(null) }
+    var activeFontSlot by remember { mutableStateOf(FontSlot.BANGLA) }
 
     val fontPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) onImportUploadedFont(uri)
+        if (uri != null) onImportUploadedFontForSlot(activeFontSlot, uri)
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -177,7 +185,7 @@ fun SettingsScreen(
                 top = 12.dp,
                 bottom = 112.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "settings_title") {
                 Text(
@@ -189,13 +197,13 @@ fun SettingsScreen(
                 )
             }
 
-            // 1. Compact Quick Card: Language + Theme
-            item(key = "quick_lang_theme") {
+            // 1. Language & Appearance (Always accessible at top)
+            item(key = "section_lang_appearance") {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
+                    cornerRadius = 22.dp,
                     strongSurface = true,
-                    contentPadding = PaddingValues(14.dp)
+                    contentPadding = PaddingValues(15.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -220,7 +228,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
+                        HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.55f))
 
                         Text(
                             text = strings.themeModeLabel,
@@ -261,71 +269,332 @@ fun SettingsScreen(
                 }
             }
 
-            // 1.5 Optional Tap-to-Translate in Main 15-Line Quran Sharif (Default: OFF)
-            item(key = "section_tap_to_translate_quran") {
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_tap_to_translate_card"),
-                    cornerRadius = 20.dp,
-                    strongSurface = settings.tapToTranslateQuran,
-                    borderColor = if (settings.tapToTranslateQuran) {
-                        colors.primaryAccent.copy(alpha = 0.45f)
-                    } else {
-                        colors.glassBorder
+            // 2. Per-Language Font Manager (4 Independent Scripts: Bangla | Arabic | English | Urdu)
+            item(key = "section_font_manager") {
+                val currentSlotName = activeFontDisplayName(activeFontSlot, settings)
+                CompactAccordionCard(
+                    title = strings.sectionFontManager,
+                    subtitle = "${slotLabel(activeFontSlot, strings)}: $currentSlotName",
+                    icon = Icons.Filled.FontDownload,
+                    expanded = expandedSection == "fonts",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "fonts") null else "fonts"
                     },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    testTag = "settings_font_accordion"
                 ) {
+                    // 4-Language Slot Selector Row
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.TouchApp,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(19.dp)
+                        listOf(
+                            FontSlot.BANGLA to "বাংলা",
+                            FontSlot.ARABIC to "العربية",
+                            FontSlot.ENGLISH to "English",
+                            FontSlot.URDU to "اردو"
+                        ).forEach { (slot, tabLabel) ->
+                            CompactSegmentChip(
+                                label = tabLabel,
+                                selected = activeFontSlot == slot,
+                                onClick = { activeFontSlot = slot },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("font_slot_tab_${slot.key}")
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.tapToTranslateToggle,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold
+                    }
+
+                    // Live Script Preview Card for the Active Language Slot
+                    val previewFamily = remember(
+                        activeFontSlot,
+                        settings.selectedFontKey(activeFontSlot),
+                        settings.uploadedFonts
+                    ) {
+                        FontCatalog.resolveSlotFont(activeFontSlot, settings)
+                    }
+                    val isRtlSlot = activeFontSlot == FontSlot.ARABIC || activeFontSlot == FontSlot.URDU
+                    val sampleText = remember(activeFontSlot) {
+                        FontCatalog.presetsFor(activeFontSlot).first().sampleText
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.30f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${strings.livePreviewLabel} • ${slotLabel(activeFontSlot, strings)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = currentSlotName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            CompositionLocalProvider(
+                                LocalLayoutDirection provides if (isRtlSlot) LayoutDirection.Rtl else LayoutDirection.Ltr
+                            ) {
+                                Text(
+                                    text = sampleText,
+                                    fontFamily = previewFamily,
+                                    fontSize = when (activeFontSlot) {
+                                        FontSlot.ARABIC -> 23.sp
+                                        FontSlot.URDU -> 20.sp
+                                        else -> 16.sp
+                                    },
+                                    lineHeight = when (activeFontSlot) {
+                                        FontSlot.ARABIC -> 38.sp
+                                        FontSlot.URDU -> 38.sp
+                                        else -> 24.sp
+                                    },
+                                    color = colors.titleText,
+                                    textAlign = if (isRtlSlot) TextAlign.End else TextAlign.Start,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    val selectedKey = settings.selectedFontKey(activeFontSlot)
+
+                    // Built-in Presets for this language slot
+                    Text(
+                        text = strings.fontBuiltInLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.mutedText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FontCatalog.presetsFor(activeFontSlot).forEach { preset ->
+                        val presetFont = remember(preset.resId) {
+                            FontCatalog.resolvePresetFamily(activeFontSlot, preset.key)
+                        }
+                        FontOptionRow(
+                            name = preset.displayName,
+                            previewFamily = presetFont,
+                            selected = selectedKey == preset.key,
+                            canDelete = false,
+                            onSelect = { onSelectFont(activeFontSlot, preset.key) },
+                            onDelete = {},
+                            testTag = "font_preset_${activeFontSlot.key}_${preset.key}"
+                        )
+                    }
+
+                    // Custom Uploaded Fonts specifically for this language slot
+                    val slotUploaded = settings.uploadedFontsFor(activeFontSlot)
+                    if (slotUploaded.isNotEmpty()) {
+                        Text(
+                            text = strings.fontCustomLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        slotUploaded.forEach { uploaded ->
+                            val uploadedKey = "${SettingsStore.UPLOADED_PREFIX}${uploaded.id}"
+                            val uploadedFamily = remember(uploaded.path) {
+                                FontCatalog.loadCustomFontFile(uploaded.path)
+                            }
+                            FontOptionRow(
+                                name = uploaded.name,
+                                previewFamily = uploadedFamily,
+                                selected = selectedKey == uploadedKey,
+                                canDelete = true,
+                                onSelect = { onSelectFont(activeFontSlot, uploadedKey) },
+                                onDelete = { onDeleteUploadedFont(uploaded.id) },
+                                testTag = "font_uploaded_${uploaded.id}"
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                    }
+
+                    // Upload + Reset Default Action Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassPillButton(
+                            onClick = { fontPickerLauncher.launch(arrayOf("*/*")) },
+                            selected = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("upload_custom_font_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FileUpload,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.fontUploadForSlotBtn,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        TextButton(
+                            onClick = { onResetFontToDefault(activeFontSlot) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("reset_slot_font_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RestartAlt,
+                                contentDescription = null,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = strings.tapToTranslateHint,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = strings.reset,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colors.mutedText
                             )
                         }
-                        Switch(
-                            checked = settings.tapToTranslateQuran,
-                            onCheckedChange = onSetTapToTranslateQuran,
-                            modifier = Modifier.testTag("tap_to_translate_switch"),
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = colors.primaryAccent
-                            )
-                        )
                     }
                 }
             }
 
-            // 2. Multi-Category Custom Amals (Collapsible)
-            item(key = "section_custom_amals") {
+            // 3. Quran & Reading Settings (Collapsible)
+            item(key = "section_reading_quran") {
+                CompactAccordionCard(
+                    title = strings.settingsReadingQuranTitle,
+                    subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp • ${
+                        if (settings.quranReadingMode == QuranReadingMode.PAGE_SLIDE) strings.quranReadingModeSlide
+                        else strings.quranReadingModeScroll
+                    }",
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    expanded = expandedSection == "reading",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "reading") null else "reading"
+                    },
+                    testTag = "settings_reading_accordion"
+                ) {
+                    Text(
+                        text = strings.quranReadingModeTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactSegmentChip(
+                            label = strings.quranReadingModeSlide,
+                            selected = settings.quranReadingMode == QuranReadingMode.PAGE_SLIDE,
+                            onClick = { onSetQuranReadingMode(QuranReadingMode.PAGE_SLIDE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_mode_slide_chip")
+                        )
+                        CompactSegmentChip(
+                            label = strings.quranReadingModeScroll,
+                            selected = settings.quranReadingMode == QuranReadingMode.VERTICAL_SCROLL,
+                            onClick = { onSetQuranReadingMode(QuranReadingMode.VERTICAL_SCROLL) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_mode_scroll_chip")
+                        )
+                    }
+
+                    CompactSwitchRow(
+                        title = strings.tapToTranslateToggle,
+                        subtitle = strings.tapToTranslateHint,
+                        checked = settings.tapToTranslateQuran,
+                        onCheckedChange = onSetTapToTranslateQuran,
+                        switchTag = "tap_to_translate_switch"
+                    )
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
+                    CompactSliderRow(
+                        label = strings.arabicSizeLabel,
+                        valueText = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp",
+                        value = settings.arabicFontSizeSp,
+                        valueRange = 18f..42f,
+                        onValueChange = onSetArabicSize
+                    )
+                    CompactSliderRow(
+                        label = strings.bodySizeLabel,
+                        valueText = "${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
+                        value = settings.bodyFontSizeSp,
+                        valueRange = 13f..22f,
+                        onValueChange = onSetBodySize
+                    )
+                    CompactSliderRow(
+                        label = strings.arabicLineHeightLabel,
+                        valueText = String.format("%.1fx", settings.arabicLineHeightMultiplier),
+                        value = settings.arabicLineHeightMultiplier,
+                        valueRange = 1.4f..2.5f,
+                        onValueChange = onSetArabicLineHeight
+                    )
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
+                    CompactSwitchRow(
+                        title = strings.keepAwakeToggle,
+                        checked = settings.keepScreenAwake,
+                        onCheckedChange = onSetKeepScreenAwake
+                    )
+                    CompactSwitchRow(
+                        title = strings.defaultTranslationToggle,
+                        checked = settings.defaultShowTranslation,
+                        onCheckedChange = onSetDefaultShowTranslation
+                    )
+                    CompactSwitchRow(
+                        title = strings.defaultVirtueToggle,
+                        checked = settings.defaultShowVirtue,
+                        onCheckedChange = onSetDefaultShowVirtue
+                    )
+
+                    TextButton(
+                        onClick = onResetLayoutSizes,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("reset_sizes_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.resetSizesBtn, color = colors.primaryAccent)
+                    }
+                }
+            }
+
+            // 4. Custom Amals & Daily Routine (Collapsible)
+            item(key = "section_custom_routine") {
                 CompactAccordionCard(
                     title = strings.settingsCustomAmalTitle,
                     subtitle = if (customAmals.isEmpty()) strings.settingsCustomAmalSub
@@ -365,14 +634,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (customAmals.isEmpty()) {
-                        Text(
-                            text = strings.noCustomAmalsYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.mutedText,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    } else {
+                    if (customAmals.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             customAmals.forEach { entity ->
                                 Surface(
@@ -404,7 +666,7 @@ fun SettingsScreen(
                                         IconButton(
                                             onClick = { onDeleteCustomAmal(entity.id) },
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .testTag("delete_custom_amal_${entity.id}")
                                         ) {
                                             Icon(
@@ -419,209 +681,14 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
 
-            // 3. ONE Simple Unified Font Section (Default + Permanently Saved Uploaded Fonts)
-            item(key = "section_simple_font") {
-                val activeFontName = settings.activeUploadedFont?.name ?: strings.defaultSystemFontLabel
-                CompactAccordionCard(
-                    title = strings.simpleFontTitle,
-                    subtitle = activeFontName,
-                    icon = Icons.Filled.FontDownload,
-                    expanded = expandedSection == "fonts",
-                    onToggle = {
-                        expandedSection = if (expandedSection == "fonts") null else "fonts"
-                    },
-                    testTag = "settings_font_accordion"
-                ) {
-                    Text(
-                        text = strings.simpleFontSub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText
-                    )
-
-                    // Default App Font option
-                    FontOptionRow(
-                        name = strings.defaultSystemFontLabel,
-                        selected = settings.activeCustomFontId.isBlank(),
-                        canDelete = false,
-                        onSelect = { onSelectUploadedFont("") },
-                        onDelete = {},
-                        testTag = "font_option_default"
-                    )
-
-                    // Permanently Saved Uploaded Fonts (never overwritten on new upload)
-                    settings.uploadedFonts.forEach { font ->
-                        FontOptionRow(
-                            name = font.name,
-                            selected = settings.activeCustomFontId == font.id,
-                            canDelete = true,
-                            onSelect = { onSelectUploadedFont(font.id) },
-                            onDelete = { onDeleteUploadedFont(font.id) },
-                            testTag = "font_option_${font.id}"
-                        )
-                    }
-
-                    GlassPillButton(
-                        onClick = { fontPickerLauncher.launch(arrayOf("*/*")) },
-                        selected = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("upload_custom_font_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FileUpload,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.uploadNewFontBtn,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Reading Size & Display (Collapsible)
-            item(key = "section_size_display") {
-                CompactAccordionCard(
-                    title = strings.sectionSizeLayout,
-                    subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp • ${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
-                    icon = Icons.Filled.FormatSize,
-                    expanded = expandedSection == "size",
-                    onToggle = {
-                        expandedSection = if (expandedSection == "size") null else "size"
-                    },
-                    testTag = "settings_size_accordion"
-                ) {
-                    CompactSliderRow(
-                        label = strings.arabicSizeLabel,
-                        valueText = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp",
-                        value = settings.arabicFontSizeSp,
-                        valueRange = 18f..42f,
-                        onValueChange = onSetArabicSize
-                    )
-                    CompactSliderRow(
-                        label = strings.bodySizeLabel,
-                        valueText = "${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
-                        value = settings.bodyFontSizeSp,
-                        valueRange = 13f..22f,
-                        onValueChange = onSetBodySize
-                    )
-                    CompactSliderRow(
-                        label = strings.arabicLineHeightLabel,
-                        valueText = String.format("%.1fx", settings.arabicLineHeightMultiplier),
-                        value = settings.arabicLineHeightMultiplier,
-                        valueRange = 1.4f..2.6f,
-                        onValueChange = onSetArabicLineHeight
-                    )
-
-                    Text(
-                        text = strings.cardDensityLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.bodyText
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CompactSegmentChip(
-                            label = strings.densityCompact,
-                            selected = settings.cardDensity == CardDensity.COMPACT,
-                            onClick = { onSetCardDensity(CardDensity.COMPACT) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompactSegmentChip(
-                            label = strings.densityStandard,
-                            selected = settings.cardDensity == CardDensity.STANDARD,
-                            onClick = { onSetCardDensity(CardDensity.STANDARD) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompactSegmentChip(
-                            label = strings.densityComfortable,
-                            selected = settings.cardDensity == CardDensity.COMFORTABLE,
-                            onClick = { onSetCardDensity(CardDensity.COMFORTABLE) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    CompactSwitchRow(
-                        title = strings.defaultTranslationToggle,
-                        checked = settings.defaultShowTranslation,
-                        onCheckedChange = onSetDefaultShowTranslation
-                    )
-                    CompactSwitchRow(
-                        title = strings.defaultVirtueToggle,
-                        checked = settings.defaultShowVirtue,
-                        onCheckedChange = onSetDefaultShowVirtue
-                    )
-                    CompactSwitchRow(
-                        title = strings.glassBlurToggle,
-                        checked = settings.liquidGlassBlur,
-                        onCheckedChange = onSetGlassBlur
-                    )
-                    CompactSwitchRow(
-                        title = strings.bgAnimToggle,
-                        checked = settings.backgroundAnimation,
-                        onCheckedChange = onSetBgAnim
-                    )
-
-                    TextButton(
-                        onClick = onResetLayoutSizes,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .testTag("reset_sizes_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.RestartAlt,
-                            contentDescription = null,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.resetSizesBtn, color = colors.primaryAccent)
-                    }
-                }
-            }
-
-            // 5. Tasbih, Routine, Backup & App Updates (Collapsible)
-            item(key = "section_tasbih_backup") {
-                CompactAccordionCard(
-                    title = strings.sectionTasbihBackup,
-                    subtitle = strings.checkUpdatesBtn,
-                    icon = Icons.Filled.SettingsBackupRestore,
-                    expanded = expandedSection == "tasbih",
-                    onToggle = {
-                        expandedSection = if (expandedSection == "tasbih") null else "tasbih"
-                    },
-                    testTag = "settings_tasbih_accordion"
-                ) {
-                    CompactSwitchRow(
-                        title = strings.keepAwakeToggle,
-                        checked = settings.keepScreenAwake,
-                        onCheckedChange = onSetKeepScreenAwake
-                    )
-                    CompactSwitchRow(
-                        title = strings.hapticToggle,
-                        checked = settings.hapticEnabled,
-                        onCheckedChange = onSetHaptic
-                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
                     Text(
                         text = strings.autoResetModeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.bodyText
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -647,6 +714,43 @@ fun SettingsScreen(
                         )
                     }
 
+                    CompactSwitchRow(
+                        title = strings.hapticToggle,
+                        checked = settings.hapticEnabled,
+                        onCheckedChange = onSetHaptic
+                    )
+
+                    GlassPillButton(
+                        onClick = { showResetConfirm = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reset_today_progress_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = strings.resetTodayBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            // 5. Data, Sync & App Updates (Collapsible)
+            item(key = "section_data_sync_updates") {
+                CompactAccordionCard(
+                    title = strings.settingsDataSyncTitle,
+                    subtitle = strings.settingsDataSyncSub,
+                    icon = Icons.Filled.SettingsBackupRestore,
+                    expanded = expandedSection == "data",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "data") null else "data"
+                    },
+                    testTag = "settings_data_accordion"
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -702,20 +806,25 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         GlassPillButton(
-                            onClick = { showResetConfirm = true },
+                            onClick = onSyncQuranContent,
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("reset_today_progress_btn"),
+                                .testTag("sync_quran_content_btn"),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudSync,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = strings.resetTodayBtn,
+                                text = strings.quranSyncTranslationsBtn,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = colors.titleText,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         GlassPillButton(
@@ -746,7 +855,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Compact About Card
+            // 6. Clean About Card
             item(key = "section_about") {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -772,7 +881,7 @@ fun SettingsScreen(
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = colors.primaryAccent.copy(alpha = 0.14f)
+                                    color = colors.primaryAccent.copy(alpha = 0.16f)
                                 ) {
                                     Text(
                                         text = "v${BuildConfig.VERSION_NAME}",
@@ -833,6 +942,23 @@ fun SettingsScreen(
     }
 }
 
+private fun slotLabel(slot: FontSlot, strings: com.example.i18n.Strings): String = when (slot) {
+    FontSlot.BANGLA -> strings.fontSlotBangla
+    FontSlot.ARABIC -> strings.fontSlotArabic
+    FontSlot.ENGLISH -> strings.fontSlotEnglish
+    FontSlot.URDU -> strings.fontSlotUrdu
+}
+
+private fun activeFontDisplayName(slot: FontSlot, settings: AppSettings): String {
+    val key = settings.selectedFontKey(slot)
+    if (key.startsWith(SettingsStore.UPLOADED_PREFIX)) {
+        val id = key.removePrefix(SettingsStore.UPLOADED_PREFIX)
+        settings.uploadedFonts.firstOrNull { it.id == id }?.let { return it.name }
+    }
+    return FontCatalog.presetsFor(slot).firstOrNull { it.key == key }?.displayName
+        ?: FontCatalog.presetsFor(slot).first().displayName
+}
+
 @Composable
 private fun CompactAccordionCard(
     title: String,
@@ -866,16 +992,16 @@ private fun CompactAccordionCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = colors.primaryAccent,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -913,7 +1039,7 @@ private fun CompactAccordionCard(
                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.55f))
                     content()
                 }
             }
@@ -924,6 +1050,7 @@ private fun CompactAccordionCard(
 @Composable
 private fun FontOptionRow(
     name: String,
+    previewFamily: FontFamily?,
     selected: Boolean,
     canDelete: Boolean,
     onSelect: () -> Unit,
@@ -937,7 +1064,7 @@ private fun FontOptionRow(
         onClick = onSelect,
         shape = RoundedCornerShape(14.dp),
         color = if (selected) {
-            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.13f)
         } else {
             colors.glassSurface
         },
@@ -962,7 +1089,9 @@ private fun FontOptionRow(
             )
             Text(
                 text = name,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = previewFamily ?: MaterialTheme.typography.bodyMedium.fontFamily
+                ),
                 color = if (selected) colors.primaryAccent else colors.titleText,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
@@ -972,7 +1101,7 @@ private fun FontOptionRow(
             if (canDelete) {
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DeleteOutline,
@@ -998,17 +1127,17 @@ private fun CompactSegmentChip(
         onClick = onClick,
         shape = CircleShape,
         color = if (selected) {
-            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.26f else 0.16f)
+            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
         } else {
             colors.glassSurface
         },
         border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
-        modifier = modifier.heightIn(min = 44.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1032,12 +1161,18 @@ private fun CompactSliderRow(
     onValueChange: (Float) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.bodyText)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.bodyText,
+                fontWeight = FontWeight.Medium
+            )
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.labelMedium,
@@ -1046,12 +1181,13 @@ private fun CompactSliderRow(
             )
         }
         Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             colors = SliderDefaults.colors(
                 thumbColor = colors.primaryAccent,
-                activeTrackColor = colors.primaryAccent
+                activeTrackColor = colors.primaryAccent,
+                inactiveTrackColor = colors.glassBorder
             )
         )
     }
@@ -1061,27 +1197,42 @@ private fun CompactSliderRow(
 private fun CompactSwitchRow(
     title: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    switchTag: String? = null
 ) {
     val colors = LocalLiquidGlassColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.titleText,
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 8.dp)
-        )
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.titleText,
+                fontWeight = FontWeight.Medium
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText
+                )
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = colors.primaryAccent

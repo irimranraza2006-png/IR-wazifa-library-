@@ -17,6 +17,7 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
 import com.example.data.model.FontSlot
+import com.example.data.model.QuranReadingMode
 import com.example.data.model.UploadedFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,10 @@ import java.util.UUID
 private val Context.shajrahDataStore: DataStore<Preferences> by preferencesDataStore(name = "shajrah_settings")
 
 class SettingsStore(private val context: Context) {
+
+    companion object {
+        const val UPLOADED_PREFIX = "uploaded:"
+    }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -61,11 +66,25 @@ class SettingsStore(private val context: Context) {
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val KEEP_SCREEN_AWAKE = booleanPreferencesKey("keep_screen_awake")
         val TAP_TO_TRANSLATE_QURAN = booleanPreferencesKey("tap_to_translate_quran")
+        val QURAN_READING_MODE = stringPreferencesKey("quran_reading_mode")
         val DAILY_RESET_MODE = stringPreferencesKey("daily_reset_mode")
         val LAST_RESET_STAMP = stringPreferencesKey("last_reset_stamp")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
+        val uploaded = parseUploadedFonts(prefs[Keys.UPLOADED_FONTS_JSON])
+        val legacyActiveId = prefs[Keys.ACTIVE_CUSTOM_FONT_ID] ?: ""
+        val rawArabicKey = prefs[Keys.ARABIC_FONT_KEY] ?: FontSlot.ARABIC.defaultPresetKey()
+        // Gracefully migrate any previously selected global custom font to the Arabic slot only
+        val migratedArabicKey = if (
+            rawArabicKey == FontSlot.ARABIC.defaultPresetKey() &&
+            legacyActiveId.isNotBlank() &&
+            uploaded.any { it.id == legacyActiveId && it.slot == FontSlot.ARABIC }
+        ) {
+            "$UPLOADED_PREFIX$legacyActiveId"
+        } else {
+            rawArabicKey
+        }
         AppSettings(
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
@@ -77,10 +96,10 @@ class SettingsStore(private val context: Context) {
             cardDensity = CardDensity.fromKey(prefs[Keys.CARD_DENSITY]),
             defaultShowTranslation = prefs[Keys.DEFAULT_SHOW_TRANSLATION] ?: false,
             defaultShowVirtue = prefs[Keys.DEFAULT_SHOW_VIRTUE] ?: false,
-            arabicFontKey = prefs[Keys.ARABIC_FONT_KEY] ?: "amiri",
-            banglaFontKey = prefs[Keys.BANGLA_FONT_KEY] ?: "hind_siliguri",
-            englishFontKey = prefs[Keys.ENGLISH_FONT_KEY] ?: "plus_jakarta_sans",
-            urduFontKey = prefs[Keys.URDU_FONT_KEY] ?: "noto_nastaliq_urdu",
+            arabicFontKey = migratedArabicKey,
+            banglaFontKey = prefs[Keys.BANGLA_FONT_KEY] ?: FontSlot.BANGLA.defaultPresetKey(),
+            englishFontKey = prefs[Keys.ENGLISH_FONT_KEY] ?: FontSlot.ENGLISH.defaultPresetKey(),
+            urduFontKey = prefs[Keys.URDU_FONT_KEY] ?: FontSlot.URDU.defaultPresetKey(),
             customArabicFontPath = prefs[Keys.CUSTOM_ARABIC_PATH] ?: "",
             customArabicFontName = prefs[Keys.CUSTOM_ARABIC_NAME] ?: "",
             customBanglaFontPath = prefs[Keys.CUSTOM_BANGLA_PATH] ?: "",
@@ -89,12 +108,13 @@ class SettingsStore(private val context: Context) {
             customEnglishFontName = prefs[Keys.CUSTOM_ENGLISH_NAME] ?: "",
             customUrduFontPath = prefs[Keys.CUSTOM_URDU_PATH] ?: "",
             customUrduFontName = prefs[Keys.CUSTOM_URDU_NAME] ?: "",
-            uploadedFonts = parseUploadedFonts(prefs[Keys.UPLOADED_FONTS_JSON]),
-            activeCustomFontId = prefs[Keys.ACTIVE_CUSTOM_FONT_ID] ?: "",
+            uploadedFonts = uploaded,
+            activeCustomFontId = legacyActiveId,
             dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_CODE] ?: 0,
             hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
             keepScreenAwake = prefs[Keys.KEEP_SCREEN_AWAKE] ?: true,
             tapToTranslateQuran = prefs[Keys.TAP_TO_TRANSLATE_QURAN] ?: false,
+            quranReadingMode = QuranReadingMode.fromKey(prefs[Keys.QURAN_READING_MODE]),
             dailyResetMode = DailyResetMode.fromKey(prefs[Keys.DAILY_RESET_MODE]),
             lastResetStamp = prefs[Keys.LAST_RESET_STAMP] ?: ""
         )
@@ -154,7 +174,10 @@ class SettingsStore(private val context: Context) {
     suspend fun selectFont(slot: FontSlot, key: String) {
         context.shajrahDataStore.edit {
             when (slot) {
-                FontSlot.ARABIC -> it[Keys.ARABIC_FONT_KEY] = key
+                FontSlot.ARABIC -> {
+                    it[Keys.ARABIC_FONT_KEY] = key
+                    it[Keys.ACTIVE_CUSTOM_FONT_ID] = ""
+                }
                 FontSlot.BANGLA -> it[Keys.BANGLA_FONT_KEY] = key
                 FontSlot.ENGLISH -> it[Keys.ENGLISH_FONT_KEY] = key
                 FontSlot.URDU -> it[Keys.URDU_FONT_KEY] = key
@@ -163,63 +186,69 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun resetFontToDefault(slot: FontSlot) {
-        val defaultKey = when (slot) {
-            FontSlot.ARABIC -> "amiri"
-            FontSlot.BANGLA -> "hind_siliguri"
-            FontSlot.ENGLISH -> "plus_jakarta_sans"
-            FontSlot.URDU -> "noto_nastaliq_urdu"
-        }
-        selectFont(slot, defaultKey)
+        selectFont(slot, slot.defaultPresetKey())
     }
 
-    suspend fun importCustomFont(slot: FontSlot, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun importUploadedFontForSlot(slot: FontSlot, uri: Uri): Result<UploadedFont> = withContext(Dispatchers.IO) {
         runCatching {
-            val displayName = resolveFileName(uri) ?: "${slot.key}_custom.ttf"
-            val ext = displayName.substringAfterLast('.', "ttf").lowercase()
+            val displayName = resolveFileName(uri) ?: "${slot.key}_font_${System.currentTimeMillis()}.ttf"
+            val ext = displayName.substringAfterLast('.', "ttf").lowercase().takeIf { it in setOf("ttf", "otf") } ?: "ttf"
             val dir = File(context.filesDir, "custom_fonts").apply { mkdirs() }
-            val destFile = File(dir, "font_${slot.key}_${System.currentTimeMillis()}.$ext")
+            val fontId = "f_${slot.key}_${UUID.randomUUID().toString().take(8)}"
+            val destFile = File(dir, "$fontId.$ext")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 destFile.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Unable to open selected font file")
+            } ?: error("Unable to read selected font")
 
-            // Verify native Android Typeface can decode the file before committing
             val tf = android.graphics.Typeface.createFromFile(destFile)
             if (tf == null) {
                 destFile.delete()
                 error("Unsupported font format")
             }
 
-            // Clean old custom font for this slot
-            val prevPath = currentSettings().customFontPath(slot)
-            if (prevPath.isNotBlank() && prevPath != destFile.absolutePath) {
-                runCatching { File(prevPath).delete() }
-            }
+            val cleanName = displayName.substringBeforeLast('.').trim().ifBlank { "Custom Font" }
+            val entry = UploadedFont(
+                id = fontId,
+                name = cleanName,
+                path = destFile.absolutePath,
+                slot = slot
+            )
+            val updated = currentSettings().uploadedFonts + entry
 
             context.shajrahDataStore.edit { prefs ->
+                prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(updated)
+                val fontKey = "$UPLOADED_PREFIX${entry.id}"
                 when (slot) {
                     FontSlot.ARABIC -> {
-                        prefs[Keys.CUSTOM_ARABIC_PATH] = destFile.absolutePath
-                        prefs[Keys.CUSTOM_ARABIC_NAME] = displayName
-                        prefs[Keys.ARABIC_FONT_KEY] = "custom"
+                        prefs[Keys.ARABIC_FONT_KEY] = fontKey
+                        prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = ""
                     }
-                    FontSlot.BANGLA -> {
-                        prefs[Keys.CUSTOM_BANGLA_PATH] = destFile.absolutePath
-                        prefs[Keys.CUSTOM_BANGLA_NAME] = displayName
-                        prefs[Keys.BANGLA_FONT_KEY] = "custom"
-                    }
-                    FontSlot.ENGLISH -> {
-                        prefs[Keys.CUSTOM_ENGLISH_PATH] = destFile.absolutePath
-                        prefs[Keys.CUSTOM_ENGLISH_NAME] = displayName
-                        prefs[Keys.ENGLISH_FONT_KEY] = "custom"
-                    }
-                    FontSlot.URDU -> {
-                        prefs[Keys.CUSTOM_URDU_PATH] = destFile.absolutePath
-                        prefs[Keys.CUSTOM_URDU_NAME] = displayName
-                        prefs[Keys.URDU_FONT_KEY] = "custom"
-                    }
+                    FontSlot.BANGLA -> prefs[Keys.BANGLA_FONT_KEY] = fontKey
+                    FontSlot.ENGLISH -> prefs[Keys.ENGLISH_FONT_KEY] = fontKey
+                    FontSlot.URDU -> prefs[Keys.URDU_FONT_KEY] = fontKey
                 }
             }
-            displayName
+            entry
+        }
+    }
+
+    suspend fun deleteUploadedFont(fontId: String) = withContext(Dispatchers.IO) {
+        val current = currentSettings()
+        val target = current.uploadedFonts.firstOrNull { it.id == fontId }
+        if (target != null) {
+            runCatching { File(target.path).delete() }
+        }
+        val remaining = current.uploadedFonts.filterNot { it.id == fontId }
+        val uploadedKey = "$UPLOADED_PREFIX$fontId"
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(remaining)
+            if (current.activeCustomFontId == fontId) {
+                prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = ""
+            }
+            if (current.arabicFontKey == uploadedKey) prefs[Keys.ARABIC_FONT_KEY] = FontSlot.ARABIC.defaultPresetKey()
+            if (current.banglaFontKey == uploadedKey) prefs[Keys.BANGLA_FONT_KEY] = FontSlot.BANGLA.defaultPresetKey()
+            if (current.englishFontKey == uploadedKey) prefs[Keys.ENGLISH_FONT_KEY] = FontSlot.ENGLISH.defaultPresetKey()
+            if (current.urduFontKey == uploadedKey) prefs[Keys.URDU_FONT_KEY] = FontSlot.URDU.defaultPresetKey()
         }
     }
 
@@ -233,6 +262,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateTapToTranslateQuran(enabled: Boolean) {
         context.shajrahDataStore.edit { it[Keys.TAP_TO_TRANSLATE_QURAN] = enabled }
+    }
+
+    suspend fun updateQuranReadingMode(mode: QuranReadingMode) {
+        context.shajrahDataStore.edit { it[Keys.QURAN_READING_MODE] = mode.key }
     }
 
     suspend fun updateDailyResetMode(mode: DailyResetMode) {
@@ -258,61 +291,19 @@ class SettingsStore(private val context: Context) {
             it[Keys.HAPTIC_ENABLED] = settings.hapticEnabled
             it[Keys.KEEP_SCREEN_AWAKE] = settings.keepScreenAwake
             it[Keys.TAP_TO_TRANSLATE_QURAN] = settings.tapToTranslateQuran
+            it[Keys.QURAN_READING_MODE] = settings.quranReadingMode.key
             it[Keys.DAILY_RESET_MODE] = settings.dailyResetMode.key
-            if (settings.arabicFontKey != "custom") it[Keys.ARABIC_FONT_KEY] = settings.arabicFontKey
-            if (settings.banglaFontKey != "custom") it[Keys.BANGLA_FONT_KEY] = settings.banglaFontKey
-            if (settings.englishFontKey != "custom") it[Keys.ENGLISH_FONT_KEY] = settings.englishFontKey
-            if (settings.urduFontKey != "custom") it[Keys.URDU_FONT_KEY] = settings.urduFontKey
-        }
-    }
-
-    suspend fun importUploadedFont(uri: Uri): Result<UploadedFont> = withContext(Dispatchers.IO) {
-        runCatching {
-            val displayName = resolveFileName(uri) ?: "CustomFont_${System.currentTimeMillis()}.ttf"
-            val ext = displayName.substringAfterLast('.', "ttf").lowercase()
-            val dir = File(context.filesDir, "custom_fonts").apply { mkdirs() }
-            val fontId = "f_${UUID.randomUUID().toString().take(8)}"
-            val destFile = File(dir, "$fontId.$ext")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                destFile.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Unable to read selected font")
-
-            val tf = android.graphics.Typeface.createFromFile(destFile)
-            if (tf == null) {
-                destFile.delete()
-                error("Unsupported font format")
+            if (!settings.arabicFontKey.startsWith(UPLOADED_PREFIX) && settings.arabicFontKey != "custom") {
+                it[Keys.ARABIC_FONT_KEY] = settings.arabicFontKey
             }
-
-            val cleanName = displayName.substringBeforeLast('.')
-            val entry = UploadedFont(id = fontId, name = cleanName, path = destFile.absolutePath)
-            val existing = currentSettings().uploadedFonts
-            val updated = existing + entry
-
-            context.shajrahDataStore.edit { prefs ->
-                prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(updated)
-                prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = entry.id
+            if (!settings.banglaFontKey.startsWith(UPLOADED_PREFIX) && settings.banglaFontKey != "custom") {
+                it[Keys.BANGLA_FONT_KEY] = settings.banglaFontKey
             }
-            entry
-        }
-    }
-
-    suspend fun selectUploadedFont(fontId: String) {
-        context.shajrahDataStore.edit { prefs ->
-            prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = fontId
-        }
-    }
-
-    suspend fun deleteUploadedFont(fontId: String) = withContext(Dispatchers.IO) {
-        val current = currentSettings()
-        val target = current.uploadedFonts.firstOrNull { it.id == fontId }
-        if (target != null) {
-            runCatching { File(target.path).delete() }
-        }
-        val remaining = current.uploadedFonts.filterNot { it.id == fontId }
-        context.shajrahDataStore.edit { prefs ->
-            prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(remaining)
-            if (current.activeCustomFontId == fontId) {
-                prefs[Keys.ACTIVE_CUSTOM_FONT_ID] = ""
+            if (!settings.englishFontKey.startsWith(UPLOADED_PREFIX) && settings.englishFontKey != "custom") {
+                it[Keys.ENGLISH_FONT_KEY] = settings.englishFontKey
+            }
+            if (!settings.urduFontKey.startsWith(UPLOADED_PREFIX) && settings.urduFontKey != "custom") {
+                it[Keys.URDU_FONT_KEY] = settings.urduFontKey
             }
         }
     }
@@ -336,7 +327,8 @@ class SettingsStore(private val context: Context) {
                             UploadedFont(
                                 id = o.getString("id"),
                                 name = o.getString("name"),
-                                path = path
+                                path = path,
+                                slot = FontSlot.fromKey(o.optString("slot", FontSlot.ARABIC.key))
                             )
                         )
                     }
@@ -352,6 +344,7 @@ class SettingsStore(private val context: Context) {
                     put("id", f.id)
                     put("name", f.name)
                     put("path", f.path)
+                    put("slot", f.slot.key)
                 })
             }
         }.toString()

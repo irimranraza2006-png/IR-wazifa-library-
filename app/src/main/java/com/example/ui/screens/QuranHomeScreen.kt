@@ -111,42 +111,45 @@ fun QuranHomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Compact Header
+            // Compact 1-line Header
             item(key = "quran_header") {
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = strings.quranTitle,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.quranTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = strings.quranSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = strings.quranTitle,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.quranTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = strings.quranSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -533,9 +536,9 @@ private fun JuzListCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("quran_juz_card_${juzMeta.juz}"),
-        cornerRadius = 18.dp,
+        cornerRadius = 15.dp,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -598,9 +601,9 @@ private fun SurahListCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("quran_surah_card_${chapter.id}"),
-        cornerRadius = 18.dp,
+        cornerRadius = 15.dp,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

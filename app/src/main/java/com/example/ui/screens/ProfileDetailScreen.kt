@@ -83,6 +83,8 @@ import com.example.ui.components.CustomAmalDialog
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.QuranicArabicText
+import com.example.ui.components.StructuredProseView
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -326,13 +328,15 @@ fun ProfileDetailScreen(
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut()
                             ) {
-                                IslamicRichText(
+                                StructuredProseView(
                                     text = guideText,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    bodyStyle = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = settings.bodyFontSizeSp.sp,
                                         lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
                                     ),
-                                    color = colors.bodyText
+                                    bodyColor = colors.bodyText,
+                                    accentColor = colors.primaryAccent,
+                                    mutedColor = colors.mutedText
                                 )
                             }
                         }
@@ -340,7 +344,7 @@ fun ProfileDetailScreen(
                 }
             }
 
-            profile.sections.forEach { section ->
+            profile.sections.forEachIndexed { sectionIndex, section ->
                 item(key = "sec_${section.id}") {
                     Column(
                         modifier = Modifier
@@ -348,18 +352,27 @@ fun ProfileDetailScreen(
                             .padding(top = 8.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 4.dp, height = 22.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primaryAccent)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f)
+                            ) {
+                                Text(
+                                    text = "${strings.quranStepPrefix} ${formatDigits(sectionIndex + 1, language)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                             IslamicRichText(
                                 text = section.title.get(language),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.titleText
+                                color = colors.titleText,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         val note = section.note.get(language)
@@ -368,7 +381,7 @@ fun ProfileDetailScreen(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText,
-                                modifier = Modifier.padding(start = 14.dp)
+                                modifier = Modifier.padding(start = 4.dp)
                             )
                         }
                     }
@@ -612,16 +625,15 @@ private fun AmalGlassCard(
                 }
             }
 
-            // Standard Arabic Blocks (Always RTL)
+            // Standard Arabic Blocks (Always RTL, clean borderless tint inside card)
             if (amal.arabicBlocks.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     amal.arabicBlocks.forEach { block ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(colors.arabicSurface)
-                                .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -648,26 +660,29 @@ private fun AmalGlassCard(
                             }
                             if (block.arabic.isNotBlank()) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = block.arabic,
-                                        fontFamily = if (block.isPoetry) fonts.urdu else fonts.arabic,
-                                        fontSize = settings.arabicFontSizeSp.sp,
-                                        lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
-                                        color = colors.titleText,
+                                    QuranicArabicText(
+                                        arabicText = block.arabic,
+                                        fontSizeSp = settings.arabicFontSizeSp,
+                                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                        textColor = colors.titleText,
                                         textAlign = if (block.isPoetry) TextAlign.Center else TextAlign.Start,
+                                        medallionColor = colors.primaryAccent,
+                                        fontFamily = if (block.isPoetry) fonts.urdu else fonts.arabic,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
                             if (showTranslation && block.translation.get(language).isNotBlank()) {
-                                HorizontalDivider(color = colors.glassBorder)
-                                IslamicRichText(
+                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
+                                StructuredProseView(
                                     text = block.translation.get(language),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    bodyStyle = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = settings.bodyFontSizeSp.sp,
                                         lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
                                     ),
-                                    color = colors.bodyText,
+                                    bodyColor = colors.bodyText,
+                                    accentColor = colors.primaryAccent,
+                                    mutedColor = colors.mutedText,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -683,9 +698,8 @@ private fun AmalGlassCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(colors.arabicSurface)
-                        .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -917,10 +931,9 @@ private fun AmalGlassCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.07f))
-                        .border(1.dp, colors.glassBorder, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.10f else 0.06f))
+                        .padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!amal.isInfoOnly) {
@@ -931,13 +944,15 @@ private fun AmalGlassCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    IslamicRichText(
+                    StructuredProseView(
                         text = translationText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        bodyStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = settings.bodyFontSizeSp.sp,
-                            lineHeight = (settings.bodyFontSizeSp * 1.6f).sp
+                            lineHeight = (settings.bodyFontSizeSp * 1.58f).sp
                         ),
-                        color = colors.bodyText
+                        bodyColor = colors.bodyText,
+                        accentColor = colors.primaryAccent,
+                        mutedColor = colors.mutedText
                     )
                 }
             }
@@ -951,10 +966,9 @@ private fun AmalGlassCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f))
-                        .border(1.dp, colors.doneAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                        .padding(14.dp),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.11f else 0.06f))
+                        .padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
@@ -963,13 +977,15 @@ private fun AmalGlassCard(
                         color = colors.doneAccent,
                         fontWeight = FontWeight.Bold
                     )
-                    IslamicRichText(
+                    StructuredProseView(
                         text = virtueText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        bodyStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = settings.bodyFontSizeSp.sp,
-                            lineHeight = (settings.bodyFontSizeSp * 1.6f).sp
+                            lineHeight = (settings.bodyFontSizeSp * 1.58f).sp
                         ),
-                        color = colors.bodyText
+                        bodyColor = colors.bodyText,
+                        accentColor = colors.doneAccent,
+                        mutedColor = colors.mutedText
                     )
                 }
             }

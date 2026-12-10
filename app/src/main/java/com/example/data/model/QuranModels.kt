@@ -62,21 +62,38 @@ data class QuranTafsirEntry(
     val fromAyah: Int,
     val toAyah: Int,
     val text: LocalizedText,
-    val source: LocalizedText
+    val source: LocalizedText,
+    val bnFromAyah: Int = fromAyah,
+    val bnToAyah: Int = toAyah,
+    val urFromAyah: Int = fromAyah,
+    val urToAyah: Int = toAyah
 ) {
+    fun rangeFor(lang: AppLanguage): IntRange = when (lang) {
+        AppLanguage.BANGLA -> bnFromAyah..bnToAyah
+        AppLanguage.URDU -> urFromAyah..urToAyah
+        AppLanguage.ENGLISH -> fromAyah..toAyah
+    }
+
+    fun isGroupedFor(lang: AppLanguage): Boolean {
+        val r = rangeFor(lang)
+        return r.last > r.first
+    }
+
     val isGrouped: Boolean
         get() = toAyah > fromAyah
 
+    /**
+     * Strict language-matched Tafsir resolution:
+     * - Bangla -> ONLY Bangla Tafsir (never falls back to Urdu)
+     * - Urdu -> ONLY Urdu Tafsir
+     * - English -> Tafsir is currently unavailable (returns null)
+     */
     fun resolveForDisplay(preferredLang: AppLanguage): Pair<String, AppLanguage>? {
-        val preferred = text.get(preferredLang).trim()
-        if (preferred.isNotBlank()) return preferred to preferredLang
-        val ur = text.ur.trim()
-        if (ur.isNotBlank()) return ur to AppLanguage.URDU
-        val bn = text.bn.trim()
-        if (bn.isNotBlank()) return bn to AppLanguage.BANGLA
-        val en = text.en.trim()
-        if (en.isNotBlank()) return en to AppLanguage.ENGLISH
-        return null
+        return when (preferredLang) {
+            AppLanguage.BANGLA -> text.bn.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.BANGLA }
+            AppLanguage.URDU -> text.ur.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.URDU }
+            AppLanguage.ENGLISH -> null
+        }
     }
 }
 
@@ -85,16 +102,15 @@ data class QuranSurahTafsirIntro(
     val text: LocalizedText,
     val source: LocalizedText
 ) {
+    /**
+     * Strict language-matched Surah Intro Tafsir resolution (no cross-language fallback).
+     */
     fun resolveForDisplay(preferredLang: AppLanguage): Pair<String, AppLanguage>? {
-        val preferred = text.get(preferredLang).trim()
-        if (preferred.isNotBlank()) return preferred to preferredLang
-        val ur = text.ur.trim()
-        if (ur.isNotBlank()) return ur to AppLanguage.URDU
-        val bn = text.bn.trim()
-        if (bn.isNotBlank()) return bn to AppLanguage.BANGLA
-        val en = text.en.trim()
-        if (en.isNotBlank()) return en to AppLanguage.ENGLISH
-        return null
+        return when (preferredLang) {
+            AppLanguage.BANGLA -> text.bn.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.BANGLA }
+            AppLanguage.URDU -> text.ur.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.URDU }
+            AppLanguage.ENGLISH -> null
+        }
     }
 }
 
@@ -161,7 +177,8 @@ data class QuranBookmark(
 data class UploadedFont(
     val id: String,
     val name: String,
-    val path: String
+    val path: String,
+    val slot: FontSlot = FontSlot.ARABIC
 )
 
 data class AppUpdateInfo(
@@ -178,4 +195,27 @@ data class QuranReaderRequest(
     val initialPage: Int? = null,
     val initialSurah: Int? = null,
     val initialAyah: Int? = null
+)
+
+data class ShajraCouplet(
+    val number: Int,
+    val ur: String,
+    val bn: String,
+    val en: String
+) {
+    fun textFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BANGLA -> bn
+        AppLanguage.URDU -> ur
+        AppLanguage.ENGLISH -> en
+    }
+}
+
+data class ShajraDocument(
+    val id: String,
+    val title: LocalizedText,
+    val fullTitle: LocalizedText,
+    val subtitle: LocalizedText,
+    val bismillah: String,
+    val couplets: List<ShajraCouplet>,
+    val notes: List<String>
 )

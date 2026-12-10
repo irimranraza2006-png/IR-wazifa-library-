@@ -167,6 +167,54 @@ class QuranRepository(private val context: Context) {
     }
 
     /**
+     * Loads complete physical 15-line Mushaf pages for a Juz (1..30), including verses
+     * on Juz-boundary shared pages from adjacent Juz files so no page is half-empty.
+     */
+    suspend fun loadMushafVersesForJuz(juzNumber: Int): List<QuranVerse> = withContext(Dispatchers.IO) {
+        if (_juzMeta.value.isEmpty()) initialize()
+        val safeJuz = juzNumber.coerceIn(1, 30)
+        val meta = _juzMeta.value.firstOrNull { it.juz == safeJuz } ?: return@withContext loadJuzVerses(safeJuz)
+        val pageRange = meta.startPage..meta.endPage
+        val juzScanRange = (safeJuz - 1).coerceAtLeast(1)..(safeJuz + 1).coerceAtMost(30)
+        val seenKeys = HashSet<String>()
+        buildList {
+            for (j in juzScanRange) {
+                for (v in loadJuzVerses(j)) {
+                    if (v.pageNumber in pageRange && seenKeys.add(v.verseKey)) {
+                        add(v)
+                    }
+                }
+            }
+        }.sortedWith(compareBy<QuranVerse>({ it.pageNumber }, { it.surahNumber }, { it.ayahNumber }))
+    }
+
+    /**
+     * Loads complete physical 15-line Mushaf pages covering a Surah, including co-located
+     * Surahs sharing the same physical Mushaf pages (e.g., pages 602-604 in Para 30).
+     */
+    suspend fun loadMushafVersesForSurah(surahNumber: Int): List<QuranVerse> = withContext(Dispatchers.IO) {
+        if (_chapters.value.isEmpty()) initialize()
+        val chapter = _chapters.value.firstOrNull { it.id == surahNumber } ?: return@withContext emptyList()
+        val surahVerses = loadSurahVerses(surahNumber)
+        if (surahVerses.isEmpty()) return@withContext emptyList()
+        val minPage = surahVerses.minOf { it.pageNumber }
+        val maxPage = surahVerses.maxOf { it.pageNumber }
+        val minJuz = (chapter.juzNumbers.minOrNull() ?: 1) - 1
+        val maxJuz = (chapter.juzNumbers.maxOrNull() ?: 30) + 1
+        val juzScanRange = minJuz.coerceAtLeast(1)..maxJuz.coerceAtMost(30)
+        val seenKeys = HashSet<String>()
+        buildList {
+            for (j in juzScanRange) {
+                for (v in loadJuzVerses(j)) {
+                    if (v.pageNumber in minPage..maxPage && seenKeys.add(v.verseKey)) {
+                        add(v)
+                    }
+                }
+            }
+        }.sortedWith(compareBy<QuranVerse>({ it.pageNumber }, { it.surahNumber }, { it.ayahNumber }))
+    }
+
+    /**
      * Loads a Kanz-ul-Iman translation bundle for a given Para (1..30).
      * Checks synced GitHub files first (so remote fixes override bundled assets),
      * then falls back to offline bundled assets/quran/translations/para_XX.json.
@@ -553,7 +601,7 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun mergeTafsirJson(root: JSONObject) {
-        val source = parseLocalized(root.optJSONObject("source"))
+        val incomingSource = parseLocalized(root.optJSONObject("source"))
 
         val introArr = root.optJSONArray("surahIntros")
         if (introArr != null) {
@@ -577,10 +625,19 @@ class QuranRepository(private val context: Context) {
                 } else {
                     incomingText
                 }
+                val mergedSource = if (existing != null) {
+                    LocalizedText(
+                        bn = incomingSource.bn.ifBlank { existing.source.bn },
+                        ur = incomingSource.ur.ifBlank { existing.source.ur },
+                        en = incomingSource.en.ifBlank { existing.source.en }
+                    )
+                } else {
+                    incomingSource
+                }
                 surahTafsirIntroMap[s] = QuranSurahTafsirIntro(
                     surahNumber = s,
                     text = mergedText,
-                    source = source
+                    source = mergedSource
                 )
             }
         }
@@ -598,7 +655,10 @@ class QuranRepository(private val context: Context) {
                     ur = o.optString("ur", ""),
                     en = o.optString("en", "")
                 )
-                if (incomingText.bn.isBlank() && incomingText.ur.isBlank() && incomingText.en.isBlank()) continue
+                val hasBn = incomingText.bn.isNotBlank()
+                val hasUr = incomingText.ur.isNotBlank()
+                val hasEn = incomingText.en.isNotBlank()
+                if (!hasBn && !hasUr && !hasEn) continue
 
                 for (ayahNum in aFrom..aTo) {
                     val key = "$s:$ayahNum"
@@ -612,12 +672,30 @@ class QuranRepository(private val context: Context) {
                     } else {
                         incomingText
                     }
+                    val mergedSource = if (existing != null) {
+                        LocalizedText(
+                            bn = if (hasBn && incomingSource.bn.isNotBlank()) incomingSource.bn else existing.source.bn.ifBlank { incomingSource.bn },
+                            ur = if (hasUr && incomingSource.ur.isNotBlank()) incomingSource.ur else existing.source.ur.ifBlank { incomingSource.ur },
+                            en = if (hasEn && incomingSource.en.isNotBlank()) incomingSource.en else existing.source.en.ifBlank { incomingSource.en }
+                        )
+                    } else {
+                        incomingSource
+                    }
+                    val bnFrom = if (hasBn) aFrom else (existing?.bnFromAyah ?: aFrom)
+                    val bnTo = if (hasBn) aTo else (existing?.bnToAyah ?: aTo)
+                    val urFrom = if (hasUr) aFrom else (existing?.urFromAyah ?: aFrom)
+                    val urTo = if (hasUr) aTo else (existing?.urToAyah ?: aTo)
+
                     tafsirByKey[key] = QuranTafsirEntry(
                         surahNumber = s,
-                        fromAyah = aFrom,
-                        toAyah = aTo,
+                        fromAyah = existing?.fromAyah ?: aFrom,
+                        toAyah = existing?.toAyah ?: aTo,
                         text = mergedText,
-                        source = source
+                        source = mergedSource,
+                        bnFromAyah = bnFrom,
+                        bnToAyah = bnTo,
+                        urFromAyah = urFrom,
+                        urToAyah = urTo
                     )
                 }
             }

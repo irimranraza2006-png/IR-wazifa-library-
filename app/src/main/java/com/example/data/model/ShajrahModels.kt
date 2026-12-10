@@ -44,11 +44,33 @@ enum class DailyResetMode(val key: String) {
     }
 }
 
+enum class QuranReadingMode(val key: String) {
+    PAGE_SLIDE("slide"),
+    VERTICAL_SCROLL("scroll");
+
+    companion object {
+        fun fromKey(key: String?): QuranReadingMode =
+            entries.firstOrNull { it.key == key } ?: PAGE_SLIDE
+    }
+}
+
 enum class FontSlot(val key: String) {
-    ARABIC("arabic"),
     BANGLA("bangla"),
+    ARABIC("arabic"),
     ENGLISH("english"),
-    URDU("urdu")
+    URDU("urdu");
+
+    fun defaultPresetKey(): String = when (this) {
+        ARABIC -> "amiri"
+        BANGLA -> "hind_siliguri"
+        ENGLISH -> "plus_jakarta_sans"
+        URDU -> "noto_nastaliq_urdu"
+    }
+
+    companion object {
+        fun fromKey(key: String?): FontSlot =
+            entries.firstOrNull { it.key == key } ?: ARABIC
+    }
 }
 
 data class LocalizedText(
@@ -176,11 +198,12 @@ data class AppSettings(
     val hapticEnabled: Boolean = true,
     val keepScreenAwake: Boolean = true,
     val tapToTranslateQuran: Boolean = false,
+    val quranReadingMode: QuranReadingMode = QuranReadingMode.PAGE_SLIDE,
     val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
     val lastResetStamp: String = ""
 ) {
-    val activeUploadedFont: UploadedFont?
-        get() = uploadedFonts.firstOrNull { it.id == activeCustomFontId }
+    fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
+        uploadedFonts.filter { it.slot == slot }
 
     fun customFontPath(slot: FontSlot): String = when (slot) {
         FontSlot.ARABIC -> customArabicFontPath

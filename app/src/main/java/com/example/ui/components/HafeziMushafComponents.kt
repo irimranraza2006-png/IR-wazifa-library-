@@ -1,0 +1,924 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.QuranChapter
+import com.example.data.model.QuranJuzMeta
+import com.example.data.model.QuranVerse
+import com.example.i18n.formatDigits
+import com.example.ui.theme.LocalAppFonts
+import com.example.ui.theme.LocalAppSettings
+import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.LocalStrings
+
+private const val BISMILLAH_HAFEZI = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
+private const val TOTAL_HAFEZI_LINES = 15
+
+@Immutable
+data class HafeziPalette(
+    val paperBg: Color,
+    val borderPrimary: Color,
+    val borderSecondary: Color,
+    val ruleLineColor: Color,
+    val marginLineColor: Color,
+    val inkColor: Color,
+    val accentInk: Color,
+    val paraHighlightBg: Color,
+    val cartoucheBg: Color,
+    val headerStripBg: Color,
+    val medallionRing: Color,
+    val medallionFill: Color
+)
+
+@Composable
+fun rememberHafeziPalette(isDark: Boolean): HafeziPalette {
+    return remember(isDark) {
+        if (isDark) {
+            HafeziPalette(
+                paperBg = Color(0xFF0A1612),
+                borderPrimary = Color(0xFF34D399),
+                borderSecondary = Color(0xFFFBBF24),
+                ruleLineColor = Color(0xFF34D399).copy(alpha = 0.22f),
+                marginLineColor = Color(0xFF34D399).copy(alpha = 0.36f),
+                inkColor = Color(0xFFF3F6F4),
+                accentInk = Color(0xFF6EE7B7),
+                paraHighlightBg = Color(0xFF123026),
+                cartoucheBg = Color(0xFF0F261E),
+                headerStripBg = Color(0xFF0D2019),
+                medallionRing = Color(0xFFFBBF24),
+                medallionFill = Color(0x1FFBBF24)
+            )
+        } else {
+            HafeziPalette(
+                paperBg = Color(0xFFFCFBF4),
+                borderPrimary = Color(0xFF0F5132),
+                borderSecondary = Color(0xFFB7791F),
+                ruleLineColor = Color(0xFF0F5132).copy(alpha = 0.22f),
+                marginLineColor = Color(0xFF0F5132).copy(alpha = 0.40f),
+                inkColor = Color(0xFF141816),
+                accentInk = Color(0xFF0F5132),
+                paraHighlightBg = Color(0xFFE8F1EA),
+                cartoucheBg = Color(0xFFF2ECE0),
+                headerStripBg = Color(0xFFF5F1E6),
+                medallionRing = Color(0xFF0F5132),
+                medallionFill = Color(0x160F5132)
+            )
+        }
+    }
+}
+
+sealed interface HafeziLineSlot {
+    data class SurahHeaderSlot(val chapter: QuranChapter) : HafeziLineSlot
+    data object BismillahSlot : HafeziLineSlot
+    data class VerseTokensSlot(
+        val tokens: List<HafeziToken>,
+        val isParaOpeningLine: Boolean = false
+    ) : HafeziLineSlot
+}
+
+data class HafeziToken(
+    val text: String,
+    val verse: QuranVerse,
+    val isAyahEnd: Boolean = false
+)
+
+private data class PageSurahBlock(
+    val surahNumber: Int,
+    val startsWithFirstAyah: Boolean,
+    val verses: List<QuranVerse>
+)
+
+private fun splitVersesIntoSurahBlocks(verses: List<QuranVerse>): List<PageSurahBlock> {
+    if (verses.isEmpty()) return emptyList()
+    val result = mutableListOf<PageSurahBlock>()
+    var currentSurah = verses.first().surahNumber
+    var bucket = mutableListOf<QuranVerse>()
+    for (v in verses) {
+        if (v.surahNumber != currentSurah) {
+            result.add(PageSurahBlock(currentSurah, bucket.first().ayahNumber == 1, bucket))
+            currentSurah = v.surahNumber
+            bucket = mutableListOf(v)
+        } else {
+            bucket.add(v)
+        }
+    }
+    if (bucket.isNotEmpty()) {
+        result.add(PageSurahBlock(currentSurah, bucket.first().ayahNumber == 1, bucket))
+    }
+    return result
+}
+
+private fun visualWeight(token: HafeziToken): Int {
+    if (token.isAyahEnd) return 4
+    var count = 0
+    for (ch in token.text) {
+        if (ch !in '\u064B'..'\u065F' && ch != '\u0670' && ch !in '\u06D6'..'\u06ED') {
+            count++
+        }
+    }
+    return count.coerceAtLeast(1) + 1
+}
+
+private fun partitionTokensIntoExactLines(
+    tokens: List<HafeziToken>,
+    targetLineCount: Int
+): List<List<HafeziToken>> {
+    if (targetLineCount <= 0 || tokens.isEmpty()) return emptyList()
+    val safeTarget = targetLineCount.coerceAtMost(tokens.size)
+    if (safeTarget == 1) return listOf(tokens)
+
+    val weights = tokens.map { visualWeight(it) }
+    val lines = mutableListOf<List<HafeziToken>>()
+    var startIdx = 0
+    for (lineIdx in 0 until safeTarget) {
+        val remainingLines = safeTarget - lineIdx
+        if (remainingLines == 1) {
+            if (startIdx < tokens.size) {
+                lines.add(tokens.subList(startIdx, tokens.size))
+            }
+            break
+        }
+        val remainingTokens = tokens.size - startIdx
+        if (remainingTokens <= 0) break
+
+        val remainingWeight = weights.subList(startIdx, tokens.size).sum()
+        val idealWeight = (remainingWeight.toFloat() / remainingLines.toFloat()).coerceAtLeast(1f)
+
+        var accum = 0
+        var endIdx = startIdx
+        val maxAllowedEnd = (tokens.size - (remainingLines - 1)).coerceAtLeast(startIdx + 1)
+
+        while (endIdx < maxAllowedEnd) {
+            val w = weights[endIdx]
+            if (endIdx > startIdx && accum + w > idealWeight * 1.08f) {
+                val diffWithout = kotlin.math.abs(idealWeight - accum)
+                val diffWith = kotlin.math.abs((accum + w) - idealWeight)
+                if (diffWithout <= diffWith) break
+            }
+            accum += w
+            endIdx++
+            if (accum >= idealWeight) break
+        }
+        if (endIdx < maxAllowedEnd && tokens[endIdx].isAyahEnd) {
+            endIdx++
+        }
+        if (endIdx <= startIdx) endIdx = (startIdx + 1).coerceAtMost(tokens.size)
+        lines.add(tokens.subList(startIdx, endIdx))
+        startIdx = endIdx
+    }
+    return lines.filter { it.isNotEmpty() }
+}
+
+/**
+ * Builds the authentic Bangladeshi 15-Line Hafezi Mushaf slot layout for a page:
+ * - Page 1 (Al-Fatihah) & Page 2 (Al-Baqarah 1–5): Illuminated 7-line opening frame
+ * - All standard pages (3..604): 15-line balanced Mushaf layout (Surah header = 2 slots,
+ *   Bismillah = 1 slot, remaining slots evenly balanced without stretching short fragments).
+ */
+fun buildHafeziPageSlots(
+    pageNumber: Int,
+    verses: List<QuranVerse>,
+    chapterMap: Map<Int, QuranChapter>,
+    isParaStartPage: Boolean
+): Pair<Boolean, List<HafeziLineSlot>> {
+    val isIlluminatedOpeningPage = pageNumber == 1 || pageNumber == 2
+    val targetTotalSlots = if (isIlluminatedOpeningPage) 7 else TOTAL_HAFEZI_LINES
+    val blocks = splitVersesIntoSurahBlocks(verses)
+
+    data class BlockPlan(
+        val block: PageSurahBlock,
+        val chapter: QuranChapter?,
+        val hasSurahHeader: Boolean,
+        val hasBismillah: Boolean,
+        val tokens: List<HafeziToken>,
+        val wordCount: Int,
+        val totalWeight: Int
+    )
+
+    val plans = blocks.map { block ->
+        val chapter = chapterMap[block.surahNumber]
+        val hasHeader = block.startsWithFirstAyah && chapter != null
+        val hasBismillah = hasHeader && chapter != null && chapter.hasBismillahPre && chapter.id != 1 && chapter.id != 9
+        var wordsInBlock = 0
+        val tokens = buildList {
+            for (v in block.verses) {
+                val clean = sanitizeQuranicArabicText(v.textIndoPak)
+                val words = clean.split(Regex("""\s+""")).filter { it.isNotBlank() }
+                wordsInBlock += words.size
+                for (w in words) {
+                    add(HafeziToken(text = w, verse = v, isAyahEnd = false))
+                }
+                add(HafeziToken(text = toArabicIndicDigits(v.ayahNumber), verse = v, isAyahEnd = true))
+            }
+        }
+        BlockPlan(
+            block = block,
+            chapter = chapter,
+            hasSurahHeader = hasHeader,
+            hasBismillah = hasBismillah,
+            tokens = tokens,
+            wordCount = wordsInBlock.coerceAtLeast(1),
+            totalWeight = tokens.sumOf { visualWeight(it) }.coerceAtLeast(1)
+        )
+    }
+
+    val headerSlotsCount = plans.sumOf { p ->
+        (if (p.hasSurahHeader) (if (isIlluminatedOpeningPage) 1 else 2) else 0) +
+            (if (p.hasBismillah) 1 else 0)
+    }
+    val rawBudget = (targetTotalSlots - headerSlotsCount).coerceAtLeast(plans.size)
+
+    // Safety guard: never stretch sparse fragments across 15 lines (1 word per line)
+    val totalWordsOnPage = plans.sumOf { it.wordCount }.coerceAtLeast(1)
+    val maxNaturalLines = if (isIlluminatedOpeningPage) {
+        rawBudget
+    } else if (totalWordsOnPage < 42) {
+        (totalWordsOnPage / 5).coerceAtLeast(plans.size)
+    } else {
+        rawBudget
+    }
+    val verseLineBudget = rawBudget.coerceAtMost(maxNaturalLines)
+
+    val totalTokenWeight = plans.sumOf { it.totalWeight }.coerceAtLeast(1)
+    val allocatedLines = IntArray(plans.size) { 1 }
+    var remainingBudget = (verseLineBudget - plans.size).coerceAtLeast(0)
+    if (remainingBudget > 0 && plans.isNotEmpty()) {
+        val exactExtras = plans.map { p -> (p.totalWeight.toFloat() / totalTokenWeight) * remainingBudget }
+        for (i in plans.indices) {
+            val whole = exactExtras[i].toInt()
+            allocatedLines[i] += whole
+            remainingBudget -= whole
+        }
+        val order = plans.indices.sortedByDescending { exactExtras[it] - exactExtras[it].toInt() }
+        var k = 0
+        while (remainingBudget > 0 && order.isNotEmpty()) {
+            allocatedLines[order[k % order.size]]++
+            remainingBudget--
+            k++
+        }
+    }
+
+    val slots = mutableListOf<HafeziLineSlot>()
+    var highlightedFirstVerseLine = false
+    for (i in plans.indices) {
+        val plan = plans[i]
+        if (plan.hasSurahHeader && plan.chapter != null) {
+            slots.add(HafeziLineSlot.SurahHeaderSlot(plan.chapter))
+        }
+        if (plan.hasBismillah) {
+            slots.add(HafeziLineSlot.BismillahSlot)
+        }
+        // Also prevent an individual tiny block from stretching 1 word per line
+        val safeBlockLines = allocatedLines[i].coerceAtMost(
+            if (plan.wordCount < 14 && !isIlluminatedOpeningPage) {
+                (plan.wordCount / 4).coerceAtLeast(1)
+            } else {
+                allocatedLines[i]
+            }
+        )
+        val lineChunks = partitionTokensIntoExactLines(plan.tokens, safeBlockLines)
+        for (chunk in lineChunks) {
+            val highlight = isParaStartPage && !highlightedFirstVerseLine && !isIlluminatedOpeningPage
+            if (highlight) highlightedFirstVerseLine = true
+            slots.add(HafeziLineSlot.VerseTokensSlot(chunk, isParaOpeningLine = highlight))
+        }
+    }
+
+    return isIlluminatedOpeningPage to slots
+}
+
+private fun manzilForSurah(surahNumber: Int): Int = when {
+    surahNumber <= 4 -> 1
+    surahNumber <= 9 -> 2
+    surahNumber <= 16 -> 3
+    surahNumber <= 25 -> 4
+    surahNumber <= 36 -> 5
+    surahNumber <= 49 -> 6
+    else -> 7
+}
+
+@Composable
+fun AuthenticHafeziPageView(
+    pageNumber: Int,
+    juzNumber: Int,
+    verses: List<QuranVerse>,
+    chapterMap: Map<Int, QuranChapter>,
+    juzMeta: QuranJuzMeta?,
+    tapToTranslateEnabled: Boolean,
+    onTapVerse: (QuranVerse) -> Unit,
+    modifier: Modifier = Modifier,
+    fillViewportHeight: Boolean = false
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val fonts = LocalAppFonts.current
+    val lang = settings.language
+    val palette = rememberHafeziPalette(colors.isDark)
+
+    val isParaStartPage = juzMeta != null && juzMeta.startPage == pageNumber
+    val firstVerse = verses.firstOrNull()
+    val firstChapter = firstVerse?.surahNumber?.let { chapterMap[it] }
+    val manzilNum = firstVerse?.surahNumber?.let { manzilForSurah(it) } ?: 1
+
+    val (isOpeningPage, slots) = remember(pageNumber, verses, chapterMap, isParaStartPage) {
+        buildHafeziPageSlots(pageNumber, verses, chapterMap, isParaStartPage)
+    }
+
+    // Honor user's chosen Arabic font size directly (18..40sp) so A-/A+ scales smoothly
+    val targetFontSp = settings.arabicFontSizeSp.coerceIn(18f, 38f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("mushaf_page_card_$pageNumber")
+    ) {
+        val isLandscape = maxWidth > 540.dp
+        val outerPadding = if (isLandscape) 12.dp else 7.dp
+        val lineHeightDp: Dp = remember(targetFontSp, isLandscape, fillViewportHeight) {
+            val base = (targetFontSp * if (isLandscape) 1.95f else 1.82f)
+            base.coerceIn(36f, 72f).dp
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = palette.paperBg,
+            border = BorderStroke(1.dp, palette.borderPrimary.copy(alpha = 0.42f)),
+            shadowElevation = if (colors.isDark) 4.dp else 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = outerPadding, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                // Clean Mushaf Page Header Strip (Surah | Page No. | Para Name)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.headerStripBg)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val surahDisplay = if (firstChapter != null) {
+                        "${formatDigits(firstChapter.id, lang)} • ${firstChapter.arabicName}"
+                    } else ""
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = surahDisplay,
+                            fontFamily = fonts.arabic,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accentInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Text(
+                        text = "${formatDigits(pageNumber, lang)}  |  ${toArabicIndicDigits(pageNumber)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentInk,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+
+                    val paraRightText = if (juzMeta != null) {
+                        "${juzMeta.arabicName} (${toArabicIndicDigits(juzNumber)})"
+                    } else {
+                        "${strings.quranParaPrefix} ${formatDigits(juzNumber, lang)}"
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = paraRightText,
+                            fontFamily = fonts.arabic,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accentInk,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Ornate Double Geometric Bangladeshi Hafezi Outer Frame + Khata Notebook Ruled Lines & Side Margins
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val outerStroke = 1.6.dp.toPx()
+                        val innerInset = 5.dp.toPx()
+                        val marginInset = 11.dp.toPx()
+                        val cornerR = 6.dp.toPx()
+
+                        drawRoundRect(
+                            color = palette.borderPrimary,
+                            topLeft = Offset(outerStroke / 2f, outerStroke / 2f),
+                            size = Size(w - outerStroke, h - outerStroke),
+                            cornerRadius = CornerRadius(cornerR, cornerR),
+                            style = Stroke(width = outerStroke)
+                        )
+                        drawRoundRect(
+                            color = palette.borderSecondary.copy(alpha = 0.70f),
+                            topLeft = Offset(innerInset, innerInset),
+                            size = Size(w - innerInset * 2f, h - innerInset * 2f),
+                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                            style = Stroke(width = 0.9.dp.toPx())
+                        )
+
+                        // Crisp left & right notebook-style vertical margin lines inside the frame
+                        drawLine(
+                            color = palette.marginLineColor,
+                            start = Offset(marginInset, innerInset + 2.dp.toPx()),
+                            end = Offset(marginInset, h - innerInset - 2.dp.toPx()),
+                            strokeWidth = 0.85.dp.toPx()
+                        )
+                        drawLine(
+                            color = palette.marginLineColor,
+                            start = Offset(w - marginInset, innerInset + 2.dp.toPx()),
+                            end = Offset(w - marginInset, h - innerInset - 2.dp.toPx()),
+                            strokeWidth = 0.85.dp.toPx()
+                        )
+
+                        val cornerPts = listOf(
+                            Offset(innerInset, innerInset),
+                            Offset(w - innerInset, innerInset),
+                            Offset(innerInset, h - innerInset),
+                            Offset(w - innerInset, h - innerInset)
+                        )
+                        val d = 3.5.dp.toPx()
+                        cornerPts.forEach { c ->
+                            val diamond = Path().apply {
+                                moveTo(c.x, c.y - d)
+                                lineTo(c.x + d, c.y)
+                                lineTo(c.x, c.y + d)
+                                lineTo(c.x - d, c.y)
+                                close()
+                            }
+                            drawPath(diamond, color = palette.borderPrimary)
+                        }
+
+                        if (isOpeningPage) {
+                            val crownW = w * 0.42f
+                            val crownH = 14.dp.toPx()
+                            val cx = w / 2f
+                            val arch = Path().apply {
+                                moveTo(cx - crownW / 2f, innerInset)
+                                quadraticTo(cx, innerInset + crownH, cx + crownW / 2f, innerInset)
+                            }
+                            drawPath(
+                                path = arch,
+                                color = palette.borderSecondary.copy(alpha = 0.60f),
+                                style = Stroke(width = 1.4.dp.toPx())
+                            )
+                        }
+                    }
+
+                    // Ruled Khata-style Manuscript Content (crisp horizontal ruled lines between every row)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (isOpeningPage) 16.dp else 13.dp,
+                                vertical = if (isOpeningPage) 14.dp else 10.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        if (isParaStartPage && !isOpeningPage) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "الْجُزْءُ (${toArabicIndicDigits(juzNumber)})",
+                                    fontFamily = fonts.arabic,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accentInk
+                                )
+                                Text(
+                                    text = "${strings.quranParaPrefix} ${formatDigits(juzNumber, lang)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accentInk,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = palette.ruleLineColor,
+                            thickness = 0.75.dp
+                        )
+
+                        slots.forEach { slot ->
+                            when (slot) {
+                                is HafeziLineSlot.SurahHeaderSlot -> {
+                                    HafeziSurahCartouche(
+                                        chapter = slot.chapter,
+                                        palette = palette,
+                                        height = if (isOpeningPage) lineHeightDp * 1.25f else (lineHeightDp * 1.48f).coerceIn(50.dp, 72.dp)
+                                    )
+                                }
+
+                                is HafeziLineSlot.BismillahSlot -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = lineHeightDp)
+                                            .padding(vertical = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = BISMILLAH_HAFEZI,
+                                                fontFamily = fonts.arabic,
+                                                fontSize = targetFontSp.coerceIn(19f, 30f).sp,
+                                                lineHeight = (targetFontSp * 1.75f).sp,
+                                                color = palette.accentInk,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+
+                                is HafeziLineSlot.VerseTokensSlot -> {
+                                    HafeziManuscriptLine(
+                                        tokens = slot.tokens,
+                                        minRowHeight = lineHeightDp,
+                                        targetFontSp = targetFontSp,
+                                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                        isParaHighlight = slot.isParaOpeningLine,
+                                        isCentered = isOpeningPage,
+                                        palette = palette,
+                                        tapToTranslateEnabled = tapToTranslateEnabled,
+                                        onTapVerse = onTapVerse
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = palette.ruleLineColor,
+                                thickness = 0.75.dp
+                            )
+                        }
+                    }
+                }
+
+                // Subtle Bottom Manzil Footer (no duplicate Page/Para text)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = "منزل ${toArabicIndicDigits(manzilNum)}",
+                            fontFamily = fonts.arabic,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accentInk.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean, ornate Bangladeshi Hafezi Surah Banner Ribbon (no nested boxy cards inside).
+ */
+@Composable
+private fun HafeziSurahCartouche(
+    chapter: QuranChapter,
+    palette: HafeziPalette,
+    height: Dp
+) {
+    val fonts = LocalAppFonts.current
+    val revArabic = if (chapter.isMakki) "مَكِّيَّةٌ" else "مَدَنِيَّةٌ"
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = height)
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        palette.cartoucheBg,
+                        palette.paraHighlightBg.copy(alpha = 0.85f),
+                        palette.cartoucheBg
+                    )
+                )
+            )
+            .border(1.dp, palette.borderPrimary.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$revArabic • ${toArabicIndicDigits(chapter.id)}",
+                    fontFamily = fonts.arabic,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accentInk,
+                    maxLines = 1
+                )
+
+                Text(
+                    text = "سُورَةُ ${chapter.arabicName}",
+                    fontFamily = fonts.arabic,
+                    fontSize = (height.value * 0.36f).coerceIn(19f, 26f).sp,
+                    lineHeight = (height.value * 0.56f).coerceIn(28f, 38f).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                )
+
+                Text(
+                    text = "آيَاتُهَا ${toArabicIndicDigits(chapter.ayahCount)}",
+                    fontFamily = fonts.arabic,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accentInk,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Renders one line of the 15-Line Bangladeshi Hafezi Mushaf.
+ * Honors [targetFontSp] smoothly, provides generous vertical lineHeight so tall Indo-Pak
+ * diacritics/harakat NEVER clip, and wraps gracefully only at very large font zoom.
+ */
+@Composable
+private fun HafeziManuscriptLine(
+    tokens: List<HafeziToken>,
+    minRowHeight: Dp,
+    targetFontSp: Float,
+    lineHeightMultiplier: Float,
+    isParaHighlight: Boolean,
+    isCentered: Boolean,
+    palette: HafeziPalette,
+    tapToTranslateEnabled: Boolean,
+    onTapVerse: (QuranVerse) -> Unit
+) {
+    val fonts = LocalAppFonts.current
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minRowHeight)
+            .then(
+                if (isParaHighlight) {
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.paraHighlightBg)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(100f)
+
+        val measureSample = remember(tokens) {
+            buildString {
+                tokens.forEachIndexed { idx, tk ->
+                    if (tk.isAyahEnd) {
+                        append(" ٠٠٠ ")
+                    } else {
+                        append(tk.text)
+                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                            append(' ')
+                        }
+                    }
+                }
+            }
+        }
+
+        val minFloorSp = (targetFontSp * 0.74f).coerceIn(16f, 26f)
+        val layoutDecision = remember(measureSample, maxWidthPx, targetFontSp, minFloorSp, fonts.arabic) {
+            val targetPx = maxWidthPx * 0.96f
+            val hiWidth = textMeasurer.measure(
+                text = measureSample,
+                style = TextStyle(fontFamily = fonts.arabic, fontSize = targetFontSp.sp),
+                maxLines = 1,
+                softWrap = false
+            ).size.width.toFloat()
+
+            if (hiWidth <= targetPx) {
+                targetFontSp to false
+            } else {
+                var lo = minFloorSp
+                var hi = targetFontSp
+                val loWidth = textMeasurer.measure(
+                    text = measureSample,
+                    style = TextStyle(fontFamily = fonts.arabic, fontSize = lo.sp),
+                    maxLines = 1,
+                    softWrap = false
+                ).size.width.toFloat()
+
+                if (loWidth > targetPx) {
+                    // At large zoom levels, keep crisp readable font size and wrap cleanly instead of clipping or shrinking tiny
+                    lo to true
+                } else {
+                    var best = lo
+                    repeat(5) {
+                        val mid = (lo + hi) / 2f
+                        val w = textMeasurer.measure(
+                            text = measureSample,
+                            style = TextStyle(fontFamily = fonts.arabic, fontSize = mid.sp),
+                            maxLines = 1,
+                            softWrap = false
+                        ).size.width.toFloat()
+                        if (w <= targetPx) {
+                            best = mid
+                            lo = mid
+                        } else {
+                            hi = mid
+                        }
+                    }
+                    best to false
+                }
+            }
+        }
+
+        val fittedFontSp = layoutDecision.first
+        val allowWrap = layoutDecision.second
+        val safeLineHeightSp = fittedFontSp * lineHeightMultiplier.coerceAtLeast(1.75f)
+        val medallionSizeSp = remember(fittedFontSp) { (fittedFontSp * 1.04f).coerceIn(17f, 32f) }
+
+        val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
+            buildMap<String, InlineTextContent> {
+                tokens.forEachIndexed { idx, tk ->
+                    if (tk.isAyahEnd) {
+                        val key = "hm_${tk.verse.verseKey}_$idx"
+                        put(
+                            key,
+                            InlineTextContent(
+                                placeholder = Placeholder(
+                                    width = medallionSizeSp.sp,
+                                    height = medallionSizeSp.sp,
+                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    QuranAyahMedallion(
+                                        numberText = tk.text,
+                                        size = (medallionSizeSp * 0.90f).dp,
+                                        ringColor = palette.medallionRing,
+                                        fillColor = palette.medallionFill,
+                                        textColor = palette.medallionRing,
+                                        fontFamily = fonts.arabic
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+            buildAnnotatedString {
+                tokens.forEachIndexed { idx, tk ->
+                    if (tk.isAyahEnd) {
+                        append("\u00A0")
+                        appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
+                        if (idx < tokens.lastIndex) append(" ")
+                    } else if (tapToTranslateEnabled) {
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = "${tk.verse.verseKey}_$idx",
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(color = palette.inkColor),
+                                    pressedStyle = SpanStyle(
+                                        color = palette.accentInk,
+                                        background = palette.medallionFill
+                                    )
+                                ),
+                                linkInteractionListener = { onTapVerse(tk.verse) }
+                            )
+                        ) {
+                            append(tk.text)
+                        }
+                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                            append(" ")
+                        }
+                    } else {
+                        withStyle(SpanStyle(color = palette.inkColor)) {
+                            append(tk.text)
+                        }
+                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                            append(" ")
+                        }
+                    }
+                }
+            }
+        }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Text(
+                text = annotatedLine,
+                inlineContent = inlineContent,
+                fontFamily = fonts.arabic,
+                fontSize = fittedFontSp.sp,
+                lineHeight = safeLineHeightSp.sp,
+                color = palette.inkColor,
+                textAlign = if (isCentered || allowWrap) TextAlign.Center else TextAlign.Justify,
+                maxLines = if (allowWrap) 2 else 1,
+                softWrap = allowWrap,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

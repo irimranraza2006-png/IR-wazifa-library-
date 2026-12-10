@@ -67,6 +67,7 @@ import com.example.ui.screens.QuranHomeScreen
 import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.QuranTranslationReaderScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.ShajraAaliyaScreen
 import com.example.ui.screens.SurahFocusOverlay
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -77,6 +78,7 @@ import kotlinx.coroutines.delay
 private sealed interface ScreenDestination {
     data object Loading : ScreenDestination
     data class QuranReader(val request: QuranReaderRequest) : ScreenDestination
+    data object ShajraAaliya : ScreenDestination
     data class ProfileDetail(val profileId: String) : ScreenDestination
     data class MainTabs(val tab: MainTab) : ScreenDestination
 }
@@ -105,7 +107,8 @@ fun ShajrahApp(
     val shouldKeepAwake = uiState.settings.keepScreenAwake ||
         uiState.focusSurahAmalId != null ||
         uiState.activeCounterAmalId != null ||
-        uiState.activeQuranRequest != null
+        uiState.activeQuranRequest != null ||
+        uiState.showShajraScreen
     DisposableEffect(view, shouldKeepAwake) {
         val window = (view.context as? Activity)?.window
         if (shouldKeepAwake) {
@@ -124,6 +127,7 @@ fun ShajrahApp(
         val destination: ScreenDestination = when {
             uiState.isLoading || splashHoldActive -> ScreenDestination.Loading
             uiState.activeQuranRequest != null -> ScreenDestination.QuranReader(uiState.activeQuranRequest!!)
+            uiState.showShajraScreen -> ScreenDestination.ShajraAaliya
             uiState.selectedProfileId != null -> ScreenDestination.ProfileDetail(uiState.selectedProfileId!!)
             else -> ScreenDestination.MainTabs(uiState.activeTab)
         }
@@ -187,6 +191,7 @@ fun ShajrahApp(
                                 QuranReaderScreen(
                                     request = target.request,
                                     chapters = uiState.quran.chapters,
+                                    juzList = uiState.quran.juzList,
                                     bookmarks = uiState.quran.bookmarks,
                                     onLoadVerses = viewModel::loadQuranVerses,
                                     onLookupTapTranslation = viewModel::lookupTapTranslation,
@@ -200,9 +205,18 @@ fun ShajrahApp(
                                     onSaveLastRead = viewModel::saveQuranLastRead,
                                     onToggleBookmark = viewModel::toggleQuranBookmark,
                                     onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onSetReadingMode = viewModel::setQuranReadingMode,
+                                    onJumpToPage = viewModel::openQuranPage,
                                     onClose = viewModel::closeQuranReader
                                 )
                             }
+                        }
+
+                        ScreenDestination.ShajraAaliya -> {
+                            ShajraAaliyaScreen(
+                                document = uiState.shajraDocument,
+                                onClose = viewModel::closeShajra
+                            )
                         }
 
                         is ScreenDestination.ProfileDetail -> {
@@ -230,7 +244,9 @@ fun ShajrahApp(
                                 MainTab.HOME -> {
                                     HomeScreen(
                                         uiState = uiState,
-                                        onOpenProfile = { id -> viewModel.openProfile(id) }
+                                        onOpenProfile = { id -> viewModel.openProfile(id) },
+                                        onOpenShajra = viewModel::openShajra,
+                                        onResumeQuran = viewModel::openQuranLastRead
                                     )
                                 }
 
@@ -252,20 +268,19 @@ fun ShajrahApp(
                                         profiles = uiState.profiles,
                                         customAmals = uiState.customAmals,
                                         onSetThemeMode = viewModel::setThemeMode,
-                                        onSetGlassBlur = viewModel::setLiquidGlassBlur,
-                                        onSetBgAnim = viewModel::setBackgroundAnimation,
                                         onSetLanguage = viewModel::setLanguage,
+                                        onSelectFont = viewModel::selectFont,
+                                        onResetFontToDefault = viewModel::resetFontToDefault,
+                                        onImportUploadedFontForSlot = viewModel::importUploadedFontForSlot,
+                                        onDeleteUploadedFont = viewModel::deleteUploadedFont,
+                                        onSetQuranReadingMode = viewModel::setQuranReadingMode,
                                         onSetArabicSize = viewModel::setArabicFontSize,
                                         onSetBodySize = viewModel::setBodyFontSize,
                                         onSetArabicLineHeight = viewModel::setArabicLineHeight,
-                                        onSetCardDensity = viewModel::setCardDensity,
                                         onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
                                         onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
                                         onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
                                         onResetLayoutSizes = viewModel::resetLayoutSizes,
-                                        onImportUploadedFont = viewModel::importUploadedFont,
-                                        onSelectUploadedFont = viewModel::selectUploadedFont,
-                                        onDeleteUploadedFont = viewModel::deleteUploadedFont,
                                         onSaveMultiCategoryCustomAmal = viewModel::saveMultiCategoryCustomAmal,
                                         onDeleteCustomAmal = viewModel::deleteCustomAmal,
                                         onSetHaptic = viewModel::setHapticEnabled,
@@ -274,6 +289,7 @@ fun ShajrahApp(
                                         onResetTodayProgress = viewModel::resetTodayProgress,
                                         onExportBackup = viewModel::exportBackupToUri,
                                         onImportBackup = viewModel::importBackupFromUri,
+                                        onSyncQuranContent = viewModel::syncQuranTranslationsNow,
                                         onCheckUpdates = viewModel::checkForUpdatesManually
                                     )
                                 }

@@ -70,7 +70,49 @@ data class TafsirSheetRequest(
     val surahIntro: QuranSurahTafsirIntro? = null
 )
 
-private val LEADING_BRACE_CLAUSE_REGEX = Regex("""^\{([^}]+)\}\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+private val ANY_BRACE_CLAUSE_REGEX = Regex("""\{([^}]+)\}""")
+
+private data class ParsedTafsirBlock(
+    val clauseHeader: String? = null,
+    val body: String = ""
+)
+
+private fun parseTafsirBlocks(rawText: String): List<ParsedTafsirBlock> {
+    if (rawText.isBlank()) return emptyList()
+    val rawParagraphs = rawText.split(Regex("""\n{2,}"""))
+    val result = mutableListOf<ParsedTafsirBlock>()
+    for (rawPara in rawParagraphs) {
+        val trimmed = rawPara.trim()
+        if (trimmed.isEmpty()) continue
+        val matches = ANY_BRACE_CLAUSE_REGEX.findAll(trimmed).toList()
+        if (matches.isEmpty()) {
+            val cleaned = cleanDisplayProse(trimmed)
+            if (cleaned.isNotBlank()) {
+                result.add(ParsedTafsirBlock(body = cleaned))
+            }
+        } else {
+            val preface = cleanDisplayProse(trimmed.substring(0, matches.first().range.first))
+            if (preface.isNotBlank()) {
+                result.add(ParsedTafsirBlock(body = preface))
+            }
+            matches.forEachIndexed { idx, match ->
+                val clauseContent = cleanDisplayProse(match.groupValues[1])
+                val nextStart = match.range.last + 1
+                val nextEnd = if (idx < matches.lastIndex) matches[idx + 1].range.first else trimmed.length
+                val after = cleanDisplayProse(trimmed.substring(nextStart, nextEnd))
+                if (clauseContent.isNotBlank() || after.isNotBlank()) {
+                    result.add(
+                        ParsedTafsirBlock(
+                            clauseHeader = clauseContent.takeIf { it.isNotBlank() },
+                            body = after
+                        )
+                    )
+                }
+            }
+        }
+    }
+    return result
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +148,6 @@ fun QuranTafsirModalSheet(
     val sourceLabel = remember(request, uiLang) {
         val src = request.ayahEntry?.source ?: request.surahIntro?.source
         src?.get(uiLang)?.takeIf { it.isNotBlank() }
-            ?: src?.ur?.takeIf { it.isNotBlank() }
             ?: strings.quranTafsirTitle
     }
 
@@ -120,29 +161,26 @@ fun QuranTafsirModalSheet(
 
     val referenceBadge = remember(request, uiLang, strings) {
         val entry = request.ayahEntry
+        val range = entry?.rangeFor(uiLang)
         when {
-            entry == null || request.ayahNumber == null || entry.fromAyah <= 0 -> {
+            entry == null || request.ayahNumber == null || range == null || range.first <= 0 -> {
                 strings.quranSurahTafsirIntroBtn
             }
-            entry.isGrouped -> {
+            entry.isGroupedFor(uiLang) -> {
                 val sFmt = formatDigits(entry.surahNumber, uiLang)
-                val fromFmt = formatDigits(entry.fromAyah, uiLang)
-                val toFmt = formatDigits(entry.toAyah, uiLang)
-                "${strings.quranCombinedAyahsPrefix} [$sFmt:$fromFmt–$toFmt]"
+                val fromFmt = formatDigits(range.first, uiLang)
+                val toFmt = formatDigits(range.last, uiLang)
+                "${strings.quranCombinedAyahsPrefix} $sFmt:$fromFmt–$toFmt"
             }
             else -> {
                 val sFmt = formatDigits(entry.surahNumber, uiLang)
-                val aFmt = formatDigits(entry.fromAyah, uiLang)
-                "${strings.ayahLabel} [$sFmt:$aFmt]"
+                val aFmt = formatDigits(range.first, uiLang)
+                "${strings.ayahLabel} $sFmt:$aFmt"
             }
         }
     }
 
-    val paragraphs = remember(rawTafsirText) {
-        rawTafsirText.split("\n\n")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-    }
+    val parsedBlocks = remember(rawTafsirText) { parseTafsirBlocks(rawTafsirText) }
 
     // Dedicated reading size for Tafsir (Urdu Nastaliq needs comfortable sizing & generous line-height)
     var tafsirFontSizeSp by remember(settings.bodyFontSizeSp, tafsirLang) {
@@ -312,11 +350,11 @@ fun QuranTafsirModalSheet(
                 }
 
                 itemsIndexed(
-                    items = paragraphs,
+                    items = parsedBlocks,
                     key = { idx, _ -> "tafsir_p_$idx" }
-                ) { idx, paragraph ->
+                ) { idx, block ->
                     TafsirParagraphItem(
-                        paragraph = paragraph,
+                        block = block,
                         isFirst = idx == 0,
                         isRtl = isTafsirRtl,
                         bodyFont = tafsirFont,
@@ -325,6 +363,7 @@ fun QuranTafsirModalSheet(
                         titleColor = colors.titleText,
                         bodyColor = colors.bodyText,
                         accentColor = colors.primaryAccent,
+                        mutedColor = colors.mutedText,
                         surfaceColor = colors.glassSurface,
                         borderColor = colors.glassBorder
                     )
@@ -340,7 +379,7 @@ fun QuranTafsirModalSheet(
 
 @Composable
 private fun TafsirParagraphItem(
-    paragraph: String,
+    block: ParsedTafsirBlock,
     isFirst: Boolean,
     isRtl: Boolean,
     bodyFont: FontFamily,
@@ -349,18 +388,18 @@ private fun TafsirParagraphItem(
     titleColor: Color,
     bodyColor: Color,
     accentColor: Color,
+    mutedColor: Color,
     surfaceColor: Color,
     borderColor: Color
 ) {
     val lineHeightSp = if (isRtl) (fontSizeSp * 2.05f).sp else (fontSizeSp * 1.56f).sp
-    val clauseMatch = remember(paragraph) { LEADING_BRACE_CLAUSE_REGEX.matchEntire(paragraph) }
+    val headerContent = block.clauseHeader
+    val bodyRemainder = block.body
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
-        if (clauseMatch != null) {
-            val headerContent = clauseMatch.groupValues[1].trim()
-            val bodyRemainder = clauseMatch.groupValues[2].trim()
+        if (!headerContent.isNullOrBlank()) {
             val colonIndex = headerContent.indexOf(':').takeIf { it >= 0 }
                 ?: headerContent.indexOf('：')
 
@@ -417,15 +456,14 @@ private fun TafsirParagraphItem(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = surfaceColor.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f))
+                shape = RoundedCornerShape(14.dp),
+                color = surfaceColor.copy(alpha = 0.65f)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text(
                         text = formattedHeader,
@@ -433,32 +471,79 @@ private fun TafsirParagraphItem(
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (bodyRemainder.isNotBlank()) {
-                        HorizontalDivider(color = borderColor.copy(alpha = 0.45f))
-                        Text(
-                            text = bodyRemainder,
-                            fontFamily = bodyFont,
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = lineHeightSp,
-                            color = bodyColor,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        HorizontalDivider(color = borderColor.copy(alpha = 0.40f))
+                        if (isRtl) {
+                            Text(
+                                text = bodyRemainder,
+                                fontFamily = bodyFont,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = lineHeightSp,
+                                color = bodyColor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            StructuredProseView(
+                                text = bodyRemainder,
+                                bodyStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = bodyFont,
+                                    fontSize = fontSizeSp.sp,
+                                    lineHeight = lineHeightSp
+                                ),
+                                bodyColor = bodyColor,
+                                accentColor = accentColor,
+                                mutedColor = mutedColor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
-        } else {
-            val isHeadingLine = paragraph.length <= 75 &&
-                (paragraph.endsWith(":") || paragraph.endsWith("؟") || isFirst)
-            Text(
-                text = paragraph,
-                fontFamily = bodyFont,
-                fontSize = if (isHeadingLine) (fontSizeSp + 1.5f).sp else fontSizeSp.sp,
-                lineHeight = lineHeightSp,
-                fontWeight = if (isHeadingLine) FontWeight.Bold else FontWeight.Normal,
-                color = if (isHeadingLine) accentColor else bodyColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-            )
+        } else if (bodyRemainder.isNotBlank()) {
+            val isHeadingLine = bodyRemainder.length <= 75 &&
+                (bodyRemainder.endsWith(":") || bodyRemainder.endsWith("؟") || isFirst)
+            if (isRtl) {
+                Text(
+                    text = bodyRemainder,
+                    fontFamily = bodyFont,
+                    fontSize = if (isHeadingLine) (fontSizeSp + 1.5f).sp else fontSizeSp.sp,
+                    lineHeight = lineHeightSp,
+                    fontWeight = if (isHeadingLine) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isHeadingLine) accentColor else bodyColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            } else if (isHeadingLine) {
+                IslamicRichText(
+                    text = bodyRemainder,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = bodyFont,
+                        fontSize = (fontSizeSp + 1.5f).sp,
+                        lineHeight = lineHeightSp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = accentColor,
+                    arabicColor = titleColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            } else {
+                StructuredProseView(
+                    text = bodyRemainder,
+                    bodyStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = bodyFont,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = lineHeightSp
+                    ),
+                    bodyColor = bodyColor,
+                    accentColor = accentColor,
+                    mutedColor = mutedColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            }
         }
     }
 }

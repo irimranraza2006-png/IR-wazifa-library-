@@ -164,12 +164,12 @@ fun LiquidGlassCard(
     )
 
     val fillBase = when {
-        !settings.liquidGlassBlur -> if (colors.isDark) Color(0xF00B1C2F) else Color(0xF5FFFFFF)
+        !settings.liquidGlassBlur -> if (colors.isDark) Color(0xFF11201D) else Color(0xFFFFFFFF)
         strongSurface -> colors.glassSurfaceStrong
         else -> colors.glassSurface
     }
     val topGloss = if (settings.liquidGlassBlur) {
-        if (colors.isDark) Color(0x1C38BDF8) else Color(0x70FFFFFF)
+        if (colors.isDark) Color(0x0D34D399) else Color(0x38FFFFFF)
     } else {
         Color.Transparent
     }
@@ -181,7 +181,7 @@ fun LiquidGlassCard(
             scaleY = scale
         }
         .shadow(
-            elevation = if (colors.isDark) 10.dp else 8.dp,
+            elevation = if (colors.isDark) 4.dp else 2.dp,
             shape = shape,
             ambientColor = colors.shadowColor,
             spotColor = colors.shadowColor
@@ -195,12 +195,11 @@ fun LiquidGlassCard(
         .drawWithContent {
             drawContent()
             if (settings.liquidGlassBlur) {
-                // Soft inner specular glass sheen along top edge
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(topGloss, Color.Transparent),
                         startY = 0f,
-                        endY = size.height * 0.28f
+                        endY = size.height * 0.22f
                     )
                 )
             }
@@ -235,12 +234,12 @@ fun GlassPillButton(
     val colors = LocalLiquidGlassColors.current
     val activeAccent = accentColor ?: colors.primaryAccent
     val bgColor = if (selected) {
-        activeAccent.copy(alpha = if (colors.isDark) 0.26f else 0.16f)
+        activeAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
     } else {
-        if (colors.isDark) Color(0x550E243B) else Color(0x88FFFFFF)
+        if (colors.isDark) Color(0xFF152723) else Color(0xFFFDFCF9)
     }
     val border = if (selected) {
-        activeAccent.copy(alpha = 0.72f)
+        activeAccent.copy(alpha = 0.65f)
     } else {
         colors.glassBorder
     }
@@ -359,33 +358,33 @@ fun BrandLogoSquircle(
     val colors = LocalLiquidGlassColors.current
     val outerShape = RoundedCornerShape(percent = 26)
     val innerShape = RoundedCornerShape(percent = 22)
-    val glowColor = if (colors.isDark) Color(0xFF22D3EE) else Color(0xFF06B6D4)
+    val glowColor = colors.primaryAccent
 
     Box(
         modifier = modifier
             .size(size)
             .shadow(
-                elevation = if (colors.isDark) 18.dp else 14.dp,
+                elevation = if (colors.isDark) 8.dp else 4.dp,
                 shape = outerShape,
-                ambientColor = glowColor.copy(alpha = 0.65f),
-                spotColor = glowColor.copy(alpha = 0.78f)
+                ambientColor = glowColor.copy(alpha = 0.28f),
+                spotColor = glowColor.copy(alpha = 0.34f)
             )
             .clip(outerShape)
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (colors.isDark) 0.24f else 0.75f),
-                        glowColor.copy(alpha = if (colors.isDark) 0.28f else 0.30f)
+                        Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.85f),
+                        glowColor.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
                     )
                 )
             )
             .border(
                 BorderStroke(
-                    width = 1.4.dp,
+                    width = 1.2.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (colors.isDark) 0.55f else 0.90f),
-                            glowColor.copy(alpha = 0.65f)
+                            colors.glassBorder,
+                            glowColor.copy(alpha = 0.45f)
                         )
                     )
                 ),

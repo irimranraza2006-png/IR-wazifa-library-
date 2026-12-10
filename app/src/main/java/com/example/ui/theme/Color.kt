@@ -3,45 +3,45 @@ package com.example.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-// Crystal Sky Glass (Light Mode)
-val SkyBgTop = Color(0xFFF0F9FF)
-val SkyBgMid = Color(0xFFE0F7FA)
-val SkyBgBottom = Color(0xFFECFEFF)
+// Editorial Warm Ivory & Emerald (Light Mode — Serene, Book-like, WCAG-AAA)
+val SkyBgTop = Color(0xFFFAF8F3)
+val SkyBgMid = Color(0xFFF5F1E8)
+val SkyBgBottom = Color(0xFFEEE8DC)
 
-val LightGlassSurface = Color(0xC2FFFFFF)         // rgba(255,255,255,0.76)
-val LightGlassSurfaceStrong = Color(0xE0FFFFFF)   // rgba(255,255,255,0.88)
-val LightGlassBorder = Color(0x400EA5E9)          // rgba(14,165,233,0.25)
-val LightGlassHighlight = Color(0xCCFFFFFF)       // top specular gleam
-val LightPrimaryCyan = Color(0xFF0284C7)          // Deep Sky Cyan
-val LightAccentCyan = Color(0xFF06B6D4)           // Luminous Aqua Cyan
-val LightTitleInk = Color(0xFF0F172A)             // Deep Slate Navy (AAA)
-val LightBodyInk = Color(0xFF334155)              // Slate 700
-val LightMutedInk = Color(0xFF475569)             // Slate 600
-val LightArabicBoxBg = Color(0x66E0F2FE)          // Subtle crystal sky tint
-val LightEmeraldDone = Color(0xFF0D9488)          // Serene Teal-Emerald
-val LightGlowOrb1 = Color(0x4D38BDF8)
-val LightGlowOrb2 = Color(0x4522D3EE)
-val LightGlowOrb3 = Color(0x380EA5E9)
+val LightGlassSurface = Color(0xFCFFFFFF)         // Clean alabaster card
+val LightGlassSurfaceStrong = Color(0xFFFFFFFF)   // Crisp paper surface
+val LightGlassBorder = Color(0xFFE3DCCE)          // Subtle warm parchment border
+val LightGlassHighlight = Color(0x80FFFFFF)       // Gentle soft top edge
+val LightPrimaryCyan = Color(0xFF0F5132)          // Deep Emerald Green (high contrast)
+val LightAccentCyan = Color(0xFFB7791F)           // Warm Antique Gold
+val LightTitleInk = Color(0xFF111827)             // Crisp Charcoal Ink
+val LightBodyInk = Color(0xFF2D3748)              // Deep Slate Body
+val LightMutedInk = Color(0xFF5A6577)             // Refined Muted Ink
+val LightArabicBoxBg = Color(0xFFF6F3EB)          // Soft Parchment Arabic panel
+val LightEmeraldDone = Color(0xFF0F766E)          // Deep Teal-Emerald Done
+val LightGlowOrb1 = Color(0x0D0F5132)
+val LightGlowOrb2 = Color(0x0BB7791F)
+val LightGlowOrb3 = Color(0x080F766E)
 
-// Midnight Cyan Glass (Dark Mode)
-val NightBgTop = Color(0xFF040B14)
-val NightBgMid = Color(0xFF081829)
-val NightBgBottom = Color(0xFF061A2B)
+// Obsidian Night-Green & Sage Emerald (Dark Mode — Eye-friendly, High Contrast)
+val NightBgTop = Color(0xFF07110F)
+val NightBgMid = Color(0xFF0B1916)
+val NightBgBottom = Color(0xFF0E201C)
 
-val DarkGlassSurface = Color(0xB80C1C2E)          // rgba(12,28,46,0.72)
-val DarkGlassSurfaceStrong = Color(0xDE0E233A)    // rgba(14,35,58,0.87)
-val DarkGlassBorder = Color(0x3D22D3EE)           // rgba(34,211,238,0.24)
-val DarkGlassHighlight = Color(0x40BAE6FD)        // soft icy top gleam
-val DarkPrimaryCyan = Color(0xFF22D3EE)           // Luminous Cyan
-val DarkAccentCyan = Color(0xFF38BDF8)            // Ice Sky Blue
-val DarkTitleInk = Color(0xFFF8FAFC)              // Crisp Snow White
-val DarkBodyInk = Color(0xFFCBD5E1)               // Slate 300
-val DarkMutedInk = Color(0xFF94A3B8)              // Slate 400
-val DarkArabicBoxBg = Color(0x520B2540)           // Deep ocean glass tint
-val DarkEmeraldDone = Color(0xFF2DD4BF)           // Bright Mint Teal
-val DarkGlowOrb1 = Color(0x3306B6D4)
-val DarkGlowOrb2 = Color(0x2B0284C7)
-val DarkGlowOrb3 = Color(0x2822D3EE)
+val DarkGlassSurface = Color(0xF012221F)          // Deep calm night-green card
+val DarkGlassSurfaceStrong = Color(0xFA162925)    // Elevated slate-emerald surface
+val DarkGlassBorder = Color(0xFF243D37)           // Crisp subtle emerald-slate border
+val DarkGlassHighlight = Color(0x1F34D399)        // Very soft top edge gleam
+val DarkPrimaryCyan = Color(0xFF34D399)           // Luminous Sage Emerald (AAA on dark)
+val DarkAccentCyan = Color(0xFFFBBF24)            // Warm Gold Accent
+val DarkTitleInk = Color(0xFFF3F4F6)              // Soft Ivory White
+val DarkBodyInk = Color(0xFFD1D5DB)               // Crisp Light Gray
+val DarkMutedInk = Color(0xFF9CA3AF)              // Balanced Slate Gray
+val DarkArabicBoxBg = Color(0xFF0D1B18)           // Quiet deep night-green Arabic panel
+val DarkEmeraldDone = Color(0xFF2DD4BF)           // Mint Teal Done
+val DarkGlowOrb1 = Color(0x12059669)
+val DarkGlowOrb2 = Color(0x0DFBBF24)
+val DarkGlowOrb3 = Color(0x0A10B981)
 
 @Immutable
 data class LiquidGlassColors(
@@ -87,9 +87,9 @@ val LightLiquidGlassColors = LiquidGlassColors(
     glowOrb1 = LightGlowOrb1,
     glowOrb2 = LightGlowOrb2,
     glowOrb3 = LightGlowOrb3,
-    navBarSurface = Color(0xDBFFFFFF),
-    navBarActivePill = Color(0x290284C7),
-    shadowColor = Color(0x1F0284C7)
+    navBarSurface = Color(0xF7FFFFFF),
+    navBarActivePill = Color(0x1F0F5132),
+    shadowColor = Color(0x140F5132)
 )
 
 val DarkLiquidGlassColors = LiquidGlassColors(
@@ -111,7 +111,7 @@ val DarkLiquidGlassColors = LiquidGlassColors(
     glowOrb1 = DarkGlowOrb1,
     glowOrb2 = DarkGlowOrb2,
     glowOrb3 = DarkGlowOrb3,
-    navBarSurface = Color(0xE00A192A),
-    navBarActivePill = Color(0x2E22D3EE),
+    navBarSurface = Color(0xF510201D),
+    navBarActivePill = Color(0x2634D399),
     shadowColor = Color(0x55000000)
 )

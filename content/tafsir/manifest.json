@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "availableFiles": [
     "jild_01_para_01_03.json",
     "jild_02_para_04_06.json",
@@ -10,6 +10,11 @@
     "jild_07_para_19_21.json",
     "jild_08_para_22_24.json",
     "jild_09_para_25_27.json",
-    "jild_10_para_28_30.json"
+    "jild_10_para_28_30.json",
+    "bn_jild_01_para_01_03.json",
+    "bn_jild_02_para_04_06.json",
+    "bn_jild_03_para_07_09.json",
+    "bn_jild_04_para_10_12.json",
+    "bn_jild_05_para_13_15.json"
   ]
 }
