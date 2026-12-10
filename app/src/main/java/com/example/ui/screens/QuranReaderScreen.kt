@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +54,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +94,8 @@ import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranAyahMedallion
+import com.example.ui.components.QuranTafsirModalSheet
+import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.components.toArabicIndicDigits
 import com.example.ui.theme.LocalAppFonts
@@ -148,10 +148,11 @@ fun QuranReaderScreen(
     var tappedVerse by remember { mutableStateOf<QuranVerse?>(null) }
     var tapTranslationResult by remember { mutableStateOf<QuranTapTranslationResult?>(null) }
     var isTapTranslationLoading by remember { mutableStateOf(false) }
-    var tafsirComingSoonKey by remember { mutableStateOf<String?>(null) }
+    var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
 
     BackHandler {
         when {
+            activeTafsirRequest != null -> activeTafsirRequest = null
             tappedVerse != null -> {
                 tappedVerse = null
                 tapTranslationResult = null
@@ -667,36 +668,60 @@ fun QuranReaderScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Surface(
-                                onClick = { tafsirComingSoonKey = activeVerse.verseKey },
-                                shape = CircleShape,
-                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("sheet_read_tafsir_btn")
+                        val tafsirEntry = res.tafsir
+                        val hasTafsir = remember(tafsirEntry, lang) {
+                            tafsirEntry?.resolveForDisplay(lang) != null
+                        }
+                        if (hasTafsir && tafsirEntry != null) {
+                            val tafsirBtnLabel = remember(tafsirEntry, lang, strings) {
+                                if (tafsirEntry.fromAyah <= 0) {
+                                    strings.quranSurahTafsirIntroBtn
+                                } else if (tafsirEntry.isGrouped) {
+                                    val f = formatDigits(tafsirEntry.fromAyah, lang)
+                                    val t = formatDigits(tafsirEntry.toAyah, lang)
+                                    "${strings.quranReadTafsirBtn} ($f–$t)"
+                                } else {
+                                    strings.quranReadTafsirBtn
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Surface(
+                                    onClick = {
+                                        activeTafsirRequest = TafsirSheetRequest(
+                                            surahNumber = activeVerse.surahNumber,
+                                            ayahNumber = if (tafsirEntry.fromAyah > 0) activeVerse.ayahNumber else null,
+                                            arabicAyahText = res.arabicText.ifBlank { activeVerse.textIndoPak },
+                                            ayahEntry = tafsirEntry
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sheet_read_tafsir_btn")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                        contentDescription = null,
-                                        tint = colors.primaryAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = strings.quranReadTafsirBtn,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = tafsirBtnLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -745,27 +770,11 @@ fun QuranReaderScreen(
         }
     }
 
-    tafsirComingSoonKey?.let { key ->
-        AlertDialog(
-            onDismissRequest = { tafsirComingSoonKey = null },
-            title = {
-                Text(
-                    text = strings.quranTafsirComingSoonTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = strings.quranTafsirComingSoonBody,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { tafsirComingSoonKey = null }) {
-                    Text(strings.close, fontWeight = FontWeight.Bold)
-                }
-            }
+    activeTafsirRequest?.let { tafsirReq ->
+        QuranTafsirModalSheet(
+            request = tafsirReq,
+            chapter = chapterMap[tafsirReq.surahNumber],
+            onDismiss = { activeTafsirRequest = null }
         )
     }
 }

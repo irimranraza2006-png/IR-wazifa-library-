@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,7 +43,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +73,8 @@ import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranAyahMedallion
+import com.example.ui.components.QuranTafsirModalSheet
+import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
@@ -126,13 +126,13 @@ fun QuranTranslationReaderScreen(
     var bundle by remember(request) { mutableStateOf<QuranParaTranslationBundle?>(null) }
     var isLoading by remember(request) { mutableStateOf(true) }
     var controlsHidden by remember { mutableStateOf(false) }
-    var tafsirDialogAyahKey by remember { mutableStateOf<String?>(null) }
+    var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
 
     BackHandler {
-        if (controlsHidden) {
-            controlsHidden = false
-        } else {
-            onClose()
+        when {
+            activeTafsirRequest != null -> activeTafsirRequest = null
+            controlsHidden -> controlsHidden = false
+            else -> onClose()
         }
     }
 
@@ -284,14 +284,32 @@ fun QuranTranslationReaderScreen(
                             is TranslationListRow.SurahIntro -> {
                                 SurahTranslationIntroCard(
                                     meta = row.meta,
-                                    chapter = row.chapter
+                                    chapter = row.chapter,
+                                    onReadSurahTafsirIntro = {
+                                        row.meta.tafsirIntro?.let { intro ->
+                                            activeTafsirRequest = TafsirSheetRequest(
+                                                surahNumber = row.meta.surahNumber,
+                                                ayahNumber = null,
+                                                surahIntro = intro
+                                            )
+                                        }
+                                    }
                                 )
                             }
 
                             is TranslationListRow.AyahRow -> {
                                 TranslatedAyahCard(
                                     ayah = row.ayah,
-                                    onReadTafsir = { tafsirDialogAyahKey = row.ayah.key }
+                                    onReadTafsir = {
+                                        row.ayah.tafsir?.let { entry ->
+                                            activeTafsirRequest = TafsirSheetRequest(
+                                                surahNumber = row.ayah.surahNumber,
+                                                ayahNumber = row.ayah.ayahNumber,
+                                                arabicAyahText = row.ayah.arabic,
+                                                ayahEntry = entry
+                                            )
+                                        }
+                                    }
                                 )
                             }
 
@@ -454,45 +472,12 @@ fun QuranTranslationReaderScreen(
         Spacer(modifier = Modifier.navigationBarsPadding())
     }
 
-    // Tafsir Coming Soon Dialog (triggered by "তাফসীর পড়ুন / Read Tafsir / تفسیر پڑھیں" under any Ayah)
-    tafsirDialogAyahKey?.let { ayahKey ->
-        val parts = ayahKey.split(":")
-        val formattedKey = if (parts.size == 2) {
-            val s = parts[0].toIntOrNull()
-            val a = parts[1].toIntOrNull()
-            if (s != null && a != null) "${formatDigits(s, lang)}:${formatDigits(a, lang)}" else ayahKey
-        } else ayahKey
-
-        AlertDialog(
-            onDismissRequest = { tafsirDialogAyahKey = null },
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = strings.quranTafsirComingSoonTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${strings.ayahLabel} [$formattedKey]",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primaryAccent
-                    )
-                }
-            },
-            text = {
-                Text(
-                    text = strings.quranTafsirComingSoonBody,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { tafsirDialogAyahKey = null },
-                    modifier = Modifier.testTag("quran_tafsir_coming_soon_ok")
-                ) {
-                    Text(strings.close, fontWeight = FontWeight.Bold)
-                }
-            }
+    // Rich Tafsir Reader Sheet (shown ONLY for Ayahs/Surahs that have Tafsir data)
+    activeTafsirRequest?.let { tafsirReq ->
+        QuranTafsirModalSheet(
+            request = tafsirReq,
+            chapter = chapterMap[tafsirReq.surahNumber],
+            onDismiss = { activeTafsirRequest = null }
         )
     }
 }
@@ -500,7 +485,8 @@ fun QuranTranslationReaderScreen(
 @Composable
 private fun SurahTranslationIntroCard(
     meta: QuranTranslationSurahMeta,
-    chapter: QuranChapter?
+    chapter: QuranChapter?,
+    onReadSurahTafsirIntro: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -589,6 +575,46 @@ private fun SurahTranslationIntroCard(
                     body = surahShan,
                     isRtl = isRtlLang
                 )
+            }
+
+            // Surah-level Tafsir Intro Button (strictly shown ONLY when Tafsir intro exists for this Surah)
+            val hasSurahTafsirIntro = remember(meta.tafsirIntro, lang) {
+                meta.tafsirIntro?.resolveForDisplay(lang) != null
+            }
+            if (hasSurahTafsirIntro) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        onClick = onReadSurahTafsirIntro,
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_surah_tafsir_intro_btn_${meta.surahNumber}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.quranSurahTafsirIntroBtn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
 
             // Bismillah Arabic + Translation
@@ -740,37 +766,52 @@ private fun TranslatedAyahCard(
                 )
             }
 
-            // "Read Tafsir" Button under every Ayah
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Surface(
-                    onClick = onReadTafsir,
-                    shape = CircleShape,
-                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("quran_tafsir_btn_${ayah.key}")
+            // "Read Tafsir" Button — strictly rendered ONLY when Tafsir exists for this Ayah (never empty!)
+            val tafsirEntry = ayah.tafsir
+            val hasTafsir = remember(tafsirEntry, lang) {
+                tafsirEntry?.resolveForDisplay(lang) != null
+            }
+            if (hasTafsir && tafsirEntry != null) {
+                val btnLabel = remember(tafsirEntry, lang, strings) {
+                    if (tafsirEntry.isGrouped) {
+                        val f = formatDigits(tafsirEntry.fromAyah, lang)
+                        val t = formatDigits(tafsirEntry.toAyah, lang)
+                        "${strings.quranReadTafsirBtn} ($f–$t)"
+                    } else {
+                        strings.quranReadTafsirBtn
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = onReadTafsir,
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_tafsir_btn_${ayah.key}")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = strings.quranReadTafsirBtn,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = btnLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

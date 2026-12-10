@@ -57,13 +57,55 @@ data class QuranVerse(
     val textIndoPak: String
 )
 
+data class QuranTafsirEntry(
+    val surahNumber: Int,
+    val fromAyah: Int,
+    val toAyah: Int,
+    val text: LocalizedText,
+    val source: LocalizedText
+) {
+    val isGrouped: Boolean
+        get() = toAyah > fromAyah
+
+    fun resolveForDisplay(preferredLang: AppLanguage): Pair<String, AppLanguage>? {
+        val preferred = text.get(preferredLang).trim()
+        if (preferred.isNotBlank()) return preferred to preferredLang
+        val ur = text.ur.trim()
+        if (ur.isNotBlank()) return ur to AppLanguage.URDU
+        val bn = text.bn.trim()
+        if (bn.isNotBlank()) return bn to AppLanguage.BANGLA
+        val en = text.en.trim()
+        if (en.isNotBlank()) return en to AppLanguage.ENGLISH
+        return null
+    }
+}
+
+data class QuranSurahTafsirIntro(
+    val surahNumber: Int,
+    val text: LocalizedText,
+    val source: LocalizedText
+) {
+    fun resolveForDisplay(preferredLang: AppLanguage): Pair<String, AppLanguage>? {
+        val preferred = text.get(preferredLang).trim()
+        if (preferred.isNotBlank()) return preferred to preferredLang
+        val ur = text.ur.trim()
+        if (ur.isNotBlank()) return ur to AppLanguage.URDU
+        val bn = text.bn.trim()
+        if (bn.isNotBlank()) return bn to AppLanguage.BANGLA
+        val en = text.en.trim()
+        if (en.isNotBlank()) return en to AppLanguage.ENGLISH
+        return null
+    }
+}
+
 data class QuranTranslationSurahMeta(
     val surahNumber: Int,
     val headerTitle: LocalizedText,
     val headerMeta: LocalizedText,
     val bismillahArabic: String,
     val bismillahTranslation: LocalizedText,
-    val shanENuzul: LocalizedText
+    val shanENuzul: LocalizedText,
+    val tafsirIntro: QuranSurahTafsirIntro? = null
 )
 
 data class QuranTranslatedAyah(
@@ -72,7 +114,8 @@ data class QuranTranslatedAyah(
     val ayahNumber: Int,
     val arabic: String,
     val translation: LocalizedText,
-    val shanENuzul: LocalizedText
+    val shanENuzul: LocalizedText,
+    val tafsir: QuranTafsirEntry? = null
 )
 
 data class QuranParaTranslationBundle(
@@ -90,7 +133,8 @@ data class QuranTapTranslationResult(
     val translationText: String?,
     val shanENuzulText: String?,
     val sourceLabel: String,
-    val isAvailable: Boolean
+    val isAvailable: Boolean,
+    val tafsir: QuranTafsirEntry? = null
 )
 
 data class QuranLastRead(

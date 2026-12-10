@@ -210,7 +210,11 @@ data class Strings(
     val quranPartialSurahNote: String,
     val tapToTranslateToggle: String,
     val tapToTranslateHint: String,
-    val tapAyahHintBanner: String
+    val tapAyahHintBanner: String,
+    val quranTafsirTitle: String,
+    val quranSurahTafsirIntroBtn: String,
+    val quranCombinedAyahsPrefix: String,
+    val quranTafsirUrduBadge: String
 )
 
 object AppStrings {
@@ -419,7 +423,11 @@ object AppStrings {
         quranPartialSurahNote = "এই সূরার উপলব্ধ পারাসমূহের অংশ যুক্ত হয়েছে। বাকি আয়াতসমূহ পরবর্তী পারাগুলোতে শীঘ্রই আসছে (Coming Soon)।",
         tapToTranslateToggle = "মূল কোরআনে আয়াতে ট্যাপ করে অনুবাদ দেখুন",
         tapToTranslateHint = "চালু করলে ১৫-লাইন কুরআন পড়ার সময় যেকোনো আয়াতে ট্যাপ করলেই কানযুল ঈমান অনুবাদ ও শানে নুযুল দেখাবে",
-        tapAyahHintBanner = "যেকোনো আয়াতে ট্যাপ করে কানযুল ঈমান অনুবাদ দেখুন"
+        tapAyahHintBanner = "যেকোনো আয়াতে ট্যাপ করে কানযুল ঈমান অনুবাদ দেখুন",
+        quranTafsirTitle = "তাফসীর",
+        quranSurahTafsirIntroBtn = "সূরার তাফসীর পরিচিতি",
+        quranCombinedAyahsPrefix = "আয়াত",
+        quranTafsirUrduBadge = "উর্দু তাফসীর"
     )
 
     private val UrduStrings = Strings(
@@ -621,7 +629,11 @@ object AppStrings {
         quranPartialSurahNote = "اس سورۃ کا دستیاب پاروں کا حصہ ابھی موجود ہے۔ باقی آیات اگلے پاروں میں جلد آ رہی ہیں۔",
         tapToTranslateToggle = "اصل قرآن میں آیت پر ٹیپ کر کے ترجمہ دیکھیں",
         tapToTranslateHint = "آن کرنے پر 15 سطری قرآن پڑھتے وقت کسی بھی آیت پر ٹیپ کرنے سے کنز الایمان ترجمہ اور شانِ نزول نظر آئے گا",
-        tapAyahHintBanner = "کنز الایمان ترجمہ دیکھنے کے لیے کسی بھی آیت پر ٹیپ کریں"
+        tapAyahHintBanner = "کنز الایمان ترجمہ دیکھنے کے لیے کسی بھی آیت پر ٹیپ کریں",
+        quranTafsirTitle = "تفسیر",
+        quranSurahTafsirIntroBtn = "سورۃ کا تعارف (تفسیر)",
+        quranCombinedAyahsPrefix = "آیات",
+        quranTafsirUrduBadge = "اردو تفسیر"
     )
 
     private val EnglishStrings = Strings(
@@ -823,7 +835,11 @@ object AppStrings {
         quranPartialSurahNote = "Currently synced verses of this Surah are available above. Remaining verses in later Paras are Coming Soon.",
         tapToTranslateToggle = "Tap Ayah in Main Quran for Translation",
         tapToTranslateHint = "When enabled, tapping any Ayah in the 15-line Quran shows its Kanz-ul-Iman translation & Shan-e-Nuzul",
-        tapAyahHintBanner = "Tap any Ayah to view Kanz-ul-Iman translation"
+        tapAyahHintBanner = "Tap any Ayah to view Kanz-ul-Iman translation",
+        quranTafsirTitle = "Tafsir",
+        quranSurahTafsirIntroBtn = "Surah Tafsir Intro",
+        quranCombinedAyahsPrefix = "Ayahs",
+        quranTafsirUrduBadge = "Urdu Tafsir"
     )
 }
 
