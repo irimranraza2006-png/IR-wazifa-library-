@@ -11,29 +11,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,27 +50,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.QuranBookmark
+import com.example.data.model.AppLanguage
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
+import com.example.data.model.QuranSearchResult
 import com.example.i18n.formatDigits
 import com.example.ui.QuranUiState
+import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.QuranTafsirModalSheet
+import com.example.ui.components.TafsirSheetRequest
+import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
+import com.example.ui.components.shareTextChooser
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import kotlinx.coroutines.delay
 
 @Composable
 fun QuranHomeScreen(
@@ -71,8 +88,8 @@ fun QuranHomeScreen(
     onOpenJuz: (juz: Int, withTranslation: Boolean) -> Unit,
     onOpenSurah: (surahId: Int, withTranslation: Boolean) -> Unit,
     onOpenLastRead: (QuranLastRead) -> Unit,
-    onOpenBookmark: (QuranBookmark) -> Unit,
-    onRemoveBookmark: (String) -> Unit,
+    onSearchQuran: suspend (String) -> List<QuranSearchResult>,
+    onOpenSearchResult: (QuranSearchResult) -> Unit,
     @Suppress("UNUSED_PARAMETER") onSyncTranslations: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -87,6 +104,25 @@ fun QuranHomeScreen(
     // Inside Translation tab: 0 = By Para (1-30), 1 = By Surah (1-114)
     var translationSubTab by rememberSaveable { mutableIntStateOf(0) }
     var comingSoonTargetTitle by remember { mutableStateOf<String?>(null) }
+
+    // Global Search state for Quran & Tafsir
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<QuranSearchResult>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+    var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
+
+    val trimmedQuery = searchQuery.trim()
+    LaunchedEffect(trimmedQuery) {
+        if (trimmedQuery.length < 2) {
+            searchResults = emptyList()
+            isSearching = false
+        } else {
+            isSearching = true
+            delay(250L)
+            searchResults = onSearchQuran(trimmedQuery)
+            isSearching = false
+        }
+    }
 
     val chapterById = remember(quran.chapters) {
         quran.chapters.associateBy { it.id }
@@ -154,336 +190,380 @@ fun QuranHomeScreen(
                 }
             }
 
-            // Continue Reading Card (Last Read Auto-Saved)
-            if (quran.lastRead != null) {
-                item(key = "quran_last_read") {
-                    val last = quran.lastRead
-                    val lastChapter = chapterById[last.surahNumber]
-                    val surahName = if (lastChapter != null) {
-                        formatSurahLabelWithoutTransliteration(
-                            chapter = lastChapter,
-                            lang = lang,
-                            formattedNumber = formatDigits(lastChapter.id, lang)
+            // Global Quran & Tafsir Search Bar
+            item(key = "quran_global_search_bar") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = strings.quranSearchPlaceholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    } else {
-                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}"
-                    }
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("quran_continue_reading_card"),
-                        cornerRadius = 20.dp,
-                        borderColor = colors.primaryAccent.copy(alpha = 0.50f),
-                        strongSurface = true,
-                        onClick = { onOpenLastRead(last) },
-                        contentPadding = PaddingValues(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.15f)),
-                                contentAlignment = Alignment.Center
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = colors.primaryAccent
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("quran_search_clear_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = strings.quranContinueReading,
-                                    tint = colors.primaryAccent,
-                                    modifier = Modifier.size(26.dp)
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = strings.clearSearchDesc,
+                                    tint = colors.mutedText
                                 )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.quranContinueReading,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                IslamicRichText(
-                                    text = surahName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.titleText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(last.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.mutedText
-                                )
-                            }
-                            if (lastChapter != null) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = lastChapter.arabicName,
-                                        fontFamily = fonts.arabic,
-                                        fontSize = 18.sp,
-                                        color = colors.primaryAccent,
-                                        maxLines = 1
-                                    )
-                                }
                             }
                         }
-                    }
-                }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.glassSurfaceStrong,
+                        unfocusedContainerColor = colors.glassSurface,
+                        focusedBorderColor = colors.primaryAccent,
+                        unfocusedBorderColor = colors.glassBorder,
+                        focusedTextColor = colors.titleText,
+                        unfocusedTextColor = colors.titleText
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quran_global_search_input")
+                )
             }
 
-            // Saved Quran Bookmarks Strip
-            if (quran.bookmarks.isNotEmpty()) {
-                item(key = "quran_bookmarks_strip") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (trimmedQuery.length >= 2) {
+                if (isSearching) {
+                    item(key = "quran_search_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = colors.primaryAccent)
+                        }
+                    }
+                } else if (searchResults.isEmpty()) {
+                    item(key = "quran_search_empty") {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quran_search_no_results_card"),
+                            cornerRadius = 18.dp,
+                            contentPadding = PaddingValues(20.dp)
+                        ) {
+                            Text(
+                                text = strings.quranSearchNoResults,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.mutedText,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "quran_search_count") {
                         Text(
-                            text = strings.quranSavedBookmarks,
+                            text = "${formatDigits(searchResults.size, lang)} ${strings.quranSearchResultsCountSuffix}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.mutedText,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(quran.bookmarks, key = { it.id }) { bm ->
-                                val bmChapter = chapterById[bm.surahNumber]
-                                val surahName = if (bmChapter != null) {
-                                    formatSurahLabelWithoutTransliteration(
-                                        chapter = bmChapter,
-                                        lang = lang,
-                                        formattedNumber = formatDigits(bmChapter.id, lang)
+                    }
+                    items(searchResults, key = { "q_search_${it.surahNumber}_${it.ayahNumber}" }) { result ->
+                        QuranSearchResultCard(
+                            result = result,
+                            chapter = chapterById[result.surahNumber],
+                            onOpenAyah = { onOpenSearchResult(result) },
+                            onReadTafsir = {
+                                result.tafsirEntry?.let { entry ->
+                                    activeTafsirRequest = TafsirSheetRequest(
+                                        surahNumber = result.surahNumber,
+                                        ayahNumber = result.ayahNumber,
+                                        arabicAyahText = result.arabicText,
+                                        ayahEntry = entry
                                     )
-                                } else {
-                                    "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}"
-                                }
-                                Surface(
-                                    onClick = { onOpenBookmark(bm) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.glassSurfaceStrong,
-                                    border = BorderStroke(1.dp, colors.glassBorder),
-                                    modifier = Modifier.testTag("quran_bookmark_${bm.id}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Bookmark,
-                                            contentDescription = null,
-                                            tint = colors.primaryAccent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Column {
-                                            IslamicRichText(
-                                                text = surahName,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.titleText,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.mutedText
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onRemoveBookmark(bm.id) },
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = strings.bookmarkRemoveDesc,
-                                                tint = colors.mutedText,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
                                 }
                             }
+                        )
+                    }
+                }
+            } else {
+                // Continue Reading Card (Last Read Auto-Saved)
+                if (quran.lastRead != null) {
+                    item(key = "quran_last_read") {
+                        val last = quran.lastRead
+                        val lastChapter = chapterById[last.surahNumber]
+                        val surahName = if (lastChapter != null) {
+                            formatSurahLabelWithoutTransliteration(
+                                chapter = lastChapter,
+                                lang = lang,
+                                formattedNumber = formatDigits(lastChapter.id, lang)
+                            )
+                        } else {
+                            "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}"
                         }
-                    }
-                }
-            }
-
-            // 3 Mode Selector Tabs: Para | Surah | Translation
-            item(key = "quran_mode_selector") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    GlassPillButton(
-                        onClick = { selectedMode = 0 },
-                        selected = selectedMode == 0,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quran_tab_para"),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = strings.quranTabPara,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selectedMode == 0) colors.primaryAccent else colors.bodyText,
-                            fontWeight = if (selectedMode == 0) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                    GlassPillButton(
-                        onClick = { selectedMode = 1 },
-                        selected = selectedMode == 1,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quran_tab_surah"),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = strings.quranTabSurah,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selectedMode == 1) colors.primaryAccent else colors.bodyText,
-                            fontWeight = if (selectedMode == 1) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                    GlassPillButton(
-                        onClick = { selectedMode = 2 },
-                        selected = selectedMode == 2,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quran_tab_translation"),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = strings.quranTabTranslation,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selectedMode == 2) colors.primaryAccent else colors.bodyText,
-                            fontWeight = if (selectedMode == 2) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-
-            // Content based on selected mode
-            when (selectedMode) {
-                0 -> {
-                    items(quran.juzList, key = { "juz_${it.juz}" }) { juzMeta ->
-                        JuzListCard(
-                            juzMeta = juzMeta,
-                            arabicFont = fonts.arabic,
-                            onClick = { onOpenJuz(juzMeta.juz, false) }
-                        )
-                    }
-                }
-
-                1 -> {
-                    items(quran.chapters, key = { "surah_${it.id}" }) { chapter ->
-                        SurahListCard(
-                            chapter = chapter,
-                            arabicFont = fonts.arabic,
-                            onClick = { onOpenSurah(chapter.id, false) }
-                        )
-                    }
-                }
-
-                else -> {
-                    // 2 Sub-Tabs: By Para | By Surah (clean directly without redundant info banner)
-                    item(key = "translation_sub_tabs") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quran_continue_reading_card"),
+                            cornerRadius = 20.dp,
+                            borderColor = colors.primaryAccent.copy(alpha = 0.50f),
+                            strongSurface = true,
+                            onClick = { onOpenLastRead(last) },
+                            contentPadding = PaddingValues(14.dp)
                         ) {
-                            GlassPillButton(
-                                onClick = { translationSubTab = 0 },
-                                selected = translationSubTab == 0,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("quran_tr_subtab_para"),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = strings.quranByParaTab,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (translationSubTab == 0) colors.primaryAccent else colors.bodyText,
-                                    fontWeight = if (translationSubTab == 0) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
-                            GlassPillButton(
-                                onClick = { translationSubTab = 1 },
-                                selected = translationSubTab == 1,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("quran_tr_subtab_surah"),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = strings.quranBySurahTab,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (translationSubTab == 1) colors.primaryAccent else colors.bodyText,
-                                    fontWeight = if (translationSubTab == 1) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-
-                    if (translationSubTab == 0) {
-                        items(quran.juzList, key = { "tr_juz_${it.juz}" }) { juzMeta ->
-                            val isAvailable = juzMeta.juz in quran.syncedTranslationParas
-                            TranslationJuzCard(
-                                juzMeta = juzMeta,
-                                isAvailable = isAvailable,
-                                arabicFont = fonts.arabic,
-                                onClick = {
-                                    if (isAvailable) {
-                                        onOpenJuz(juzMeta.juz, true)
-                                    } else {
-                                        comingSoonTargetTitle = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)} • ${juzMeta.arabicName}"
-                                    }
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.15f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = strings.quranContinueReading,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(26.dp)
+                                    )
                                 }
-                            )
-                        }
-                    } else {
-                        items(quran.chapters, key = { "tr_surah_${it.id}" }) { chapter ->
-                            val availRange = quran.availableTranslationSurahs[chapter.id]
-                            TranslationSurahCard(
-                                chapter = chapter,
-                                availableRange = availRange,
-                                arabicFont = fonts.arabic,
-                                onClick = {
-                                    if (availRange != null) {
-                                        onOpenSurah(chapter.id, true)
-                                    } else {
-                                        comingSoonTargetTitle = formatSurahLabelWithoutTransliteration(
-                                            chapter = chapter,
-                                            lang = lang,
-                                            formattedNumber = formatDigits(chapter.id, lang)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.quranContinueReading,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    IslamicRichText(
+                                        text = surahName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.titleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(last.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                                if (lastChapter != null) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text(
+                                            text = lastChapter.arabicName,
+                                            fontFamily = fonts.arabic,
+                                            fontSize = 18.sp,
+                                            color = colors.primaryAccent,
+                                            maxLines = 1
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // 3 Mode Selector Tabs: Para | Surah | Translation
+                item(key = "quran_mode_selector") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlassPillButton(
+                            onClick = { selectedMode = 0 },
+                            selected = selectedMode == 0,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_tab_para"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = strings.quranTabPara,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selectedMode == 0) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (selectedMode == 0) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
                             )
+                        }
+                        GlassPillButton(
+                            onClick = { selectedMode = 1 },
+                            selected = selectedMode == 1,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_tab_surah"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = strings.quranTabSurah,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selectedMode == 1) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (selectedMode == 1) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        GlassPillButton(
+                            onClick = { selectedMode = 2 },
+                            selected = selectedMode == 2,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_tab_translation"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = strings.quranTabTranslation,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selectedMode == 2) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (selectedMode == 2) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                // Content based on selected mode
+                when (selectedMode) {
+                    0 -> {
+                        items(quran.juzList, key = { "juz_${it.juz}" }) { juzMeta ->
+                            JuzListCard(
+                                juzMeta = juzMeta,
+                                arabicFont = fonts.arabic,
+                                onClick = { onOpenJuz(juzMeta.juz, false) }
+                            )
+                        }
+                    }
+
+                    1 -> {
+                        items(quran.chapters, key = { "surah_${it.id}" }) { chapter ->
+                            SurahListCard(
+                                chapter = chapter,
+                                arabicFont = fonts.arabic,
+                                onClick = { onOpenSurah(chapter.id, false) }
+                            )
+                        }
+                    }
+
+                    else -> {
+                        item(key = "translation_sub_tabs") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                GlassPillButton(
+                                    onClick = { translationSubTab = 0 },
+                                    selected = translationSubTab == 0,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_tr_subtab_para"),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = strings.quranByParaTab,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (translationSubTab == 0) colors.primaryAccent else colors.bodyText,
+                                        fontWeight = if (translationSubTab == 0) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                GlassPillButton(
+                                    onClick = { translationSubTab = 1 },
+                                    selected = translationSubTab == 1,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_tr_subtab_surah"),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = strings.quranBySurahTab,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (translationSubTab == 1) colors.primaryAccent else colors.bodyText,
+                                        fontWeight = if (translationSubTab == 1) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+
+                        if (translationSubTab == 0) {
+                            items(quran.juzList, key = { "tr_juz_${it.juz}" }) { juzMeta ->
+                                val isAvailable = juzMeta.juz in quran.syncedTranslationParas
+                                TranslationJuzCard(
+                                    juzMeta = juzMeta,
+                                    isAvailable = isAvailable,
+                                    arabicFont = fonts.arabic,
+                                    onClick = {
+                                        if (isAvailable) {
+                                            onOpenJuz(juzMeta.juz, true)
+                                        } else {
+                                            comingSoonTargetTitle = "${strings.quranParaPrefix} ${formatDigits(juzMeta.juz, lang)} • ${juzMeta.arabicName}"
+                                        }
+                                    }
+                                )
+                            }
+                        } else {
+                            items(quran.chapters, key = { "tr_surah_${it.id}" }) { chapter ->
+                                val availRange = quran.availableTranslationSurahs[chapter.id]
+                                TranslationSurahCard(
+                                    chapter = chapter,
+                                    availableRange = availRange,
+                                    arabicFont = fonts.arabic,
+                                    onClick = {
+                                        if (availRange != null) {
+                                            onOpenSurah(chapter.id, true)
+                                        } else {
+                                            comingSoonTargetTitle = formatSurahLabelWithoutTransliteration(
+                                                chapter = chapter,
+                                                lang = lang,
+                                                formattedNumber = formatDigits(chapter.id, lang)
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    activeTafsirRequest?.let { tafsirReq ->
+        QuranTafsirModalSheet(
+            request = tafsirReq,
+            chapter = chapterById[tafsirReq.surahNumber],
+            onDismiss = { activeTafsirRequest = null }
+        )
     }
 
     // Coming Soon Dialog for unavailable sections
@@ -519,6 +599,260 @@ fun QuranHomeScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun QuranSearchResultCard(
+    result: QuranSearchResult,
+    chapter: QuranChapter?,
+    onOpenAyah: () -> Unit,
+    onReadTafsir: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val context = LocalContext.current
+    val quranLang = settings.quranLanguage
+    val tafsirLang = settings.tafsirLanguage
+    val isRtlLang = quranLang == AppLanguage.URDU
+
+    val surahDisplayLabel = remember(chapter, result.surahNumber, quranLang) {
+        formatSurahLabelWithoutTransliteration(
+            chapter = chapter,
+            lang = quranLang,
+            formattedNumber = formatDigits(result.surahNumber, quranLang)
+        )
+    }
+    val formattedCopyShareText = remember(surahDisplayLabel, result, quranLang, strings) {
+        buildString {
+            append(surahDisplayLabel)
+            append(" • ")
+            append(strings.ayahLabel)
+            append(" ")
+            append(formatDigits(result.surahNumber, quranLang))
+            append(":")
+            append(formatDigits(result.ayahNumber, quranLang))
+            append("\n\n")
+            append(result.arabicText.trim())
+            if (result.translationText.isNotBlank()) {
+                append("\n\n")
+                append(result.translationText.trim())
+            }
+        }
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("quran_search_result_${result.surahNumber}_${result.ayahNumber}"),
+        cornerRadius = 18.dp,
+        onClick = onOpenAyah,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IslamicRichText(
+                    text = "$surahDisplayLabel • ${strings.ayahLabel} ${formatDigits(result.surahNumber, quranLang)}:${formatDigits(result.ayahNumber, quranLang)}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colors.primaryAccent
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f)
+                ) {
+                    Text(
+                        text = "${strings.quranParaPrefix} ${formatDigits(result.paraNumber, quranLang)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            if (result.arabicText.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    ArabicAyahWithCircleMarker(
+                        arabicText = result.arabicText,
+                        ayahNumber = result.ayahNumber,
+                        fontSizeSp = (settings.arabicFontSizeSp - 2f).coerceAtLeast(20f),
+                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                        textColor = colors.titleText,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (result.translationText.isNotBlank()) {
+                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
+                ) {
+                    IslamicRichText(
+                        text = result.translationText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = settings.bodyFontSizeSp.sp,
+                            lineHeight = (settings.bodyFontSizeSp * 1.48f).sp
+                        ),
+                        color = colors.bodyText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (!result.tafsirSnippet.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.07f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = strings.quranTafsirTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = result.tafsirSnippet,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.bodyText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            val hasTafsir = remember(result.tafsirEntry, tafsirLang) {
+                result.tafsirEntry?.resolveForDisplay(tafsirLang) != null
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = {
+                            copyTextToClipboard(
+                                context = context,
+                                label = "$surahDisplayLabel ${result.surahNumber}:${result.ayahNumber}",
+                                text = formattedCopyShareText,
+                                toastMsg = strings.copiedToClipboardMsg
+                            )
+                        },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("search_copy_btn_${result.surahNumber}_${result.ayahNumber}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = strings.copyBtnLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.copyBtnLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            shareTextChooser(
+                                context = context,
+                                title = "$surahDisplayLabel (${result.surahNumber}:${result.ayahNumber})",
+                                text = formattedCopyShareText
+                            )
+                        },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("search_share_btn_${result.surahNumber}_${result.ayahNumber}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = strings.shareBtnLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.shareBtnLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                if (hasTafsir) {
+                    Surface(
+                        onClick = onReadTafsir,
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("search_tafsir_btn_${result.surahNumber}_${result.ayahNumber}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.quranReadTafsirBtn,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

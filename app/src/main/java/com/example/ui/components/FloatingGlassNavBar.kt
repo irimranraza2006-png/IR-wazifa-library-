@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
@@ -37,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,27 +60,42 @@ fun FloatingGlassNavBar(
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
 
+    val outerSpecularBorder = Brush.linearGradient(
+        colors = listOf(
+            if (colors.isDark) colors.primaryAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.98f),
+            colors.glassBorder,
+            if (colors.isDark) colors.glassBorder.copy(alpha = 0.60f) else colors.primaryAccent.copy(alpha = 0.28f)
+        )
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (colors.isDark) 18.dp else 14.dp,
+                    elevation = if (colors.isDark) 22.dp else 16.dp,
                     shape = CircleShape,
                     ambientColor = colors.shadowColor,
-                    spotColor = colors.shadowColor
+                    spotColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.32f else 0.20f)
                 )
                 .clip(CircleShape)
-                .background(colors.navBarSurface)
-                .border(BorderStroke(1.dp, colors.glassBorder), CircleShape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            colors.navBarSurface,
+                            colors.navBarSurface.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+                .border(BorderStroke(1.2.dp, outerSpecularBorder), CircleShape)
+                .padding(horizontal = 7.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -96,6 +115,15 @@ fun FloatingGlassNavBar(
                 selected = activeTab == MainTab.QURAN,
                 testTag = "nav_quran",
                 onClick = { onSelectTab(MainTab.QURAN) },
+                modifier = Modifier.weight(1f)
+            )
+            NavPillItem(
+                label = strings.navSearchSaved,
+                selectedIcon = Icons.Filled.Bookmark,
+                unselectedIcon = Icons.Outlined.BookmarkBorder,
+                selected = activeTab == MainTab.SEARCH_SAVED,
+                testTag = "nav_search_saved",
+                onClick = { onSelectTab(MainTab.SEARCH_SAVED) },
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
@@ -124,22 +152,55 @@ private fun NavPillItem(
     val colors = LocalLiquidGlassColors.current
     val bgColor by animateColorAsState(
         targetValue = if (selected) colors.navBarActivePill else Color.Transparent,
-        animationSpec = tween(220),
+        animationSpec = tween(240),
         label = "nav_pill_bg"
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) colors.primaryAccent else colors.mutedText,
-        animationSpec = tween(220),
+        animationSpec = tween(240),
         label = "nav_pill_fg"
     )
-    val borderColor = if (selected) colors.primaryAccent.copy(alpha = 0.45f) else Color.Transparent
+    val pillScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1.03f else 1.0f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "nav_pill_scale"
+    )
+    val pillBorderBrush = if (selected) {
+        Brush.linearGradient(
+            colors = listOf(
+                if (colors.isDark) colors.primaryAccent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.90f),
+                colors.primaryAccent.copy(alpha = 0.45f)
+            )
+        )
+    } else {
+        Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+    }
 
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+            }
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        elevation = if (colors.isDark) 8.dp else 4.dp,
+                        shape = CircleShape,
+                        ambientColor = colors.primaryAccent.copy(alpha = 0.35f),
+                        spotColor = colors.primaryAccent.copy(alpha = 0.45f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(CircleShape)
             .background(bgColor)
-            .border(BorderStroke(1.dp, borderColor), CircleShape)
+            .border(BorderStroke(1.dp, pillBorderBrush), CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(color = colors.primaryAccent),

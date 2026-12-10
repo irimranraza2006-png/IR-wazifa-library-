@@ -153,27 +153,63 @@ fun LiquidGlassCard(
 ) {
     val colors = LocalLiquidGlassColors.current
     val settings = LocalAppSettings.current
-    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val cardScaleFactor = settings.cardSizeScale.coerceIn(0.80f, 1.30f)
+    val scaledCornerRadius = (cornerRadius.value * cardScaleFactor).coerceIn(12f, 36f).dp
+    val shape: Shape = RoundedCornerShape(scaledCornerRadius)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.98f else 1f,
-        animationSpec = tween(120),
+        targetValue = if (onClick != null && isPressed) 0.975f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
         label = "card_press_scale"
     )
 
-    val fillBase = when {
-        !settings.liquidGlassBlur -> if (colors.isDark) Color(0xFF11201D) else Color(0xFFFFFFFF)
+    val fillTop = when {
+        !settings.liquidGlassBlur -> if (colors.isDark) Color(0xFF111D35) else Color(0xFFFFFFFF)
         strongSurface -> colors.glassSurfaceStrong
         else -> colors.glassSurface
     }
-    val topGloss = if (settings.liquidGlassBlur) {
-        if (colors.isDark) Color(0x0D34D399) else Color(0x38FFFFFF)
+    val fillBottom = when {
+        !settings.liquidGlassBlur -> fillTop
+        colors.isDark -> fillTop.copy(alpha = (fillTop.alpha * 0.94f).coerceIn(0.75f, 1f))
+        else -> fillTop.copy(alpha = (fillTop.alpha * 0.96f).coerceIn(0.82f, 1f))
+    }
+
+    val topSpecularGloss = if (settings.liquidGlassBlur) {
+        if (colors.isDark) colors.glassHighlight.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.68f)
     } else {
         Color.Transparent
     }
-    val strokeColor = borderColor ?: colors.glassBorder
+    val bottomSoftDepth = if (settings.liquidGlassBlur) {
+        if (colors.isDark) Color.Black.copy(alpha = 0.24f) else colors.primaryAccent.copy(alpha = 0.04f)
+    } else {
+        Color.Transparent
+    }
+
+    val baseBorder = borderColor ?: colors.glassBorder
+    val outerSpecularBrush = if (settings.liquidGlassBlur) {
+        Brush.linearGradient(
+            colors = listOf(
+                if (colors.isDark) colors.primaryAccent.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.95f),
+                baseBorder,
+                if (colors.isDark) baseBorder.copy(alpha = 0.55f) else colors.primaryAccent.copy(alpha = 0.22f)
+            )
+        )
+    } else {
+        Brush.linearGradient(listOf(baseBorder, baseBorder))
+    }
+
+    val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val scaledPadding = PaddingValues(
+        start = (contentPadding.calculateLeftPadding(layoutDir).value * cardScaleFactor).dp,
+        top = (contentPadding.calculateTopPadding().value * cardScaleFactor).dp,
+        end = (contentPadding.calculateRightPadding(layoutDir).value * cardScaleFactor).dp,
+        bottom = (contentPadding.calculateBottomPadding().value * cardScaleFactor).dp
+    )
 
     val baseModifier = modifier
         .graphicsLayer {
@@ -181,7 +217,7 @@ fun LiquidGlassCard(
             scaleY = scale
         }
         .shadow(
-            elevation = if (colors.isDark) 4.dp else 2.dp,
+            elevation = if (colors.isDark) 8.dp else 4.dp,
             shape = shape,
             ambientColor = colors.shadowColor,
             spotColor = colors.shadowColor
@@ -189,22 +225,44 @@ fun LiquidGlassCard(
         .clip(shape)
         .background(
             Brush.verticalGradient(
-                colors = listOf(fillBase, fillBase)
+                colors = listOf(fillTop, fillBottom)
             )
         )
         .drawWithContent {
             drawContent()
             if (settings.liquidGlassBlur) {
+                // Top specular glass refraction sheen
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(topGloss, Color.Transparent),
+                        colors = listOf(topSpecularGloss, Color.Transparent),
                         startY = 0f,
-                        endY = size.height * 0.22f
+                        endY = size.height * 0.28f
                     )
+                )
+                // Subtle bottom inner depth rim
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, bottomSoftDepth),
+                        startY = size.height * 0.78f,
+                        endY = size.height
+                    )
+                )
+                // Luminous top-edge specular line
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            if (colors.isDark) colors.primaryAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.90f),
+                            Color.Transparent
+                        )
+                    ),
+                    start = Offset(size.width * 0.10f, 1.dp.toPx()),
+                    end = Offset(size.width * 0.90f, 1.dp.toPx()),
+                    strokeWidth = 1.2.dp.toPx()
                 )
             }
         }
-        .border(BorderStroke(borderWidth, strokeColor), shape)
+        .border(BorderStroke(borderWidth, outerSpecularBrush), shape)
 
     val finalModifier = if (onClick != null) {
         baseModifier.clickable(
@@ -217,7 +275,7 @@ fun LiquidGlassCard(
     }
 
     Box(
-        modifier = finalModifier.padding(contentPadding),
+        modifier = finalModifier.padding(scaledPadding),
         content = content
     )
 }
@@ -234,9 +292,9 @@ fun GlassPillButton(
     val colors = LocalLiquidGlassColors.current
     val activeAccent = accentColor ?: colors.primaryAccent
     val bgColor = if (selected) {
-        activeAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+        activeAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
     } else {
-        if (colors.isDark) Color(0xFF152723) else Color(0xFFFDFCF9)
+        if (colors.isDark) Color(0xFF14223D) else Color(0xFFF5F9FF)
     }
     val border = if (selected) {
         activeAccent.copy(alpha = 0.65f)

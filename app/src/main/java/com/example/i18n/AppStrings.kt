@@ -3,7 +3,7 @@ package com.example.i18n
 import com.example.data.model.AppLanguage
 import java.util.Calendar
 
-data class Strings(
+class Strings(
     val appTitle: String,
     val appSubtitle: String,
     val navHome: String,
@@ -236,8 +236,176 @@ data class Strings(
     val quranGoToPageTitle: String,
     val quranGoToPageHint: String,
     val quranGoBtn: String,
-    val quranStepPrefix: String
-)
+    val quranStepPrefix: String,
+    val languageHubTitle: String,
+    val languageHubSub: String,
+    val appInterfaceLangLabel: String,
+    val quranTranslationLangLabel: String,
+    val tafsirLangLabel: String,
+    val tafsirBanglaOption: String,
+    val tafsirUrduOption: String,
+    val wazifaLangLabel: String,
+    val syncAllLanguagesBtn: String
+) {
+    private val isUrdu: Boolean = navHome == "ہوم"
+    private val isEnglish: Boolean = navHome == "Home"
+
+    val copyBtnLabel: String = when {
+        isUrdu -> "کاپی کریں"
+        isEnglish -> "Copy"
+        else -> "কপি করুন"
+    }
+    val shareBtnLabel: String = when {
+        isUrdu -> "شیئر کریں"
+        isEnglish -> "Share"
+        else -> "শেয়ার করুন"
+    }
+    val copiedToClipboardMsg: String = when {
+        isUrdu -> "کلپ بورڈ پر کاپی ہو گیا"
+        isEnglish -> "Copied to clipboard"
+        else -> "ক্লিপবোর্ডে কপি করা হয়েছে"
+    }
+    val quranSearchPlaceholder: String = when {
+        isUrdu -> "عربی، اردو یا بنگلہ لفظ سے قرآن کی آیت اور تفسیر تلاش کریں..."
+        isEnglish -> "Search Quran Ayahs & Tafsir in Bangla, Arabic, or Urdu..."
+        else -> "বাংলা, আরবি বা উর্দু শব্দ দিয়ে কুরআনের আয়াত ও তাফসীর খুঁজুন..."
+    }
+    val quranSearchNoResults: String = when {
+        isUrdu -> "کوئی آیت یا تفسیر نہیں ملی"
+        isEnglish -> "No matching Ayahs or Tafsir found"
+        else -> "কোনো আয়াত বা তাফসীর পাওয়া যায়নি"
+    }
+    val quranSearchResultsCountSuffix: String = when {
+        isUrdu -> "آیات ملیں"
+        isEnglish -> "Ayahs found"
+        else -> "টি আয়াত পাওয়া গেছে"
+    }
+    val subTabWazifaBookmarks: String = when {
+        isUrdu -> "وظائف بک مارک"
+        isEnglish -> "Wazifa Bookmarks"
+        else -> "অজিফা বুকমার্ক"
+    }
+    val subTabQuranBookmarks: String = when {
+        isUrdu -> "قرآن بک مارک"
+        isEnglish -> "Quran Bookmarks"
+        else -> "কুরআন বুকমার্ক"
+    }
+    val noQuranBookmarksYet: String = when {
+        isUrdu -> "ابھی کوئی قرآن بک مارک محفوظ نہیں"
+        isEnglish -> "No Quran bookmarks yet"
+        else -> "এখনো কোনো কুরআন বুকমার্ক নেই"
+    }
+    val noQuranBookmarksHint: String = when {
+        isUrdu -> "قرآن پڑھتے وقت بک مارک آئیکن پر ٹیپ کر کے صفحہ یہاں محفوظ کریں۔"
+        isEnglish -> "Tap the bookmark icon while reading the Quran to save pages here."
+        else -> "কুরআন পড়ার সময় বুকমার্ক আইকনে ট্যাপ করে যেকোনো পৃষ্ঠা বা আয়াত এখানে সংরক্ষণ করুন।"
+    }
+    val reminderSectionTitle: String = when {
+        isUrdu -> "وقت کے مطابق وظیفہ ریمائنڈر"
+        isEnglish -> "Waqt-Based Wazifa Reminders"
+        else -> "ওয়াক্ত অনুযায়ী অজিফা রিমাইন্ডার"
+    }
+    val reminderSectionSub: String = when {
+        isUrdu -> "فجر، مغرب اور عشاء کے اوراد پڑھنے کی روزانہ یاد دہانی"
+        isEnglish -> "Optional daily reminders for Fajr, Maghrib & Isha Wazifas"
+        else -> "ফজর, মাগরিব ও এশার অজিফা পড়ার দৈনিক নোটিফিকেশন"
+    }
+    val reminderFajrTitle: String = when {
+        isUrdu -> "فجر کے وظائف کا ریمائنڈر"
+        isEnglish -> "Fajr Wazifa Reminder"
+        else -> "ফজরের অজিফা রিমাইন্ডার"
+    }
+    val reminderMaghribTitle: String = when {
+        isUrdu -> "مغرب کے وظائف کا ریمائنڈر"
+        isEnglish -> "Maghrib Wazifa Reminder"
+        else -> "মাগরিবের অজিফা রিমাইন্ডার"
+    }
+    val reminderIshaTitle: String = when {
+        isUrdu -> "عشاء کے وظائف کا ریمائنڈر"
+        isEnglish -> "Isha Wazifa Reminder"
+        else -> "এশার অজিফা রিমাইন্ডার"
+    }
+    val reminderTimePrefix: String = when {
+        isUrdu -> "وقت:"
+        isEnglish -> "Time:"
+        else -> "সময়:"
+    }
+    val reminderChangeTimeBtn: String = when {
+        isUrdu -> "وقت تبدیل کریں"
+        isEnglish -> "Change Time"
+        else -> "সময় পরিবর্তন"
+    }
+    val reminderNotificationChannelName: String = when {
+        isUrdu -> "روزانہ وظیفہ ریمائنڈر"
+        isEnglish -> "Daily Wazifa Reminders"
+        else -> "দৈনিক অজিফা রিমাইন্ডার"
+    }
+    val reminderFajrNotifBody: String = when {
+        isUrdu -> "فجر کے بابرکت اوراد و وظائف پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "It is time to recite your blessed Fajr Wazifas."
+        else -> "ফজরের বরকতময় অজিফা ও দোয়া পাঠের সময় হয়েছে।"
+    }
+    val reminderMaghribNotifBody: String = when {
+        isUrdu -> "مغرب کے اوراد و وظائف پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "It is time to recite your Maghrib Wazifas."
+        else -> "মাগরিবের অজিফা ও সূরা পাঠের সময় হয়েছে।"
+    }
+    val reminderIshaNotifBody: String = when {
+        isUrdu -> "عشاء کے اوراد و سورۃ الملک پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "It is time to recite your Isha Wazifas & Surah Al-Mulk."
+        else -> "এশার অজিফা ও সূরা মুলক পাঠের সময় হয়েছে।"
+    }
+    val reminderPermissionDeniedMsg: String = when {
+        isUrdu -> "ریمائنڈر کے لیے نوٹیفکیشن کی اجازت ضروری ہے"
+        isEnglish -> "Notification permission is required to enable reminders"
+        else -> "রিমাইন্ডার চালু করতে নোটিফিকেশন অনুমতি প্রয়োজন"
+    }
+    val shajraLangSelectorLabel: String = when {
+        isUrdu -> "شجرۂ عالیہ قادریہ کی زبان (الگ انتخاب)"
+        isEnglish -> "Shajrah-e-Aaliya Language (Separate)"
+        else -> "শাজারায়ে আলীয়া কাদেরীয়ার ভাষা (আলাদা)"
+    }
+    val mainLangArabicAlwaysNote: String = when {
+        isUrdu -> "ایپ کی زبان جو بھی ہو، قرآن اور دعاؤں کا اصل عربی متن ہمیشہ عربی میں رہے گا۔"
+        isEnglish -> "Original Quran & Dua Arabic always remains in Arabic regardless of app language."
+        else -> "অ্যাপের ভাষা যেটাই হোক, কুরআন ও দোয়ার মূল আরবি সর্বদা আরবিতেই থাকবে।"
+    }
+    val cardSizeScaleLabel: String = when {
+        isUrdu -> "کارڈ کا سائز کم یا زیادہ کریں"
+        isEnglish -> "Card Size (Decrease / Increase)"
+        else -> "কার্ডের সাইজ কম-বেশি করা"
+    }
+    val textBoxSizeScaleLabel: String = when {
+        isUrdu -> "ٹیکسٹ باکس کا سائز کم یا زیادہ کریں"
+        isEnglish -> "Text Box Size (Decrease / Increase)"
+        else -> "টেক্সট বক্সের সাইজ কম-বেশি করা"
+    }
+    val eyeComfortModeLabel: String = when {
+        isUrdu -> "نائٹ ریڈنگ / آئی کمفرٹ موڈ"
+        isEnglish -> "Night Reading / Eye-Comfort Mode"
+        else -> "নাইট রিডিং / আই-কমফোর্ট মোড"
+    }
+    val eyeComfortModeHint: String = when {
+        isUrdu -> "طویل تلاوت اور تفسیر پڑھتے وقت آنکھوں کے آرام کے لیے وارم سیپیا یا او ایل ای ڈی گلاس"
+        isEnglish -> "Warm Sepia or OLED Glass tint for comfortable long Quran & Tafsir reading"
+        else -> "রাতে দীর্ঘক্ষণ কুরআন ও তাফসীর পড়ার সময় চোখের আরামের জন্য ওয়ার্ম সেপিয়া বা ওএলইডি গ্লাস"
+    }
+    val eyeComfortOff: String = when {
+        isUrdu -> "ڈیفالٹ گلاس"
+        isEnglish -> "Default Glass"
+        else -> "ডিফল্ট গ্লাস"
+    }
+    val eyeComfortSepia: String = when {
+        isUrdu -> "وارم سیپیا"
+        isEnglish -> "Warm Sepia"
+        else -> "ওয়ার্ম সেপিয়া"
+    }
+    val eyeComfortOled: String = when {
+        isUrdu -> "او ایل ای ڈی گلاس"
+        isEnglish -> "OLED Glass"
+        else -> "ওএলইডি গ্লাস"
+    }
+}
 
 object AppStrings {
     fun forLanguage(language: AppLanguage): Strings = when (language) {
@@ -470,7 +638,16 @@ object AppStrings {
         quranGoToPageTitle = "নির্দিষ্ট পৃষ্ঠায় যান",
         quranGoToPageHint = "পৃষ্ঠা নম্বর লিখুন (১–৬০৪)",
         quranGoBtn = "যান",
-        quranStepPrefix = "ধাপ"
+        quranStepPrefix = "ধাপ",
+        languageHubTitle = "ভাষা ও অনুবাদ নিয়ন্ত্রণ হাব",
+        languageHubSub = "অ্যাপের মেনু, কুরআন তরজমা, তাফসীর ও অজিফার ভাষা আলাদাভাবে নির্বাচন করুন",
+        appInterfaceLangLabel = "অ্যাপের মূল ইন্টারফেস ভাষা",
+        quranTranslationLangLabel = "কুরআন তরজমা ও শানে নুযুলের ভাষা",
+        tafsirLangLabel = "তাফসীরে সিরাতুল জিনানের ভাষা",
+        tafsirBanglaOption = "বাংলা (১–৩০ পারা)",
+        tafsirUrduOption = "اردو (১–৩০ পারা)",
+        wazifaLangLabel = "অজিফা, দোয়া ও শাজরাহর ভাষা",
+        syncAllLanguagesBtn = "সব অংশে মূল ভাষা প্রয়োগ করুন"
     )
 
     private val UrduStrings = Strings(
@@ -697,7 +874,16 @@ object AppStrings {
         quranGoToPageTitle = "مطلوبہ صفحے پر جائیں",
         quranGoToPageHint = "صفحہ نمبر درج کریں (1–604)",
         quranGoBtn = "جائیں",
-        quranStepPrefix = "مرحلہ"
+        quranStepPrefix = "مرحلہ",
+        languageHubTitle = "زبان اور ترجمہ کنٹرول ہب",
+        languageHubSub = "ایپ مینو، قرآن ترجمہ، تفسیر اور وظائف کی زبان الگ الگ منتخب کریں",
+        appInterfaceLangLabel = "ایپ انٹرفیس کی زبان",
+        quranTranslationLangLabel = "قرآن ترجمہ اور شانِ نزول کی زبان",
+        tafsirLangLabel = "تفسیر صراط الجنان کی زبان",
+        tafsirBanglaOption = "বাংলা (1–30 پارہ)",
+        tafsirUrduOption = "اردو (1–30 پارہ)",
+        wazifaLangLabel = "وظائف، دعا اور شجرہ کی زبان",
+        syncAllLanguagesBtn = "تمام حصوں پر مرکزی زبان لاگو کریں"
     )
 
     private val EnglishStrings = Strings(
@@ -924,7 +1110,16 @@ object AppStrings {
         quranGoToPageTitle = "Go to Page",
         quranGoToPageHint = "Enter page number (1–604)",
         quranGoBtn = "Go",
-        quranStepPrefix = "Step"
+        quranStepPrefix = "Step",
+        languageHubTitle = "Language & Translation Control Hub",
+        languageHubSub = "Independently choose languages for App UI, Quran Translation, Tafsir & Wazifa",
+        appInterfaceLangLabel = "App Interface Language",
+        quranTranslationLangLabel = "Quran Translation & Shan-e-Nuzul Language",
+        tafsirLangLabel = "Tafsir Sirat-ul-Jinan Language",
+        tafsirBanglaOption = "বাংলা (Para 1–30)",
+        tafsirUrduOption = "اردو (Para 1–30)",
+        wazifaLangLabel = "Wazifa, Dua & Shajrah Language",
+        syncAllLanguagesBtn = "Apply Interface Language to All"
     )
 }
 

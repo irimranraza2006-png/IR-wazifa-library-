@@ -169,15 +169,33 @@ data class AmalProgress(
     val targetCount: Int = 1
 )
 
+enum class EyeComfortMode(val key: String) {
+    OFF("off"),
+    WARM_SEPIA("sepia"),
+    OLED_GLASS("oled");
+
+    companion object {
+        fun fromKey(key: String?): EyeComfortMode =
+            entries.firstOrNull { it.key == key } ?: OFF
+    }
+}
+
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
+    val eyeComfortMode: EyeComfortMode = EyeComfortMode.OFF,
     val language: AppLanguage = AppLanguage.BANGLA,
+    val shajraLanguage: AppLanguage = AppLanguage.BANGLA,
+    val quranLanguage: AppLanguage = AppLanguage.BANGLA,
+    val tafsirLanguage: AppLanguage = AppLanguage.BANGLA,
+    val wazifaLanguage: AppLanguage = AppLanguage.BANGLA,
     val liquidGlassBlur: Boolean = true,
     val backgroundAnimation: Boolean = true,
     val arabicFontSizeSp: Float = 26f,
     val bodyFontSizeSp: Float = 15.5f,
     val arabicLineHeightMultiplier: Float = 1.75f,
     val cardDensity: CardDensity = CardDensity.STANDARD,
+    val cardSizeScale: Float = 1.0f,
+    val textBoxSizeScale: Float = 1.0f,
     val defaultShowTranslation: Boolean = false,
     val defaultShowVirtue: Boolean = false,
     val arabicFontKey: String = "amiri",
@@ -200,7 +218,16 @@ data class AppSettings(
     val tapToTranslateQuran: Boolean = false,
     val quranReadingMode: QuranReadingMode = QuranReadingMode.PAGE_SLIDE,
     val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
-    val lastResetStamp: String = ""
+    val lastResetStamp: String = "",
+    val fajrReminderEnabled: Boolean = false,
+    val fajrReminderHour: Int = 5,
+    val fajrReminderMinute: Int = 30,
+    val maghribReminderEnabled: Boolean = false,
+    val maghribReminderHour: Int = 18,
+    val maghribReminderMinute: Int = 15,
+    val ishaReminderEnabled: Boolean = false,
+    val ishaReminderHour: Int = 20,
+    val ishaReminderMinute: Int = 30
 ) {
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }

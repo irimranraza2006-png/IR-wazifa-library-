@@ -265,13 +265,17 @@ class ShajrahRepository(
             put("exportedAt", System.currentTimeMillis())
             put("settings", JSONObject().apply {
                 put("themeMode", settings.themeMode.key)
+                put("eyeComfortMode", settings.eyeComfortMode.key)
                 put("language", settings.language.code)
+                put("shajraLanguage", settings.shajraLanguage.code)
                 put("liquidGlassBlur", settings.liquidGlassBlur)
                 put("backgroundAnimation", settings.backgroundAnimation)
                 put("arabicFontSizeSp", settings.arabicFontSizeSp.toDouble())
                 put("bodyFontSizeSp", settings.bodyFontSizeSp.toDouble())
                 put("arabicLineHeightMultiplier", settings.arabicLineHeightMultiplier.toDouble())
                 put("cardDensity", settings.cardDensity.key)
+                put("cardSizeScale", settings.cardSizeScale.toDouble())
+                put("textBoxSizeScale", settings.textBoxSizeScale.toDouble())
                 put("defaultShowTranslation", settings.defaultShowTranslation)
                 put("defaultShowVirtue", settings.defaultShowVirtue)
                 put("arabicFontKey", settings.arabicFontKey)
@@ -321,15 +325,20 @@ class ShajrahRepository(
             val root = JSONObject(rawJson)
             if (root.has("settings")) {
                 val s = root.getJSONObject("settings")
+                val restoredLang = AppLanguage.fromCode(s.optString("language", "bn"))
                 val restored = AppSettings(
                     themeMode = AppThemeMode.fromKey(s.optString("themeMode", "light")),
-                    language = AppLanguage.fromCode(s.optString("language", "bn")),
+                    eyeComfortMode = com.example.data.model.EyeComfortMode.fromKey(s.optString("eyeComfortMode", "off")),
+                    language = restoredLang,
+                    shajraLanguage = AppLanguage.fromCode(s.optString("shajraLanguage", restoredLang.code)),
                     liquidGlassBlur = s.optBoolean("liquidGlassBlur", true),
                     backgroundAnimation = s.optBoolean("backgroundAnimation", true),
                     arabicFontSizeSp = s.optDouble("arabicFontSizeSp", 26.0).toFloat(),
                     bodyFontSizeSp = s.optDouble("bodyFontSizeSp", 15.5).toFloat(),
                     arabicLineHeightMultiplier = s.optDouble("arabicLineHeightMultiplier", 1.75).toFloat(),
                     cardDensity = CardDensity.fromKey(s.optString("cardDensity", "standard")),
+                    cardSizeScale = s.optDouble("cardSizeScale", 1.0).toFloat().coerceIn(0.80f, 1.30f),
+                    textBoxSizeScale = s.optDouble("textBoxSizeScale", 1.0).toFloat().coerceIn(0.80f, 1.35f),
                     defaultShowTranslation = s.optBoolean("defaultShowTranslation", false),
                     defaultShowVirtue = s.optBoolean("defaultShowVirtue", false),
                     arabicFontKey = s.optString("arabicFontKey", "amiri"),

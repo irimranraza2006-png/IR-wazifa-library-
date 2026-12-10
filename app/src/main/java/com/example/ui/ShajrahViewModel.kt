@@ -24,6 +24,7 @@ import com.example.data.model.QuranLastRead
 import com.example.data.model.QuranParaTranslationBundle
 import com.example.data.model.QuranReaderRequest
 import com.example.data.model.QuranReadingMode
+import com.example.data.model.QuranSearchResult
 import com.example.data.model.QuranTapTranslationResult
 import com.example.data.model.QuranVerse
 import com.example.data.model.ShajraDocument
@@ -31,6 +32,7 @@ import com.example.data.repository.QuranRepository
 import com.example.data.repository.ShajrahRepository
 import com.example.i18n.AppStrings
 import com.example.i18n.formatDigits
+import com.example.notifications.WazifaReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +49,7 @@ import kotlinx.coroutines.withContext
 enum class MainTab {
     HOME,
     QURAN,
+    SEARCH_SAVED,
     SETTINGS
 }
 
@@ -70,6 +74,7 @@ data class ShajrahUiState(
     val quran: QuranUiState = QuranUiState(),
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
+    val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
@@ -96,6 +101,7 @@ data class ShajrahUiState(
 private data class NavUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
+    val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
@@ -168,6 +174,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             quran = quran.copy(isSyncingTranslations = nav.isSyncingTranslations),
             activeTab = nav.activeTab,
             selectedProfileId = nav.selectedProfileId,
+            highlightAmalId = nav.highlightAmalId,
             showShajraScreen = nav.showShajraScreen,
             activeCounterAmalId = nav.activeCounterAmalId,
             focusSurahAmalId = nav.focusSurahAmalId,
@@ -184,6 +191,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.loadBuiltInProfiles()
             repository.checkAndApplyDailyAutoReset()
+            val initialSettings = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), initialSettings)
         }
         viewModelScope.launch {
             quranRepository.initialize()
@@ -205,17 +214,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         navState.value = navState.value.copy(
             activeTab = tab,
             selectedProfileId = null,
+            highlightAmalId = null,
             showShajraScreen = false,
             activeQuranRequest = null
         )
     }
 
-    fun openProfile(profileId: String) {
-        navState.value = navState.value.copy(selectedProfileId = profileId, showShajraScreen = false)
+    fun openProfile(profileId: String, highlightAmalId: String? = null) {
+        navState.value = navState.value.copy(
+            selectedProfileId = profileId,
+            highlightAmalId = highlightAmalId,
+            showShajraScreen = false
+        )
     }
 
     fun closeProfile() {
-        navState.value = navState.value.copy(selectedProfileId = null)
+        navState.value = navState.value.copy(selectedProfileId = null, highlightAmalId = null)
     }
 
     fun openShajra() {
@@ -326,6 +340,27 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun lookupTapTranslation(verse: QuranVerse, language: AppLanguage): QuranTapTranslationResult {
         return quranRepository.lookupTapTranslation(verse, language)
+    }
+
+    suspend fun searchQuran(query: String): List<QuranSearchResult> {
+        val settings = uiState.value.settings
+        return quranRepository.searchQuranAndTafsir(
+            query = query,
+            quranLang = settings.quranLanguage,
+            tafsirLang = settings.tafsirLanguage
+        )
+    }
+
+    fun openQuranSearchResult(result: QuranSearchResult) {
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "surah",
+                targetId = result.surahNumber,
+                withTranslation = true,
+                initialSurah = result.surahNumber,
+                initialAyah = result.ayahNumber
+            )
+        )
     }
 
     fun saveQuranLastRead(lastRead: QuranLastRead) {
@@ -451,8 +486,32 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.updateLanguage(language) }
     }
 
+    fun setShajraLanguage(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.updateShajraLanguage(language) }
+    }
+
+    fun setQuranLanguage(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.updateQuranLanguage(language) }
+    }
+
+    fun setTafsirLanguage(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.updateTafsirLanguage(language) }
+    }
+
+    fun setWazifaLanguage(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.updateWazifaLanguage(language) }
+    }
+
+    fun syncAllLanguages(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.syncAllLanguages(language) }
+    }
+
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { repository.settingsStore.updateThemeMode(mode) }
+    }
+
+    fun setEyeComfortMode(mode: com.example.data.model.EyeComfortMode) {
+        viewModelScope.launch { repository.settingsStore.updateEyeComfortMode(mode) }
     }
 
     fun setLiquidGlassBlur(enabled: Boolean) {
@@ -482,6 +541,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setCardDensity(density: CardDensity) {
         viewModelScope.launch { repository.settingsStore.updateCardDensity(density) }
+    }
+
+    fun setCardSizeScale(scale: Float) {
+        viewModelScope.launch { repository.settingsStore.updateCardSizeScale(scale) }
+    }
+
+    fun setTextBoxSizeScale(scale: Float) {
+        viewModelScope.launch { repository.settingsStore.updateTextBoxSizeScale(scale) }
     }
 
     fun setDefaultShowTranslation(enabled: Boolean) {
@@ -534,6 +601,18 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDailyResetMode(mode: DailyResetMode) {
         viewModelScope.launch { repository.settingsStore.updateDailyResetMode(mode) }
+    }
+
+    fun setWaqtReminder(waqtId: String, enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.updateWaqtReminder(waqtId, enabled, hour, minute)
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            if (enabled) {
+                val s = currentStrings()
+                _snackbarMessages.tryEmit("${s.reminderSectionTitle} • ${s.save}")
+            }
+        }
     }
 
     fun resetTodayProgress() {

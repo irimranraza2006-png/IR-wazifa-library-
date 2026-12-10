@@ -28,17 +28,17 @@ val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
 private val ShajrahLightColorScheme = lightColorScheme(
     primary = LightPrimaryCyan,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1FAE5),
-    onPrimaryContainer = Color(0xFF064E3B),
+    primaryContainer = Color(0xFFE0F2FE),
+    onPrimaryContainer = Color(0xFF075985),
     secondary = LightAccentCyan,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFEF3C7),
-    onSecondaryContainer = Color(0xFF78350F),
+    secondaryContainer = Color(0xFFDBEAFE),
+    onSecondaryContainer = Color(0xFF1E40AF),
     background = SkyBgTop,
     onBackground = LightTitleInk,
     surface = LightGlassSurfaceStrong,
     onSurface = LightTitleInk,
-    surfaceVariant = Color(0xFFF3EFE6),
+    surfaceVariant = Color(0xFFEEF5FF),
     onSurfaceVariant = LightBodyInk,
     outline = LightGlassBorder,
     error = Color(0xFFDC2626),
@@ -47,18 +47,18 @@ private val ShajrahLightColorScheme = lightColorScheme(
 
 private val ShajrahDarkColorScheme = darkColorScheme(
     primary = DarkPrimaryCyan,
-    onPrimary = Color(0xFF042F2E),
-    primaryContainer = Color(0xFF064E3B),
-    onPrimaryContainer = Color(0xFFD1FAE5),
+    onPrimary = Color(0xFF082F49),
+    primaryContainer = Color(0xFF0C4A6E),
+    onPrimaryContainer = Color(0xFFE0F2FE),
     secondary = DarkAccentCyan,
-    onSecondary = Color(0xFF451A03),
-    secondaryContainer = Color(0xFF1F3834),
-    onSecondaryContainer = Color(0xFFFEF3C7),
+    onSecondary = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFF1E3A8A),
+    onSecondaryContainer = Color(0xFFDBEAFE),
     background = NightBgTop,
     onBackground = DarkTitleInk,
     surface = DarkGlassSurfaceStrong,
     onSurface = DarkTitleInk,
-    surfaceVariant = Color(0xFF162925),
+    surfaceVariant = Color(0xFF162442),
     onSurfaceVariant = DarkBodyInk,
     outline = DarkGlassBorder,
     error = Color(0xFFF87171),
@@ -71,14 +71,49 @@ fun ShajrahLiquidGlassTheme(
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
-    val useDark = when (settings.themeMode) {
+    val baseDark = when (settings.themeMode) {
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
         AppThemeMode.SYSTEM -> systemDark
     }
+    val useDark = when (settings.eyeComfortMode) {
+        com.example.data.model.EyeComfortMode.OLED_GLASS -> true
+        com.example.data.model.EyeComfortMode.WARM_SEPIA -> baseDark
+        com.example.data.model.EyeComfortMode.OFF -> baseDark
+    }
 
-    val glassColors = if (useDark) DarkLiquidGlassColors else LightLiquidGlassColors
-    val m3Scheme = if (useDark) ShajrahDarkColorScheme else ShajrahLightColorScheme
+    val glassColors = when (settings.eyeComfortMode) {
+        com.example.data.model.EyeComfortMode.OLED_GLASS -> OledLiquidGlassColors
+        com.example.data.model.EyeComfortMode.WARM_SEPIA -> {
+            if (useDark) WarmSepiaDarkLiquidGlassColors else WarmSepiaLightLiquidGlassColors
+        }
+        com.example.data.model.EyeComfortMode.OFF -> {
+            if (useDark) DarkLiquidGlassColors else LightLiquidGlassColors
+        }
+    }
+    val m3Scheme = if (useDark) {
+        ShajrahDarkColorScheme.copy(
+            primary = glassColors.primaryAccent,
+            secondary = glassColors.secondaryAccent,
+            background = glassColors.bgTop,
+            surface = glassColors.glassSurfaceStrong,
+            onBackground = glassColors.titleText,
+            onSurface = glassColors.titleText,
+            onSurfaceVariant = glassColors.bodyText,
+            outline = glassColors.glassBorder
+        )
+    } else {
+        ShajrahLightColorScheme.copy(
+            primary = glassColors.primaryAccent,
+            secondary = glassColors.secondaryAccent,
+            background = glassColors.bgTop,
+            surface = glassColors.glassSurfaceStrong,
+            onBackground = glassColors.titleText,
+            onSurface = glassColors.titleText,
+            onSurfaceVariant = glassColors.bodyText,
+            outline = glassColors.glassBorder
+        )
+    }
     val fonts = remember(
         settings.language,
         settings.arabicFontKey,

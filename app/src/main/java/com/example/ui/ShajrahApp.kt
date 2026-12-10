@@ -66,6 +66,7 @@ import com.example.ui.screens.ProfileDetailScreen
 import com.example.ui.screens.QuranHomeScreen
 import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.QuranTranslationReaderScreen
+import com.example.ui.screens.SearchAndBookmarksScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShajraAaliyaScreen
 import com.example.ui.screens.SurahFocusOverlay
@@ -226,7 +227,7 @@ fun ShajrahApp(
                                     profile = profile,
                                     progressMap = uiState.progressMap,
                                     bookmarkIds = uiState.bookmarkIds,
-                                    highlightAmalId = null,
+                                    highlightAmalId = uiState.highlightAmalId,
                                     onBack = viewModel::closeProfile,
                                     onStepArabicSize = viewModel::stepArabicFontSize,
                                     onToggleComplete = viewModel::toggleAmalCompleted,
@@ -256,9 +257,24 @@ fun ShajrahApp(
                                         onOpenJuz = { juz, withTr -> viewModel.openQuranJuz(juz, withTr) },
                                         onOpenSurah = { surahId, withTr -> viewModel.openQuranSurah(surahId, withTr) },
                                         onOpenLastRead = viewModel::openQuranLastRead,
-                                        onOpenBookmark = viewModel::openQuranBookmark,
-                                        onRemoveBookmark = viewModel::removeQuranBookmark,
+                                        onSearchQuran = viewModel::searchQuran,
+                                        onOpenSearchResult = viewModel::openQuranSearchResult,
                                         onSyncTranslations = viewModel::syncQuranTranslationsNow
+                                    )
+                                }
+
+                                MainTab.SEARCH_SAVED -> {
+                                    SearchAndBookmarksScreen(
+                                        profiles = uiState.profiles,
+                                        wazifaBookmarkIds = uiState.bookmarkIds,
+                                        quranBookmarks = uiState.quran.bookmarks,
+                                        quranChapters = uiState.quran.chapters,
+                                        onOpenAmal = { profileId, amalId ->
+                                            viewModel.openProfile(profileId, highlightAmalId = amalId)
+                                        },
+                                        onToggleWazifaBookmark = viewModel::toggleBookmark,
+                                        onOpenQuranBookmark = viewModel::openQuranBookmark,
+                                        onRemoveQuranBookmark = viewModel::removeQuranBookmark
                                     )
                                 }
 
@@ -268,7 +284,18 @@ fun ShajrahApp(
                                         profiles = uiState.profiles,
                                         customAmals = uiState.customAmals,
                                         onSetThemeMode = viewModel::setThemeMode,
+                                        onSetEyeComfortMode = viewModel::setEyeComfortMode,
                                         onSetLanguage = viewModel::setLanguage,
+                                        onSetShajraLanguage = viewModel::setShajraLanguage,
+                                        onSetQuranLanguage = viewModel::setQuranLanguage,
+                                        onSetTafsirLanguage = viewModel::setTafsirLanguage,
+                                        onSetWazifaLanguage = viewModel::setWazifaLanguage,
+                                        onSyncAllLanguages = viewModel::syncAllLanguages,
+                                        onSetLiquidGlassBlur = viewModel::setLiquidGlassBlur,
+                                        onSetBackgroundAnimation = viewModel::setBackgroundAnimation,
+                                        onSetCardDensity = viewModel::setCardDensity,
+                                        onSetCardSizeScale = viewModel::setCardSizeScale,
+                                        onSetTextBoxSizeScale = viewModel::setTextBoxSizeScale,
                                         onSelectFont = viewModel::selectFont,
                                         onResetFontToDefault = viewModel::resetFontToDefault,
                                         onImportUploadedFontForSlot = viewModel::importUploadedFontForSlot,
@@ -286,6 +313,7 @@ fun ShajrahApp(
                                         onSetHaptic = viewModel::setHapticEnabled,
                                         onSetKeepScreenAwake = viewModel::setKeepScreenAwake,
                                         onSetResetMode = viewModel::setDailyResetMode,
+                                        onSetWaqtReminder = viewModel::setWaqtReminder,
                                         onResetTodayProgress = viewModel::resetTodayProgress,
                                         onExportBackup = viewModel::exportBackupToUri,
                                         onImportBackup = viewModel::importBackupFromUri,

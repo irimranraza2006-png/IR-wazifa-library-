@@ -197,6 +197,17 @@ data class QuranReaderRequest(
     val initialAyah: Int? = null
 )
 
+data class QuranSearchResult(
+    val key: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val paraNumber: Int,
+    val arabicText: String,
+    val translationText: String,
+    val tafsirSnippet: String? = null,
+    val tafsirEntry: QuranTafsirEntry? = null
+)
+
 data class ShajraCouplet(
     val number: Int,
     val ur: String,

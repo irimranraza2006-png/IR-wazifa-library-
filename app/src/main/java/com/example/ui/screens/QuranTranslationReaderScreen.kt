@@ -25,15 +25,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +79,9 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.StructuredProseView
 import com.example.ui.components.TafsirSheetRequest
+import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
+import com.example.ui.components.shareTextChooser
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -266,7 +272,24 @@ fun QuranTranslationReaderScreen(
             }
 
             else -> {
+                val listState = rememberLazyListState()
+                LaunchedEffect(listRows, request.initialSurah, request.initialAyah) {
+                    val targetAyah = request.initialAyah
+                    if (targetAyah != null && listRows.isNotEmpty()) {
+                        val targetSurah = request.initialSurah ?: request.targetId
+                        val targetIdx = listRows.indexOfFirst { row ->
+                            row is TranslationListRow.AyahRow &&
+                                row.ayah.surahNumber == targetSurah &&
+                                row.ayah.ayahNumber == targetAyah
+                        }
+                        if (targetIdx >= 0) {
+                            listState.scrollToItem(targetIdx)
+                        }
+                    }
+                }
+
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 720.dp),
@@ -300,13 +323,14 @@ fun QuranTranslationReaderScreen(
                             is TranslationListRow.AyahRow -> {
                                 val isBanglaUpcoming = remember(row.ayah.surahNumber, row.ayah.ayahNumber, bundle?.para, request.mode) {
                                     if (request.mode == "juz") {
-                                        (bundle?.para ?: 1) > 15
+                                        (bundle?.para ?: 1) > 30
                                     } else {
-                                        row.ayah.surahNumber > 18 || (row.ayah.surahNumber == 18 && row.ayah.ayahNumber > 74)
+                                        row.ayah.surahNumber > 114
                                     }
                                 }
                                 TranslatedAyahCard(
                                     ayah = row.ayah,
+                                    chapter = chapterMap[row.ayah.surahNumber],
                                     isBanglaTafsirUpcoming = isBanglaUpcoming,
                                     onReadTafsir = {
                                         row.ayah.tafsir?.let { entry ->
@@ -406,32 +430,6 @@ fun QuranTranslationReaderScreen(
                     }
 
                     IconButton(
-                        onClick = { onStepArabicSize(-2f) },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("quran_tr_font_decrease")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextDecrease,
-                            contentDescription = strings.decreaseFontDesc,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onStepArabicSize(2f) },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("quran_tr_font_increase")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextIncrease,
-                            contentDescription = strings.increaseFontDesc,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
                         onClick = { controlsHidden = true },
                         modifier = Modifier
                             .size(38.dp)
@@ -502,7 +500,8 @@ private fun SurahTranslationIntroCard(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
-    val lang = settings.language
+    val lang = settings.quranLanguage
+    val tafsirLang = settings.tafsirLanguage
     val isRtlLang = lang == AppLanguage.URDU
 
     val titleText = if (lang == AppLanguage.URDU) {
@@ -588,8 +587,8 @@ private fun SurahTranslationIntroCard(
             }
 
             // Surah-level Tafsir Intro Button (strictly shown ONLY when Tafsir intro exists for this Surah)
-            val hasSurahTafsirIntro = remember(meta.tafsirIntro, lang) {
-                meta.tafsirIntro?.resolveForDisplay(lang) != null
+            val hasSurahTafsirIntro = remember(meta.tafsirIntro, tafsirLang) {
+                meta.tafsirIntro?.resolveForDisplay(tafsirLang) != null
             }
             if (hasSurahTafsirIntro) {
                 Row(
@@ -671,17 +670,50 @@ private fun SurahTranslationIntroCard(
 @Composable
 private fun TranslatedAyahCard(
     ayah: QuranTranslatedAyah,
+    chapter: QuranChapter?,
     isBanglaTafsirUpcoming: Boolean,
     onReadTafsir: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
-    val lang = settings.language
+    val context = LocalContext.current
+    val lang = settings.quranLanguage
+    val tafsirLang = settings.tafsirLanguage
     val isRtlLang = lang == AppLanguage.URDU
 
     val translationText = ayah.translation.get(lang).trim()
     val shanText = ayah.shanENuzul.get(lang).trim()
+    val surahDisplayLabel = remember(chapter, ayah.surahNumber, lang) {
+        formatSurahLabelWithoutTransliteration(
+            chapter = chapter,
+            lang = lang,
+            formattedNumber = formatDigits(ayah.surahNumber, lang)
+        )
+    }
+    val formattedCopyShareText = remember(surahDisplayLabel, ayah.surahNumber, ayah.ayahNumber, ayah.arabic, translationText, shanText, lang, strings) {
+        buildString {
+            append(surahDisplayLabel)
+            append(" • ")
+            append(strings.ayahLabel)
+            append(" ")
+            append(formatDigits(ayah.surahNumber, lang))
+            append(":")
+            append(formatDigits(ayah.ayahNumber, lang))
+            append("\n\n")
+            append(ayah.arabic.trim())
+            if (translationText.isNotBlank()) {
+                append("\n\n")
+                append(translationText)
+            }
+            if (shanText.isNotBlank()) {
+                append("\n\n[")
+                append(strings.quranShanENuzulTitle)
+                append("]\n")
+                append(shanText)
+            }
+        }
+    }
 
     LiquidGlassCard(
         modifier = Modifier
@@ -729,20 +761,31 @@ private fun TranslatedAyahCard(
                 }
             }
 
-            // Full-Harakat Arabic Ayah with Circular Quranic Ayah Medallion (always RTL & Quranic font)
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                ArabicAyahWithCircleMarker(
-                    arabicText = ayah.arabic,
-                    ayahNumber = ayah.ayahNumber,
-                    fontSizeSp = settings.arabicFontSizeSp,
-                    lineHeightMultiplier = settings.arabicLineHeightMultiplier,
-                    textColor = colors.titleText,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            // Full-Harakat Arabic Ayah inside scaled Liquid Glass Text Box (always RTL & pure Arabic)
+            val boxScale = settings.textBoxSizeScale
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape((14f * boxScale).dp),
+                color = colors.arabicSurface,
+                border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.55f))
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    ArabicAyahWithCircleMarker(
+                        arabicText = ayah.arabic,
+                        ayahNumber = ayah.ayahNumber,
+                        fontSizeSp = settings.arabicFontSizeSp,
+                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                        textColor = colors.titleText,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = (14f * boxScale).dp,
+                                vertical = (12f * boxScale).dp
+                            )
+                    )
+                }
             }
-
-            HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.55f))
 
             // Verbatim Kanz-ul-Iman Translation with crisp Arabic styling for honorifics & ﷺ
             CompositionLocalProvider(
@@ -768,30 +811,104 @@ private fun TranslatedAyahCard(
                 )
             }
 
-            // Strict language-matched Tafsir action:
-            // - Bangla Para 1..15: Opens Bangla Tafsir Sirat-ul-Jinan (NO Coming Soon shown)
-            // - Bangla Para 16..30: Subtle Coming Soon badge
-            // - Urdu Para 1..30: Opens Urdu Tafsir Sirat-ul-Jinan
-            // - English: Hidden cleanly (Kanz-ul-Iman translation only)
+            // Action row: Copy + Share + Strict language-matched Tafsir action
             val tafsirEntry = ayah.tafsir
-            val hasTafsir = remember(tafsirEntry, lang) {
-                tafsirEntry?.resolveForDisplay(lang) != null
+            val hasTafsir = remember(tafsirEntry, tafsirLang) {
+                tafsirEntry?.resolveForDisplay(tafsirLang) != null
             }
-            if (hasTafsir && tafsirEntry != null) {
-                val btnLabel = remember(tafsirEntry, lang, strings) {
-                    val range = tafsirEntry.rangeFor(lang)
-                    if (tafsirEntry.isGroupedFor(lang)) {
-                        val f = formatDigits(range.first, lang)
-                        val t = formatDigits(range.last, lang)
-                        "${strings.quranReadTafsirBtn} ($f–$t)"
-                    } else {
-                        strings.quranReadTafsirBtn
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = {
+                            copyTextToClipboard(
+                                context = context,
+                                label = "$surahDisplayLabel ${ayah.key}",
+                                text = formattedCopyShareText,
+                                toastMsg = strings.copiedToClipboardMsg
+                            )
+                        },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_copy_btn_${ayah.key}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = strings.copyBtnLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.copyBtnLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            shareTextChooser(
+                                context = context,
+                                title = "$surahDisplayLabel (${ayah.key})",
+                                text = formattedCopyShareText
+                            )
+                        },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_share_btn_${ayah.key}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = strings.shareBtnLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.shareBtnLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+
+                if (hasTafsir && tafsirEntry != null) {
+                    val btnLabel = remember(tafsirEntry, tafsirLang, strings) {
+                        val range = tafsirEntry.rangeFor(tafsirLang)
+                        if (tafsirEntry.isGroupedFor(tafsirLang)) {
+                            val f = formatDigits(range.first, tafsirLang)
+                            val t = formatDigits(range.last, tafsirLang)
+                            "${strings.quranReadTafsirBtn} ($f–$t)"
+                        } else {
+                            strings.quranReadTafsirBtn
+                        }
+                    }
                     Surface(
                         onClick = onReadTafsir,
                         shape = CircleShape,
@@ -820,12 +937,7 @@ private fun TranslatedAyahCard(
                             )
                         }
                     }
-                }
-            } else if (lang == AppLanguage.BANGLA && isBanglaTafsirUpcoming) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                } else if (tafsirLang == AppLanguage.BANGLA && isBanglaTafsirUpcoming) {
                     Surface(
                         shape = CircleShape,
                         color = colors.glassSurfaceStrong,
@@ -865,11 +977,13 @@ internal fun ShanENuzulBox(
 ) {
     val colors = LocalLiquidGlassColors.current
     val settings = LocalAppSettings.current
+    val boxScale = settings.textBoxSizeScale
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.12f else 0.07f)
+        shape = RoundedCornerShape((14f * boxScale).dp),
+        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.12f else 0.07f),
+        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.24f))
     ) {
         CompositionLocalProvider(
             LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -877,8 +991,11 @@ internal fun ShanENuzulBox(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(
+                        horizontal = (12f * boxScale).dp,
+                        vertical = (10f * boxScale).dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy((5f * boxScale).dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

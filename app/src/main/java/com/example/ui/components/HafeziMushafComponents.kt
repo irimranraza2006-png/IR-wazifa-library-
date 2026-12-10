@@ -86,37 +86,85 @@ data class HafeziPalette(
 
 @Composable
 fun rememberHafeziPalette(isDark: Boolean): HafeziPalette {
-    return remember(isDark) {
-        if (isDark) {
-            HafeziPalette(
-                paperBg = Color(0xFF0A1612),
-                borderPrimary = Color(0xFF34D399),
-                borderSecondary = Color(0xFFFBBF24),
-                ruleLineColor = Color(0xFF34D399).copy(alpha = 0.22f),
-                marginLineColor = Color(0xFF34D399).copy(alpha = 0.36f),
-                inkColor = Color(0xFFF3F6F4),
-                accentInk = Color(0xFF6EE7B7),
-                paraHighlightBg = Color(0xFF123026),
-                cartoucheBg = Color(0xFF0F261E),
-                headerStripBg = Color(0xFF0D2019),
-                medallionRing = Color(0xFFFBBF24),
-                medallionFill = Color(0x1FFBBF24)
+    val eyeComfortMode = LocalAppSettings.current.eyeComfortMode
+    return remember(isDark, eyeComfortMode) {
+        when (eyeComfortMode) {
+            com.example.data.model.EyeComfortMode.OLED_GLASS -> HafeziPalette(
+                paperBg = Color(0xFF03060C),
+                borderPrimary = Color(0xFF38BDF8),
+                borderSecondary = Color(0xFF60A5FA),
+                ruleLineColor = Color(0xFF38BDF8).copy(alpha = 0.20f),
+                marginLineColor = Color(0xFF38BDF8).copy(alpha = 0.35f),
+                inkColor = Color(0xFFF1F5F9),
+                accentInk = Color(0xFF7DD3FC),
+                paraHighlightBg = Color(0xFF0C182E),
+                cartoucheBg = Color(0xFF0A1426),
+                headerStripBg = Color(0xFF08101F),
+                medallionRing = Color(0xFF38BDF8),
+                medallionFill = Color(0x2238BDF8)
             )
-        } else {
-            HafeziPalette(
-                paperBg = Color(0xFFFCFBF4),
-                borderPrimary = Color(0xFF0F5132),
-                borderSecondary = Color(0xFFB7791F),
-                ruleLineColor = Color(0xFF0F5132).copy(alpha = 0.22f),
-                marginLineColor = Color(0xFF0F5132).copy(alpha = 0.40f),
-                inkColor = Color(0xFF141816),
-                accentInk = Color(0xFF0F5132),
-                paraHighlightBg = Color(0xFFE8F1EA),
-                cartoucheBg = Color(0xFFF2ECE0),
-                headerStripBg = Color(0xFFF5F1E6),
-                medallionRing = Color(0xFF0F5132),
-                medallionFill = Color(0x160F5132)
-            )
+            com.example.data.model.EyeComfortMode.WARM_SEPIA -> if (isDark) {
+                HafeziPalette(
+                    paperBg = Color(0xFF1A140D),
+                    borderPrimary = Color(0xFFF5B041),
+                    borderSecondary = Color(0xFFD97706),
+                    ruleLineColor = Color(0xFFF5B041).copy(alpha = 0.22f),
+                    marginLineColor = Color(0xFFF5B041).copy(alpha = 0.38f),
+                    inkColor = Color(0xFFFDF6E9),
+                    accentInk = Color(0xFFFBBF24),
+                    paraHighlightBg = Color(0xFF2B2014),
+                    cartoucheBg = Color(0xFF251C12),
+                    headerStripBg = Color(0xFF21180F),
+                    medallionRing = Color(0xFFF5B041),
+                    medallionFill = Color(0x24F5B041)
+                )
+            } else {
+                HafeziPalette(
+                    paperBg = Color(0xFFFFFBF2),
+                    borderPrimary = Color(0xFF9A5B13),
+                    borderSecondary = Color(0xFFB46917),
+                    ruleLineColor = Color(0xFF9A5B13).copy(alpha = 0.22f),
+                    marginLineColor = Color(0xFF9A5B13).copy(alpha = 0.38f),
+                    inkColor = Color(0xFF2B1D0E),
+                    accentInk = Color(0xFF9A5B13),
+                    paraHighlightBg = Color(0xFFF5E6C8),
+                    cartoucheBg = Color(0xFFF9F0DC),
+                    headerStripBg = Color(0xFFF7EBD3),
+                    medallionRing = Color(0xFF9A5B13),
+                    medallionFill = Color(0x189A5B13)
+                )
+            }
+            com.example.data.model.EyeComfortMode.OFF -> if (isDark) {
+                HafeziPalette(
+                    paperBg = Color(0xFF091122),
+                    borderPrimary = Color(0xFF38BDF8),
+                    borderSecondary = Color(0xFFFBBF24),
+                    ruleLineColor = Color(0xFF38BDF8).copy(alpha = 0.22f),
+                    marginLineColor = Color(0xFF38BDF8).copy(alpha = 0.38f),
+                    inkColor = Color(0xFFF8FAFC),
+                    accentInk = Color(0xFF7DD3FC),
+                    paraHighlightBg = Color(0xFF132647),
+                    cartoucheBg = Color(0xFF10203B),
+                    headerStripBg = Color(0xFF0E1B33),
+                    medallionRing = Color(0xFF38BDF8),
+                    medallionFill = Color(0x2238BDF8)
+                )
+            } else {
+                HafeziPalette(
+                    paperBg = Color(0xFFFFFFFF),
+                    borderPrimary = Color(0xFF0369A1),
+                    borderSecondary = Color(0xFF2563EB),
+                    ruleLineColor = Color(0xFF0284C7).copy(alpha = 0.22f),
+                    marginLineColor = Color(0xFF0284C7).copy(alpha = 0.40f),
+                    inkColor = Color(0xFF0F172A),
+                    accentInk = Color(0xFF0369A1),
+                    paraHighlightBg = Color(0xFFE0F2FE),
+                    cartoucheBg = Color(0xFFEFF6FF),
+                    headerStripBg = Color(0xFFF0F7FF),
+                    medallionRing = Color(0xFF0284C7),
+                    medallionFill = Color(0x160284C7)
+                )
+            }
         }
     }
 }

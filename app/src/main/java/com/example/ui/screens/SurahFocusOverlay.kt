@@ -87,7 +87,7 @@ fun SurahFocusOverlay(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
-    val language = settings.language
+    val language = settings.wazifaLanguage
 
     var showTranslations by remember(amal.id, settings.defaultShowTranslation) {
         mutableStateOf(settings.defaultShowTranslation)
@@ -169,42 +169,6 @@ fun SurahFocusOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Surface(
-                                    onClick = { onStepArabicSize(-2f) },
-                                    shape = CircleShape,
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.glassBorder),
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("focus_font_minus")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "A-",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onStepArabicSize(2f) },
-                                    shape = CircleShape,
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.glassBorder),
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("focus_font_plus")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "A+",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.primaryAccent,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
                                 IconButton(
                                     onClick = { showTranslations = !showTranslations },
                                     modifier = Modifier

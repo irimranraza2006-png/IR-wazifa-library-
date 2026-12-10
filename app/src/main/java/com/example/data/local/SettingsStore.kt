@@ -16,6 +16,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CardDensity
 import com.example.data.model.DailyResetMode
+import com.example.data.model.EyeComfortMode
 import com.example.data.model.FontSlot
 import com.example.data.model.QuranReadingMode
 import com.example.data.model.UploadedFont
@@ -39,13 +40,20 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val EYE_COMFORT_MODE = stringPreferencesKey("eye_comfort_mode")
         val LANGUAGE = stringPreferencesKey("language")
+        val SHAJRA_LANGUAGE = stringPreferencesKey("shajra_language")
+        val QURAN_LANGUAGE = stringPreferencesKey("quran_language")
+        val TAFSIR_LANGUAGE = stringPreferencesKey("tafsir_language")
+        val WAZIFA_LANGUAGE = stringPreferencesKey("wazifa_language")
         val LIQUID_GLASS_BLUR = booleanPreferencesKey("liquid_glass_blur")
         val BACKGROUND_ANIMATION = booleanPreferencesKey("background_animation")
         val ARABIC_FONT_SIZE = floatPreferencesKey("arabic_font_size")
         val BODY_FONT_SIZE = floatPreferencesKey("body_font_size")
         val ARABIC_LINE_HEIGHT = floatPreferencesKey("arabic_line_height")
         val CARD_DENSITY = stringPreferencesKey("card_density")
+        val CARD_SIZE_SCALE = floatPreferencesKey("card_size_scale")
+        val TEXT_BOX_SIZE_SCALE = floatPreferencesKey("text_box_size_scale")
         val DEFAULT_SHOW_TRANSLATION = booleanPreferencesKey("default_show_translation")
         val DEFAULT_SHOW_VIRTUE = booleanPreferencesKey("default_show_virtue")
         val ARABIC_FONT_KEY = stringPreferencesKey("arabic_font_key")
@@ -69,6 +77,15 @@ class SettingsStore(private val context: Context) {
         val QURAN_READING_MODE = stringPreferencesKey("quran_reading_mode")
         val DAILY_RESET_MODE = stringPreferencesKey("daily_reset_mode")
         val LAST_RESET_STAMP = stringPreferencesKey("last_reset_stamp")
+        val FAJR_REMINDER_ENABLED = booleanPreferencesKey("fajr_reminder_enabled")
+        val FAJR_REMINDER_HOUR = intPreferencesKey("fajr_reminder_hour")
+        val FAJR_REMINDER_MIN = intPreferencesKey("fajr_reminder_min")
+        val MAGHRIB_REMINDER_ENABLED = booleanPreferencesKey("maghrib_reminder_enabled")
+        val MAGHRIB_REMINDER_HOUR = intPreferencesKey("maghrib_reminder_hour")
+        val MAGHRIB_REMINDER_MIN = intPreferencesKey("maghrib_reminder_min")
+        val ISHA_REMINDER_ENABLED = booleanPreferencesKey("isha_reminder_enabled")
+        val ISHA_REMINDER_HOUR = intPreferencesKey("isha_reminder_hour")
+        val ISHA_REMINDER_MIN = intPreferencesKey("isha_reminder_min")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -85,15 +102,29 @@ class SettingsStore(private val context: Context) {
         } else {
             rawArabicKey
         }
+        // Main interface language controls the entire app (UI, Quran translation, Shan-e-Nuzul, Tafsir, Wazifa)
+        val uiLang = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
+        val tafsirLang = if (uiLang == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        // Only Shajrah-e-Aaliya has its own independent language option
+        val shajraLang = (prefs[Keys.SHAJRA_LANGUAGE] ?: prefs[Keys.WAZIFA_LANGUAGE])
+            ?.let { AppLanguage.fromCode(it) } ?: uiLang
+
         AppSettings(
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
-            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+            eyeComfortMode = EyeComfortMode.fromKey(prefs[Keys.EYE_COMFORT_MODE]),
+            language = uiLang,
+            shajraLanguage = shajraLang,
+            quranLanguage = uiLang,
+            tafsirLanguage = tafsirLang,
+            wazifaLanguage = uiLang,
             liquidGlassBlur = prefs[Keys.LIQUID_GLASS_BLUR] ?: true,
             backgroundAnimation = prefs[Keys.BACKGROUND_ANIMATION] ?: true,
             arabicFontSizeSp = prefs[Keys.ARABIC_FONT_SIZE] ?: 26f,
             bodyFontSizeSp = prefs[Keys.BODY_FONT_SIZE] ?: 15.5f,
             arabicLineHeightMultiplier = prefs[Keys.ARABIC_LINE_HEIGHT] ?: 1.75f,
             cardDensity = CardDensity.fromKey(prefs[Keys.CARD_DENSITY]),
+            cardSizeScale = (prefs[Keys.CARD_SIZE_SCALE] ?: 1.0f).coerceIn(0.80f, 1.30f),
+            textBoxSizeScale = (prefs[Keys.TEXT_BOX_SIZE_SCALE] ?: 1.0f).coerceIn(0.80f, 1.35f),
             defaultShowTranslation = prefs[Keys.DEFAULT_SHOW_TRANSLATION] ?: false,
             defaultShowVirtue = prefs[Keys.DEFAULT_SHOW_VIRTUE] ?: false,
             arabicFontKey = migratedArabicKey,
@@ -116,7 +147,16 @@ class SettingsStore(private val context: Context) {
             tapToTranslateQuran = prefs[Keys.TAP_TO_TRANSLATE_QURAN] ?: false,
             quranReadingMode = QuranReadingMode.fromKey(prefs[Keys.QURAN_READING_MODE]),
             dailyResetMode = DailyResetMode.fromKey(prefs[Keys.DAILY_RESET_MODE]),
-            lastResetStamp = prefs[Keys.LAST_RESET_STAMP] ?: ""
+            lastResetStamp = prefs[Keys.LAST_RESET_STAMP] ?: "",
+            fajrReminderEnabled = prefs[Keys.FAJR_REMINDER_ENABLED] ?: false,
+            fajrReminderHour = prefs[Keys.FAJR_REMINDER_HOUR] ?: 5,
+            fajrReminderMinute = prefs[Keys.FAJR_REMINDER_MIN] ?: 30,
+            maghribReminderEnabled = prefs[Keys.MAGHRIB_REMINDER_ENABLED] ?: false,
+            maghribReminderHour = prefs[Keys.MAGHRIB_REMINDER_HOUR] ?: 18,
+            maghribReminderMinute = prefs[Keys.MAGHRIB_REMINDER_MIN] ?: 15,
+            ishaReminderEnabled = prefs[Keys.ISHA_REMINDER_ENABLED] ?: false,
+            ishaReminderHour = prefs[Keys.ISHA_REMINDER_HOUR] ?: 20,
+            ishaReminderMinute = prefs[Keys.ISHA_REMINDER_MIN] ?: 30
         )
     }
 
@@ -126,8 +166,46 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.THEME_MODE] = mode.key }
     }
 
+    suspend fun updateEyeComfortMode(mode: EyeComfortMode) {
+        context.shajrahDataStore.edit { it[Keys.EYE_COMFORT_MODE] = mode.key }
+    }
+
     suspend fun updateLanguage(language: AppLanguage) {
-        context.shajrahDataStore.edit { it[Keys.LANGUAGE] = language.code }
+        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        context.shajrahDataStore.edit {
+            it[Keys.LANGUAGE] = language.code
+            it[Keys.QURAN_LANGUAGE] = language.code
+            it[Keys.TAFSIR_LANGUAGE] = tafsirNorm.code
+            it[Keys.WAZIFA_LANGUAGE] = language.code
+        }
+    }
+
+    suspend fun updateShajraLanguage(language: AppLanguage) {
+        context.shajrahDataStore.edit { it[Keys.SHAJRA_LANGUAGE] = language.code }
+    }
+
+    suspend fun updateQuranLanguage(language: AppLanguage) {
+        context.shajrahDataStore.edit { it[Keys.QURAN_LANGUAGE] = language.code }
+    }
+
+    suspend fun updateTafsirLanguage(language: AppLanguage) {
+        val normalized = if (language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        context.shajrahDataStore.edit { it[Keys.TAFSIR_LANGUAGE] = normalized.code }
+    }
+
+    suspend fun updateWazifaLanguage(language: AppLanguage) {
+        context.shajrahDataStore.edit { it[Keys.WAZIFA_LANGUAGE] = language.code }
+    }
+
+    suspend fun syncAllLanguages(language: AppLanguage) {
+        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        context.shajrahDataStore.edit {
+            it[Keys.LANGUAGE] = language.code
+            it[Keys.SHAJRA_LANGUAGE] = language.code
+            it[Keys.QURAN_LANGUAGE] = language.code
+            it[Keys.TAFSIR_LANGUAGE] = tafsirNorm.code
+            it[Keys.WAZIFA_LANGUAGE] = language.code
+        }
     }
 
     suspend fun updateLiquidGlassBlur(enabled: Boolean) {
@@ -154,6 +232,14 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.CARD_DENSITY] = density.key }
     }
 
+    suspend fun updateCardSizeScale(scale: Float) {
+        context.shajrahDataStore.edit { it[Keys.CARD_SIZE_SCALE] = scale.coerceIn(0.80f, 1.30f) }
+    }
+
+    suspend fun updateTextBoxSizeScale(scale: Float) {
+        context.shajrahDataStore.edit { it[Keys.TEXT_BOX_SIZE_SCALE] = scale.coerceIn(0.80f, 1.35f) }
+    }
+
     suspend fun updateDefaultShowTranslation(enabled: Boolean) {
         context.shajrahDataStore.edit { it[Keys.DEFAULT_SHOW_TRANSLATION] = enabled }
     }
@@ -168,6 +254,8 @@ class SettingsStore(private val context: Context) {
             it[Keys.BODY_FONT_SIZE] = 15.5f
             it[Keys.ARABIC_LINE_HEIGHT] = 1.75f
             it[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
+            it[Keys.CARD_SIZE_SCALE] = 1.0f
+            it[Keys.TEXT_BOX_SIZE_SCALE] = 1.0f
         }
     }
 
@@ -276,16 +364,52 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.LAST_RESET_STAMP] = stamp }
     }
 
+    suspend fun updateWaqtReminder(
+        waqtId: String,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int
+    ) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMin = minute.coerceIn(0, 59)
+        context.shajrahDataStore.edit { prefs ->
+            when (waqtId) {
+                "fajr" -> {
+                    prefs[Keys.FAJR_REMINDER_ENABLED] = enabled
+                    prefs[Keys.FAJR_REMINDER_HOUR] = safeHour
+                    prefs[Keys.FAJR_REMINDER_MIN] = safeMin
+                }
+                "maghrib" -> {
+                    prefs[Keys.MAGHRIB_REMINDER_ENABLED] = enabled
+                    prefs[Keys.MAGHRIB_REMINDER_HOUR] = safeHour
+                    prefs[Keys.MAGHRIB_REMINDER_MIN] = safeMin
+                }
+                "isha" -> {
+                    prefs[Keys.ISHA_REMINDER_ENABLED] = enabled
+                    prefs[Keys.ISHA_REMINDER_HOUR] = safeHour
+                    prefs[Keys.ISHA_REMINDER_MIN] = safeMin
+                }
+            }
+        }
+    }
+
     suspend fun applyRestoredSettings(settings: AppSettings) {
         context.shajrahDataStore.edit {
             it[Keys.THEME_MODE] = settings.themeMode.key
+            it[Keys.EYE_COMFORT_MODE] = settings.eyeComfortMode.key
             it[Keys.LANGUAGE] = settings.language.code
+            it[Keys.SHAJRA_LANGUAGE] = settings.shajraLanguage.code
+            it[Keys.QURAN_LANGUAGE] = settings.language.code
+            it[Keys.TAFSIR_LANGUAGE] = (if (settings.language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA).code
+            it[Keys.WAZIFA_LANGUAGE] = settings.language.code
             it[Keys.LIQUID_GLASS_BLUR] = settings.liquidGlassBlur
             it[Keys.BACKGROUND_ANIMATION] = settings.backgroundAnimation
             it[Keys.ARABIC_FONT_SIZE] = settings.arabicFontSizeSp
             it[Keys.BODY_FONT_SIZE] = settings.bodyFontSizeSp
             it[Keys.ARABIC_LINE_HEIGHT] = settings.arabicLineHeightMultiplier
             it[Keys.CARD_DENSITY] = settings.cardDensity.key
+            it[Keys.CARD_SIZE_SCALE] = settings.cardSizeScale
+            it[Keys.TEXT_BOX_SIZE_SCALE] = settings.textBoxSizeScale
             it[Keys.DEFAULT_SHOW_TRANSLATION] = settings.defaultShowTranslation
             it[Keys.DEFAULT_SHOW_VIRTUE] = settings.defaultShowVirtue
             it[Keys.HAPTIC_ENABLED] = settings.hapticEnabled

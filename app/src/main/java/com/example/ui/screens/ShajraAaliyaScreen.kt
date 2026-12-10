@@ -65,16 +65,14 @@ fun ShajraAaliyaScreen(
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
 
-    // Strictly follows the user's app-wide Settings language (English -> Roman Urdu, Bangla -> Bangla, Urdu -> Urdu)
-    val displayLang = settings.language
-    var verseFontSizeSp by remember(settings.bodyFontSizeSp, displayLang) {
-        mutableFloatStateOf(
-            when (displayLang) {
-                AppLanguage.URDU -> (settings.bodyFontSizeSp + 4.5f).coerceIn(18f, 32f)
-                AppLanguage.BANGLA -> (settings.bodyFontSizeSp + 2.0f).coerceIn(15f, 28f)
-                AppLanguage.ENGLISH -> (settings.bodyFontSizeSp + 1.0f).coerceIn(15f, 26f)
-            }
-        )
+    // Uses the dedicated Shajrah-e-Aaliya language setting (English -> Roman Urdu, Bangla -> Bangla, Urdu -> Urdu)
+    val displayLang = settings.shajraLanguage
+    val verseFontSizeSp = remember(settings.bodyFontSizeSp, displayLang) {
+        when (displayLang) {
+            AppLanguage.URDU -> (settings.bodyFontSizeSp + 4.5f).coerceIn(18f, 32f)
+            AppLanguage.BANGLA -> (settings.bodyFontSizeSp + 2.0f).coerceIn(15f, 28f)
+            AppLanguage.ENGLISH -> (settings.bodyFontSizeSp + 1.0f).coerceIn(15f, 26f)
+        }
     }
 
     BackHandler { onClose() }
@@ -91,9 +89,10 @@ fun ShajraAaliyaScreen(
         AppLanguage.ENGLISH -> (verseFontSizeSp * 1.58f).sp
     }
 
-    val paperColor = if (colors.isDark) Color(0xFF0E1A26) else Color(0xFFFDFBF6)
-    val pageDividerColor = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF1E563B).copy(alpha = 0.16f)
-    val paperTextColor = if (colors.isDark) Color(0xFFF1F5F9) else Color(0xFF111827)
+    val boxScale = settings.textBoxSizeScale
+    val paperColor = colors.glassSurfaceStrong
+    val pageDividerColor = if (colors.isDark) Color.White.copy(alpha = 0.14f) else colors.primaryAccent.copy(alpha = 0.18f)
+    val paperTextColor = colors.titleText
 
     Box(
         modifier = modifier
@@ -112,29 +111,29 @@ fun ShajraAaliyaScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (document != null) {
-                // Single unbroken PDF / book-style sheet (no hero box, no per-couplet cards, no serial numbers)
-                Surface(
+                com.example.ui.components.LiquidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shajra_pdf_page_sheet"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = paperColor,
-                    border = BorderStroke(1.dp, pageDividerColor),
-                    shadowElevation = if (colors.isDark) 4.dp else 2.dp
+                    cornerRadius = (18f * settings.cardSizeScale).dp,
+                    strongSurface = true,
+                    borderColor = pageDividerColor,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = (18f * boxScale).dp,
+                        vertical = (20f * boxScale).dp
+                    )
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Bismillah header at the top of the page
+                        // Bismillah header at the top of the page (Always Arabic)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
                                 text = document.bismillah,
                                 fontFamily = fonts.arabic,
-                                fontSize = 23.sp,
-                                lineHeight = 38.sp,
+                                fontSize = settings.arabicFontSizeSp.coerceIn(20f, 32f).sp,
+                                lineHeight = (settings.arabicFontSizeSp * 1.65f).sp,
                                 color = colors.primaryAccent,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
@@ -143,7 +142,6 @@ fun ShajraAaliyaScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Subtle single-line document subtitle below Bismillah (plain typography, no box)
                         CompositionLocalProvider(
                             LocalLayoutDirection provides if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
                         ) {
@@ -165,7 +163,6 @@ fun ShajraAaliyaScreen(
                             thickness = 1.dp
                         )
 
-                        // Serial couplets separated cleanly with horizontal dividers like a PDF page
                         CompositionLocalProvider(
                             LocalLayoutDirection provides if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
                         ) {
@@ -179,10 +176,10 @@ fun ShajraAaliyaScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 13.dp)
+                                        .padding(vertical = (13f * boxScale).dp)
                                         .testTag("shajra_couplet_row_${couplet.number}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(if (isUrdu) 6.dp else 4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(if (isUrdu) (6f * boxScale).dp else (4f * boxScale).dp)
                                 ) {
                                     lines.forEach { line ->
                                         Text(
@@ -206,7 +203,6 @@ fun ShajraAaliyaScreen(
                             }
                         }
 
-                        // Clean footnotes at the bottom of the page
                         if (document.notes.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
                             HorizontalDivider(
@@ -257,23 +253,20 @@ fun ShajraAaliyaScreen(
             }
         }
 
-        // Clean 1-Line Sticky Top Toolbar
-        Surface(
+        // Frosted Liquid Glass Sticky Top Header
+        com.example.ui.components.LiquidGlassCard(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .widthIn(max = 760.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = colors.glassSurfaceStrong,
-            border = BorderStroke(1.dp, colors.glassBorder),
-            shadowElevation = 6.dp
+            cornerRadius = 20.dp,
+            strongSurface = true,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -296,35 +289,10 @@ fun ShajraAaliyaScreen(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
                 )
-
-                IconButton(
-                    onClick = { verseFontSizeSp = (verseFontSizeSp - 2f).coerceAtLeast(14f) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("shajra_font_decrease_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.TextDecrease,
-                        contentDescription = strings.decreaseFontDesc,
-                        tint = colors.bodyText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { verseFontSizeSp = (verseFontSizeSp + 2f).coerceAtMost(36f) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("shajra_font_increase_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.TextIncrease,
-                        contentDescription = strings.increaseFontDesc,
-                        tint = colors.bodyText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
         }
     }

@@ -548,7 +548,7 @@ private fun ShajraAaliyaHomeCard(
                 scaleY = scale
             }
             .clip(shape)
-            .border(BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.45f)), shape)
+            .border(BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.48f)), shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White),
@@ -560,9 +560,9 @@ private fun ShajraAaliyaHomeCard(
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF0A3324),
-                        Color(0xFF0F5132),
-                        Color(0xFF14532D)
+                        Color(0xFF0B1938),
+                        Color(0xFF075985),
+                        Color(0xFF0284C7)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height)
@@ -578,14 +578,14 @@ private fun ShajraAaliyaHomeCard(
             }
             drawPath(
                 path = arch,
-                color = Color(0xFFFDE68A).copy(alpha = 0.16f),
+                color = Color(0xFFBAE6FD).copy(alpha = 0.22f),
                 style = Stroke(width = 2f)
             )
         }
 
         IslamicPatternCanvas(
             modifier = Modifier.matchParentSize(),
-            lineColor = Color(0xFFFDE68A).copy(alpha = 0.08f)
+            lineColor = Color(0xFFBAE6FD).copy(alpha = 0.10f)
         )
 
         Row(
@@ -599,14 +599,14 @@ private fun ShajraAaliyaHomeCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFFDE68A).copy(alpha = 0.16f))
-                    .border(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                    .background(Color(0xFFBAE6FD).copy(alpha = 0.18f))
+                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.50f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = Color(0xFFFEF3C7),
+                    tint = Color(0xFFE0F2FE),
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -626,7 +626,7 @@ private fun ShajraAaliyaHomeCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD1FAE5),
+                    color = Color(0xFFE0F2FE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -634,8 +634,8 @@ private fun ShajraAaliyaHomeCard(
 
             Surface(
                 shape = CircleShape,
-                color = Color(0xFFFDE68A).copy(alpha = 0.18f),
-                border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.40f))
+                color = Color(0xFFBAE6FD).copy(alpha = 0.20f),
+                border = BorderStroke(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -645,13 +645,13 @@ private fun ShajraAaliyaHomeCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
-                        tint = Color(0xFFFEF3C7),
+                        tint = Color(0xFFE0F2FE),
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "${formatDigits(coupletCount, language)} • ${strings.shajraReadBtn}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFEF3C7),
+                        color = Color(0xFFF0F9FF),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -667,31 +667,31 @@ private data class ProfileVisualSpec(
 
 private fun profileVisualSpec(profileId: String, isDark: Boolean): ProfileVisualSpec = when (profileId) {
     "fajr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF34D399) else Color(0xFF0F5132),
+        tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
         icon = Icons.Filled.WbTwilight
     )
     "zuhr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFB7791F),
+        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
         icon = Icons.Filled.WbSunny
     )
     "asr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFFF59E0B) else Color(0xFF92400E),
+        tint = if (isDark) Color(0xFFF59E0B) else Color(0xFFB45309),
         icon = Icons.Filled.WbTwilight
     )
     "maghrib" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF6EE7B7) else Color(0xFF14532D),
+        tint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
         icon = Icons.Filled.NightsStay
     )
     "isha" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF1E3A5F),
+        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
         icon = Icons.Filled.Bedtime
     )
     "anytime" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF34D399) else Color(0xFF0F766E),
+        tint = if (isDark) Color(0xFF22D3EE) else Color(0xFF0369A1),
         icon = Icons.Filled.AllInclusive
     )
     else -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFB7791F),
+        tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
         icon = Icons.Filled.Mosque
     )
 }

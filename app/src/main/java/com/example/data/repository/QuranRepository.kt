@@ -10,6 +10,7 @@ import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
 import com.example.data.model.QuranParaTranslationBundle
+import com.example.data.model.QuranSearchResult
 import com.example.data.model.QuranSurahTafsirIntro
 import com.example.data.model.QuranTafsirEntry
 import com.example.data.model.QuranTapTranslationResult
@@ -471,6 +472,104 @@ class QuranRepository(private val context: Context) {
     suspend fun removeQuranBookmark(bookmarkId: String) = withContext(Dispatchers.IO) {
         _bookmarks.value = _bookmarks.value.filterNot { it.id == bookmarkId }
         persistLocalUserState()
+    }
+
+    /**
+     * Global search across all 30 Paras for Bengali, Arabic, Urdu, or English keywords
+     * in Quran Arabic verses, Kanz-ul-Iman translations, and Tafsir Sirat-ul-Jinan.
+     */
+    suspend fun searchQuranAndTafsir(
+        query: String,
+        quranLang: AppLanguage,
+        tafsirLang: AppLanguage,
+        maxResults: Int = 80
+    ): List<QuranSearchResult> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext emptyList()
+        ensureTafsirLoaded()
+
+        val normArQuery = normalizeArabicForSearch(trimmed)
+        val isArabicQuery = normArQuery.length >= 2 && trimmed.any { it.code in 0x0600..0x06FF }
+        val results = ArrayList<QuranSearchResult>(maxResults)
+
+        for (para in 1..30) {
+            val bundle = loadTranslationBundleForPara(para) ?: continue
+            for (ayah in bundle.ayahs) {
+                val trBn = ayah.translation.bn
+                val trUr = ayah.translation.ur
+                val trEn = ayah.translation.en
+                val tafsirEntry = ayah.tafsir ?: tafsirByKey["${ayah.surahNumber}:${ayah.ayahNumber}"]
+                val tafsirBn = tafsirEntry?.text?.bn.orEmpty()
+                val tafsirUr = tafsirEntry?.text?.ur.orEmpty()
+
+                val matchesTranslationOrTafsir =
+                    trBn.contains(trimmed, ignoreCase = true) ||
+                        trUr.contains(trimmed, ignoreCase = true) ||
+                        trEn.contains(trimmed, ignoreCase = true) ||
+                        ayah.arabic.contains(trimmed, ignoreCase = true) ||
+                        tafsirBn.contains(trimmed, ignoreCase = true) ||
+                        tafsirUr.contains(trimmed, ignoreCase = true)
+
+                val matchesNormalizedArabic = isArabicQuery &&
+                    normalizeArabicForSearch(ayah.arabic).contains(normArQuery)
+
+                if (matchesTranslationOrTafsir || matchesNormalizedArabic) {
+                    val activeTr = ayah.translation.get(quranLang).ifBlank { trBn.ifBlank { trUr } }
+                    val rawTafsirForSnippet = when {
+                        tafsirBn.contains(trimmed, ignoreCase = true) -> tafsirBn
+                        tafsirUr.contains(trimmed, ignoreCase = true) -> tafsirUr
+                        else -> tafsirEntry?.resolveForDisplay(tafsirLang)?.first.orEmpty()
+                    }
+                    val snippet = extractSearchSnippet(rawTafsirForSnippet, trimmed)
+                    results.add(
+                        QuranSearchResult(
+                            key = ayah.key,
+                            surahNumber = ayah.surahNumber,
+                            ayahNumber = ayah.ayahNumber,
+                            paraNumber = para,
+                            arabicText = ayah.arabic,
+                            translationText = activeTr,
+                            tafsirSnippet = snippet,
+                            tafsirEntry = tafsirEntry
+                        )
+                    )
+                    if (results.size >= maxResults) return@withContext results
+                }
+            }
+        }
+        results
+    }
+
+    private fun normalizeArabicForSearch(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            when {
+                ch.code in 0x0610..0x061A ||
+                    ch.code in 0x064B..0x065F ||
+                    ch.code == 0x0670 ||
+                    ch.code in 0x06D6..0x06ED ||
+                    ch.code == 0x0640 -> continue
+                ch == 'أ' || ch == 'إ' || ch == 'آ' || ch == 'ٱ' || ch == 'ٲ' -> sb.append('ا')
+                ch == 'ی' || ch == 'ى' || ch == 'ئ' || ch == 'ے' -> sb.append('ي')
+                ch == 'ک' -> sb.append('ك')
+                ch == 'ۃ' || ch == 'ة' || ch == 'ہ' || ch == 'ھ' -> sb.append('ه')
+                ch == 'ؤ' -> sb.append('و')
+                ch.code in 0x0621..0x064A || ch.isWhitespace() -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun extractSearchSnippet(rawText: String, query: String): String? {
+        if (rawText.isBlank()) return null
+        val clean = rawText.replace(Regex("""\s+"""), " ").trim()
+        val idx = clean.indexOf(query, ignoreCase = true)
+        if (idx < 0) return clean.take(140) + if (clean.length > 140) "…" else ""
+        val start = (idx - 45).coerceAtLeast(0)
+        val end = (idx + query.length + 85).coerceAtMost(clean.length)
+        val prefix = if (start > 0) "…" else ""
+        val suffix = if (end < clean.length) "…" else ""
+        return "$prefix${clean.substring(start, end).trim()}$suffix"
     }
 
     /**

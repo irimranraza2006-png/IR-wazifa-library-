@@ -210,42 +210,6 @@ fun ProfileDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Surface(
-                        onClick = { onStepArabicSize(-2f) },
-                        shape = CircleShape,
-                        color = colors.glassSurface,
-                        border = BorderStroke(1.dp, colors.glassBorder),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("detail_font_minus")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "A-",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = { onStepArabicSize(2f) },
-                        shape = CircleShape,
-                        color = colors.glassSurface,
-                        border = BorderStroke(1.dp, colors.glassBorder),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("detail_font_plus")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "A+",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Surface(
                         onClick = {
                             editingAmal = null
                             showAddEditDialog = true
@@ -464,7 +428,7 @@ private fun AmalGlassCard(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
-    val language = settings.language
+    val language = settings.wazifaLanguage
 
     val isDone = progress?.completed == true
     val currentCount = progress?.currentCount ?: 0
@@ -625,17 +589,26 @@ private fun AmalGlassCard(
                 }
             }
 
-            // Standard Arabic Blocks (Always RTL, clean borderless tint inside card)
+            // Standard Arabic Blocks (Always RTL, scaled by textBoxSizeScale)
             if (amal.arabicBlocks.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val boxScale = settings.textBoxSizeScale
+                Column(verticalArrangement = Arrangement.spacedBy((10f * boxScale).dp)) {
                     amal.arabicBlocks.forEach { block ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape((14f * boxScale).dp))
                                 .background(colors.arabicSurface)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .border(
+                                    1.dp,
+                                    colors.glassBorder.copy(alpha = 0.55f),
+                                    RoundedCornerShape((14f * boxScale).dp)
+                                )
+                                .padding(
+                                    horizontal = (14f * boxScale).dp,
+                                    vertical = (12f * boxScale).dp
+                                ),
+                            verticalArrangement = Arrangement.spacedBy((8f * boxScale).dp)
                         ) {
                             val sub = block.subTitle?.get(language)
                             if (!sub.isNullOrBlank()) {
@@ -694,14 +667,20 @@ private fun AmalGlassCard(
             // Long Surah Collapsible Card (Fast Isha scrolling — expands on tap or opens full-screen Focus Mode)
             if (amal.isLongSurah && amal.ayahs.isNotEmpty()) {
                 var surahExpandedInline by remember(amal.id) { mutableStateOf(false) }
+                val boxScale = settings.textBoxSizeScale
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape((14f * boxScale).dp))
                         .background(colors.arabicSurface)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .border(
+                            1.dp,
+                            colors.glassBorder.copy(alpha = 0.55f),
+                            RoundedCornerShape((14f * boxScale).dp)
+                        )
+                        .padding((14f * boxScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((12f * boxScale).dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

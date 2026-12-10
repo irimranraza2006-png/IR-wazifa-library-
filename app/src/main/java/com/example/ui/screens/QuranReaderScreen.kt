@@ -40,9 +40,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
@@ -75,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +102,9 @@ import com.example.ui.components.AuthenticHafeziPageView
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.TafsirSheetRequest
+import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
+import com.example.ui.components.shareTextChooser
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -166,11 +171,11 @@ fun QuranReaderScreen(
         isLoading = false
     }
 
-    LaunchedEffect(tappedVerse, lang) {
+    LaunchedEffect(tappedVerse, settings.quranLanguage) {
         val target = tappedVerse
         if (target != null) {
             isTapTranslationLoading = true
-            tapTranslationResult = onLookupTapTranslation(target, lang)
+            tapTranslationResult = onLookupTapTranslation(target, settings.quranLanguage)
             isTapTranslationLoading = false
         } else {
             tapTranslationResult = null
@@ -526,32 +531,6 @@ fun QuranReaderScreen(
                     }
 
                     IconButton(
-                        onClick = { onStepArabicSize(-2f) },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .testTag("quran_font_decrease")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextDecrease,
-                            contentDescription = strings.decreaseFontDesc,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onStepArabicSize(2f) },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .testTag("quran_font_increase")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextIncrease,
-                            contentDescription = strings.increaseFontDesc,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
                         onClick = onOpenTranslationMode,
                         modifier = Modifier
                             .size(36.dp)
@@ -732,12 +711,14 @@ fun QuranReaderScreen(
     tappedVerse?.let { activeVerse ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val tappedChapter = chapterMap[activeVerse.surahNumber]
+        val quranLang = settings.quranLanguage
+        val tafsirLang = settings.tafsirLanguage
         val surahName = formatSurahLabelWithoutTransliteration(
             chapter = tappedChapter,
-            lang = lang,
-            formattedNumber = formatDigits(activeVerse.surahNumber, lang)
+            lang = quranLang,
+            formattedNumber = formatDigits(activeVerse.surahNumber, quranLang)
         )
-        val isRtlLang = lang == AppLanguage.URDU
+        val isRtlLang = quranLang == AppLanguage.URDU
 
         ModalBottomSheet(
             onDismissRequest = {
@@ -769,7 +750,7 @@ fun QuranReaderScreen(
                             color = colors.titleText
                         )
                         Text(
-                            text = "${strings.quranParaPrefix} ${formatDigits(activeVerse.juzNumber, lang)} • ${strings.ayahLabel} ${formatDigits(activeVerse.surahNumber, lang)}:${formatDigits(activeVerse.ayahNumber, lang)}",
+                            text = "${strings.quranParaPrefix} ${formatDigits(activeVerse.juzNumber, quranLang)} • ${strings.ayahLabel} ${formatDigits(activeVerse.surahNumber, quranLang)}:${formatDigits(activeVerse.ayahNumber, quranLang)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.SemiBold
@@ -852,86 +833,181 @@ fun QuranReaderScreen(
                             )
                         }
 
-                        // Strict language-matched Tafsir affordance:
-                        // Bangla -> Para 1..15 opens Bangla Tafsir; Para 16..30 shows Coming Soon
+                        // Strict language-matched Tafsir affordance + Copy/Share buttons:
+                        // Bangla -> Para 1..26 opens Bangla Tafsir; Para 27..30 shows Coming Soon
                         // Urdu -> Opens Urdu Tafsir
-                        // English -> Tafsir hidden (Unavailable in English)
-                        if (lang != AppLanguage.ENGLISH) {
-                            val tafsirEntry = res.tafsir
-                            val hasTafsirForLang = remember(tafsirEntry, lang) {
-                                tafsirEntry?.resolveForDisplay(lang) != null
+                        val context = LocalContext.current
+                        val shareFormattedText = remember(surahName, activeVerse, res, quranLang, strings) {
+                            buildString {
+                                append(surahName)
+                                append(" • ")
+                                append(strings.ayahLabel)
+                                append(" ")
+                                append(formatDigits(activeVerse.surahNumber, quranLang))
+                                append(":")
+                                append(formatDigits(activeVerse.ayahNumber, quranLang))
+                                append("\n\n")
+                                append(res.arabicText.ifBlank { activeVerse.textIndoPak }.trim())
+                                if (!res.translationText.isNullOrBlank()) {
+                                    append("\n\n")
+                                    append(res.translationText.trim())
+                                }
+                                if (!res.shanENuzulText.isNullOrBlank()) {
+                                    append("\n\n[")
+                                    append(strings.quranShanENuzulTitle)
+                                    append("]\n")
+                                    append(res.shanENuzulText.trim())
+                                }
                             }
+                        }
+
+                        val tafsirEntry = res.tafsir
+                        val hasTafsirForLang = remember(tafsirEntry, tafsirLang) {
+                            tafsirEntry?.resolveForDisplay(tafsirLang) != null
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        copyTextToClipboard(
+                                            context = context,
+                                            label = "$surahName ${activeVerse.verseKey}",
+                                            text = shareFormattedText,
+                                            toastMsg = strings.copiedToClipboardMsg
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sheet_copy_ayah_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = strings.copyBtnLabel,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = strings.copyBtnLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        shareTextChooser(
+                                            context = context,
+                                            title = "$surahName (${activeVerse.verseKey})",
+                                            text = shareFormattedText
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sheet_share_ayah_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Share,
+                                            contentDescription = strings.shareBtnLabel,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = strings.shareBtnLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+
                             if (hasTafsirForLang && tafsirEntry != null) {
-                                val range = tafsirEntry.rangeFor(lang)
-                                val tafsirBtnLabel = remember(tafsirEntry, range, lang, strings) {
+                                val range = tafsirEntry.rangeFor(tafsirLang)
+                                val tafsirBtnLabel = remember(tafsirEntry, range, tafsirLang, strings) {
                                     if (tafsirEntry.fromAyah <= 0) {
                                         strings.quranSurahTafsirIntroBtn
                                     } else if (range.last > range.first) {
-                                        val f = formatDigits(range.first, lang)
-                                        val t = formatDigits(range.last, lang)
+                                        val f = formatDigits(range.first, tafsirLang)
+                                        val t = formatDigits(range.last, tafsirLang)
                                         "${strings.quranReadTafsirBtn} ($f–$t)"
                                     } else {
                                         strings.quranReadTafsirBtn
                                     }
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
+                                Surface(
+                                    onClick = {
+                                        activeTafsirRequest = TafsirSheetRequest(
+                                            surahNumber = activeVerse.surahNumber,
+                                            ayahNumber = if (tafsirEntry.fromAyah > 0) activeVerse.ayahNumber else null,
+                                            arabicAyahText = res.arabicText.ifBlank { activeVerse.textIndoPak },
+                                            ayahEntry = tafsirEntry
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sheet_read_tafsir_btn")
                                 ) {
-                                    Surface(
-                                        onClick = {
-                                            activeTafsirRequest = TafsirSheetRequest(
-                                                surahNumber = activeVerse.surahNumber,
-                                                ayahNumber = if (tafsirEntry.fromAyah > 0) activeVerse.ayahNumber else null,
-                                                arabicAyahText = res.arabicText.ifBlank { activeVerse.textIndoPak },
-                                                ayahEntry = tafsirEntry
-                                            )
-                                        },
-                                        shape = CircleShape,
-                                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("sheet_read_tafsir_btn")
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                                contentDescription = null,
-                                                tint = colors.primaryAccent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = tafsirBtnLabel,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.primaryAccent,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
-                            } else if (lang == AppLanguage.BANGLA && activeVerse.juzNumber > 15) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.mutedText.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, colors.glassBorder)
-                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                         Text(
-                                            text = "${strings.quranReadTafsirBtn} • ${strings.quranComingSoonBadge}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.mutedText,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            text = tafsirBtnLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
+                                }
+                            } else if (tafsirLang == AppLanguage.BANGLA && activeVerse.juzNumber > 30) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.mutedText.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, colors.glassBorder)
+                                ) {
+                                    Text(
+                                        text = "${strings.quranReadTafsirBtn} • ${strings.quranComingSoonBadge}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }

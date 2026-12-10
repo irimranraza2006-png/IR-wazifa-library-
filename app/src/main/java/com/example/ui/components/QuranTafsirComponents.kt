@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,11 +42,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -61,6 +71,33 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+
+fun copyTextToClipboard(
+    context: Context,
+    label: String,
+    text: String,
+    toastMsg: String
+) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+}
+
+fun shareTextChooser(
+    context: Context,
+    title: String,
+    text: String
+) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooser = Intent.createChooser(sendIntent, title).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(chooser)
+}
 
 data class TafsirSheetRequest(
     val surahNumber: Int,
@@ -125,19 +162,39 @@ fun QuranTafsirModalSheet(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
-    val uiLang = settings.language
 
-    val resolved: Pair<String, AppLanguage> = remember(request, uiLang) {
-        request.ayahEntry?.resolveForDisplay(uiLang)
-            ?: request.surahIntro?.resolveForDisplay(uiLang)
+    val hasBangla = remember(request) {
+        (request.ayahEntry?.resolveForDisplay(AppLanguage.BANGLA) != null) ||
+            (request.surahIntro?.resolveForDisplay(AppLanguage.BANGLA) != null)
+    }
+    val hasUrdu = remember(request) {
+        (request.ayahEntry?.resolveForDisplay(AppLanguage.URDU) != null) ||
+            (request.surahIntro?.resolveForDisplay(AppLanguage.URDU) != null)
+    }
+
+    var preferredLang by remember(request, settings.tafsirLanguage) {
+        val defaultLang = when {
+            settings.tafsirLanguage == AppLanguage.BANGLA && hasBangla -> AppLanguage.BANGLA
+            settings.tafsirLanguage == AppLanguage.URDU && hasUrdu -> AppLanguage.URDU
+            hasBangla -> AppLanguage.BANGLA
+            else -> AppLanguage.URDU
+        }
+        mutableStateOf(defaultLang)
+    }
+
+    val resolved: Pair<String, AppLanguage> = remember(request, preferredLang) {
+        request.ayahEntry?.resolveForDisplay(preferredLang)
+            ?: request.surahIntro?.resolveForDisplay(preferredLang)
             ?: ("" to AppLanguage.URDU)
     }
     val rawTafsirText = resolved.first
     val tafsirLang = resolved.second
-    if (rawTafsirText.isBlank()) {
-        onDismiss()
-        return
+    androidx.compose.runtime.LaunchedEffect(rawTafsirText) {
+        if (rawTafsirText.isBlank()) {
+            onDismiss()
+        }
     }
+    if (rawTafsirText.isBlank()) return
 
     val isTafsirRtl = tafsirLang == AppLanguage.URDU
     val tafsirFont = when (tafsirLang) {
@@ -145,36 +202,36 @@ fun QuranTafsirModalSheet(
         AppLanguage.BANGLA -> fonts.bangla
         AppLanguage.ENGLISH -> fonts.english
     }
-    val sourceLabel = remember(request, uiLang) {
+    val sourceLabel = remember(request, tafsirLang) {
         val src = request.ayahEntry?.source ?: request.surahIntro?.source
-        src?.get(uiLang)?.takeIf { it.isNotBlank() }
+        src?.get(tafsirLang)?.takeIf { it.isNotBlank() }
             ?: strings.quranTafsirTitle
     }
 
-    val surahLabel = remember(request.surahNumber, chapter, uiLang) {
+    val surahLabel = remember(request.surahNumber, chapter, tafsirLang) {
         formatSurahLabelWithoutTransliteration(
             chapter = chapter,
-            lang = uiLang,
-            formattedNumber = formatDigits(request.surahNumber, uiLang)
+            lang = tafsirLang,
+            formattedNumber = formatDigits(request.surahNumber, tafsirLang)
         )
     }
 
-    val referenceBadge = remember(request, uiLang, strings) {
+    val referenceBadge = remember(request, tafsirLang, strings) {
         val entry = request.ayahEntry
-        val range = entry?.rangeFor(uiLang)
+        val range = entry?.rangeFor(tafsirLang)
         when {
             entry == null || request.ayahNumber == null || range == null || range.first <= 0 -> {
                 strings.quranSurahTafsirIntroBtn
             }
-            entry.isGroupedFor(uiLang) -> {
-                val sFmt = formatDigits(entry.surahNumber, uiLang)
-                val fromFmt = formatDigits(range.first, uiLang)
-                val toFmt = formatDigits(range.last, uiLang)
+            entry.isGroupedFor(tafsirLang) -> {
+                val sFmt = formatDigits(entry.surahNumber, tafsirLang)
+                val fromFmt = formatDigits(range.first, tafsirLang)
+                val toFmt = formatDigits(range.last, tafsirLang)
                 "${strings.quranCombinedAyahsPrefix} $sFmt:$fromFmt–$toFmt"
             }
             else -> {
-                val sFmt = formatDigits(entry.surahNumber, uiLang)
-                val aFmt = formatDigits(range.first, uiLang)
+                val sFmt = formatDigits(entry.surahNumber, tafsirLang)
+                val aFmt = formatDigits(range.first, tafsirLang)
                 "${strings.ayahLabel} $sFmt:$aFmt"
             }
         }
@@ -247,32 +304,6 @@ fun QuranTafsirModalSheet(
                 }
 
                 IconButton(
-                    onClick = { tafsirFontSizeSp = (tafsirFontSizeSp - 2f).coerceAtLeast(14f) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("tafsir_font_decrease_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.TextDecrease,
-                        contentDescription = strings.decreaseFontDesc,
-                        tint = colors.bodyText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { tafsirFontSizeSp = (tafsirFontSizeSp + 2f).coerceAtMost(32f) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("tafsir_font_increase_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.TextIncrease,
-                        contentDescription = strings.increaseFontDesc,
-                        tint = colors.bodyText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .size(48.dp)
@@ -292,7 +323,7 @@ fun QuranTafsirModalSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -309,6 +340,104 @@ fun QuranTafsirModalSheet(
                 }
             }
 
+            val context = LocalContext.current
+            val shareFormattedText = remember(surahLabel, referenceBadge, request.arabicAyahText, rawTafsirText, sourceLabel) {
+                buildString {
+                    append(surahLabel)
+                    append(" • ")
+                    append(referenceBadge)
+                    append("\n")
+                    if (request.arabicAyahText.isNotBlank()) {
+                        append("\n")
+                        append(request.arabicAyahText.trim())
+                        append("\n")
+                    }
+                    append("\n[")
+                    append(sourceLabel)
+                    append("]\n")
+                    append(rawTafsirText.trim())
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = {
+                        copyTextToClipboard(
+                            context = context,
+                            label = "$surahLabel • $referenceBadge",
+                            text = shareFormattedText,
+                            toastMsg = strings.copiedToClipboardMsg
+                        )
+                    },
+                    shape = CircleShape,
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("tafsir_copy_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = strings.copyBtnLabel,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = strings.copyBtnLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        shareTextChooser(
+                            context = context,
+                            title = "$surahLabel • $referenceBadge",
+                            text = shareFormattedText
+                        )
+                    },
+                    shape = CircleShape,
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("tafsir_share_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = strings.shareBtnLabel,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = strings.shareBtnLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider(
                 color = colors.glassBorder.copy(alpha = 0.65f),
                 modifier = Modifier.padding(top = 6.dp)
@@ -322,14 +451,15 @@ fun QuranTafsirModalSheet(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Contextual Arabic Ayah card at top when viewing an ayah's Tafsir
+                // Contextual Arabic Ayah card at top when viewing an ayah's Tafsir (always pure Arabic)
                 val activeAyahNum = request.ayahNumber
+                val boxScale = settings.textBoxSizeScale
                 if (activeAyahNum != null && activeAyahNum > 0 && request.arabicAyahText.isNotBlank()) {
                     item(key = "tafsir_context_arabic") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.glassSurface,
+                            shape = RoundedCornerShape((16f * boxScale).dp),
+                            color = colors.arabicSurface,
                             border = BorderStroke(1.dp, colors.glassBorder)
                         ) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -342,7 +472,10 @@ fun QuranTafsirModalSheet(
                                     textAlign = TextAlign.Start,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                        .padding(
+                                            horizontal = (14f * boxScale).dp,
+                                            vertical = (12f * boxScale).dp
+                                        )
                                 )
                             }
                         }
@@ -360,6 +493,7 @@ fun QuranTafsirModalSheet(
                         bodyFont = tafsirFont,
                         arabicFont = fonts.arabic,
                         fontSizeSp = tafsirFontSizeSp,
+                        boxScale = boxScale,
                         titleColor = colors.titleText,
                         bodyColor = colors.bodyText,
                         accentColor = colors.primaryAccent,
@@ -385,6 +519,7 @@ private fun TafsirParagraphItem(
     bodyFont: FontFamily,
     arabicFont: FontFamily,
     fontSizeSp: Float,
+    boxScale: Float,
     titleColor: Color,
     bodyColor: Color,
     accentColor: Color,
@@ -456,14 +591,18 @@ private fun TafsirParagraphItem(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = surfaceColor.copy(alpha = 0.65f)
+                shape = RoundedCornerShape((14f * boxScale).dp),
+                color = surfaceColor.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                        .padding(
+                            horizontal = (13f * boxScale).dp,
+                            vertical = (10f * boxScale).dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy((7f * boxScale).dp)
                 ) {
                     Text(
                         text = formattedHeader,
