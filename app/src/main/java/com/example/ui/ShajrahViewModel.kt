@@ -80,7 +80,8 @@ data class ShajrahUiState(
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
-    val availableUpdate: AppUpdateInfo? = null
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDismissedThisSession: Boolean = false
 ) {
     val selectedProfile: ProfileData?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
@@ -96,7 +97,7 @@ data class ShajrahUiState(
         }
 
     val visibleUpdatePrompt: AppUpdateInfo?
-        get() = availableUpdate?.takeIf { it.latestVersionCode > settings.dismissedUpdateVersionCode }
+        get() = availableUpdate?.takeIf { !updateDismissedThisSession }
 }
 
 private data class NavUiState(
@@ -108,7 +109,8 @@ private data class NavUiState(
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
-    val availableUpdate: AppUpdateInfo? = null
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDismissedThisSession: Boolean = false
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
@@ -183,7 +185,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeCounterAmalId = nav.activeCounterAmalId,
             focusSurahAmalId = nav.focusSurahAmalId,
             activeQuranRequest = nav.activeQuranRequest,
-            availableUpdate = nav.availableUpdate
+            availableUpdate = nav.availableUpdate,
+            updateDismissedThisSession = nav.updateDismissedThisSession
         )
     }.stateIn(
         scope = viewModelScope,
@@ -408,19 +411,17 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     // Update Checker Actions
     fun dismissUpdateForCurrentRemoteVersion() {
-        val code = uiState.value.availableUpdate?.latestVersionCode ?: return
-        viewModelScope.launch {
-            repository.settingsStore.dismissUpdateVersion(code)
-        }
+        navState.value = navState.value.copy(updateDismissedThisSession = true)
     }
 
     fun checkForUpdatesManually() {
         viewModelScope.launch {
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
-                // Clear any previous dismissal so the user can view the update dialog immediately
-                repository.settingsStore.dismissUpdateVersion(0)
-                navState.value = navState.value.copy(availableUpdate = update)
+                navState.value = navState.value.copy(
+                    availableUpdate = update,
+                    updateDismissedThisSession = false
+                )
             } else {
                 _snackbarMessages.tryEmit(currentStrings().alreadyUpToDateMsg)
             }

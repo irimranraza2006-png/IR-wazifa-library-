@@ -37,6 +37,7 @@ class QuranRepository(private val context: Context) {
         private const val FALLBACK_RELEASES_PAGE =
             "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/latest"
         private val PARA_FILE_REGEX = Regex("""para_(\d{2})\.json""")
+        private val VERSION_CODE_REGEX = Regex("""versionCode\s*=\s*(\d+)""", RegexOption.IGNORE_CASE)
         private val BUILD_NUMBER_REGEX = Regex("""build\s*#(\d+)""", RegexOption.IGNORE_CASE)
         private val TAG_PATCH_REGEX = Regex("""v?1\.5\.(\d+)""", RegexOption.IGNORE_CASE)
         private const val MAX_JUZ_CACHE = 6
@@ -668,21 +669,48 @@ class QuranRepository(private val context: Context) {
             }
 
             val cleanVersionName = tagName.removePrefix("v").ifBlank { "$remoteCode" }
-            val releaseSummary = body
+            val humanChangelog = body
                 .lineSequence()
                 .map { it.trim() }
-                .filter { it.isNotBlank() && !it.startsWith("**") }
+                .filter { line ->
+                    line.isNotBlank() &&
+                        !line.startsWith("**") &&
+                        !line.startsWith("Latest Android APK build", ignoreCase = true) &&
+                        !line.contains("Keystore SHA-256", ignoreCase = true) &&
+                        !line.contains("versionCode=", ignoreCase = true)
+                }
                 .take(4)
                 .joinToString("\n")
-                .ifBlank { "New update $tagName is available." }
+
+            val bnNotes = buildString {
+                append("IR Wazifa Library-এর নতুন ভার্সন v$cleanVersionName প্রকাশিত হয়েছে। নতুন সুবিধা ও উন্নতি পেতে এখনই আপডেট করুন।")
+                if (humanChangelog.isNotBlank()) {
+                    append("\n\n")
+                    append(humanChangelog)
+                }
+            }
+            val urNotes = buildString {
+                append("IR Wazifa Library کا نیا ورژن v$cleanVersionName دستیاب ہے۔ نئی خصوصیات اور بہتری کے لیے ابھی اپ ڈیٹ کریں۔")
+                if (humanChangelog.isNotBlank()) {
+                    append("\n\n")
+                    append(humanChangelog)
+                }
+            }
+            val enNotes = buildString {
+                append("A new version (v$cleanVersionName) of IR Wazifa Library is available. Update now for the latest improvements and fixes.")
+                if (humanChangelog.isNotBlank()) {
+                    append("\n\n")
+                    append(humanChangelog)
+                }
+            }
 
             AppUpdateInfo(
                 latestVersionCode = remoteCode,
                 latestVersionName = cleanVersionName,
                 releaseNotes = LocalizedText(
-                    bn = "নতুন ভার্সন $cleanVersionName প্রকাশিত হয়েছে।\n$releaseSummary",
-                    ur = "نیا ورژن $cleanVersionName دستیاب ہے۔\n$releaseSummary",
-                    en = releaseSummary
+                    bn = bnNotes,
+                    ur = urNotes,
+                    en = enNotes
                 ),
                 downloadUrl = apkDownloadUrl ?: htmlUrl
             )
@@ -690,9 +718,13 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun parseRemoteVersionCode(tagName: String, body: String): Int {
-        // GitHub workflow writes: "build #N" where versionCode = 10 + N
-        BUILD_NUMBER_REGEX.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { runNum ->
-            return 10 + runNum
+        // Explicit machine-readable versionCode marker written by GitHub Actions
+        VERSION_CODE_REGEX.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code ->
+            return code
+        }
+        // GitHub workflow writes: "build #<AUTO_VERSION_CODE>" where AUTO_VERSION_CODE is ALREADY (10 + run_number)
+        BUILD_NUMBER_REGEX.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code ->
+            return code
         }
         // Tag pattern from workflow: v1.5.<run_number> where versionCode = 10 + run_number
         TAG_PATCH_REGEX.find(tagName)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { patch ->

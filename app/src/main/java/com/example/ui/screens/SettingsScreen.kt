@@ -172,7 +172,15 @@ fun SettingsScreen(
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
-    var activeFontSlot by remember { mutableStateOf(FontSlot.BANGLA) }
+    var activeFontSlot by remember(lang) {
+        mutableStateOf(
+            when (lang) {
+                AppLanguage.BANGLA -> FontSlot.BANGLA
+                AppLanguage.URDU -> FontSlot.URDU
+                AppLanguage.ENGLISH -> FontSlot.ENGLISH
+            }
+        )
+    }
     var pendingReminderAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -682,11 +690,13 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     FontCatalog.presetsFor(activeFontSlot).forEach { preset ->
-                        val presetFont = remember(preset.resId) {
+                        val presetFont = remember(preset.resId, preset.boldResId) {
                             FontCatalog.resolvePresetFamily(activeFontSlot, preset.key)
                         }
                         FontOptionRow(
                             name = preset.displayName,
+                            sampleText = preset.sampleText,
+                            isRtlSample = isRtlSlot,
                             previewFamily = presetFont,
                             selected = selectedKey == preset.key,
                             canDelete = false,
@@ -713,6 +723,8 @@ fun SettingsScreen(
                             }
                             FontOptionRow(
                                 name = uploaded.name,
+                                sampleText = sampleText,
+                                isRtlSample = isRtlSlot,
                                 previewFamily = uploadedFamily,
                                 selected = selectedKey == uploadedKey,
                                 canDelete = true,
@@ -1403,6 +1415,8 @@ private fun CompactAccordionCard(
 @Composable
 private fun FontOptionRow(
     name: String,
+    sampleText: String,
+    isRtlSample: Boolean,
     previewFamily: FontFamily?,
     selected: Boolean,
     canDelete: Boolean,
@@ -1424,13 +1438,13 @@ private fun FontOptionRow(
         border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 56.dp)
             .testTag(testTag)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = if (canDelete) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = if (canDelete) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1440,17 +1454,34 @@ private fun FontOptionRow(
                 tint = if (selected) colors.primaryAccent else colors.mutedText,
                 modifier = Modifier.size(20.dp)
             )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = previewFamily ?: MaterialTheme.typography.bodyMedium.fontFamily
-                ),
-                color = if (selected) colors.primaryAccent else colors.titleText,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) colors.primaryAccent else colors.mutedText,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (isRtlSample) LayoutDirection.Rtl else LayoutDirection.Ltr
+                ) {
+                    Text(
+                        text = sampleText,
+                        fontFamily = previewFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
+                        fontSize = if (isRtlSample) 18.sp else 14.sp,
+                        lineHeight = if (isRtlSample) 30.sp else 20.sp,
+                        color = if (selected) colors.titleText else colors.bodyText,
+                        textAlign = if (isRtlSample) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             if (canDelete) {
                 IconButton(
                     onClick = onDelete,

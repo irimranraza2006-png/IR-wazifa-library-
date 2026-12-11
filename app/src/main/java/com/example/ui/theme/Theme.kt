@@ -3,6 +3,7 @@ package com.example.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -158,8 +159,11 @@ fun ShajrahLiquidGlassTheme(
     ) {
         MaterialTheme(
             colorScheme = m3Scheme,
-            typography = typography,
-            content = content
-        )
+            typography = typography
+        ) {
+            ProvideTextStyle(value = typography.bodyLarge) {
+                content()
+            }
+        }
     }
 }

@@ -151,6 +151,8 @@ fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
         }
 }
 
+private val HARAKAT_MARKS_REGEX = Regex("[\\u064B-\\u0652\\u0670]")
+
 /**
  * Formats multi-script Islamic text (Bangla + Arabic + Urdu + English) so EVERY script
  * renders strictly in its own configured font (`fonts.bangla`, `fonts.arabic`, `fonts.urdu`, `fonts.english`)
@@ -161,6 +163,7 @@ fun formatIslamicRichText(
     arabicFont: FontFamily,
     urduFont: FontFamily = arabicFont,
     banglaFont: FontFamily? = null,
+    preferUrduForArabicScript: Boolean = false,
     arabicColor: Color? = null,
     arabicFontSize: TextUnit = TextUnit.Unspecified
 ): AnnotatedString {
@@ -181,7 +184,10 @@ fun formatIslamicRichText(
         // Style Arabic / Urdu runs with their respective dedicated fonts
         for (match in ARABIC_OR_URDU_RUN_REGEX.findAll(cleaned)) {
             val span = match.value
-            val isUrduRun = span.any { it in URDU_MARKER_CHARS } && span.length >= 6
+            val hasUrduChars = span.any { it in URDU_MARKER_CHARS }
+            val hasQuranHarakat = HARAKAT_MARKS_REGEX.containsMatchIn(span)
+            val isUrduRun = (hasUrduChars && span.length >= 4) ||
+                (preferUrduForArabicScript && !hasQuranHarakat)
             val targetFont = if (isUrduRun) urduFont else arabicFont
             addStyle(
                 style = SpanStyle(
@@ -209,6 +215,7 @@ fun IslamicRichText(
     overflow: TextOverflow = TextOverflow.Clip
 ) {
     val fonts = LocalAppFonts.current
+    val isUrduUi = com.example.ui.theme.LocalAppSettings.current.language == com.example.data.model.AppLanguage.URDU
     val effectiveStyle = LocalTextStyle.current.merge(style)
     val resolvedArabicSize = remember(arabicFontSize, effectiveStyle.fontSize) {
         if (arabicFontSize != TextUnit.Unspecified) {
@@ -219,12 +226,13 @@ fun IslamicRichText(
             TextUnit.Unspecified
         }
     }
-    val annotated = remember(text, fonts.arabic, fonts.urdu, fonts.bangla, arabicColor, resolvedArabicSize) {
+    val annotated = remember(text, fonts.arabic, fonts.urdu, fonts.bangla, isUrduUi, arabicColor, resolvedArabicSize) {
         formatIslamicRichText(
             text = text,
             arabicFont = fonts.arabic,
             urduFont = fonts.urdu,
             banglaFont = fonts.bangla,
+            preferUrduForArabicScript = isUrduUi,
             arabicColor = arabicColor,
             arabicFontSize = resolvedArabicSize
         )

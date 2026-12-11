@@ -20,34 +20,37 @@ data class FontPreset(
     val key: String,
     val displayName: String,
     val sampleText: String,
-    @FontRes val resId: Int
+    @FontRes val resId: Int,
+    @FontRes val boldResId: Int = resId
 )
 
 object FontCatalog {
     val arabicPresets = listOf(
-        FontPreset("amiri", "Amiri", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.amiri),
-        FontPreset("scheherazade_new", "Scheherazade New", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.scheherazade_new),
-        FontPreset("noto_naskh_arabic", "Noto Naskh Arabic", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.noto_naskh_arabic),
-        FontPreset("lateef", "Lateef", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.lateef)
+        FontPreset("amiri", "Amiri", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.amiri, R.font.amiri_bold),
+        FontPreset("scheherazade_new", "Scheherazade New", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.scheherazade_new, R.font.scheherazade_new_bold),
+        FontPreset("noto_naskh_arabic", "Noto Naskh Arabic", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.noto_naskh_arabic, R.font.noto_naskh_arabic_bold),
+        FontPreset("lateef", "Lateef", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.lateef, R.font.lateef_bold)
     )
 
     val banglaPresets = listOf(
-        FontPreset("hind_siliguri", "Hind Siliguri", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.hind_siliguri),
-        FontPreset("noto_sans_bengali", "Noto Sans Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_sans_bengali),
-        FontPreset("noto_serif_bengali", "Noto Serif Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_serif_bengali),
-        FontPreset("baloo_da_2", "Baloo Da 2", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.baloo_da_2)
+        FontPreset("hind_siliguri", "Hind Siliguri", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.hind_siliguri, R.font.hind_siliguri_bold),
+        FontPreset("noto_serif_bengali", "Noto Serif Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_serif_bengali, R.font.noto_serif_bengali_bold),
+        FontPreset("baloo_da_2", "Baloo Da 2", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.baloo_da_2, R.font.baloo_da_2_bold),
+        FontPreset("tiro_bangla", "Tiro Bangla", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.tiro_bangla, R.font.tiro_bangla),
+        FontPreset("galada", "Galada", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.galada, R.font.galada),
+        FontPreset("noto_sans_bengali", "Noto Sans Bengali", "শাজারায়ে আলীয়া কাদেরীয়া রযবীয়া", R.font.noto_sans_bengali, R.font.noto_sans_bengali_bold)
     )
 
     val englishPresets = listOf(
-        FontPreset("plus_jakarta_sans", "Plus Jakarta Sans", "Shajra-e-Aaliya Qadiriya", R.font.plus_jakarta_sans),
-        FontPreset("inter", "Inter", "Shajra-e-Aaliya Qadiriya", R.font.inter),
-        FontPreset("outfit", "Outfit", "Shajra-e-Aaliya Qadiriya", R.font.outfit)
+        FontPreset("plus_jakarta_sans", "Plus Jakarta Sans", "Shajra-e-Aaliya Qadiriya", R.font.plus_jakarta_sans, R.font.plus_jakarta_sans_bold),
+        FontPreset("inter", "Inter", "Shajra-e-Aaliya Qadiriya", R.font.inter, R.font.inter_bold),
+        FontPreset("outfit", "Outfit", "Shajra-e-Aaliya Qadiriya", R.font.outfit, R.font.outfit_bold)
     )
 
     val urduPresets = listOf(
-        FontPreset("noto_nastaliq_urdu", "Noto Nastaliq Urdu", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.noto_nastaliq_urdu),
-        FontPreset("gulzar", "Gulzar", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.gulzar),
-        FontPreset("amiri", "Amiri", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.amiri)
+        FontPreset("noto_nastaliq_urdu", "Noto Nastaliq Urdu", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.noto_nastaliq_urdu, R.font.noto_nastaliq_urdu_bold),
+        FontPreset("gulzar", "Gulzar", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.gulzar, R.font.gulzar),
+        FontPreset("amiri", "Amiri", "شجرۂ عالیہ قادریہ رضویہ عطاریہ", R.font.amiri, R.font.amiri_bold)
     )
 
     fun presetsFor(slot: FontSlot): List<FontPreset> = when (slot) {
@@ -58,7 +61,7 @@ object FontCatalog {
     }
 
     private val customCache = mutableMapOf<String, FontFamily>()
-    private val presetCache = mutableMapOf<Int, FontFamily>()
+    private val presetCache = mutableMapOf<String, FontFamily>()
 
     fun loadCustomFontFile(path: String): FontFamily? {
         if (path.isBlank()) return null
@@ -74,7 +77,17 @@ object FontCatalog {
 
     fun resolvePresetFamily(slot: FontSlot, key: String): FontFamily {
         val preset = presetsFor(slot).firstOrNull { it.key == key } ?: presetsFor(slot).first()
-        return presetCache.getOrPut(preset.resId) { FontFamily(Font(preset.resId)) }
+        val cacheKey = "${preset.resId}_${preset.boldResId}"
+        return presetCache.getOrPut(cacheKey) {
+            FontFamily(
+                Font(preset.resId, FontWeight.Light),
+                Font(preset.resId, FontWeight.Normal),
+                Font(preset.resId, FontWeight.Medium),
+                Font(preset.boldResId, FontWeight.SemiBold),
+                Font(preset.boldResId, FontWeight.Bold),
+                Font(preset.boldResId, FontWeight.ExtraBold)
+            )
+        }
     }
 
     fun resolveSlotFont(slot: FontSlot, settings: AppSettings): FontFamily {
@@ -127,8 +140,32 @@ fun resolveAppFonts(settings: AppSettings): AppFonts {
 }
 
 fun buildAppTypography(uiFont: FontFamily, isUrdu: Boolean): Typography {
-    val lineBoost = if (isUrdu) 1.38f else 1.22f
+    val lineBoost = if (isUrdu) 1.42f else 1.24f
     return Typography(
+        displayLarge = TextStyle(
+            fontFamily = uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 44.sp,
+            lineHeight = (44 * lineBoost).sp
+        ),
+        displayMedium = TextStyle(
+            fontFamily = uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 36.sp,
+            lineHeight = (36 * lineBoost).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 30.sp,
+            lineHeight = (30 * lineBoost).sp
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 28.sp,
+            lineHeight = (28 * lineBoost).sp
+        ),
         headlineMedium = TextStyle(
             fontFamily = uiFont,
             fontWeight = FontWeight.Bold,

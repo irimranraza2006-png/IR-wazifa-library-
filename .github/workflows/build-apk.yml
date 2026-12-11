@@ -41,22 +41,55 @@ jobs:
       - name: Prepare Debug Signing Keystore
         env:
           KEYSTORE_B64_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          PIN_BRANCH="signing-key-pin"
+
           if [ -n "$KEYSTORE_B64_SECRET" ]; then
             printf '%s' "$KEYSTORE_B64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
-          elif [ -f "debug.keystore.base64" ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Decoded debug.keystore from debug.keystore.base64."
-          fi
+          else
+            # Check if a permanent signing key is already pinned on the orphan branch
+            if git ls-remote --heads origin "$PIN_BRANCH" | grep -q "$PIN_BRANCH"; then
+              echo "Found pinned signing key branch ($PIN_BRANCH); restoring constant keystore..."
+              git fetch --depth=1 origin "$PIN_BRANCH"
+              git show "FETCH_HEAD:debug.keystore.base64" | tr -d '\r\n ' | base64 -d > debug.keystore || true
+            fi
 
-          if [ ! -s "debug.keystore" ]; then
-            echo "NOTICE: debug.keystore.base64 / DEBUG_KEYSTORE_BASE64 not found; generating debug.keystore."
-            rm -f debug.keystore
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            # First-time setup: use repo debug.keystore.base64 if present, else generate ONE permanent key
+            if [ ! -s "debug.keystore" ]; then
+              if [ -f "debug.keystore.base64" ]; then
+                tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+                echo "Decoded debug.keystore from repository debug.keystore.base64."
+              else
+                echo "First-time setup: generating one permanent debug.keystore to pin on branch $PIN_BRANCH."
+                rm -f debug.keystore
+                keytool -genkeypair -v -keystore debug.keystore \
+                  -storepass android -alias androiddebugkey -keypass android \
+                  -keyalg RSA -keysize 2048 -validity 10000 \
+                  -dname "CN=Android Debug,O=Android,C=US"
+              fi
+
+              # Pin this exact keystore to orphan branch so future pushes never change the APK signature
+              if [ -s "debug.keystore" ]; then
+                PIN_DIR="/tmp/pin-keystore-repo"
+                rm -rf "$PIN_DIR"
+                mkdir -p "$PIN_DIR"
+                base64 -w 0 debug.keystore > "$PIN_DIR/debug.keystore.base64"
+                PUSH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+                (
+                  cd "$PIN_DIR"
+                  git init -b "$PIN_BRANCH"
+                  git config user.name "github-actions[bot]"
+                  git config user.email "github-actions[bot]@users.noreply.github.com"
+                  git remote add origin "$PUSH_URL"
+                  git add debug.keystore.base64
+                  git commit -m "Pin permanent APK signing keystore for seamless in-place updates"
+                  git push origin "$PIN_BRANCH"
+                ) && echo "Pinned permanent signing keystore to branch $PIN_BRANCH." || echo "WARNING: Could not push $PIN_BRANCH branch; set DEBUG_KEYSTORE_BASE64 secret for guaranteed persistence."
+                rm -rf "$PIN_DIR"
+              fi
+            fi
           fi
 
           ACTUAL_SHA256=$(keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey | grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' | head -n 1)
@@ -119,7 +152,7 @@ jobs:
         run: |
           VERSION_NAME="${AUTO_VERSION_NAME:-1.5}"
           TAG="v${VERSION_NAME}"
-          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}). Keystore SHA-256: ${KEYSTORE_SHA256}."
+          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}, versionCode=${AUTO_VERSION_CODE:-6}). Keystore SHA-256: ${KEYSTORE_SHA256}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"
