@@ -172,29 +172,19 @@ fun QuranTafsirModalSheet(
             (request.surahIntro?.resolveForDisplay(AppLanguage.URDU) != null)
     }
 
-    var preferredLang by remember(request, settings.tafsirLanguage) {
-        val defaultLang = when {
-            settings.tafsirLanguage == AppLanguage.BANGLA && hasBangla -> AppLanguage.BANGLA
-            settings.tafsirLanguage == AppLanguage.URDU && hasUrdu -> AppLanguage.URDU
-            hasBangla -> AppLanguage.BANGLA
-            else -> AppLanguage.URDU
-        }
-        mutableStateOf(defaultLang)
-    }
-
-    val resolved: Pair<String, AppLanguage> = remember(request, preferredLang) {
+    val preferredLang = settings.tafsirLanguage
+    val resolved: Pair<String, AppLanguage>? = remember(request, preferredLang) {
         request.ayahEntry?.resolveForDisplay(preferredLang)
             ?: request.surahIntro?.resolveForDisplay(preferredLang)
-            ?: ("" to AppLanguage.URDU)
     }
-    val rawTafsirText = resolved.first
-    val tafsirLang = resolved.second
-    androidx.compose.runtime.LaunchedEffect(rawTafsirText) {
-        if (rawTafsirText.isBlank()) {
+    val rawTafsirText = resolved?.first ?: ""
+    val tafsirLang = resolved?.second ?: preferredLang
+    androidx.compose.runtime.LaunchedEffect(resolved) {
+        if (resolved == null) {
             onDismiss()
         }
     }
-    if (rawTafsirText.isBlank()) return
+    if (resolved == null) return
 
     val isTafsirRtl = tafsirLang == AppLanguage.URDU
     val tafsirFont = when (tafsirLang) {
