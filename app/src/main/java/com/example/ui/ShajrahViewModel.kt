@@ -58,9 +58,9 @@ data class QuranUiState(
     val juzList: List<QuranJuzMeta> = emptyList(),
     val lastRead: QuranLastRead? = null,
     val bookmarks: List<QuranBookmark> = emptyList(),
+    val khatamParas: Set<Int> = emptySet(),
     val syncedTranslationParas: Set<Int> = emptySet(),
-    val availableTranslationSurahs: Map<Int, IntRange> = emptyMap(),
-    val isSyncingTranslations: Boolean = false
+    val availableTranslationSurahs: Map<Int, IntRange> = emptyMap()
 )
 
 data class ShajrahUiState(
@@ -76,6 +76,7 @@ data class ShajrahUiState(
     val selectedProfileId: String? = null,
     val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
+    val showFreeTasbih: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
@@ -103,11 +104,11 @@ private data class NavUiState(
     val selectedProfileId: String? = null,
     val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
+    val showFreeTasbih: Boolean = false,
     val activeCounterAmalId: String? = null,
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
-    val availableUpdate: AppUpdateInfo? = null,
-    val isSyncingTranslations: Boolean = false
+    val availableUpdate: AppUpdateInfo? = null
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
@@ -126,13 +127,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         quranRepository.chaptersFlow,
         quranRepository.juzMetaFlow,
         quranRepository.lastReadFlow,
-        quranRepository.bookmarksFlow
-    ) { chapters, juzs, lastRead, bookmarks ->
+        quranRepository.bookmarksFlow,
+        quranRepository.khatamParasFlow
+    ) { chapters, juzs, lastRead, bookmarks, khatamParas ->
         QuranUiState(
             chapters = chapters,
             juzList = juzs,
             lastRead = lastRead,
-            bookmarks = bookmarks
+            bookmarks = bookmarks,
+            khatamParas = khatamParas
         )
     }
 
@@ -171,11 +174,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             progressMap = core.progressMap,
             bookmarkIds = core.bookmarkIds,
             settings = core.settings,
-            quran = quran.copy(isSyncingTranslations = nav.isSyncingTranslations),
+            quran = quran,
             activeTab = nav.activeTab,
             selectedProfileId = nav.selectedProfileId,
             highlightAmalId = nav.highlightAmalId,
             showShajraScreen = nav.showShajraScreen,
+            showFreeTasbih = nav.showFreeTasbih,
             activeCounterAmalId = nav.activeCounterAmalId,
             focusSurahAmalId = nav.focusSurahAmalId,
             activeQuranRequest = nav.activeQuranRequest,
@@ -197,13 +201,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             quranRepository.initialize()
         }
-        // Silent background check for app update & new daily Para translations (zero login, offline-safe)
+        // Silent background check for app update via GitHub Releases API (zero login, offline-safe)
         viewModelScope.launch {
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
                 navState.value = navState.value.copy(availableUpdate = update)
             }
-            quranRepository.syncTranslationsFromGitHub()
         }
     }
 
@@ -238,6 +241,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeShajra() {
         navState.value = navState.value.copy(showShajraScreen = false)
+    }
+
+    fun openFreeTasbih() {
+        navState.value = navState.value.copy(showFreeTasbih = true)
+    }
+
+    fun closeFreeTasbih() {
+        navState.value = navState.value.copy(showFreeTasbih = false)
+    }
+
+    fun updateFreeTasbih(count: Int, target: Int, dhikrIndex: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.updateFreeTasbih(count, target, dhikrIndex)
+        }
     }
 
     fun openCounter(amalId: String) {
@@ -284,7 +301,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeQuranRequest = QuranReaderRequest(
                 mode = lastRead.mode,
                 targetId = lastRead.targetId,
-                initialPage = lastRead.pageNumber,
+                withTranslation = lastRead.withTranslation,
+                initialPage = lastRead.pageNumber.takeIf { it > 0 },
                 initialSurah = lastRead.surahNumber,
                 initialAyah = lastRead.ayahNumber
             )
@@ -296,7 +314,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeQuranRequest = QuranReaderRequest(
                 mode = bookmark.mode,
                 targetId = bookmark.targetId,
-                initialPage = bookmark.pageNumber,
+                withTranslation = bookmark.withTranslation,
+                initialPage = bookmark.pageNumber.takeIf { it > 0 },
                 initialSurah = bookmark.surahNumber,
                 initialAyah = bookmark.ayahNumber
             )
@@ -379,21 +398,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { quranRepository.removeQuranBookmark(bookmarkId) }
     }
 
-    fun syncQuranTranslationsNow() {
-        if (navState.value.isSyncingTranslations) return
-        viewModelScope.launch {
-            navState.value = navState.value.copy(isSyncingTranslations = true)
-            val count = quranRepository.syncTranslationsFromGitHub()
-            navState.value = navState.value.copy(isSyncingTranslations = false)
-            val s = currentStrings()
-            val lang = uiState.value.settings.language
-            val msg = if (count > 0) {
-                "${formatDigits(count, lang)} ${s.quranSyncDoneCount}"
-            } else {
-                s.quranSyncDoneZero
-            }
-            _snackbarMessages.tryEmit(msg)
-        }
+    fun toggleKhatamPara(para: Int) {
+        viewModelScope.launch { quranRepository.toggleKhatamPara(para) }
+    }
+
+    fun resetKhatamProgress() {
+        viewModelScope.launch { quranRepository.resetKhatamProgress() }
     }
 
     // Update Checker Actions
@@ -627,7 +637,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val s = currentStrings()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val json = repository.exportBackupJson()
+                    val quranState = quranRepository.exportUserStateJson()
+                    val json = repository.exportBackupJson(quranState)
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("Cannot open output stream")
@@ -646,7 +657,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         ?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readText() }
                         ?: error("Cannot read backup file")
-                    repository.importBackupJson(raw).getOrThrow()
+                    val restoredSettings = repository.importBackupJson(
+                        rawJson = raw,
+                        onRestoreQuranState = { quranObj ->
+                            quranRepository.importUserStateJson(quranObj)
+                        }
+                    ).getOrThrow()
+                    if (restoredSettings != null) {
+                        WazifaReminderScheduler.syncAllReminders(getApplication(), restoredSettings)
+                    }
                 }
             }
             _snackbarMessages.tryEmit(if (result.isSuccess) s.backupImportSuccess else s.backupError)

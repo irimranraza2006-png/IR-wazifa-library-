@@ -72,11 +72,16 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          AUTO_CODE=$((10 + GITHUB_RUN_NUMBER))
+          AUTO_NAME="1.5.${GITHUB_RUN_NUMBER}"
+          echo "AUTO_VERSION_CODE=$AUTO_CODE" >> "$GITHUB_ENV"
+          echo "AUTO_VERSION_NAME=$AUTO_NAME" >> "$GITHUB_ENV"
+          echo "Building APK versionCode=$AUTO_CODE versionName=$AUTO_NAME"
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            ./gradlew :app:assembleDebug -PAPP_VERSION_CODE="$AUTO_CODE" -PAPP_VERSION_NAME="$AUTO_NAME" --no-daemon --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleDebug -PAPP_VERSION_CODE="$AUTO_CODE" -PAPP_VERSION_NAME="$AUTO_NAME" --no-daemon --stacktrace
           fi
 
       - name: Verify APK Signature and Prepare Artifact
@@ -112,9 +117,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION_NAME=$(python3 -c "import json, re; import os; print(json.load(open('content/version.json'))['latestVersionName']) if os.path.exists('content/version.json') else print(re.search(r'versionName\s*=\s*\"([^\"]+)\"', open('app/build.gradle.kts').read()).group(1))" 2>/dev/null || echo "1.4")
+          VERSION_NAME="${AUTO_VERSION_NAME:-1.5}"
           TAG="v${VERSION_NAME}"
-          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}). Keystore SHA-256: ${KEYSTORE_SHA256}."
+          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}). Keystore SHA-256: ${KEYSTORE_SHA256}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"

@@ -66,12 +66,14 @@ data class QuranTafsirEntry(
     val bnFromAyah: Int = fromAyah,
     val bnToAyah: Int = toAyah,
     val urFromAyah: Int = fromAyah,
-    val urToAyah: Int = toAyah
+    val urToAyah: Int = toAyah,
+    val enFromAyah: Int = fromAyah,
+    val enToAyah: Int = toAyah
 ) {
     fun rangeFor(lang: AppLanguage): IntRange = when (lang) {
         AppLanguage.BANGLA -> bnFromAyah..bnToAyah
         AppLanguage.URDU -> urFromAyah..urToAyah
-        AppLanguage.ENGLISH -> fromAyah..toAyah
+        AppLanguage.ENGLISH -> enFromAyah..enToAyah
     }
 
     fun isGroupedFor(lang: AppLanguage): Boolean {
@@ -83,16 +85,16 @@ data class QuranTafsirEntry(
         get() = toAyah > fromAyah
 
     /**
-     * Strict language-matched Tafsir resolution:
-     * - Bangla -> ONLY Bangla Tafsir (never falls back to Urdu)
+     * Strict language-matched Tafsir resolution (never falls back across languages):
+     * - Bangla -> ONLY Bangla Tafsir
      * - Urdu -> ONLY Urdu Tafsir
-     * - English -> Tafsir is currently unavailable (returns null)
+     * - English -> ONLY English Tafsir (null when not yet added for an Ayah)
      */
     fun resolveForDisplay(preferredLang: AppLanguage): Pair<String, AppLanguage>? {
         return when (preferredLang) {
             AppLanguage.BANGLA -> text.bn.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.BANGLA }
             AppLanguage.URDU -> text.ur.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.URDU }
-            AppLanguage.ENGLISH -> null
+            AppLanguage.ENGLISH -> text.en.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.ENGLISH }
         }
     }
 }
@@ -109,7 +111,7 @@ data class QuranSurahTafsirIntro(
         return when (preferredLang) {
             AppLanguage.BANGLA -> text.bn.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.BANGLA }
             AppLanguage.URDU -> text.ur.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.URDU }
-            AppLanguage.ENGLISH -> null
+            AppLanguage.ENGLISH -> text.en.trim().takeIf { it.isNotBlank() }?.let { it to AppLanguage.ENGLISH }
         }
     }
 }
@@ -160,6 +162,7 @@ data class QuranLastRead(
     val ayahNumber: Int,
     val pageNumber: Int,
     val juzNumber: Int,
+    val withTranslation: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -171,6 +174,7 @@ data class QuranBookmark(
     val ayahNumber: Int,
     val pageNumber: Int,
     val juzNumber: Int,
+    val withTranslation: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 

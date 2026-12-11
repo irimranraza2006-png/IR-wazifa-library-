@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -427,8 +429,11 @@ fun AuthenticHafeziPageView(
         buildHafeziPageSlots(pageNumber, verses, chapterMap, isParaStartPage)
     }
 
-    // Honor user's chosen Arabic font size directly (18..40sp) so A-/A+ scales smoothly
+    // Honor user's chosen Arabic font size directly (18..38sp) while solving one uniform
+    // page-wide font size so every line has identical weight/thickness with zero clipping.
     val targetFontSp = settings.arabicFontSizeSp.coerceIn(18f, 38f)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = modifier
@@ -437,9 +442,30 @@ fun AuthenticHafeziPageView(
     ) {
         val isLandscape = maxWidth > 540.dp
         val outerPadding = if (isLandscape) 12.dp else 7.dp
-        val lineHeightDp: Dp = remember(targetFontSp, isLandscape, fillViewportHeight) {
-            val base = (targetFontSp * if (isLandscape) 1.95f else 1.82f)
-            base.coerceIn(36f, 72f).dp
+        val frameHorizontalPadding = if (isOpeningPage) 16.dp else 13.dp
+        val lineHorizontalChrome = (outerPadding + 2.dp + frameHorizontalPadding + 4.dp) * 2
+        val lineMaxWidthPx = with(density) {
+            (maxWidth - lineHorizontalChrome).coerceAtLeast(120.dp).toPx()
+        }
+
+        val uniformFontSp = remember(slots, lineMaxWidthPx, targetFontSp, fonts.arabic) {
+            val verseLines = slots.filterIsInstance<HafeziLineSlot.VerseTokensSlot>()
+            if (verseLines.isEmpty()) {
+                targetFontSp
+            } else {
+                solveUniformMushafPageFontSp(
+                    verseLines = verseLines,
+                    maxWidthPx = lineMaxWidthPx,
+                    targetFontSp = targetFontSp,
+                    fontFamily = fonts.arabic,
+                    textMeasurer = textMeasurer
+                )
+            }
+        }
+
+        val lineHeightDp: Dp = remember(uniformFontSp, isLandscape, fillViewportHeight) {
+            val base = (uniformFontSp * if (isLandscape) 1.98f else 1.88f)
+            base.coerceIn(36f, 74f).dp
         }
 
         Surface(
@@ -663,7 +689,8 @@ fun AuthenticHafeziPageView(
                                     HafeziManuscriptLine(
                                         tokens = slot.tokens,
                                         minRowHeight = lineHeightDp,
-                                        targetFontSp = targetFontSp,
+                                        pageFontSp = uniformFontSp,
+                                        maxLineWidthPx = lineMaxWidthPx,
                                         lineHeightMultiplier = settings.arabicLineHeightMultiplier,
                                         isParaHighlight = slot.isParaOpeningLine,
                                         isCentered = isOpeningPage,
@@ -776,16 +803,107 @@ private fun HafeziSurahCartouche(
     }
 }
 
+private fun buildMushafMeasurePayload(
+    tokens: List<HafeziToken>,
+    fontSizeSp: Float
+): Pair<AnnotatedString, List<AnnotatedString.Range<Placeholder>>> {
+    val medallionSizeSp = (fontSizeSp * 1.06f).coerceIn(17f, 32f)
+    val placeholders = mutableListOf<AnnotatedString.Range<Placeholder>>()
+    val text = buildAnnotatedString {
+        tokens.forEachIndexed { idx, tk ->
+            if (tk.isAyahEnd) {
+                append("\u00A0")
+                val start = length
+                append("۝")
+                val end = length
+                placeholders.add(
+                    AnnotatedString.Range(
+                        item = Placeholder(
+                            width = medallionSizeSp.sp,
+                            height = medallionSizeSp.sp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        start = start,
+                        end = end
+                    )
+                )
+                if (idx < tokens.lastIndex) append(" ")
+            } else {
+                append(tk.text)
+                if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                    append(" ")
+                }
+            }
+        }
+    }
+    return text to placeholders
+}
+
+private fun measureMushafLineWidthPx(
+    tokens: List<HafeziToken>,
+    fontSizeSp: Float,
+    fontFamily: FontFamily,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+): Float {
+    val (annotated, placeholders) = buildMushafMeasurePayload(tokens, fontSizeSp)
+    return textMeasurer.measure(
+        text = annotated,
+        style = TextStyle(fontFamily = fontFamily, fontSize = fontSizeSp.sp),
+        maxLines = 1,
+        softWrap = false,
+        placeholders = placeholders
+    ).size.width.toFloat()
+}
+
+private fun solveUniformMushafPageFontSp(
+    verseLines: List<HafeziLineSlot.VerseTokensSlot>,
+    maxWidthPx: Float,
+    targetFontSp: Float,
+    fontFamily: FontFamily,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+): Float {
+    val safeTargetPx = maxWidthPx * 0.94f
+    val minSingleLineFloorSp = 14.5f
+    var pageUniformSp = targetFontSp
+
+    for (line in verseLines) {
+        if (measureMushafLineWidthPx(line.tokens, pageUniformSp, fontFamily, textMeasurer) <= safeTargetPx) {
+            continue
+        }
+        var lo = minSingleLineFloorSp
+        var hi = pageUniformSp
+        if (measureMushafLineWidthPx(line.tokens, lo, fontFamily, textMeasurer) > safeTargetPx) {
+            pageUniformSp = lo
+            break
+        }
+        var best = lo
+        repeat(6) {
+            val mid = (lo + hi) / 2f
+            val w = measureMushafLineWidthPx(line.tokens, mid, fontFamily, textMeasurer)
+            if (w <= safeTargetPx) {
+                best = mid
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        if (best < pageUniformSp) {
+            pageUniformSp = best
+        }
+    }
+    return pageUniformSp
+}
+
 /**
- * Renders one line of the 15-Line Bangladeshi Hafezi Mushaf.
- * Honors [targetFontSp] smoothly, provides generous vertical lineHeight so tall Indo-Pak
- * diacritics/harakat NEVER clip, and wraps gracefully only at very large font zoom.
+ * Renders one line of the 15-Line Bangladeshi Hafezi Mushaf using a uniform page-wide font size
+ * so adjacent rows always maintain identical stroke thickness and clean alignment without clipping.
  */
 @Composable
 private fun HafeziManuscriptLine(
     tokens: List<HafeziToken>,
     minRowHeight: Dp,
-    targetFontSp: Float,
+    pageFontSp: Float,
+    maxLineWidthPx: Float,
     lineHeightMultiplier: Float,
     isParaHighlight: Boolean,
     isCentered: Boolean,
@@ -795,9 +913,87 @@ private fun HafeziManuscriptLine(
 ) {
     val fonts = LocalAppFonts.current
     val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
 
-    BoxWithConstraints(
+    val allowWrap = remember(tokens, pageFontSp, maxLineWidthPx, fonts.arabic) {
+        measureMushafLineWidthPx(tokens, pageFontSp, fonts.arabic, textMeasurer) > (maxLineWidthPx * 0.97f)
+    }
+
+    val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.80f)
+    val medallionSizeSp = remember(pageFontSp) { (pageFontSp * 1.06f).coerceIn(17f, 32f) }
+
+    val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
+        buildMap<String, InlineTextContent> {
+            tokens.forEachIndexed { idx, tk ->
+                if (tk.isAyahEnd) {
+                    val key = "hm_${tk.verse.verseKey}_$idx"
+                    put(
+                        key,
+                        InlineTextContent(
+                            placeholder = Placeholder(
+                                width = medallionSizeSp.sp,
+                                height = medallionSizeSp.sp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                QuranAyahMedallion(
+                                    numberText = tk.text,
+                                    size = (medallionSizeSp * 0.90f).dp,
+                                    ringColor = palette.medallionRing,
+                                    fillColor = palette.medallionFill,
+                                    textColor = palette.medallionRing,
+                                    fontFamily = fonts.arabic
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+        buildAnnotatedString {
+            tokens.forEachIndexed { idx, tk ->
+                if (tk.isAyahEnd) {
+                    append("\u00A0")
+                    appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
+                    if (idx < tokens.lastIndex) append(" ")
+                } else if (tapToTranslateEnabled) {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "${tk.verse.verseKey}_$idx",
+                            styles = TextLinkStyles(
+                                style = SpanStyle(color = palette.inkColor),
+                                pressedStyle = SpanStyle(
+                                    color = palette.accentInk,
+                                    background = palette.medallionFill
+                                )
+                            ),
+                            linkInteractionListener = { onTapVerse(tk.verse) }
+                        )
+                    ) {
+                        append(tk.text)
+                    }
+                    if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                        append(" ")
+                    }
+                } else {
+                    withStyle(SpanStyle(color = palette.inkColor)) {
+                        append(tk.text)
+                    }
+                    if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                        append(" ")
+                    }
+                }
+            }
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = minRowHeight)
@@ -813,153 +1009,12 @@ private fun HafeziManuscriptLine(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
-        val maxWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(100f)
-
-        val measureSample = remember(tokens) {
-            buildString {
-                tokens.forEachIndexed { idx, tk ->
-                    if (tk.isAyahEnd) {
-                        append(" ٠٠٠ ")
-                    } else {
-                        append(tk.text)
-                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
-                            append(' ')
-                        }
-                    }
-                }
-            }
-        }
-
-        val minFloorSp = (targetFontSp * 0.74f).coerceIn(16f, 26f)
-        val layoutDecision = remember(measureSample, maxWidthPx, targetFontSp, minFloorSp, fonts.arabic) {
-            val targetPx = maxWidthPx * 0.96f
-            val hiWidth = textMeasurer.measure(
-                text = measureSample,
-                style = TextStyle(fontFamily = fonts.arabic, fontSize = targetFontSp.sp),
-                maxLines = 1,
-                softWrap = false
-            ).size.width.toFloat()
-
-            if (hiWidth <= targetPx) {
-                targetFontSp to false
-            } else {
-                var lo = minFloorSp
-                var hi = targetFontSp
-                val loWidth = textMeasurer.measure(
-                    text = measureSample,
-                    style = TextStyle(fontFamily = fonts.arabic, fontSize = lo.sp),
-                    maxLines = 1,
-                    softWrap = false
-                ).size.width.toFloat()
-
-                if (loWidth > targetPx) {
-                    // At large zoom levels, keep crisp readable font size and wrap cleanly instead of clipping or shrinking tiny
-                    lo to true
-                } else {
-                    var best = lo
-                    repeat(5) {
-                        val mid = (lo + hi) / 2f
-                        val w = textMeasurer.measure(
-                            text = measureSample,
-                            style = TextStyle(fontFamily = fonts.arabic, fontSize = mid.sp),
-                            maxLines = 1,
-                            softWrap = false
-                        ).size.width.toFloat()
-                        if (w <= targetPx) {
-                            best = mid
-                            lo = mid
-                        } else {
-                            hi = mid
-                        }
-                    }
-                    best to false
-                }
-            }
-        }
-
-        val fittedFontSp = layoutDecision.first
-        val allowWrap = layoutDecision.second
-        val safeLineHeightSp = fittedFontSp * lineHeightMultiplier.coerceAtLeast(1.75f)
-        val medallionSizeSp = remember(fittedFontSp) { (fittedFontSp * 1.04f).coerceIn(17f, 32f) }
-
-        val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
-            buildMap<String, InlineTextContent> {
-                tokens.forEachIndexed { idx, tk ->
-                    if (tk.isAyahEnd) {
-                        val key = "hm_${tk.verse.verseKey}_$idx"
-                        put(
-                            key,
-                            InlineTextContent(
-                                placeholder = Placeholder(
-                                    width = medallionSizeSp.sp,
-                                    height = medallionSizeSp.sp,
-                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    QuranAyahMedallion(
-                                        numberText = tk.text,
-                                        size = (medallionSizeSp * 0.90f).dp,
-                                        ringColor = palette.medallionRing,
-                                        fillColor = palette.medallionFill,
-                                        textColor = palette.medallionRing,
-                                        fontFamily = fonts.arabic
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
-            buildAnnotatedString {
-                tokens.forEachIndexed { idx, tk ->
-                    if (tk.isAyahEnd) {
-                        append("\u00A0")
-                        appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
-                        if (idx < tokens.lastIndex) append(" ")
-                    } else if (tapToTranslateEnabled) {
-                        withLink(
-                            LinkAnnotation.Clickable(
-                                tag = "${tk.verse.verseKey}_$idx",
-                                styles = TextLinkStyles(
-                                    style = SpanStyle(color = palette.inkColor),
-                                    pressedStyle = SpanStyle(
-                                        color = palette.accentInk,
-                                        background = palette.medallionFill
-                                    )
-                                ),
-                                linkInteractionListener = { onTapVerse(tk.verse) }
-                            )
-                        ) {
-                            append(tk.text)
-                        }
-                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
-                            append(" ")
-                        }
-                    } else {
-                        withStyle(SpanStyle(color = palette.inkColor)) {
-                            append(tk.text)
-                        }
-                        if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
-                            append(" ")
-                        }
-                    }
-                }
-            }
-        }
-
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Text(
                 text = annotatedLine,
                 inlineContent = inlineContent,
                 fontFamily = fonts.arabic,
-                fontSize = fittedFontSp.sp,
+                fontSize = pageFontSp.sp,
                 lineHeight = safeLineHeightSp.sp,
                 color = palette.inkColor,
                 textAlign = if (isCentered || allowWrap) TextAlign.Center else TextAlign.Justify,

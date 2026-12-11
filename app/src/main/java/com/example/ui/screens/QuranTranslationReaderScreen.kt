@@ -30,7 +30,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,13 +70,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
+import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
+import com.example.data.model.QuranLastRead
 import com.example.data.model.QuranParaTranslationBundle
 import com.example.data.model.QuranReaderRequest
 import com.example.data.model.QuranTranslatedAyah
 import com.example.data.model.QuranTranslationSurahMeta
 import com.example.i18n.formatDigits
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
@@ -118,7 +127,11 @@ fun QuranTranslationReaderScreen(
     request: QuranReaderRequest,
     chapters: List<QuranChapter>,
     juzList: List<QuranJuzMeta>,
+    bookmarks: List<QuranBookmark>,
     onLoadBundle: suspend (QuranReaderRequest) -> QuranParaTranslationBundle?,
+    onSaveLastRead: (QuranLastRead) -> Unit,
+    onToggleBookmark: (QuranBookmark) -> Unit,
+    onNavigateTarget: (mode: String, targetId: Int) -> Unit,
     onStepArabicSize: (Float) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -272,7 +285,10 @@ fun QuranTranslationReaderScreen(
             }
 
             else -> {
+                val activeBundle = bundle!!
                 val listState = rememberLazyListState()
+                val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.id }.toSet() }
+
                 LaunchedEffect(listRows, request.initialSurah, request.initialAyah) {
                     val targetAyah = request.initialAyah
                     if (targetAyah != null && listRows.isNotEmpty()) {
@@ -287,6 +303,38 @@ fun QuranTranslationReaderScreen(
                         }
                     }
                 }
+
+                // Auto-save last read position in Translation mode as the user reads
+                LaunchedEffect(listState, listRows, activeBundle.para, request.mode, request.targetId) {
+                    if (listRows.isEmpty()) return@LaunchedEffect
+                    snapshotFlow { listState.firstVisibleItemIndex }
+                        .distinctUntilChanged()
+                        .collect { firstIdx ->
+                            delay(650L)
+                            val anchorAyah = listRows
+                                .drop(firstIdx.coerceAtLeast(0))
+                                .filterIsInstance<TranslationListRow.AyahRow>()
+                                .firstOrNull()?.ayah
+                                ?: listRows.filterIsInstance<TranslationListRow.AyahRow>().firstOrNull()?.ayah
+                            if (anchorAyah != null) {
+                                onSaveLastRead(
+                                    QuranLastRead(
+                                        mode = request.mode,
+                                        targetId = request.targetId,
+                                        surahNumber = anchorAyah.surahNumber,
+                                        ayahNumber = anchorAyah.ayahNumber,
+                                        pageNumber = 0,
+                                        juzNumber = if (request.mode == "juz") request.targetId else activeBundle.para,
+                                        withTranslation = true
+                                    )
+                                )
+                            }
+                        }
+                }
+
+                val maxTarget = if (request.mode == "surah") 114 else 30
+                val hasPrev = request.targetId > 1
+                val hasNext = request.targetId < maxTarget
 
                 LazyColumn(
                     state = listState,
@@ -321,17 +369,26 @@ fun QuranTranslationReaderScreen(
                             }
 
                             is TranslationListRow.AyahRow -> {
-                                val isBanglaUpcoming = remember(row.ayah.surahNumber, row.ayah.ayahNumber, bundle?.para, request.mode) {
-                                    if (request.mode == "juz") {
-                                        (bundle?.para ?: 1) > 30
-                                    } else {
-                                        row.ayah.surahNumber > 114
-                                    }
-                                }
+                                val bookmarkId = "tr_${row.ayah.surahNumber}_${row.ayah.ayahNumber}"
+                                val isBookmarked = bookmarkId in bookmarkedIds
                                 TranslatedAyahCard(
                                     ayah = row.ayah,
                                     chapter = chapterMap[row.ayah.surahNumber],
-                                    isBanglaTafsirUpcoming = isBanglaUpcoming,
+                                    isBookmarked = isBookmarked,
+                                    onToggleBookmark = {
+                                        onToggleBookmark(
+                                            QuranBookmark(
+                                                id = bookmarkId,
+                                                mode = request.mode,
+                                                targetId = request.targetId,
+                                                surahNumber = row.ayah.surahNumber,
+                                                ayahNumber = row.ayah.ayahNumber,
+                                                pageNumber = 0,
+                                                juzNumber = if (request.mode == "juz") request.targetId else activeBundle.para,
+                                                withTranslation = true
+                                            )
+                                        )
+                                    },
                                     onReadTafsir = {
                                         row.ayah.tafsir?.let { entry ->
                                             activeTafsirRequest = TafsirSheetRequest(
@@ -370,6 +427,72 @@ fun QuranTranslationReaderScreen(
                                             color = colors.bodyText
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Previous / Next Para or Surah continuous navigation
+                    item(key = "tr_prev_next_nav") {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .testTag("quran_tr_prev_next_bar"),
+                            cornerRadius = 20.dp,
+                            strongSurface = true,
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GlassPillButton(
+                                    onClick = { if (hasPrev) onNavigateTarget(request.mode, request.targetId - 1) },
+                                    selected = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_tr_prev_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        contentDescription = null,
+                                        tint = if (hasPrev) colors.primaryAccent else colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (request.mode == "surah") strings.quranPrevSurahBtn else strings.quranPrevParaBtn,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (hasPrev) colors.titleText else colors.mutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                GlassPillButton(
+                                    onClick = { if (hasNext) onNavigateTarget(request.mode, request.targetId + 1) },
+                                    selected = hasNext,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_tr_next_btn")
+                                ) {
+                                    Text(
+                                        text = if (request.mode == "surah") strings.quranNextSurahBtn else strings.quranNextParaBtn,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (hasNext) colors.primaryAccent else colors.mutedText,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (hasNext) colors.primaryAccent else colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }
@@ -430,9 +553,37 @@ fun QuranTranslationReaderScreen(
                     }
 
                     IconButton(
+                        onClick = { onStepArabicSize(-2f) },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("quran_tr_font_dec_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TextDecrease,
+                            contentDescription = strings.arabicSizeLabel,
+                            tint = colors.bodyText,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onStepArabicSize(2f) },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("quran_tr_font_inc_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TextIncrease,
+                            contentDescription = strings.arabicSizeLabel,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
                         onClick = { controlsHidden = true },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(44.dp)
                             .testTag("quran_tr_hide_bars_btn")
                     ) {
                         Icon(
@@ -671,7 +822,8 @@ private fun SurahTranslationIntroCard(
 private fun TranslatedAyahCard(
     ayah: QuranTranslatedAyah,
     chapter: QuranChapter?,
-    isBanglaTafsirUpcoming: Boolean,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit,
     onReadTafsir: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -727,37 +879,56 @@ private fun TranslatedAyahCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Row: Clean Surah:Ayah pill (no redundant triple medallion) + optional Shan-e-Nuzul indicator
+            // Top Row: Clean Surah:Ayah pill + optional Shan-e-Nuzul indicator + Ayah Bookmark toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${formatDigits(ayah.surahNumber, lang)}:${formatDigits(ayah.ayahNumber, lang)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primaryAccent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-                if (shanText.isNotBlank()) {
                     Surface(
                         shape = CircleShape,
-                        color = colors.doneAccent.copy(alpha = 0.14f)
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
                     ) {
                         Text(
-                            text = strings.quranShanENuzulTitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.doneAccent,
+                            text = "${formatDigits(ayah.surahNumber, lang)}:${formatDigits(ayah.ayahNumber, lang)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                    if (shanText.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.doneAccent.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = strings.quranShanENuzulTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onToggleBookmark,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("quran_tr_bookmark_btn_${ayah.key}")
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
+                        tint = if (isBookmarked) colors.primaryAccent else colors.mutedText,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
             }
 
@@ -937,11 +1108,12 @@ private fun TranslatedAyahCard(
                             )
                         }
                     }
-                } else if (tafsirLang == AppLanguage.BANGLA && isBanglaTafsirUpcoming) {
+                } else {
                     Surface(
                         shape = CircleShape,
                         color = colors.glassSurfaceStrong,
-                        border = BorderStroke(1.dp, colors.glassBorder)
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier.testTag("quran_tafsir_unavailable_${ayah.key}")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -955,7 +1127,7 @@ private fun TranslatedAyahCard(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "${strings.quranTafsirTitle} • ${strings.quranComingSoonBadge}",
+                                text = strings.quranTafsirNotAvailableBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText,
                                 fontWeight = FontWeight.Medium

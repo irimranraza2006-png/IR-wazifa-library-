@@ -222,12 +222,24 @@ data class AppSettings(
     val fajrReminderEnabled: Boolean = false,
     val fajrReminderHour: Int = 5,
     val fajrReminderMinute: Int = 30,
+    val zuhrReminderEnabled: Boolean = false,
+    val zuhrReminderHour: Int = 13,
+    val zuhrReminderMinute: Int = 30,
+    val asrReminderEnabled: Boolean = false,
+    val asrReminderHour: Int = 17,
+    val asrReminderMinute: Int = 0,
     val maghribReminderEnabled: Boolean = false,
     val maghribReminderHour: Int = 18,
     val maghribReminderMinute: Int = 15,
     val ishaReminderEnabled: Boolean = false,
     val ishaReminderHour: Int = 20,
-    val ishaReminderMinute: Int = 30
+    val ishaReminderMinute: Int = 30,
+    val jumaReminderEnabled: Boolean = false,
+    val jumaReminderHour: Int = 10,
+    val jumaReminderMinute: Int = 0,
+    val freeTasbihCount: Int = 0,
+    val freeTasbihTarget: Int = 33,
+    val freeTasbihDhikrIndex: Int = 0
 ) {
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }

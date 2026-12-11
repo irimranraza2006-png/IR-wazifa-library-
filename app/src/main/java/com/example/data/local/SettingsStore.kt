@@ -80,12 +80,24 @@ class SettingsStore(private val context: Context) {
         val FAJR_REMINDER_ENABLED = booleanPreferencesKey("fajr_reminder_enabled")
         val FAJR_REMINDER_HOUR = intPreferencesKey("fajr_reminder_hour")
         val FAJR_REMINDER_MIN = intPreferencesKey("fajr_reminder_min")
+        val ZUHR_REMINDER_ENABLED = booleanPreferencesKey("zuhr_reminder_enabled")
+        val ZUHR_REMINDER_HOUR = intPreferencesKey("zuhr_reminder_hour")
+        val ZUHR_REMINDER_MIN = intPreferencesKey("zuhr_reminder_min")
+        val ASR_REMINDER_ENABLED = booleanPreferencesKey("asr_reminder_enabled")
+        val ASR_REMINDER_HOUR = intPreferencesKey("asr_reminder_hour")
+        val ASR_REMINDER_MIN = intPreferencesKey("asr_reminder_min")
         val MAGHRIB_REMINDER_ENABLED = booleanPreferencesKey("maghrib_reminder_enabled")
         val MAGHRIB_REMINDER_HOUR = intPreferencesKey("maghrib_reminder_hour")
         val MAGHRIB_REMINDER_MIN = intPreferencesKey("maghrib_reminder_min")
         val ISHA_REMINDER_ENABLED = booleanPreferencesKey("isha_reminder_enabled")
         val ISHA_REMINDER_HOUR = intPreferencesKey("isha_reminder_hour")
         val ISHA_REMINDER_MIN = intPreferencesKey("isha_reminder_min")
+        val JUMA_REMINDER_ENABLED = booleanPreferencesKey("juma_reminder_enabled")
+        val JUMA_REMINDER_HOUR = intPreferencesKey("juma_reminder_hour")
+        val JUMA_REMINDER_MIN = intPreferencesKey("juma_reminder_min")
+        val FREE_TASBIH_COUNT = intPreferencesKey("free_tasbih_count")
+        val FREE_TASBIH_TARGET = intPreferencesKey("free_tasbih_target")
+        val FREE_TASBIH_DHIKR_INDEX = intPreferencesKey("free_tasbih_dhikr_index")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -104,7 +116,6 @@ class SettingsStore(private val context: Context) {
         }
         // Main interface language controls the entire app (UI, Quran translation, Shan-e-Nuzul, Tafsir, Wazifa)
         val uiLang = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
-        val tafsirLang = AppLanguage.fromCode(prefs[Keys.TAFSIR_LANGUAGE])
         // Only Shajrah-e-Aaliya has its own independent language option
         val shajraLang = (prefs[Keys.SHAJRA_LANGUAGE] ?: prefs[Keys.WAZIFA_LANGUAGE])
             ?.let { AppLanguage.fromCode(it) } ?: uiLang
@@ -115,7 +126,7 @@ class SettingsStore(private val context: Context) {
             language = uiLang,
             shajraLanguage = shajraLang,
             quranLanguage = uiLang,
-            tafsirLanguage = tafsirLang,
+            tafsirLanguage = uiLang,
             wazifaLanguage = uiLang,
             liquidGlassBlur = prefs[Keys.LIQUID_GLASS_BLUR] ?: true,
             backgroundAnimation = prefs[Keys.BACKGROUND_ANIMATION] ?: true,
@@ -151,12 +162,24 @@ class SettingsStore(private val context: Context) {
             fajrReminderEnabled = prefs[Keys.FAJR_REMINDER_ENABLED] ?: false,
             fajrReminderHour = prefs[Keys.FAJR_REMINDER_HOUR] ?: 5,
             fajrReminderMinute = prefs[Keys.FAJR_REMINDER_MIN] ?: 30,
+            zuhrReminderEnabled = prefs[Keys.ZUHR_REMINDER_ENABLED] ?: false,
+            zuhrReminderHour = prefs[Keys.ZUHR_REMINDER_HOUR] ?: 13,
+            zuhrReminderMinute = prefs[Keys.ZUHR_REMINDER_MIN] ?: 30,
+            asrReminderEnabled = prefs[Keys.ASR_REMINDER_ENABLED] ?: false,
+            asrReminderHour = prefs[Keys.ASR_REMINDER_HOUR] ?: 17,
+            asrReminderMinute = prefs[Keys.ASR_REMINDER_MIN] ?: 0,
             maghribReminderEnabled = prefs[Keys.MAGHRIB_REMINDER_ENABLED] ?: false,
             maghribReminderHour = prefs[Keys.MAGHRIB_REMINDER_HOUR] ?: 18,
             maghribReminderMinute = prefs[Keys.MAGHRIB_REMINDER_MIN] ?: 15,
             ishaReminderEnabled = prefs[Keys.ISHA_REMINDER_ENABLED] ?: false,
             ishaReminderHour = prefs[Keys.ISHA_REMINDER_HOUR] ?: 20,
-            ishaReminderMinute = prefs[Keys.ISHA_REMINDER_MIN] ?: 30
+            ishaReminderMinute = prefs[Keys.ISHA_REMINDER_MIN] ?: 30,
+            jumaReminderEnabled = prefs[Keys.JUMA_REMINDER_ENABLED] ?: false,
+            jumaReminderHour = prefs[Keys.JUMA_REMINDER_HOUR] ?: 10,
+            jumaReminderMinute = prefs[Keys.JUMA_REMINDER_MIN] ?: 0,
+            freeTasbihCount = (prefs[Keys.FREE_TASBIH_COUNT] ?: 0).coerceAtLeast(0),
+            freeTasbihTarget = (prefs[Keys.FREE_TASBIH_TARGET] ?: 33).coerceAtLeast(0),
+            freeTasbihDhikrIndex = (prefs[Keys.FREE_TASBIH_DHIKR_INDEX] ?: 0).coerceAtLeast(0)
         )
     }
 
@@ -171,11 +194,10 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun updateLanguage(language: AppLanguage) {
-        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else if (language == AppLanguage.BANGLA) AppLanguage.BANGLA else AppLanguage.BANGLA
         context.shajrahDataStore.edit {
             it[Keys.LANGUAGE] = language.code
             it[Keys.QURAN_LANGUAGE] = language.code
-            it[Keys.TAFSIR_LANGUAGE] = tafsirNorm.code
+            it[Keys.TAFSIR_LANGUAGE] = language.code
             it[Keys.WAZIFA_LANGUAGE] = language.code
         }
     }
@@ -197,12 +219,11 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun syncAllLanguages(language: AppLanguage) {
-        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
         context.shajrahDataStore.edit {
             it[Keys.LANGUAGE] = language.code
             it[Keys.SHAJRA_LANGUAGE] = language.code
             it[Keys.QURAN_LANGUAGE] = language.code
-            it[Keys.TAFSIR_LANGUAGE] = tafsirNorm.code
+            it[Keys.TAFSIR_LANGUAGE] = language.code
             it[Keys.WAZIFA_LANGUAGE] = language.code
         }
     }
@@ -378,6 +399,16 @@ class SettingsStore(private val context: Context) {
                     prefs[Keys.FAJR_REMINDER_HOUR] = safeHour
                     prefs[Keys.FAJR_REMINDER_MIN] = safeMin
                 }
+                "zuhr" -> {
+                    prefs[Keys.ZUHR_REMINDER_ENABLED] = enabled
+                    prefs[Keys.ZUHR_REMINDER_HOUR] = safeHour
+                    prefs[Keys.ZUHR_REMINDER_MIN] = safeMin
+                }
+                "asr" -> {
+                    prefs[Keys.ASR_REMINDER_ENABLED] = enabled
+                    prefs[Keys.ASR_REMINDER_HOUR] = safeHour
+                    prefs[Keys.ASR_REMINDER_MIN] = safeMin
+                }
                 "maghrib" -> {
                     prefs[Keys.MAGHRIB_REMINDER_ENABLED] = enabled
                     prefs[Keys.MAGHRIB_REMINDER_HOUR] = safeHour
@@ -388,7 +419,20 @@ class SettingsStore(private val context: Context) {
                     prefs[Keys.ISHA_REMINDER_HOUR] = safeHour
                     prefs[Keys.ISHA_REMINDER_MIN] = safeMin
                 }
+                "juma" -> {
+                    prefs[Keys.JUMA_REMINDER_ENABLED] = enabled
+                    prefs[Keys.JUMA_REMINDER_HOUR] = safeHour
+                    prefs[Keys.JUMA_REMINDER_MIN] = safeMin
+                }
             }
+        }
+    }
+
+    suspend fun updateFreeTasbih(count: Int, target: Int, dhikrIndex: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.FREE_TASBIH_COUNT] = count.coerceAtLeast(0)
+            prefs[Keys.FREE_TASBIH_TARGET] = target.coerceAtLeast(0)
+            prefs[Keys.FREE_TASBIH_DHIKR_INDEX] = dhikrIndex.coerceAtLeast(0)
         }
     }
 
@@ -399,7 +443,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.LANGUAGE] = settings.language.code
             it[Keys.SHAJRA_LANGUAGE] = settings.shajraLanguage.code
             it[Keys.QURAN_LANGUAGE] = settings.language.code
-            it[Keys.TAFSIR_LANGUAGE] = (if (settings.language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA).code
+            it[Keys.TAFSIR_LANGUAGE] = settings.language.code
             it[Keys.WAZIFA_LANGUAGE] = settings.language.code
             it[Keys.LIQUID_GLASS_BLUR] = settings.liquidGlassBlur
             it[Keys.BACKGROUND_ANIMATION] = settings.backgroundAnimation
@@ -416,6 +460,27 @@ class SettingsStore(private val context: Context) {
             it[Keys.TAP_TO_TRANSLATE_QURAN] = settings.tapToTranslateQuran
             it[Keys.QURAN_READING_MODE] = settings.quranReadingMode.key
             it[Keys.DAILY_RESET_MODE] = settings.dailyResetMode.key
+            it[Keys.FAJR_REMINDER_ENABLED] = settings.fajrReminderEnabled
+            it[Keys.FAJR_REMINDER_HOUR] = settings.fajrReminderHour.coerceIn(0, 23)
+            it[Keys.FAJR_REMINDER_MIN] = settings.fajrReminderMinute.coerceIn(0, 59)
+            it[Keys.ZUHR_REMINDER_ENABLED] = settings.zuhrReminderEnabled
+            it[Keys.ZUHR_REMINDER_HOUR] = settings.zuhrReminderHour.coerceIn(0, 23)
+            it[Keys.ZUHR_REMINDER_MIN] = settings.zuhrReminderMinute.coerceIn(0, 59)
+            it[Keys.ASR_REMINDER_ENABLED] = settings.asrReminderEnabled
+            it[Keys.ASR_REMINDER_HOUR] = settings.asrReminderHour.coerceIn(0, 23)
+            it[Keys.ASR_REMINDER_MIN] = settings.asrReminderMinute.coerceIn(0, 59)
+            it[Keys.MAGHRIB_REMINDER_ENABLED] = settings.maghribReminderEnabled
+            it[Keys.MAGHRIB_REMINDER_HOUR] = settings.maghribReminderHour.coerceIn(0, 23)
+            it[Keys.MAGHRIB_REMINDER_MIN] = settings.maghribReminderMinute.coerceIn(0, 59)
+            it[Keys.ISHA_REMINDER_ENABLED] = settings.ishaReminderEnabled
+            it[Keys.ISHA_REMINDER_HOUR] = settings.ishaReminderHour.coerceIn(0, 23)
+            it[Keys.ISHA_REMINDER_MIN] = settings.ishaReminderMinute.coerceIn(0, 59)
+            it[Keys.JUMA_REMINDER_ENABLED] = settings.jumaReminderEnabled
+            it[Keys.JUMA_REMINDER_HOUR] = settings.jumaReminderHour.coerceIn(0, 23)
+            it[Keys.JUMA_REMINDER_MIN] = settings.jumaReminderMinute.coerceIn(0, 59)
+            it[Keys.FREE_TASBIH_COUNT] = settings.freeTasbihCount.coerceAtLeast(0)
+            it[Keys.FREE_TASBIH_TARGET] = settings.freeTasbihTarget.coerceAtLeast(0)
+            it[Keys.FREE_TASBIH_DHIKR_INDEX] = settings.freeTasbihDhikrIndex.coerceAtLeast(0)
             if (!settings.arabicFontKey.startsWith(UPLOADED_PREFIX) && settings.arabicFontKey != "custom") {
                 it[Keys.ARABIC_FONT_KEY] = settings.arabicFontKey
             }

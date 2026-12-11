@@ -267,7 +267,7 @@ class Strings(
     }
     val quranSearchPlaceholder: String = when {
         isUrdu -> "عربی، اردو یا بنگلہ لفظ سے قرآن کی آیت اور تفسیر تلاش کریں..."
-        isEnglish -> "Search Quran Ayahs & Tafsir in Bangla, Arabic, or Urdu..."
+        isEnglish -> "Search Quran Ayahs & Tafsir in English, Arabic, Bangla, or Urdu..."
         else -> "বাংলা, আরবি বা উর্দু শব্দ দিয়ে কুরআনের আয়াত ও তাফসীর খুঁজুন..."
     }
     val quranSearchNoResults: String = when {
@@ -306,14 +306,24 @@ class Strings(
         else -> "ওয়াক্ত অনুযায়ী অজিফা রিমাইন্ডার"
     }
     val reminderSectionSub: String = when {
-        isUrdu -> "فجر، مغرب اور عشاء کے اوراد پڑھنے کی روزانہ یاد دہانی"
-        isEnglish -> "Optional daily reminders for Fajr, Maghrib & Isha Wazifas"
-        else -> "ফজর, মাগরিব ও এশার অজিফা পড়ার দৈনিক নোটিফিকেশন"
+        isUrdu -> "فجر، ظہر، عصر، مغرب، عشاء اور جمعہ کے وظائف کی یاد دہانی"
+        isEnglish -> "Optional daily reminders for all 5 prayers & weekly Jumu'ah Wazifas"
+        else -> "ফজর, যোহর, আসর, মাগরিব, এশা ও জুমার অজিফা পড়ার নোটিফিকেশন"
     }
     val reminderFajrTitle: String = when {
         isUrdu -> "فجر کے وظائف کا ریمائنڈر"
         isEnglish -> "Fajr Wazifa Reminder"
         else -> "ফজরের অজিফা রিমাইন্ডার"
+    }
+    val reminderZuhrTitle: String = when {
+        isUrdu -> "ظہر کے وظائف کا ریمائنڈر"
+        isEnglish -> "Zuhr Wazifa Reminder"
+        else -> "যোহরের অজিফা রিমাইন্ডার"
+    }
+    val reminderAsrTitle: String = when {
+        isUrdu -> "عصر کے وظائف کا ریمائنڈر"
+        isEnglish -> "Asr Wazifa Reminder"
+        else -> "আসরের অজিফা রিমাইন্ডার"
     }
     val reminderMaghribTitle: String = when {
         isUrdu -> "مغرب کے وظائف کا ریمائنڈر"
@@ -324,6 +334,11 @@ class Strings(
         isUrdu -> "عشاء کے وظائف کا ریمائنڈر"
         isEnglish -> "Isha Wazifa Reminder"
         else -> "এশার অজিফা রিমাইন্ডার"
+    }
+    val reminderJumaTitle: String = when {
+        isUrdu -> "جمعہ کے خاص اعمال (ہر جمعہ)"
+        isEnglish -> "Jumu'ah Special Amals (Fridays)"
+        else -> "জুমার বিশেষ আমল (প্রতি শুক্রবার)"
     }
     val reminderTimePrefix: String = when {
         isUrdu -> "وقت:"
@@ -340,10 +355,25 @@ class Strings(
         isEnglish -> "Daily Wazifa Reminders"
         else -> "দৈনিক অজিফা রিমাইন্ডার"
     }
+    val reminderNotificationChannelDesc: String = when {
+        isUrdu -> "پانچ وقت اور جمعہ کے وظائف کی یاد دہانی"
+        isEnglish -> "Waqt-based reminders for daily and Jumu'ah Wazifas"
+        else -> "প্রতিদিনের ও জুমার অজিফা পড়ার ওয়াক্তভিত্তিক রিমাইন্ডার"
+    }
     val reminderFajrNotifBody: String = when {
         isUrdu -> "فجر کے بابرکت اوراد و وظائف پڑھنے کا وقت ہو گیا ہے۔"
         isEnglish -> "It is time to recite your blessed Fajr Wazifas."
         else -> "ফজরের বরকতময় অজিফা ও দোয়া পাঠের সময় হয়েছে।"
+    }
+    val reminderZuhrNotifBody: String = when {
+        isUrdu -> "ظہر کے بابرکت اوراد و وظائف پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "It is time to recite your Zuhr Wazifas & Duas."
+        else -> "যোহরের বরকতময় অজিফা ও দোয়া পাঠের সময় হয়েছে।"
+    }
+    val reminderAsrNotifBody: String = when {
+        isUrdu -> "عصر کے اوراد، استغفار اور درود شریف پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "It is time to recite your Asr Wazifas & Durood Sharif."
+        else -> "আসরের অজিফা, ইস্তিগফার ও দরুদ শরীফ পাঠের সময় হয়েছে।"
     }
     val reminderMaghribNotifBody: String = when {
         isUrdu -> "مغرب کے اوراد و وظائف پڑھنے کا وقت ہو گیا ہے۔"
@@ -355,10 +385,100 @@ class Strings(
         isEnglish -> "It is time to recite your Isha Wazifas & Surah Al-Mulk."
         else -> "এশার অজিফা ও সূরা মুলক পাঠের সময় হয়েছে।"
     }
+    val reminderJumaNotifBody: String = when {
+        isUrdu -> "جمعہ مبارک! سورۃ الکہف، درود شریف اور جمعہ کے خاص اعمال پڑھنے کا وقت ہو گیا ہے۔"
+        isEnglish -> "Jumu'ah Mubarak! Time for Surah Al-Kahf, Durood Sharif & Friday Amals."
+        else -> "জুম্মা মোবারক! সূরা কাহফ, দরুদ শরীফ ও জুমার বিশেষ আমল পাঠের সময় হয়েছে।"
+    }
     val reminderPermissionDeniedMsg: String = when {
         isUrdu -> "ریمائنڈر کے لیے نوٹیفکیشن کی اجازت ضروری ہے"
         isEnglish -> "Notification permission is required to enable reminders"
         else -> "রিমাইন্ডার চালু করতে নোটিফিকেশন অনুমতি প্রয়োজন"
+    }
+    val khatamTitle: String = when {
+        isUrdu -> "ختمِ قرآن ٹریکر"
+        isEnglish -> "Quran Khatam Tracker"
+        else -> "কুরআন খতম ট্র্যাকার"
+    }
+    val khatamSubtitle: String = when {
+        isUrdu -> "مکمل ہونے والے پاروں پر نشان لگائیں"
+        isEnglish -> "Tap Paras to mark your 30-Para Khatam progress"
+        else -> "পড়া শেষ হওয়া পারাগুলোতে টিক দিন"
+    }
+    val khatamCompletedSuffix: String = when {
+        isUrdu -> "پارے مکمل"
+        isEnglish -> "Paras completed"
+        else -> "পারা সম্পন্ন"
+    }
+    val khatamResetBtn: String = when {
+        isUrdu -> "ختم ری سیٹ"
+        isEnglish -> "Reset Khatam"
+        else -> "খতম রিসেট"
+    }
+    val khatamCompleteMsg: String = when {
+        isUrdu -> "ماشاءاللہ! مکمل 30 پارے ختم ہو گئے!"
+        isEnglish -> "MashaAllah! All 30 Paras completed!"
+        else -> "মাশাআল্লাহ! ৩০ পারা খতম সম্পন্ন হয়েছে!"
+    }
+    val freeTasbihTitle: String = when {
+        isUrdu -> "تسبیح کاؤنٹر"
+        isEnglish -> "Free Tasbih Counter"
+        else -> "ফ্রি তাসবিহ কাউন্টার"
+    }
+    val freeTasbihSubtitle: String = when {
+        isUrdu -> "کسی بھی وقت ذکر و درود شمار کریں"
+        isEnglish -> "Count Dhikr & Durood anytime"
+        else -> "যেকোনো সময় জিকির ও দরুদ গণনা করুন"
+    }
+    val freeTasbihTapHint: String = when {
+        isUrdu -> "گننے کے لیے ٹیپ کریں"
+        isEnglish -> "Tap circle to count"
+        else -> "গণনা করতে ট্যাপ করুন"
+    }
+    val freeTasbihTargetLabel: String = when {
+        isUrdu -> "ہدف"
+        isEnglish -> "Target"
+        else -> "লক্ষ্যমাত্রা"
+    }
+    val freeTasbihUnlimited: String = when {
+        isUrdu -> "لامحدود"
+        isEnglish -> "Open"
+        else -> "অসীম"
+    }
+    val quranPrevParaBtn: String = when {
+        isUrdu -> "پچھلا پارہ"
+        isEnglish -> "Prev Para"
+        else -> "আগের পারা"
+    }
+    val quranNextParaBtn: String = when {
+        isUrdu -> "اگلا پارہ"
+        isEnglish -> "Next Para"
+        else -> "পরের পারা"
+    }
+    val quranPrevSurahBtn: String = when {
+        isUrdu -> "پچھلی سورت"
+        isEnglish -> "Prev Surah"
+        else -> "আগের সূরা"
+    }
+    val quranNextSurahBtn: String = when {
+        isUrdu -> "اگلی سورت"
+        isEnglish -> "Next Surah"
+        else -> "পরের সূরা"
+    }
+    val quranTranslationModeTag: String = when {
+        isUrdu -> "ترجمہ و تفسیر"
+        isEnglish -> "Translation"
+        else -> "অনুবাদ ও তাফসীর"
+    }
+    val settingsBackupAndUpdatesTitle: String = when {
+        isUrdu -> "بیک اپ اور اپ ڈیٹس"
+        isEnglish -> "Backup & Updates"
+        else -> "ব্যাকআপ ও আপডেট"
+    }
+    val settingsBackupAndUpdatesSub: String = when {
+        isUrdu -> "مکمل ڈیٹا بیک اپ، ری اسٹور اور نیا ورژن چیک کریں"
+        isEnglish -> "Full backup, restore & check for new app versions"
+        else -> "সম্পূর্ণ ব্যাকআপ, রিস্টোর ও নতুন ভার্সন চেক করুন"
     }
     val shajraLangSelectorLabel: String = when {
         isUrdu -> "شجرۂ عالیہ قادریہ کی زبان (الگ انتخاب)"
@@ -405,6 +525,12 @@ class Strings(
         isEnglish -> "OLED Glass"
         else -> "ওএলইডি গ্লাস"
     }
+    val quranNotAvailableBadge: String = when {
+        isUrdu -> "دستیاب نہیں"
+        isEnglish -> "Not Available"
+        else -> "পাওয়া যায়নি"
+    }
+    val quranTafsirNotAvailableBadge: String = "$quranTafsirTitle • $quranNotAvailableBadge"
 }
 
 object AppStrings {

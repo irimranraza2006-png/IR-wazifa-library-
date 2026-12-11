@@ -995,14 +995,15 @@ fun QuranReaderScreen(
                                         )
                                     }
                                 }
-                            } else if (tafsirLang == AppLanguage.BANGLA && activeVerse.juzNumber > 30) {
+                            } else {
                                 Surface(
                                     shape = CircleShape,
                                     color = colors.mutedText.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, colors.glassBorder)
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier.testTag("sheet_tafsir_unavailable_badge")
                                 ) {
                                     Text(
-                                        text = "${strings.quranReadTafsirBtn} • ${strings.quranComingSoonBadge}",
+                                        text = strings.quranTafsirNotAvailableBadge,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.mutedText,
                                         fontWeight = FontWeight.Medium,

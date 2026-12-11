@@ -254,14 +254,14 @@ class ShajrahRepository(
         dao.deleteBookmark(id)
     }
 
-    suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
+    suspend fun exportBackupJson(quranState: JSONObject? = null): String = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
         val customs = dao.getAllCustomAmalsOnce()
         val progress = dao.getAllProgressOnce()
         val bookmarks = dao.getAllBookmarksOnce()
 
         val root = JSONObject().apply {
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
             put("settings", JSONObject().apply {
                 put("themeMode", settings.themeMode.key)
@@ -287,7 +287,31 @@ class ShajrahRepository(
                 put("tapToTranslateQuran", settings.tapToTranslateQuran)
                 put("quranReadingMode", settings.quranReadingMode.key)
                 put("dailyResetMode", settings.dailyResetMode.key)
+                put("fajrReminderEnabled", settings.fajrReminderEnabled)
+                put("fajrReminderHour", settings.fajrReminderHour)
+                put("fajrReminderMinute", settings.fajrReminderMinute)
+                put("zuhrReminderEnabled", settings.zuhrReminderEnabled)
+                put("zuhrReminderHour", settings.zuhrReminderHour)
+                put("zuhrReminderMinute", settings.zuhrReminderMinute)
+                put("asrReminderEnabled", settings.asrReminderEnabled)
+                put("asrReminderHour", settings.asrReminderHour)
+                put("asrReminderMinute", settings.asrReminderMinute)
+                put("maghribReminderEnabled", settings.maghribReminderEnabled)
+                put("maghribReminderHour", settings.maghribReminderHour)
+                put("maghribReminderMinute", settings.maghribReminderMinute)
+                put("ishaReminderEnabled", settings.ishaReminderEnabled)
+                put("ishaReminderHour", settings.ishaReminderHour)
+                put("ishaReminderMinute", settings.ishaReminderMinute)
+                put("jumaReminderEnabled", settings.jumaReminderEnabled)
+                put("jumaReminderHour", settings.jumaReminderHour)
+                put("jumaReminderMinute", settings.jumaReminderMinute)
+                put("freeTasbihCount", settings.freeTasbihCount)
+                put("freeTasbihTarget", settings.freeTasbihTarget)
+                put("freeTasbihDhikrIndex", settings.freeTasbihDhikrIndex)
             })
+            if (quranState != null) {
+                put("quranState", quranState)
+            }
             put("customAmals", JSONArray().apply {
                 customs.forEach { c ->
                     put(JSONObject().apply {
@@ -320,9 +344,13 @@ class ShajrahRepository(
         root.toString(2)
     }
 
-    suspend fun importBackupJson(rawJson: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun importBackupJson(
+        rawJson: String,
+        onRestoreQuranState: (suspend (JSONObject) -> Unit)? = null
+    ): Result<AppSettings?> = withContext(Dispatchers.IO) {
         runCatching {
             val root = JSONObject(rawJson)
+            var restoredSettings: AppSettings? = null
             if (root.has("settings")) {
                 val s = root.getJSONObject("settings")
                 val restoredLang = AppLanguage.fromCode(s.optString("language", "bn"))
@@ -348,10 +376,35 @@ class ShajrahRepository(
                     hapticEnabled = s.optBoolean("hapticEnabled", true),
                     keepScreenAwake = s.optBoolean("keepScreenAwake", true),
                     tapToTranslateQuran = s.optBoolean("tapToTranslateQuran", false),
-                    quranReadingMode = QuranReadingMode.fromKey(s.optString("quranReadingMode", "page_slide")),
-                    dailyResetMode = DailyResetMode.fromKey(s.optString("dailyResetMode", "midnight"))
+                    quranReadingMode = QuranReadingMode.fromKey(s.optString("quranReadingMode", "slide")),
+                    dailyResetMode = DailyResetMode.fromKey(s.optString("dailyResetMode", "midnight")),
+                    fajrReminderEnabled = s.optBoolean("fajrReminderEnabled", false),
+                    fajrReminderHour = s.optInt("fajrReminderHour", 5).coerceIn(0, 23),
+                    fajrReminderMinute = s.optInt("fajrReminderMinute", 30).coerceIn(0, 59),
+                    zuhrReminderEnabled = s.optBoolean("zuhrReminderEnabled", false),
+                    zuhrReminderHour = s.optInt("zuhrReminderHour", 13).coerceIn(0, 23),
+                    zuhrReminderMinute = s.optInt("zuhrReminderMinute", 30).coerceIn(0, 59),
+                    asrReminderEnabled = s.optBoolean("asrReminderEnabled", false),
+                    asrReminderHour = s.optInt("asrReminderHour", 17).coerceIn(0, 23),
+                    asrReminderMinute = s.optInt("asrReminderMinute", 0).coerceIn(0, 59),
+                    maghribReminderEnabled = s.optBoolean("maghribReminderEnabled", false),
+                    maghribReminderHour = s.optInt("maghribReminderHour", 18).coerceIn(0, 23),
+                    maghribReminderMinute = s.optInt("maghribReminderMinute", 15).coerceIn(0, 59),
+                    ishaReminderEnabled = s.optBoolean("ishaReminderEnabled", false),
+                    ishaReminderHour = s.optInt("ishaReminderHour", 20).coerceIn(0, 23),
+                    ishaReminderMinute = s.optInt("ishaReminderMinute", 30).coerceIn(0, 59),
+                    jumaReminderEnabled = s.optBoolean("jumaReminderEnabled", false),
+                    jumaReminderHour = s.optInt("jumaReminderHour", 10).coerceIn(0, 23),
+                    jumaReminderMinute = s.optInt("jumaReminderMinute", 0).coerceIn(0, 59),
+                    freeTasbihCount = s.optInt("freeTasbihCount", 0).coerceAtLeast(0),
+                    freeTasbihTarget = s.optInt("freeTasbihTarget", 33).coerceAtLeast(0),
+                    freeTasbihDhikrIndex = s.optInt("freeTasbihDhikrIndex", 0).coerceAtLeast(0)
                 )
                 settingsStore.applyRestoredSettings(restored)
+                restoredSettings = restored
+            }
+            if (root.has("quranState") && onRestoreQuranState != null) {
+                root.optJSONObject("quranState")?.let { onRestoreQuranState(it) }
             }
             if (root.has("customAmals")) {
                 dao.clearCustomAmals()
@@ -395,6 +448,7 @@ class ShajrahRepository(
                     dao.upsertBookmark(BookmarkEntity(amalId = arr.getString(i)))
                 }
             }
+            restoredSettings
         }
     }
 

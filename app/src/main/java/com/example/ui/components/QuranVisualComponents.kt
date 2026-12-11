@@ -44,7 +44,10 @@ private val BANGLA_RUN_REGEX =
     Regex("""[\u0980-\u09FF]+(?:\s+[\u0980-\u09FF]+)*""")
 private val URDU_MARKER_CHARS = setOf('ے', 'پ', 'ٹ', 'ڈ', 'ڑ', 'ں', 'ہ', 'ک', 'گ', 'چ', 'ژ', 'ھ', '۔')
 private val AYAH_END_GLYPH_REGEX = Regex("""\s*\u06DD([\u0660-\u0669\u06F0-\u06F90-9]*)\s*""")
-private val STRAY_CONTROL_REGEX = Regex("""[\uFEFF\u200E\u200F\u202A-\u202E\u2066-\u2069]""")
+private val STRAY_CONTROL_REGEX = Regex("""[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]""")
+private val QURAN_PUA_REGEX = Regex("""[\uE000-\uF8FF]""")
+private val QURAN_ALT_SPACE_REGEX = Regex("""[\u00A0\u2002\u2003]""")
+private val SPACE_BEFORE_ARABIC_MARK_REGEX = Regex("""\s+([\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED])""")
 private val EMPTY_BRACKET_REGEX = Regex("""\(\s*\)|\[\s*]|\{\s*\}""")
 
 private val STRAY_SYMBOLS_REGEX = Regex("""[{}«»﴿﴾*#]+""")
@@ -54,16 +57,25 @@ private val EXTRA_PAREN_SPACE_CLOSE = Regex("""\s+\)""")
 private val REFERENCE_PAREN_REGEX = Regex("""\(\s*(সূত্র|حوالہ|Ref|Source)\s*[:：]\s*([^)]+)\)""", RegexOption.IGNORE_CASE)
 private val INLINE_NUMBER_SPLIT_REGEX = Regex("""(?<!\n)\s+(?=(?:[০-৯0-9]{1,2}[.)]|•)\s+)""")
 
-/**
- * Sanitizes Quranic Arabic text so custom fonts never produce tofu/CJK fallback glyphs
- * or colliding control marks.
- */
-fun sanitizeQuranicArabicText(text: String): String {
+private fun sanitizeQuranicSegment(text: String): String {
     if (text.isEmpty()) return ""
     return text
         .replace(STRAY_CONTROL_REGEX, "")
-        .replace("\u06DD", "")
+        .replace(QURAN_PUA_REGEX, "")
+        .replace('\uFE8E', '\u0627')
+        .replace(QURAN_ALT_SPACE_REGEX, " ")
+        .replace(SPACE_BEFORE_ARABIC_MARK_REGEX, "$1")
         .replace(Regex("""[ \t]{2,}"""), " ")
+}
+
+/**
+ * Sanitizes Quranic Arabic text so custom fonts never produce tofu/CJK fallback glyphs,
+ * isolated dotted circles before waqf marks, or colliding control characters.
+ */
+fun sanitizeQuranicArabicText(text: String): String {
+    if (text.isEmpty()) return ""
+    return sanitizeQuranicSegment(text)
+        .replace("\u06DD", "")
         .trim()
 }
 
@@ -330,8 +342,7 @@ fun QuranicArabicText(
         val annotated = buildAnnotatedString {
             var cursor = 0
             for (m in AYAH_END_GLYPH_REGEX.findAll(arabicText)) {
-                val segment = arabicText.substring(cursor, m.range.first)
-                    .replace(STRAY_CONTROL_REGEX, "")
+                val segment = sanitizeQuranicSegment(arabicText.substring(cursor, m.range.first))
                 append(segment)
                 val rawDigits = m.groupValues[1].trim()
                 val displayDigits = if (rawDigits.isNotBlank()) rawDigits else toArabicIndicDigits(autoCounter)
@@ -344,7 +355,7 @@ fun QuranicArabicText(
                 cursor = m.range.last + 1
             }
             if (cursor < arabicText.length) {
-                append(arabicText.substring(cursor).replace(STRAY_CONTROL_REGEX, ""))
+                append(sanitizeQuranicSegment(arabicText.substring(cursor)))
             }
         }
         annotated to markers

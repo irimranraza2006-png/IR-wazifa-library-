@@ -58,6 +58,7 @@ import com.example.data.model.AppUpdateInfo
 import com.example.data.model.QuranReaderRequest
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.FloatingGlassNavBar
+import com.example.ui.components.FreeTasbihSheet
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.TasbihCounterSheet
@@ -108,6 +109,7 @@ fun ShajrahApp(
     val shouldKeepAwake = uiState.settings.keepScreenAwake ||
         uiState.focusSurahAmalId != null ||
         uiState.activeCounterAmalId != null ||
+        uiState.showFreeTasbih ||
         uiState.activeQuranRequest != null ||
         uiState.showShajraScreen
     DisposableEffect(view, shouldKeepAwake) {
@@ -184,7 +186,17 @@ fun ShajrahApp(
                                     request = target.request,
                                     chapters = uiState.quran.chapters,
                                     juzList = uiState.quran.juzList,
+                                    bookmarks = uiState.quran.bookmarks,
                                     onLoadBundle = viewModel::loadQuranTranslationBundle,
+                                    onSaveLastRead = viewModel::saveQuranLastRead,
+                                    onToggleBookmark = viewModel::toggleQuranBookmark,
+                                    onNavigateTarget = { navMode, navTargetId ->
+                                        if (navMode == "surah") {
+                                            viewModel.openQuranSurah(navTargetId, withTranslation = true)
+                                        } else {
+                                            viewModel.openQuranJuz(navTargetId, withTranslation = true)
+                                        }
+                                    },
                                     onStepArabicSize = viewModel::stepArabicFontSize,
                                     onClose = viewModel::closeQuranReader
                                 )
@@ -247,6 +259,7 @@ fun ShajrahApp(
                                         uiState = uiState,
                                         onOpenProfile = { id -> viewModel.openProfile(id) },
                                         onOpenShajra = viewModel::openShajra,
+                                        onOpenFreeTasbih = viewModel::openFreeTasbih,
                                         onResumeQuran = viewModel::openQuranLastRead
                                     )
                                 }
@@ -257,9 +270,10 @@ fun ShajrahApp(
                                         onOpenJuz = { juz, withTr -> viewModel.openQuranJuz(juz, withTr) },
                                         onOpenSurah = { surahId, withTr -> viewModel.openQuranSurah(surahId, withTr) },
                                         onOpenLastRead = viewModel::openQuranLastRead,
+                                        onToggleKhatamPara = viewModel::toggleKhatamPara,
+                                        onResetKhatam = viewModel::resetKhatamProgress,
                                         onSearchQuran = viewModel::searchQuran,
-                                        onOpenSearchResult = viewModel::openQuranSearchResult,
-                                        onSyncTranslations = viewModel::syncQuranTranslationsNow
+                                        onOpenSearchResult = viewModel::openQuranSearchResult
                                     )
                                 }
 
@@ -317,7 +331,6 @@ fun ShajrahApp(
                                         onResetTodayProgress = viewModel::resetTodayProgress,
                                         onExportBackup = viewModel::exportBackupToUri,
                                         onImportBackup = viewModel::importBackupFromUri,
-                                        onSyncQuranContent = viewModel::syncQuranTranslationsNow,
                                         onCheckUpdates = viewModel::checkForUpdatesManually
                                     )
                                 }
@@ -355,6 +368,17 @@ fun ShajrahApp(
                             viewModel.updateAmalCounter(amal.id, count, target)
                         },
                         onDismiss = viewModel::closeCounter
+                    )
+                }
+
+                // Standalone Free Tasbih Counter Bottom Sheet
+                if (uiState.showFreeTasbih) {
+                    FreeTasbihSheet(
+                        count = uiState.settings.freeTasbihCount,
+                        target = uiState.settings.freeTasbihTarget,
+                        dhikrIndex = uiState.settings.freeTasbihDhikrIndex,
+                        onUpdateState = viewModel::updateFreeTasbih,
+                        onDismiss = viewModel::closeFreeTasbih
                     )
                 }
 

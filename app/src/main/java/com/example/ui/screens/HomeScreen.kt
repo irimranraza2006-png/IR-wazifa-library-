@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Icon
@@ -93,6 +94,7 @@ fun HomeScreen(
     uiState: ShajrahUiState,
     onOpenProfile: (String) -> Unit,
     onOpenShajra: () -> Unit,
+    onOpenFreeTasbih: () -> Unit = {},
     onResumeQuran: (QuranLastRead) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -245,8 +247,13 @@ fun HomeScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                val resumeSubtitle = if (lastRead.withTranslation && lastRead.pageNumber <= 0) {
+                                    "$title • ${strings.quranTranslationModeTag} • ${strings.ayahLabel} ${formatDigits(lastRead.ayahNumber, language)}"
+                                } else {
+                                    "$title • ${strings.quranPagePrefix} ${formatDigits(lastRead.pageNumber, language)}"
+                                }
                                 IslamicRichText(
-                                    text = "$title • ${strings.quranPagePrefix} ${formatDigits(lastRead.pageNumber, language)}",
+                                    text = resumeSubtitle,
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = colors.titleText,
                                     maxLines = 1,
@@ -307,6 +314,76 @@ fun HomeScreen(
                         isActiveWaqt = fridayNow,
                         onClick = { onOpenProfile(jumaProfile.id) }
                     )
+                }
+            }
+
+            // Standalone Free Tasbih Quick Card
+            item(key = "home_free_tasbih_card") {
+                val tasbihCount = uiState.settings.freeTasbihCount
+                val tasbihTarget = uiState.settings.freeTasbihTarget
+                val counterBadge = if (tasbihTarget > 0) {
+                    "${formatDigits(tasbihCount, language)} / ${formatDigits(tasbihTarget, language)}"
+                } else {
+                    formatDigits(tasbihCount, language)
+                }
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_free_tasbih_card"),
+                    cornerRadius = 18.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.30f),
+                    onClick = onOpenFreeTasbih,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = strings.freeTasbihTitle,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.freeTasbihTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.freeTasbihSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+                        ) {
+                            Text(
+                                text = counterBadge,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
 

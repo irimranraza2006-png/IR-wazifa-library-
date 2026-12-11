@@ -12,7 +12,9 @@ import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.SettingsStore
+import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.i18n.AppStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -42,47 +44,55 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             val hour = intent.getIntExtra(WazifaReminderScheduler.EXTRA_HOUR, 5)
             val minute = intent.getIntExtra(WazifaReminderScheduler.EXTRA_MINUTE, 30)
 
-            showReminderNotification(context, waqtId)
-            WazifaReminderScheduler.scheduleDailyAlarm(
-                context = context,
-                waqtId = waqtId,
-                hour = hour,
-                minute = minute
-            )
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val appContext = context.applicationContext
+                    val language = runCatching {
+                        SettingsStore(appContext).settingsFlow.first().language
+                    }.getOrDefault(AppLanguage.BANGLA)
+
+                    showReminderNotification(appContext, waqtId, language)
+                    WazifaReminderScheduler.scheduleWaqtAlarm(
+                        context = appContext,
+                        waqtId = waqtId,
+                        hour = hour,
+                        minute = minute
+                    )
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
     }
 
-    private fun showReminderNotification(context: Context, waqtId: String) {
+    private fun showReminderNotification(
+        context: Context,
+        waqtId: String,
+        language: AppLanguage
+    ) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val strings = AppStrings.forLanguage(language)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 WazifaReminderScheduler.CHANNEL_ID,
-                "দৈনিক অজিফা রিমাইন্ডার",
+                strings.reminderNotificationChannelName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "ফজর, মাগরিব ও এশার অজিফা এবং শাজরাহ শরীফ পাঠের রিমাইন্ডার"
+                description = strings.reminderNotificationChannelDesc
             }
             notificationManager.createNotificationChannel(channel)
         }
 
         val (title, body, notificationId) = when (waqtId) {
-            "maghrib" -> Triple(
-                "মাগরিবের অজিফার সময় হয়েছে",
-                "মাগরিবের নামাজের পরের অজিফা ও দরূদ শরীফ পাঠ করার কথা স্মরণ করুন।",
-                2002
-            )
-            "isha" -> Triple(
-                "এশার অজিফার সময় হয়েছে",
-                "ঘুমানোর পূর্বে এশার অজিফা ও সূরা মুলক তিলাওয়াত করার কথা স্মরণ করুন।",
-                2003
-            )
-            else -> Triple(
-                "ফজরের অজিফার সময় হয়েছে",
-                "ফজরের নামাজের পরের অজিফা ও শাজরাহ শরীফ পাঠ করার কথা স্মরণ করুন।",
-                2001
-            )
+            "zuhr" -> Triple(strings.reminderZuhrTitle, strings.reminderZuhrNotifBody, 2004)
+            "asr" -> Triple(strings.reminderAsrTitle, strings.reminderAsrNotifBody, 2005)
+            "maghrib" -> Triple(strings.reminderMaghribTitle, strings.reminderMaghribNotifBody, 2002)
+            "isha" -> Triple(strings.reminderIshaTitle, strings.reminderIshaNotifBody, 2003)
+            "juma" -> Triple(strings.reminderJumaTitle, strings.reminderJumaNotifBody, 2006)
+            else -> Triple(strings.reminderFajrTitle, strings.reminderFajrNotifBody, 2001)
         }
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -130,6 +140,20 @@ object WazifaReminderScheduler {
         )
         updateSingleReminder(
             context = context,
+            waqtId = "zuhr",
+            enabled = settings.zuhrReminderEnabled,
+            hour = settings.zuhrReminderHour,
+            minute = settings.zuhrReminderMinute
+        )
+        updateSingleReminder(
+            context = context,
+            waqtId = "asr",
+            enabled = settings.asrReminderEnabled,
+            hour = settings.asrReminderHour,
+            minute = settings.asrReminderMinute
+        )
+        updateSingleReminder(
+            context = context,
             waqtId = "maghrib",
             enabled = settings.maghribReminderEnabled,
             hour = settings.maghribReminderHour,
@@ -142,6 +166,13 @@ object WazifaReminderScheduler {
             hour = settings.ishaReminderHour,
             minute = settings.ishaReminderMinute
         )
+        updateSingleReminder(
+            context = context,
+            waqtId = "juma",
+            enabled = settings.jumaReminderEnabled,
+            hour = settings.jumaReminderHour,
+            minute = settings.jumaReminderMinute
+        )
     }
 
     private fun updateSingleReminder(
@@ -152,13 +183,13 @@ object WazifaReminderScheduler {
         minute: Int
     ) {
         if (enabled) {
-            scheduleDailyAlarm(context, waqtId, hour, minute)
+            scheduleWaqtAlarm(context, waqtId, hour, minute)
         } else {
             cancelAlarm(context, waqtId)
         }
     }
 
-    fun scheduleDailyAlarm(
+    fun scheduleWaqtAlarm(
         context: Context,
         waqtId: String,
         hour: Int,
@@ -173,7 +204,14 @@ object WazifaReminderScheduler {
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (!after(now)) {
+            if (waqtId == "juma") {
+                val daysUntilFriday =
+                    (Calendar.FRIDAY - get(Calendar.DAY_OF_WEEK) + 7) % 7
+                add(Calendar.DAY_OF_YEAR, daysUntilFriday)
+                if (!after(now)) {
+                    add(Calendar.DAY_OF_YEAR, 7)
+                }
+            } else if (!after(now)) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
@@ -208,6 +246,9 @@ object WazifaReminderScheduler {
         val requestCode = when (waqtId) {
             "maghrib" -> 1002
             "isha" -> 1003
+            "zuhr" -> 1004
+            "asr" -> 1005
+            "juma" -> 1006
             else -> 1001
         }
         val intent = Intent(context, WazifaReminderReceiver::class.java).apply {

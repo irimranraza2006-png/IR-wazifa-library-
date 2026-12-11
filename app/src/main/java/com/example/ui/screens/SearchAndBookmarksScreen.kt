@@ -392,8 +392,13 @@ fun SearchAndBookmarksScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
+                                        val bmSubtitle = if (bm.withTranslation && bm.pageNumber <= 0) {
+                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranTranslationModeTag} • ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                        } else {
+                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                        }
                                         Text(
-                                            text = "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}",
+                                            text = bmSubtitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.mutedText
                                         )

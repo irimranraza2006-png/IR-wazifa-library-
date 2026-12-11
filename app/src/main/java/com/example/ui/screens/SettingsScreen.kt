@@ -35,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -162,7 +161,6 @@ fun SettingsScreen(
     onResetTodayProgress: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
-    onSyncQuranContent: () -> Unit,
     onCheckUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -838,23 +836,6 @@ fun SettingsScreen(
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
                     CompactSliderRow(
-                        label = strings.cardSizeScaleLabel,
-                        valueText = "${formatDigits((settings.cardSizeScale * 100).roundToInt(), lang)}%",
-                        value = settings.cardSizeScale,
-                        valueRange = 0.80f..1.30f,
-                        onValueChange = onSetCardSizeScale
-                    )
-                    CompactSliderRow(
-                        label = strings.textBoxSizeScaleLabel,
-                        valueText = "${formatDigits((settings.textBoxSizeScale * 100).roundToInt(), lang)}%",
-                        value = settings.textBoxSizeScale,
-                        valueRange = 0.80f..1.35f,
-                        onValueChange = onSetTextBoxSizeScale
-                    )
-
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
-
-                    CompactSliderRow(
                         label = strings.arabicSizeLabel,
                         valueText = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp",
                         value = settings.arabicFontSizeSp,
@@ -1058,13 +1039,25 @@ fun SettingsScreen(
                 }
             }
 
-            // 4.5 Waqt-based Daily Wazifa Reminder Notifications
+            // 4.5 Waqt-based Daily & Jumu'ah Wazifa Reminder Notifications
             item(key = "section_waqt_reminders") {
-                val activeCount = listOf(
-                    settings.fajrReminderEnabled,
-                    settings.maghribReminderEnabled,
-                    settings.ishaReminderEnabled
-                ).count { it }
+                data class ReminderConfig(
+                    val waqtId: String,
+                    val title: String,
+                    val subtitle: String,
+                    val enabled: Boolean,
+                    val hour: Int,
+                    val minute: Int
+                )
+                val reminders = listOf(
+                    ReminderConfig("fajr", strings.reminderFajrTitle, strings.reminderFajrNotifBody, settings.fajrReminderEnabled, settings.fajrReminderHour, settings.fajrReminderMinute),
+                    ReminderConfig("zuhr", strings.reminderZuhrTitle, strings.reminderZuhrNotifBody, settings.zuhrReminderEnabled, settings.zuhrReminderHour, settings.zuhrReminderMinute),
+                    ReminderConfig("asr", strings.reminderAsrTitle, strings.reminderAsrNotifBody, settings.asrReminderEnabled, settings.asrReminderHour, settings.asrReminderMinute),
+                    ReminderConfig("maghrib", strings.reminderMaghribTitle, strings.reminderMaghribNotifBody, settings.maghribReminderEnabled, settings.maghribReminderHour, settings.maghribReminderMinute),
+                    ReminderConfig("isha", strings.reminderIshaTitle, strings.reminderIshaNotifBody, settings.ishaReminderEnabled, settings.ishaReminderHour, settings.ishaReminderMinute),
+                    ReminderConfig("juma", strings.reminderJumaTitle, strings.reminderJumaNotifBody, settings.jumaReminderEnabled, settings.jumaReminderHour, settings.jumaReminderMinute)
+                )
+                val activeCount = reminders.count { it.enabled }
 
                 CompactAccordionCard(
                     title = strings.reminderSectionTitle,
@@ -1080,116 +1073,51 @@ fun SettingsScreen(
                     },
                     testTag = "settings_reminders_accordion"
                 ) {
-                    WaqtReminderRow(
-                        waqtId = "fajr",
-                        title = strings.reminderFajrTitle,
-                        subtitle = strings.reminderFajrNotifBody,
-                        enabled = settings.fajrReminderEnabled,
-                        hour = settings.fajrReminderHour,
-                        minute = settings.fajrReminderMinute,
-                        lang = lang,
-                        changeTimeLabel = strings.reminderChangeTimeBtn,
-                        onToggleEnabled = { nextEnabled ->
-                            if (nextEnabled) {
-                                requestNotificationPermissionAndRun {
-                                    onSetWaqtReminder("fajr", true, settings.fajrReminderHour, settings.fajrReminderMinute)
-                                }
-                            } else {
-                                onSetWaqtReminder("fajr", false, settings.fajrReminderHour, settings.fajrReminderMinute)
-                            }
-                        },
-                        onPickTime = {
-                            TimePickerDialog(
-                                context,
-                                { _, pickedHour, pickedMinute ->
-                                    requestNotificationPermissionAndRun {
-                                        onSetWaqtReminder("fajr", true, pickedHour, pickedMinute)
-                                    }
-                                },
-                                settings.fajrReminderHour,
-                                settings.fajrReminderMinute,
-                                false
-                            ).show()
+                    reminders.forEachIndexed { idx, item ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
                         }
-                    )
-
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
-
-                    WaqtReminderRow(
-                        waqtId = "maghrib",
-                        title = strings.reminderMaghribTitle,
-                        subtitle = strings.reminderMaghribNotifBody,
-                        enabled = settings.maghribReminderEnabled,
-                        hour = settings.maghribReminderHour,
-                        minute = settings.maghribReminderMinute,
-                        lang = lang,
-                        changeTimeLabel = strings.reminderChangeTimeBtn,
-                        onToggleEnabled = { nextEnabled ->
-                            if (nextEnabled) {
-                                requestNotificationPermissionAndRun {
-                                    onSetWaqtReminder("maghrib", true, settings.maghribReminderHour, settings.maghribReminderMinute)
-                                }
-                            } else {
-                                onSetWaqtReminder("maghrib", false, settings.maghribReminderHour, settings.maghribReminderMinute)
-                            }
-                        },
-                        onPickTime = {
-                            TimePickerDialog(
-                                context,
-                                { _, pickedHour, pickedMinute ->
+                        WaqtReminderRow(
+                            waqtId = item.waqtId,
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            enabled = item.enabled,
+                            hour = item.hour,
+                            minute = item.minute,
+                            lang = lang,
+                            changeTimeLabel = strings.reminderChangeTimeBtn,
+                            onToggleEnabled = { nextEnabled ->
+                                if (nextEnabled) {
                                     requestNotificationPermissionAndRun {
-                                        onSetWaqtReminder("maghrib", true, pickedHour, pickedMinute)
+                                        onSetWaqtReminder(item.waqtId, true, item.hour, item.minute)
                                     }
-                                },
-                                settings.maghribReminderHour,
-                                settings.maghribReminderMinute,
-                                false
-                            ).show()
-                        }
-                    )
-
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
-
-                    WaqtReminderRow(
-                        waqtId = "isha",
-                        title = strings.reminderIshaTitle,
-                        subtitle = strings.reminderIshaNotifBody,
-                        enabled = settings.ishaReminderEnabled,
-                        hour = settings.ishaReminderHour,
-                        minute = settings.ishaReminderMinute,
-                        lang = lang,
-                        changeTimeLabel = strings.reminderChangeTimeBtn,
-                        onToggleEnabled = { nextEnabled ->
-                            if (nextEnabled) {
-                                requestNotificationPermissionAndRun {
-                                    onSetWaqtReminder("isha", true, settings.ishaReminderHour, settings.ishaReminderMinute)
+                                } else {
+                                    onSetWaqtReminder(item.waqtId, false, item.hour, item.minute)
                                 }
-                            } else {
-                                onSetWaqtReminder("isha", false, settings.ishaReminderHour, settings.ishaReminderMinute)
+                            },
+                            onPickTime = {
+                                TimePickerDialog(
+                                    context,
+                                    { _, pickedHour, pickedMinute ->
+                                        requestNotificationPermissionAndRun {
+                                            onSetWaqtReminder(item.waqtId, true, pickedHour, pickedMinute)
+                                        }
+                                    },
+                                    item.hour,
+                                    item.minute,
+                                    false
+                                ).show()
                             }
-                        },
-                        onPickTime = {
-                            TimePickerDialog(
-                                context,
-                                { _, pickedHour, pickedMinute ->
-                                    requestNotificationPermissionAndRun {
-                                        onSetWaqtReminder("isha", true, pickedHour, pickedMinute)
-                                    }
-                                },
-                                settings.ishaReminderHour,
-                                settings.ishaReminderMinute,
-                                false
-                            ).show()
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
-            // 5. Data, Sync & App Updates (Collapsible)
+            // 5. Full Backup & App Updates (Collapsible)
             item(key = "section_data_sync_updates") {
                 CompactAccordionCard(
-                    title = strings.settingsDataSyncTitle,
-                    subtitle = strings.settingsDataSyncSub,
+                    title = strings.settingsBackupAndUpdatesTitle,
+                    subtitle = strings.settingsBackupAndUpdatesSub,
                     icon = Icons.Filled.SettingsBackupRestore,
                     expanded = expandedSection == "data",
                     onToggle = {
@@ -1247,50 +1175,29 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    GlassPillButton(
+                        onClick = onCheckUpdates,
+                        selected = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("check_updates_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
                     ) {
-                        GlassPillButton(
-                            onClick = onSyncQuranContent,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sync_quran_content_btn"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CloudSync,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = strings.quranSyncTranslationsBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.titleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        GlassPillButton(
-                            onClick = onCheckUpdates,
-                            selected = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("check_updates_btn"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SystemUpdate,
                                 contentDescription = null,
                                 tint = colors.primaryAccent,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = strings.checkUpdatesBtn,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
