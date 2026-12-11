@@ -104,7 +104,9 @@ class SettingsStore(private val context: Context) {
         }
         // Main interface language controls the entire app (UI, Quran translation, Shan-e-Nuzul, Tafsir, Wazifa)
         val uiLang = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
-        val tafsirLang = if (uiLang == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        val tafsirLang = AppLanguage.fromCode(prefs[Keys.TAFSIR_LANGUAGE])
+            .let { if (it == AppLanguage.ENGLISH) AppLanguage.BANGLA else it }
+            .let { if (uiLang == AppLanguage.URDU) AppLanguage.URDU else if (uiLang == AppLanguage.BANGLA) AppLanguage.BANGLA else it }
         // Only Shajrah-e-Aaliya has its own independent language option
         val shajraLang = (prefs[Keys.SHAJRA_LANGUAGE] ?: prefs[Keys.WAZIFA_LANGUAGE])
             ?.let { AppLanguage.fromCode(it) } ?: uiLang
@@ -171,7 +173,7 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun updateLanguage(language: AppLanguage) {
-        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else AppLanguage.BANGLA
+        val tafsirNorm = if (language == AppLanguage.URDU) AppLanguage.URDU else if (language == AppLanguage.BANGLA) AppLanguage.BANGLA else AppLanguage.BANGLA
         context.shajrahDataStore.edit {
             it[Keys.LANGUAGE] = language.code
             it[Keys.QURAN_LANGUAGE] = language.code
