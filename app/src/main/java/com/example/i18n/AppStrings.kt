@@ -763,6 +763,16 @@ class Strings(
         isEnglish -> "Online AI could not connect"
         else -> "অনলাইন এআই-এর সাথে সংযোগ ব্যর্থ হয়েছে"
     }
+    val ruhaniReadInQuranPrefix: String = when {
+        isUrdu -> "قرآن میں پڑھیں:"
+        isEnglish -> "Read in Quran:"
+        else -> "কুরআনে পড়ুন:"
+    }
+    val quranFocusedAyahBannerHint: String = when {
+        isUrdu -> "ترجمہ و تفسیر کے لیے ٹیپ کریں"
+        isEnglish -> "Tap for translation & Tafsir"
+        else -> "ট্যাপ করে অনুবাদ ও তাফসীর দেখুন"
+    }
 }
 
 object AppStrings {

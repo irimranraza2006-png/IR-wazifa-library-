@@ -203,8 +203,15 @@ fun QuranReaderScreen(
         }
     }
 
-    val initialPageIndex = remember(pages, request.initialPage) {
-        val targetPage = request.initialPage
+    val focusedVerse = remember(verses, request.initialSurah, request.initialAyah) {
+        val targetAyah = request.initialAyah ?: return@remember null
+        val targetSurah = request.initialSurah ?: request.targetId
+        verses.firstOrNull { it.surahNumber == targetSurah && it.ayahNumber == targetAyah }
+            ?: verses.firstOrNull { it.ayahNumber == targetAyah }
+    }
+
+    val initialPageIndex = remember(pages, request.initialPage, focusedVerse) {
+        val targetPage = request.initialPage ?: focusedVerse?.pageNumber
         if (targetPage != null && pages.isNotEmpty()) {
             pages.indexOfFirst { it.pageNumber == targetPage }.coerceAtLeast(0)
         } else 0
@@ -220,7 +227,7 @@ fun QuranReaderScreen(
                 pagerState.scrollToPage(initialPageIndex)
             }
         } else {
-            val offset = if (tapToTranslateEnabled) 1 else 0
+            val offset = (if (tapToTranslateEnabled) 1 else 0) + (if (focusedVerse != null) 1 else 0)
             listState.scrollToItem(initialPageIndex + offset)
         }
     }
@@ -373,6 +380,12 @@ fun QuranReaderScreen(
                                     .verticalScroll(pageScrollState),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (focusedVerse != null && pageGroup.pageNumber == focusedVerse.pageNumber) {
+                                    FocusedAyahBanner(
+                                        verse = focusedVerse,
+                                        onTap = { tappedVerse = focusedVerse }
+                                    )
+                                }
                                 if (tapToTranslateEnabled && pageIdx == 0) {
                                     TapToTranslateHintBanner()
                                 }
@@ -421,6 +434,14 @@ fun QuranReaderScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (focusedVerse != null) {
+                    item(key = "focused_ayah_banner") {
+                        FocusedAyahBanner(
+                            verse = focusedVerse,
+                            onTap = { tappedVerse = focusedVerse }
+                        )
+                    }
+                }
                 if (tapToTranslateEnabled) {
                     item(key = "tap_to_translate_hint") {
                         TapToTranslateHintBanner()
@@ -1164,3 +1185,75 @@ private fun TapToTranslateHintBanner() {
         }
     }
 }
+
+@Composable
+private fun FocusedAyahBanner(
+    verse: QuranVerse,
+    onTap: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val accent = colors.secondaryAccent
+
+    Surface(
+        onClick = onTap,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("quran_focused_ayah_banner"),
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+        border = BorderStroke(1.1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "${strings.ayahLabel} ${formatDigits(verse.surahNumber, lang)}:${formatDigits(verse.ayahNumber, lang)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = strings.quranFocusedAyahBannerHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ArabicAyahWithCircleMarker(
+                    arabicText = verse.textIndoPak,
+                    ayahNumber = verse.ayahNumber,
+                    fontSizeSp = (settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f),
+                    lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                    textColor = colors.titleText,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+

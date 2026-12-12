@@ -10,6 +10,7 @@ import com.example.data.model.RuhaniChatRole
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -53,6 +54,15 @@ class RuhaniAiChatService(private val context: Context) {
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
         }.getOrDefault(false)
     }
+
+    fun isFirebaseConfigured(): Boolean {
+        return runCatching {
+            if (FirebaseApp.getApps(context).isNotEmpty()) return true
+            FirebaseApp.initializeApp(context) != null
+        }.getOrDefault(false)
+    }
+
+    fun isOnlineAiReady(): Boolean = isNetworkOnline() && isFirebaseConfigured()
 
     private fun buildSystemInstruction(catalog: RuhaniIlajCatalog, appLanguage: AppLanguage): Content {
         val collectionNames = catalog.collections.joinToString("\n") {
@@ -321,21 +331,36 @@ class RuhaniAiChatService(private val context: Context) {
         val trimmed = userMessage.trim()
         val isGreeting = GREETING_WORDS.any { trimmed.equals(it, ignoreCase = true) || trimmed.startsWith("$it ", ignoreCase = true) }
 
+        val netOn = isNetworkOnline()
+        val firebaseReady = isFirebaseConfigured()
+
         if (isGreeting && matches.isEmpty()) {
             val bookCount = catalog.collections.size.coerceAtLeast(1)
             val greetingText = when (appLanguage) {
-                AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ! ابھی انٹرنیٹ بند ہے، لیکن میں آف لائن ${bookCount} کتابوں (${catalog.items.size} وظائف و علاج) سے آپ کی مدد کر سکتا ہوں۔\n\nبراہِ کرم اپنا مسئلہ یا بیماری لکھیں (مثلاً: سر درد، بخار، نیند نہ آنا، قرض، رزق، بدنظری یا جادو)۔"
-                AppLanguage.ENGLISH -> "Wa Alaikum Assalam! You are currently offline, but I can still search all ${catalog.items.size} bundled Ruhani Ilaj remedies across $bookCount books for you.\n\nPlease tell me your symptom or concern (e.g., headache, fever, insomnia, rizq, debt, evil eye, memory, or back pain)."
-                AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ! বর্তমানে ইন্টারনেট সংযোগ নেই, তবে আমি অফলাইনেই অ্যাপের ${bookCount}টি বইয়ের (${catalog.items.size}টি আমল ও চিকিৎসা) ভেতর থেকে আপনাকে সাহায্য করতে পারব।\n\nঅনুগ্রহ করে আপনার সমস্যা বা রোগের কথা বলুন (যেমন: মাথা ব্যথা, জ্বর, ঘুম না আসা, ঋণ ও রিজিক, বদনযর, যাদু, স্মরণশক্তি, কিডনী বা ব্লাড প্রেসার)।"
+                AppLanguage.URDU -> if (netOn && !firebaseReady) {
+                    "وعلیکم السلام ورحمۃ اللہ! اس وقت آف لائن لائبریری موڈ فعال ہے اور میں ${bookCount} کتابوں (${catalog.items.size} وظائف و علاج) سے آپ کی مدد کر سکتا ہوں۔\n\nبراہِ کرم اپنا مسئلہ یا بیماری لکھیں (مثلاً: سر درد، بخار، نیند نہ آنا، قرض، رزق، بدنظری یا جادو)۔"
+                } else {
+                    "وعلیکم السلام ورحمۃ اللہ! ابھی انٹرنیٹ بند ہے، لیکن میں آف لائن ${bookCount} کتابوں (${catalog.items.size} وظائف و علاج) سے آپ کی مدد کر سکتا ہوں۔\n\nبراہِ کرم اپنا مسئلہ یا بیماری لکھیں (مثلاً: سر درد، بخار، نیند نہ آنا، قرض، رزق، بدنظری یا جادو)۔"
+                }
+                AppLanguage.ENGLISH -> if (netOn && !firebaseReady) {
+                    "Wa Alaikum Assalam! Offline library mode is active right now, and I can search all ${catalog.items.size} bundled Ruhani Ilaj remedies across $bookCount books for you.\n\nPlease tell me your symptom or concern (e.g., headache, fever, insomnia, rizq, debt, evil eye, memory, or back pain)."
+                } else {
+                    "Wa Alaikum Assalam! You are currently offline, but I can still search all ${catalog.items.size} bundled Ruhani Ilaj remedies across $bookCount books for you.\n\nPlease tell me your symptom or concern (e.g., headache, fever, insomnia, rizq, debt, evil eye, memory, or back pain)."
+                }
+                AppLanguage.BANGLA -> if (netOn && !firebaseReady) {
+                    "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ! বর্তমানে অফলাইন লাইব্রেরি মোড চালু আছে এবং আমি অ্যাপের ${bookCount}টি বইয়ের (${catalog.items.size}টি আমল ও চিকিৎসা) ভেতর থেকে সরাসরি আপনাকে সাহায্য করতে পারব।\n\nঅনুগ্রহ করে আপনার সমস্যা বা রোগের কথা বলুন (যেমন: মাথা ব্যথা, জ্বর, ঘুম না আসা, ঋণ ও রিজিক, বদনযর, যাদু, স্মরণশক্তি, কিডনী বা ব্লাড প্রেসার)।"
+                } else {
+                    "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ! বর্তমানে ইন্টারনেট সংযোগ নেই, তবে আমি অফলাইনেই অ্যাপের ${bookCount}টি বইয়ের (${catalog.items.size}টি আমল ও চিকিৎসা) ভেতর থেকে আপনাকে সাহায্য করতে পারব।\n\nঅনুগ্রহ করে আপনার সমস্যা বা রোগের কথা বলুন (যেমন: মাথা ব্যথা, জ্বর, ঘুম না আসা, ঋণ ও রিজিক, বদনযর, যাদু, স্মরণশক্তি, কিডনী বা ব্লাড প্রেসার)।"
+                }
             }
             return RuhaniOfflineReply(greetingText, emptyList())
         }
 
         if (matches.isEmpty()) {
             val askMore = when (appLanguage) {
-                AppLanguage.URDU -> "آف لائن کتابوں میں اس عبارت سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم بیماری یا پریشانی کا واضح نام لکھیں (مثلاً: بخار، سر درد، دانت درد، نیند، بدنظری، رزق، قرض، یادداشت یا اولاد)۔ انٹرنیٹ آن ہونے پر AI سے مزید تفصیلی گفتگو بھی کر سکتے ہیں۔"
-                AppLanguage.ENGLISH -> "I couldn't find an exact offline match for that phrasing. Could you share the specific symptom or concern (e.g., headache, fever, sleep, debt, rizq, evil eye, toothache, memory, or blood pressure)? When online, Gemini AI can also converse in full detail."
-                AppLanguage.BANGLA -> "অফলাইন বইগুলোতে এই শব্দ দিয়ে সরাসরি কোনো আমল পাওয়া যায়নি। আপনার সমস্যাটি আরেকটু নির্দিষ্ট করে বলবেন কি?\n\nযেমন: মাথা ব্যথা, জ্বর, ঘুম না আসা, দাঁতের ব্যথা, বদনযর, যাদু, জ্বিন, ঋণ মুক্তি, রিজিক, স্মরণশক্তি, চুল পড়া, কিডনী বা ব্লাড প্রেসার। ইন্টারনেট চালু করলে রূহানী এআই-এর সাথে সরাসরি বিস্তারিত কথা বলতে পারবেন।"
+                AppLanguage.URDU -> "آف لائن کتابوں میں اس عبارت سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم بیماری یا پریشانی کا واضح نام لکھیں (مثلاً: بخار، سر درد، دانت درد، نیند، بدنظری، رزق، قرض، یادداشت یا اولاد)۔"
+                AppLanguage.ENGLISH -> "I couldn't find an exact offline match for that phrasing. Could you share the specific symptom or concern (e.g., headache, fever, sleep, debt, rizq, evil eye, toothache, memory, or blood pressure)?"
+                AppLanguage.BANGLA -> "বইগুলোতে এই শব্দ দিয়ে সরাসরি কোনো আমল পাওয়া যায়নি। আপনার সমস্যাটি আরেকটু নির্দিষ্ট করে বলবেন কি?\n\nযেমন: মাথা ব্যথা, জ্বর, ঘুম না আসা, দাঁতের ব্যথা, বদনযর, যাদু, জ্বিন, ঋণ মুক্তি, রিজিক, স্মরণশক্তি, চুল পড়া, কিডনী বা ব্লাড প্রেসার।"
             }
             return RuhaniOfflineReply(askMore, emptyList())
         }

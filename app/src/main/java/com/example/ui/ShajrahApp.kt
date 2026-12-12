@@ -215,7 +215,11 @@ fun ShajrahApp(
                                     onLookupTapTranslation = viewModel::lookupTapTranslation,
                                     onOpenTranslationMode = {
                                         if (target.request.mode == "surah") {
-                                            viewModel.openQuranSurah(target.request.targetId, withTranslation = true)
+                                            viewModel.openQuranSurahAyah(
+                                                surahId = target.request.targetId,
+                                                ayahNumber = target.request.initialAyah,
+                                                withTranslation = true
+                                            )
                                         } else {
                                             viewModel.openQuranJuz(target.request.targetId, withTranslation = true)
                                         }
@@ -254,6 +258,9 @@ fun ShajrahApp(
                                 onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                 onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
                                 onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
+                                onOpenQuranReference = { ref ->
+                                    viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart)
+                                },
                                 onShowMessage = viewModel::showMessage,
                                 onClose = viewModel::closeRuhaniIlaj
                             )

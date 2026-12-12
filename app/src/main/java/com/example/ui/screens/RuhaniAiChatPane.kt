@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
+import com.example.data.model.QuranReference
+import com.example.data.model.QuranReferenceExtractor
 import com.example.data.model.RuhaniAiChatUiState
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
@@ -87,6 +89,7 @@ import com.example.data.model.RuhaniIlajItem
 import com.example.i18n.formatDigits
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.QuranDeepLinkRow
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -130,6 +133,7 @@ fun RuhaniAiChatPane(
     onRetryLast: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
+    onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -192,7 +196,8 @@ fun RuhaniAiChatPane(
                             },
                             onRetry = onRetryLast,
                             onAddToWaqt = onAddToWaqt,
-                            onOpenCounter = onOpenCounter
+                            onOpenCounter = onOpenCounter,
+                            onOpenQuranReference = onOpenQuranReference
                         )
                     }
                 }
@@ -451,7 +456,8 @@ private fun AssistantChatBubble(
     onCopyText: () -> Unit,
     onRetry: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
-    onOpenCounter: (RuhaniIlajItem) -> Unit
+    onOpenCounter: (RuhaniIlajItem) -> Unit,
+    onOpenQuranReference: (QuranReference) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -612,6 +618,17 @@ private fun AssistantChatBubble(
                         ),
                         color = colors.bodyText
                     )
+                    if (!message.isStreaming) {
+                        val replyQuranRefs = remember(message.id, message.text) {
+                            QuranReferenceExtractor.extractReferences(message.text)
+                        }
+                        if (replyQuranRefs.isNotEmpty()) {
+                            QuranDeepLinkRow(
+                                references = replyQuranRefs,
+                                onOpenQuranReference = onOpenQuranReference
+                            )
+                        }
+                    }
                 }
 
                 if (message.isStreaming && message.text.isNotBlank()) {
@@ -654,7 +671,8 @@ private fun AssistantChatBubble(
                         item = item,
                         assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
                         onAddToWaqt = { onAddToWaqt(item) },
-                        onOpenCounter = { onOpenCounter(item) }
+                        onOpenCounter = { onOpenCounter(item) },
+                        onOpenQuranReference = onOpenQuranReference
                     )
                 }
             }
@@ -667,7 +685,8 @@ private fun ChatRecommendedRemedyCard(
     item: RuhaniIlajItem,
     assignedWaqtCount: Int,
     onAddToWaqt: () -> Unit,
-    onOpenCounter: () -> Unit
+    onOpenCounter: () -> Unit,
+    onOpenQuranReference: (QuranReference) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -787,6 +806,16 @@ private fun ChatRecommendedRemedyCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { expanded = true }
+                )
+            }
+
+            val cardQuranRefs = remember(item.id) {
+                QuranReferenceExtractor.extractReferences("${item.title}\n${item.body}")
+            }
+            if (cardQuranRefs.isNotEmpty()) {
+                QuranDeepLinkRow(
+                    references = cardQuranRefs,
+                    onOpenQuranReference = onOpenQuranReference
                 )
             }
 

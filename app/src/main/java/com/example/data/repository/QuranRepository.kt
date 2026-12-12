@@ -32,6 +32,8 @@ import java.net.URL
 class QuranRepository(private val context: Context) {
 
     companion object {
+        private const val VERSION_JSON_URL =
+            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/content/version.json"
         private const val GITHUB_LATEST_RELEASE_URL =
             "https://api.github.com/repos/irimranraza2006-png/IR-wazifa-library-/releases/latest"
         private const val FALLBACK_RELEASES_PAGE =
@@ -634,88 +636,135 @@ class QuranRepository(private val context: Context) {
     }
 
     /**
-     * Checks the real GitHub Releases API (`releases/latest`) for a newer APK release.
-     * Parses build number from release body (`build #N`) or tag (`v1.5.N` -> `10 + N`)
-     * and returns direct `.apk` asset download URL when remote version > BuildConfig.VERSION_CODE.
+     * Checks for a newer APK release using:
+     * 1. Rate-limit-free `content/version.json` on GitHub raw CDN (also compatible with legacy v1.2/v1.4 apps),
+     * 2. Fallback to GitHub Releases API (`releases/latest`) if needed.
+     * Strictly returns null whenever the installed APK is already at or above the remote release so
+     * fresh downloads NEVER see a false update popup.
      */
     suspend fun checkForAppUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching {
-            val raw = fetchUrlText(GITHUB_LATEST_RELEASE_URL, acceptHeader = "application/vnd.github+json")
-                ?: return@runCatching null
-            val obj = JSONObject(raw)
-            if (obj.optBoolean("draft", false)) return@runCatching null
-
-            val tagName = obj.optString("tag_name", "").trim()
-            val body = obj.optString("body", "").trim()
-            val htmlUrl = obj.optString("html_url", FALLBACK_RELEASES_PAGE).ifBlank { FALLBACK_RELEASES_PAGE }
-
-            val remoteCode = parseRemoteVersionCode(tagName, body)
-            if (remoteCode <= BuildConfig.VERSION_CODE) {
-                return@runCatching null
-            }
-
-            var apkDownloadUrl: String? = null
-            val assetsArr = obj.optJSONArray("assets")
-            if (assetsArr != null) {
-                for (i in 0 until assetsArr.length()) {
-                    val asset = assetsArr.getJSONObject(i)
-                    val assetName = asset.optString("name", "")
-                    val url = asset.optString("browser_download_url", "")
-                    if (assetName.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                        apkDownloadUrl = url
-                        break
-                    }
-                }
-            }
-
-            val cleanVersionName = tagName.removePrefix("v").ifBlank { "$remoteCode" }
-            val humanChangelog = body
-                .lineSequence()
-                .map { it.trim() }
-                .filter { line ->
-                    line.isNotBlank() &&
-                        !line.startsWith("**") &&
-                        !line.startsWith("Latest Android APK build", ignoreCase = true) &&
-                        !line.contains("Keystore SHA-256", ignoreCase = true) &&
-                        !line.contains("versionCode=", ignoreCase = true)
-                }
-                .take(4)
-                .joinToString("\n")
-
-            val bnNotes = buildString {
-                append("IR Wazifa Library-এর নতুন ভার্সন v$cleanVersionName প্রকাশিত হয়েছে। নতুন সুবিধা ও উন্নতি পেতে এখনই আপডেট করুন।")
-                if (humanChangelog.isNotBlank()) {
-                    append("\n\n")
-                    append(humanChangelog)
-                }
-            }
-            val urNotes = buildString {
-                append("IR Wazifa Library کا نیا ورژن v$cleanVersionName دستیاب ہے۔ نئی خصوصیات اور بہتری کے لیے ابھی اپ ڈیٹ کریں۔")
-                if (humanChangelog.isNotBlank()) {
-                    append("\n\n")
-                    append(humanChangelog)
-                }
-            }
-            val enNotes = buildString {
-                append("A new version (v$cleanVersionName) of IR Wazifa Library is available. Update now for the latest improvements and fixes.")
-                if (humanChangelog.isNotBlank()) {
-                    append("\n\n")
-                    append(humanChangelog)
-                }
-            }
-
-            AppUpdateInfo(
-                latestVersionCode = remoteCode,
-                latestVersionName = cleanVersionName,
-                releaseNotes = LocalizedText(
-                    bn = bnNotes,
-                    ur = urNotes,
-                    en = enNotes
-                ),
-                downloadUrl = apkDownloadUrl ?: htmlUrl
-            )
-        }.getOrNull()
+        val fromManifest = checkFromVersionManifest()
+        if (fromManifest != null) return@withContext fromManifest
+        checkFromGitHubLatestRelease()
     }
+
+    private fun isRemoteStrictlyNewer(remoteCode: Int, remoteVersionName: String): Boolean {
+        val cleanRemote = remoteVersionName.removePrefix("v").trim()
+        val cleanLocal = BuildConfig.VERSION_NAME.removePrefix("v").trim()
+        if (remoteCode <= BuildConfig.VERSION_CODE) return false
+        if (cleanRemote.isNotBlank() && cleanRemote.equals(cleanLocal, ignoreCase = true)) {
+            return false
+        }
+        return true
+    }
+
+    private fun checkFromVersionManifest(): AppUpdateInfo? = runCatching {
+        val raw = fetchUrlText(VERSION_JSON_URL) ?: return@runCatching null
+        val obj = JSONObject(raw)
+        val remoteCode = obj.optInt("latestVersionCode", 0)
+        val cleanVersionName = obj.optString("latestVersionName", "$remoteCode").removePrefix("v").trim()
+        if (!isRemoteStrictlyNewer(remoteCode, cleanVersionName)) {
+            return@runCatching null
+        }
+        val notesObj = obj.optJSONObject("releaseNotes")
+        val notes = if (notesObj != null) {
+            LocalizedText(
+                bn = notesObj.optString("bn", ""),
+                ur = notesObj.optString("ur", ""),
+                en = notesObj.optString("en", "")
+            )
+        } else {
+            LocalizedText(
+                bn = "IR Wazifa Library-এর নতুন ভার্সন v$cleanVersionName প্রকাশিত হয়েছে। এখনই আপডেট করুন।",
+                ur = "IR Wazifa Library کا نیا ورژن v$cleanVersionName دستیاب ہے۔ ابھی اپ ڈیٹ کریں۔",
+                en = "A new version (v$cleanVersionName) of IR Wazifa Library is available."
+            )
+        }
+        val downloadUrl = obj.optString("downloadUrl", FALLBACK_RELEASES_PAGE).ifBlank { FALLBACK_RELEASES_PAGE }
+        AppUpdateInfo(
+            latestVersionCode = remoteCode,
+            latestVersionName = cleanVersionName,
+            releaseNotes = notes,
+            downloadUrl = downloadUrl
+        )
+    }.getOrNull()
+
+    private fun checkFromGitHubLatestRelease(): AppUpdateInfo? = runCatching {
+        val raw = fetchUrlText(GITHUB_LATEST_RELEASE_URL, acceptHeader = "application/vnd.github+json")
+            ?: return@runCatching null
+        val obj = JSONObject(raw)
+        if (obj.optBoolean("draft", false)) return@runCatching null
+
+        val tagName = obj.optString("tag_name", "").trim()
+        val body = obj.optString("body", "").trim()
+        val htmlUrl = obj.optString("html_url", FALLBACK_RELEASES_PAGE).ifBlank { FALLBACK_RELEASES_PAGE }
+
+        val remoteCode = parseRemoteVersionCode(tagName, body)
+        val cleanVersionName = tagName.removePrefix("v").ifBlank { "$remoteCode" }
+        if (!isRemoteStrictlyNewer(remoteCode, cleanVersionName)) {
+            return@runCatching null
+        }
+
+        var apkDownloadUrl: String? = null
+        val assetsArr = obj.optJSONArray("assets")
+        if (assetsArr != null) {
+            for (i in 0 until assetsArr.length()) {
+                val asset = assetsArr.getJSONObject(i)
+                val assetName = asset.optString("name", "")
+                val url = asset.optString("browser_download_url", "")
+                if (assetName.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                    apkDownloadUrl = url
+                    break
+                }
+            }
+        }
+
+        val humanChangelog = body
+            .lineSequence()
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("**") &&
+                    !line.startsWith("Latest Android APK build", ignoreCase = true) &&
+                    !line.contains("Keystore SHA-256", ignoreCase = true) &&
+                    !line.contains("versionCode=", ignoreCase = true)
+            }
+            .take(4)
+            .joinToString("\n")
+
+        val bnNotes = buildString {
+            append("IR Wazifa Library-এর নতুন ভার্সন v$cleanVersionName প্রকাশিত হয়েছে। নতুন সুবিধা ও উন্নতি পেতে এখনই আপডেট করুন।")
+            if (humanChangelog.isNotBlank()) {
+                append("\n\n")
+                append(humanChangelog)
+            }
+        }
+        val urNotes = buildString {
+            append("IR Wazifa Library کا نیا ورژن v$cleanVersionName دستیاب ہے۔ نئی خصوصیات اور بہتری کے لیے ابھی اپ ڈیٹ کریں۔")
+            if (humanChangelog.isNotBlank()) {
+                append("\n\n")
+                append(humanChangelog)
+            }
+        }
+        val enNotes = buildString {
+            append("A new version (v$cleanVersionName) of IR Wazifa Library is available. Update now for the latest improvements and fixes.")
+            if (humanChangelog.isNotBlank()) {
+                append("\n\n")
+                append(humanChangelog)
+            }
+        }
+
+        AppUpdateInfo(
+            latestVersionCode = remoteCode,
+            latestVersionName = cleanVersionName,
+            releaseNotes = LocalizedText(
+                bn = bnNotes,
+                ur = urNotes,
+                en = enNotes
+            ),
+            downloadUrl = apkDownloadUrl ?: htmlUrl
+        )
+    }.getOrNull()
 
     private fun parseRemoteVersionCode(tagName: String, body: String): Int {
         // Explicit machine-readable versionCode marker written by GitHub Actions

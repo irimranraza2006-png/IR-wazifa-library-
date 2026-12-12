@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - 'content/version.json'
   workflow_dispatch:
 
 permissions:
@@ -43,6 +45,7 @@ jobs:
           KEYSTORE_B64_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           PIN_BRANCH="signing-key-pin"
 
           if [ -n "$KEYSTORE_B64_SECRET" ]; then
@@ -53,11 +56,13 @@ jobs:
             if git ls-remote --heads origin "$PIN_BRANCH" | grep -q "$PIN_BRANCH"; then
               echo "Found pinned signing key branch ($PIN_BRANCH); restoring constant keystore..."
               git fetch --depth=1 origin "$PIN_BRANCH"
-              git show "FETCH_HEAD:debug.keystore.base64" | tr -d '\r\n ' | base64 -d > debug.keystore || true
-            fi
-
-            # First-time setup: use repo debug.keystore.base64 if present, else generate ONE permanent key
-            if [ ! -s "debug.keystore" ]; then
+              git show "FETCH_HEAD:debug.keystore.base64" | tr -d '\r\n ' | base64 -d > debug.keystore
+              if [ ! -s "debug.keystore" ]; then
+                echo "ERROR: $PIN_BRANCH exists on origin, but restored debug.keystore is empty! Refusing to generate a mismatched signing key."
+                exit 1
+              fi
+            else
+              # First-time setup only (when signing-key-pin branch does not exist yet)
               if [ -f "debug.keystore.base64" ]; then
                 tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
                 echo "Decoded debug.keystore from repository debug.keystore.base64."
@@ -86,7 +91,10 @@ jobs:
                   git add debug.keystore.base64
                   git commit -m "Pin permanent APK signing keystore for seamless in-place updates"
                   git push origin "$PIN_BRANCH"
-                ) && echo "Pinned permanent signing keystore to branch $PIN_BRANCH." || echo "WARNING: Could not push $PIN_BRANCH branch; set DEBUG_KEYSTORE_BASE64 secret for guaranteed persistence."
+                ) && echo "Pinned permanent signing keystore to branch $PIN_BRANCH." || {
+                  echo "ERROR: Could not push $PIN_BRANCH branch!"
+                  exit 1
+                }
                 rm -rf "$PIN_DIR"
               fi
             fi
@@ -103,8 +111,45 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Restore Firebase google-services.json (for Online AI)
+        env:
+          GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          AI_CONFIGURED="false"
+          if [ -s "app/google-services.json" ]; then
+            echo "Using repository app/google-services.json."
+            AI_CONFIGURED="true"
+          elif [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+            AI_CONFIGURED="true"
+          elif [ -n "$GOOGLE_SERVICES_JSON_RAW" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_RAW" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            AI_CONFIGURED="true"
+          else
+            echo "WARNING: app/google-services.json not found and no GOOGLE_SERVICES_JSON secret configured; Online AI will stay disabled until GOOGLE_SERVICES_JSON secret is added."
+          fi
+
+          if [ "$AI_CONFIGURED" = "true" ]; then
+            python3 - <<'PY'
+          import json, sys
+          with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
+              data = json.load(f)
+          pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in data.get("client", [])]
+          if "com.aistudio.shajrahaliyah.qrzatx" not in pkgs:
+              print("ERROR: app/google-services.json does not include com.aistudio.shajrahaliyah.qrzatx! Found:", pkgs)
+              sys.exit(1)
+          print("Verified valid app/google-services.json for com.aistudio.shajrahaliyah.qrzatx (Online AI ENABLED).")
+          PY
+          fi
+          echo "ONLINE_AI_CONFIGURED=$AI_CONFIGURED" >> "$GITHUB_ENV"
+
       - name: Build Debug APK
         run: |
+          set -euo pipefail
           AUTO_CODE=$((10 + GITHUB_RUN_NUMBER))
           AUTO_NAME="1.5.${GITHUB_RUN_NUMBER}"
           echo "AUTO_VERSION_CODE=$AUTO_CODE" >> "$GITHUB_ENV"
@@ -117,8 +162,9 @@ jobs:
             gradle :app:assembleDebug -PAPP_VERSION_CODE="$AUTO_CODE" -PAPP_VERSION_NAME="$AUTO_NAME" --no-daemon --stacktrace
           fi
 
-      - name: Verify APK Signature and Prepare Artifact
+      - name: Verify APK Signature, VersionCode, and Prepare Artifact
         run: |
+          set -euo pipefail
           mkdir -p dist
           APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           if [ -z "$APK_FILE" ]; then
@@ -126,6 +172,25 @@ jobs:
             exit 1
           fi
           echo "Found APK: $APK_FILE"
+
+          META_FILE="app/build/outputs/apk/debug/output-metadata.json"
+          if [ -f "$META_FILE" ]; then
+            python3 - <<'PY'
+          import json, os, sys
+          with open("app/build/outputs/apk/debug/output-metadata.json", "r", encoding="utf-8") as f:
+              meta = json.load(f)
+          el = meta["elements"][0]
+          vc = int(el["versionCode"])
+          vn = str(el["versionName"])
+          exp_vc = int(os.environ["AUTO_VERSION_CODE"])
+          exp_vn = os.environ["AUTO_VERSION_NAME"]
+          print(f"Compiled APK metadata: versionCode={vc}, versionName={vn}")
+          if vc != exp_vc or vn != exp_vn:
+              print(f"ERROR: Metadata mismatch! Expected versionCode={exp_vc}, versionName={exp_vn}")
+              sys.exit(1)
+          PY
+          fi
+
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS=$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
           if [ -x "$BUILD_TOOLS/apksigner" ]; then
@@ -150,9 +215,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           VERSION_NAME="${AUTO_VERSION_NAME:-1.5}"
           TAG="v${VERSION_NAME}"
-          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}, versionCode=${AUTO_VERSION_CODE:-6}). Keystore SHA-256: ${KEYSTORE_SHA256}."
+          AI_STATUS=$([ "${ONLINE_AI_CONFIGURED:-false}" = "true" ] && echo "Online AI: Enabled" || echo "Online AI: Offline-only (add GOOGLE_SERVICES_JSON secret)")
+          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}, versionCode=${AUTO_VERSION_CODE:-6}). ${AI_STATUS}. Keystore SHA-256: ${KEYSTORE_SHA256}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"
@@ -161,4 +228,42 @@ jobs:
               --title "IR Wazifa Library ${TAG}" \
               --notes "$NOTES" \
               --latest
+          fi
+
+      - name: Update content/version.json for Old & New App Auto-Update Popups
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p content
+          python3 - <<'PY'
+          import json, os
+          vc = int(os.environ["AUTO_VERSION_CODE"])
+          vn = os.environ["AUTO_VERSION_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          payload = {
+              "latestVersionCode": vc,
+              "latestVersionName": vn,
+              "downloadUrl": f"https://github.com/{repo}/releases/download/v{vn}/IR-Wazifa-Library.apk",
+              "releaseNotes": {
+                  "bn": f"IR Wazifa Library-এর নতুন ভার্সন v{vn} প্রকাশিত হয়েছে। রূহানী এআই চ্যাট, মাদানী পাঞ্জেসূরাসহ ৪টি বই (৩৯৩+ আমল), কুরআনে সরাসরি সূরা/আয়াত লিংক ও গুরুত্বপূর্ণ আপডেট পেতে এখনই আপডেট করুন।",
+                  "ur": f"IR Wazifa Library کا نیا ورژن v{vn} دستیاب ہے۔ روحانی AI چیٹ، مدنی پنج سورہ سمیت ۴ کتابیں (۳۹۳+ اعمال) اور براہِ راست قرآن لنکس کے لیے ابھی اپ ڈیٹ کریں۔",
+                  "en": f"IR Wazifa Library v{vn} is now available with Ruhani AI Chat, 4 books (393+ remedies), and direct Quran Surah & Ayah links."
+              }
+          }
+          with open("content/version.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add content/version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update content/version.json to v${AUTO_VERSION_NAME} [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "Updated content/version.json on ${GITHUB_REF_NAME} to v${AUTO_VERSION_NAME} (versionCode=${AUTO_VERSION_CODE})."
+          else
+            echo "content/version.json already up to date."
           fi

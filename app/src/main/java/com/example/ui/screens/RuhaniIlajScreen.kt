@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.CustomAmalEntity
 import com.example.data.model.ProfileData
+import com.example.data.model.QuranReference
+import com.example.data.model.QuranReferenceExtractor
 import com.example.data.model.RuhaniAiChatUiState
 import com.example.data.model.RuhaniCategory
 import com.example.data.model.RuhaniIlajCatalog
@@ -94,6 +96,7 @@ import com.example.i18n.formatDigits
 import com.example.ui.components.AssignRuhaniToWaqtSheet
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.QuranDeepLinkRow
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -137,6 +140,7 @@ fun RuhaniIlajScreen(
     onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int) -> Unit,
     onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>) -> Unit,
     onOpenQuickCounter: (RuhaniIlajItem) -> Unit,
+    onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -448,6 +452,7 @@ fun RuhaniIlajScreen(
                     onRetryLast = onRetryAiMessage,
                     onAddToWaqt = { item -> sheetItems = listOf(item) },
                     onOpenCounter = onOpenQuickCounter,
+                    onOpenQuranReference = onOpenQuranReference,
                     onShowMessage = onShowMessage,
                     modifier = Modifier.weight(1f)
                 )
@@ -756,6 +761,7 @@ fun RuhaniIlajScreen(
                         },
                         onAddToWaqt = { sheetItems = listOf(item) },
                         onOpenCounter = { onOpenQuickCounter(item) },
+                        onOpenQuranReference = onOpenQuranReference,
                         onCopy = {
                             val formatted = formatRuhaniShareText(item)
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -919,6 +925,7 @@ private fun RuhaniIlajCard(
     onToggleBatchSelect: () -> Unit,
     onAddToWaqt: () -> Unit,
     onOpenCounter: () -> Unit,
+    onOpenQuranReference: (QuranReference) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -1055,6 +1062,17 @@ private fun RuhaniIlajCard(
                 ),
                 color = colors.bodyText
             )
+
+            // 1-Tap Direct Quran Surah / Ayah Deep-Link Chips
+            val quranRefs = remember(item.id) {
+                QuranReferenceExtractor.extractReferences("${item.title}\n${item.body}")
+            }
+            if (quranRefs.isNotEmpty() && !multiSelectMode) {
+                QuranDeepLinkRow(
+                    references = quranRefs,
+                    onOpenQuranReference = onOpenQuranReference
+                )
+            }
 
             // Action Row: Add to Waqt (Multi-Waqt) + Counter + Copy + Share
             if (!multiSelectMode) {

@@ -148,7 +148,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val ruhaniAiChatService = RuhaniAiChatService(application)
 
     private val _ruhaniAiChat = MutableStateFlow(
-        RuhaniAiChatUiState(isOnlineAvailable = ruhaniAiChatService.isNetworkOnline())
+        RuhaniAiChatUiState(isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady())
     )
     val ruhaniAiChatState: StateFlow<RuhaniAiChatUiState> = _ruhaniAiChat.asStateFlow()
     private var aiChatJob: Job? = null
@@ -305,7 +305,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun openRuhaniIlaj(initialQuery: String = "", startInAiChat: Boolean = false) {
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
-            isOnlineAvailable = ruhaniAiChatService.isNetworkOnline()
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
         )
         navState.value = navState.value.copy(
             showRuhaniIlaj = true,
@@ -338,7 +338,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val catalog = uiState.value.ruhaniCatalog
         val lang = uiState.value.settings.language
         val priorHistory = _ruhaniAiChat.value.messages
-        val onlineNow = ruhaniAiChatService.isNetworkOnline()
+        val onlineNow = ruhaniAiChatService.isOnlineAiReady()
 
         val userMsg = RuhaniChatMessage(
             id = "u_${UUID.randomUUID()}",
@@ -427,7 +427,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             } finally {
                 _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
                     isGenerating = false,
-                    isOnlineAvailable = ruhaniAiChatService.isNetworkOnline()
+                    isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
             }
         }
@@ -451,7 +451,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         _ruhaniAiChat.value = RuhaniAiChatUiState(
             messages = emptyList(),
             isGenerating = false,
-            isOnlineAvailable = ruhaniAiChatService.isNetworkOnline()
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
         )
     }
 
@@ -590,9 +590,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         navState.value = navState.value.copy(
             activeQuranRequest = QuranReaderRequest(
                 mode = "surah",
-                targetId = surahId,
+                targetId = surahId.coerceIn(1, 114),
                 withTranslation = withTranslation,
                 initialPage = initialPage
+            )
+        )
+    }
+
+    fun openQuranSurahAyah(surahId: Int, ayahNumber: Int? = null, withTranslation: Boolean = false) {
+        val safeSurah = surahId.coerceIn(1, 114)
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "surah",
+                targetId = safeSurah,
+                withTranslation = withTranslation,
+                initialSurah = safeSurah,
+                initialAyah = ayahNumber?.takeIf { it > 0 }
             )
         )
     }
