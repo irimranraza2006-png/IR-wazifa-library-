@@ -245,6 +245,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             ruhaniRepository.loadCatalog()
+            // Silent background sync from GitHub so newly pushed books arrive automatically when online
+            runCatching { ruhaniRepository.syncFromOnline() }
         }
         // Silent background check for app update via GitHub Releases API (zero login, offline-safe)
         viewModelScope.launch {

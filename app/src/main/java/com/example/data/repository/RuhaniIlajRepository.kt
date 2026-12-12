@@ -60,7 +60,8 @@ class RuhaniIlajRepository(private val context: Context) {
 
     suspend fun syncFromOnline(): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val currentCount = _catalogFlow.value.items.size
+            val currentCatalog = _catalogFlow.value
+            val currentCount = currentCatalog.items.size
             val conn = (URL(REMOTE_RAW_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8_000
@@ -75,6 +76,12 @@ class RuhaniIlajRepository(private val context: Context) {
                 val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val parsed = parseCatalog(JSONObject(raw), isFromOnline = true)
                 if (parsed.items.isEmpty()) error("Empty remote catalog")
+                val isRemoteNewerOrLarger =
+                    parsed.version > currentCatalog.version ||
+                    parsed.items.size > currentCount
+                if (!isRemoteNewerOrLarger) {
+                    return@runCatching 0
+                }
                 syncedFile.writeText(raw, Charsets.UTF_8)
                 _catalogFlow.value = parsed
                 (parsed.items.size - currentCount).coerceAtLeast(0)

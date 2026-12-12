@@ -103,6 +103,13 @@ import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 
 private val QUICK_SYMPTOM_CHIPS = listOf(
+    "নামায",
+    "অযু",
+    "গোসল",
+    "জানাযা",
+    "জুমা",
+    "ঈদ",
+    "কাযা",
     "মাথা ব্যথা",
     "জ্বর",
     "ঘুম",
@@ -592,6 +599,25 @@ fun RuhaniIlajScreen(
                             onClick = { selectedCollection = "panj_surah" },
                             testTag = "ruhani_tab_panj_surah"
                         )
+                        CollectionFilterChip(
+                            label = strings.ruhaniNamazAhkamTab,
+                            selected = selectedCollection == "namaz_ahkam",
+                            onClick = { selectedCollection = "namaz_ahkam" },
+                            testTag = "ruhani_tab_namaz_ahkam"
+                        )
+                        val knownCollectionIds = remember {
+                            setOf("asma_wazaif", "rog_chikitsa", "osustho_abid", "panj_surah", "namaz_ahkam")
+                        }
+                        catalog.collections
+                            .filter { it.id.isNotBlank() && it.id !in knownCollectionIds }
+                            .forEach { extraCol ->
+                                CollectionFilterChip(
+                                    label = "${extraCol.title} (${formatDigits(extraCol.count.coerceAtLeast(1), lang)})",
+                                    selected = selectedCollection == extraCol.id,
+                                    onClick = { selectedCollection = extraCol.id },
+                                    testTag = "ruhani_tab_${extraCol.id}"
+                                )
+                            }
                     }
                 }
 
@@ -961,12 +987,13 @@ private fun RuhaniIlajCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isPrimaryCol = item.collectionId == "asma_wazaif" || item.collectionId == "namaz_ahkam"
                 Box(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(
-                            (if (item.collectionId == "asma_wazaif") colors.primaryAccent else colors.secondaryAccent)
+                            (if (isPrimaryCol) colors.primaryAccent else colors.secondaryAccent)
                                 .copy(alpha = if (colors.isDark) 0.20f else 0.12f)
                         ),
                     contentAlignment = Alignment.Center
@@ -974,7 +1001,7 @@ private fun RuhaniIlajCard(
                     Text(
                         text = formatDigits(item.serial, lang),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (item.collectionId == "asma_wazaif") colors.primaryAccent else colors.secondaryAccent,
+                        color = if (isPrimaryCol) colors.primaryAccent else colors.secondaryAccent,
                         fontWeight = FontWeight.Bold
                     )
                 }

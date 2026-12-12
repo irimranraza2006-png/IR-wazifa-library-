@@ -96,7 +96,7 @@ object QuranReferenceExtractor {
         SurahLookupEntry(41, "হা-মীম সাজদা", "Fussilat", 54, listOf("হা-মীম সাজদা", "হামীম সাজদা", "ফুসসিলাত", "fussilat", "فصلت")),
         SurahLookupEntry(42, "শূরা", "Ash-Shura", 53, listOf("শূরা", "শুরা", "shura", "الشورى")),
         SurahLookupEntry(43, "যুখরুফ", "Az-Zukhruf", 89, listOf("যুখরুফ", "জুখরুফ", "zukhruf", "الزخرف")),
-        SurahLookupEntry(44, "দুখান", "Ad-Dukhan", 59, listOf("দুখান", "দোখান", "dukhan", "الدخان")),
+        SurahLookupEntry(44, "দুখান", "Ad-Dukhan", 59, listOf("দুখান", "দোখান", "আদ দুখান", "আদ্ দুখান", "হা-মীম আদ্ দুখান", "হা-মীম আদ্", "dukhan", "ad-dukhan", "الدخان")),
         SurahLookupEntry(45, "জাসিয়া", "Al-Jathiyah", 37, listOf("জাসিয়া", "জাসিয়া", "jathiyah", "الجاثية")),
         SurahLookupEntry(46, "আহকাফ", "Al-Ahqaf", 35, listOf("আহকাফ", "আহক্বাফ", "ahqaf", "الأحقاف")),
         SurahLookupEntry(47, "মুহাম্মদ", "Muhammad", 38, listOf("মুহাম্মদ", "মুহাম্মাদ", "muhammad", "محمد")),

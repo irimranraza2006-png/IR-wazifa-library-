@@ -703,6 +703,11 @@ class Strings(
         isEnglish -> "Madani Panj Surah (173)"
         else -> "মাদানী পাঞ্জেসূরা (১৭৩)"
     }
+    val ruhaniNamazAhkamTab: String = when {
+        isUrdu -> "احکامِ نماز (۲۸۲)"
+        isEnglish -> "Namaz-e-Ahkam (282)"
+        else -> "নামাযের আহকাম (২৮২)"
+    }
     val ruhaniModeAiChat: String = when {
         isUrdu -> "روحانی AI چیٹ"
         isEnglish -> "Ruhani AI Chat"
@@ -729,9 +734,9 @@ class Strings(
         else -> "আসসালামু আলাইকুম! আপনার সমস্যা বলুন"
     }
     val ruhaniAiWelcomeSubtitle: String = when {
-        isUrdu -> "بیماری، پریشانی یا ضرورت لکھیں — میں آپ کی تمام کتابوں سے مستند روحانی عمل تلاش کر کے جواب دوں گا۔"
-        isEnglish -> "Describe your symptom or concern naturally — I will converse with you and find authentic remedies from all bundled books."
-        else -> "আপনার রোগ, ব্যথা বা যেকোনো পেরেশানির কথা স্বাভাবিকভাবে লিখুন — আমি সবগুলো বই থেকে সঠিক রূহানী আমল খুঁজে দেব এবং প্রয়োজনে ফলো-আপ প্রশ্নও করব।"
+        isUrdu -> "بیماری، پریشانی یا نماز، وضو، غسل، جنازہ اور مسائل سے متعلق سوال لکھیں — میں کتابوں سے مستند جواب دوں گا۔"
+        isEnglish -> "Ask about symptoms, wazaif, or Hanafi masail (Wudu, Ghusl, Namaz, Janaza, Jumma, Eid) — I search all bundled books."
+        else -> "রোগ, পেরেশানি কিংবা নামায, অযু, গোসল, জানাযা ও যেকোনো মাসআলার কথা লিখুন — আমি সবগুলো কিতাব থেকে সঠিক আমল ও সমাধান খুঁজে দেব।"
     }
     val ruhaniAiInputPlaceholder: String = when {
         isUrdu -> "اپنا مسئلہ یا سوال لکھیں..."

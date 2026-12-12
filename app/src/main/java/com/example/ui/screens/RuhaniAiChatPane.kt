@@ -98,27 +98,27 @@ import com.example.ui.theme.LocalStrings
 private fun starterPromptsFor(lang: AppLanguage): List<String> = when (lang) {
     AppLanguage.URDU -> listOf(
         "مجھے شدید سر درد ہے، کوئی مستند روحانی عمل بتائیں",
+        "وضو اور نماز کا مسنون حنفی طریقہ بتائیں",
+        "جنازے کی نماز کا طریقہ اور بالغ میت کی دعا کیا ہے؟",
         "رات کو نیند نہیں آتی اور برے خواب آتے ہیں",
         "رزق میں برکت اور قرض سے نجات کا وظیفہ کیا ہے؟",
-        "بخار اور جسمانی کمزوری کے لیے روحانی علاج بتائیں",
-        "بدنظری اور جادو سے حفاظت کا آسان عمل",
-        "یادداشت تیز کرنے اور امتحان میں کامیابی کا وظیفہ"
+        "جمعہ اور عید کی نماز کے اہم مسائل و سنتیں"
     )
     AppLanguage.ENGLISH -> listOf(
         "I have a severe headache, what Ruhani amal can I recite?",
+        "Explain the complete Hanafi method of Wudu and Namaz",
+        "How do I pray Namaz-e-Janaza and what dua is recited?",
         "I struggle to sleep at night and get bad dreams",
         "What wazifa helps with rizq barakah and paying off debt?",
-        "Suggest authentic remedies for fever and body pain",
-        "How can I protect myself and children from evil eye?",
-        "Wazifa for strong memory and exam success"
+        "How to make up missed prayers (Qaza-e-Umri) and Musafir Qasr?"
     )
     AppLanguage.BANGLA -> listOf(
+        "হানাফী মতে অযু ও নামাযের সঠিক নিয়ম কী?",
         "আমার প্রচণ্ড মাথা ব্যথা করছে, কোনো রূহানী আমল আছে?",
-        "রাতে ঘুম আসে না এবং ভয়ানক স্বপ্ন দেখি",
+        "জানাযার নামাযের নিয়ম ও প্রাপ্তবয়স্কের দোয়া বলুন",
+        "কাযায়ে ওমরী বা ছুটে যাওয়া নামাযের কাযা কীভাবে পড়ব?",
         "ঋণ মুক্তি ও রিজিকে বরকতের ওযীফা বলুন",
-        "জ্বর ও শরীরের ব্যথার জন্য নির্ভরযোগ্য দোয়া কী?",
-        "বদনযর ও যাদু থেকে বাঁচার সহজ আমল বলুন",
-        "স্মরণশক্তি বাড়ানো ও পরীক্ষায় সফলতার ওযীফা"
+        "মুসাফিরের নামায (কসর) ও জুমার দিনের বিশেষ আমল"
     )
 }
 
