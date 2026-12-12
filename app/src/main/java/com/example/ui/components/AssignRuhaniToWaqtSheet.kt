@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.CustomAmalEntity
 import com.example.data.model.ProfileData
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.model.WaqtDuplicateChecker
+import com.example.data.model.WaqtDuplicateMatch
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -95,15 +97,32 @@ fun AssignRuhaniToWaqtSheet(
     val isSingle = items.size == 1
     val singleItem = items.first()
 
-    // Detect existing assignments for single item
-    val existingSingleTargets = remember(singleItem.id, existingCustomAmals) {
-        if (!isSingle) emptyMap()
+    // Detect existing assignments for single item (by exact ruhani ID)
+    val existingSingleEntities = remember(singleItem.id, existingCustomAmals) {
+        if (!isSingle) emptyList()
         else {
             val prefix = "ruhani_${singleItem.id}_"
-            existingCustomAmals
-                .filter { it.id.startsWith(prefix) }
-                .associate { it.profileId to it.sectionId }
+            existingCustomAmals.filter { it.id.startsWith(prefix) }
         }
+    }
+    val existingSingleTargets = remember(existingSingleEntities) {
+        existingSingleEntities.associate { it.profileId to it.sectionId }
+    }
+    val existingSingleCount = remember(existingSingleEntities, singleItem.countTarget) {
+        existingSingleEntities.firstOrNull()?.countTarget ?: singleItem.countTarget
+    }
+
+    // Real duplicate check against ALL amals (built-in + custom) in every Waqt profile
+    val singleContentDuplicateByProfile = remember(singleItem.id, profiles, lang, isSingle) {
+        if (!isSingle) emptyMap()
+        else profiles.mapNotNull { profile ->
+            WaqtDuplicateChecker.findRuhaniDuplicateInProfile(
+                item = singleItem,
+                profile = profile,
+                lang = lang,
+                ignoreOwnRuhaniId = true
+            )?.let { match -> profile.id to match }
+        }.toMap()
     }
 
     // Build suggested default targets map (profileId -> sectionId)
@@ -137,10 +156,14 @@ fun AssignRuhaniToWaqtSheet(
         }
     }
 
-    var countInput by remember(singleItem.id) {
-        mutableStateOf(singleItem.countTarget.coerceAtLeast(1).toString())
+    var countInput by remember(singleItem.id, existingSingleCount) {
+        mutableStateOf(existingSingleCount.coerceAtLeast(1).toString())
     }
     var validationError by remember { mutableStateOf(false) }
+    var pendingDuplicateMatches by remember { mutableStateOf<List<WaqtDuplicateMatch>>(emptyList()) }
+    var pendingOrderedTargets by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var pendingParsedCount by remember { mutableStateOf(singleItem.countTarget.coerceAtLeast(1)) }
+    var pendingIsNoOpSameTargets by remember { mutableStateOf(false) }
 
     fun defaultSectionFor(profile: ProfileData): String {
         val suggested = suggestedMap[profile.id]
@@ -399,9 +422,11 @@ fun AssignRuhaniToWaqtSheet(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (isSingle && existingSingleTargets.containsKey(profile.id)) {
+                                        val alreadyById = isSingle && existingSingleTargets.containsKey(profile.id)
+                                        val alreadyByContent = isSingle && singleContentDuplicateByProfile.containsKey(profile.id)
+                                        if (alreadyById || alreadyByContent) {
                                             Text(
-                                                text = strings.ruhaniAddedBadgePrefix,
+                                                text = strings.waqtDuplicateAlreadyHereBadge,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.doneAccent,
                                                 fontWeight = FontWeight.SemiBold
@@ -488,11 +513,68 @@ fun AssignRuhaniToWaqtSheet(
                     }
                     if (isSingle) {
                         val parsedCount = countInput.toIntOrNull()?.coerceAtLeast(1) ?: singleItem.countTarget
+                        val selectedMap = orderedTargets.toMap()
+                        val sameExactWaqtAndCount =
+                            existingSingleTargets.isNotEmpty() &&
+                                selectedMap == existingSingleTargets &&
+                                parsedCount == existingSingleCount
+
+                        // Check newly added Waqts for genuine built-in/custom content duplicates
+                        val contentDups = orderedTargets.mapNotNull { (pid, _) ->
+                            if (pid !in existingSingleTargets) singleContentDuplicateByProfile[pid] else null
+                        }
+
+                        if (sameExactWaqtAndCount) {
+                            val existingDups = orderedTargets.mapNotNull { (pid, _) ->
+                                val p = profiles.firstOrNull { it.id == pid } ?: return@mapNotNull null
+                                WaqtDuplicateMatch(
+                                    profileId = p.id,
+                                    profileTitle = p.title.get(lang),
+                                    matchedAmalTitle = singleItem.title,
+                                    candidateTitle = singleItem.title,
+                                    isExactRuhaniIdMatch = true
+                                )
+                            }
+                            pendingDuplicateMatches = existingDups
+                            pendingOrderedTargets = orderedTargets
+                            pendingParsedCount = parsedCount
+                            pendingIsNoOpSameTargets = true
+                            return@Button
+                        }
+
+                        if (contentDups.isNotEmpty()) {
+                            pendingDuplicateMatches = contentDups
+                            pendingOrderedTargets = orderedTargets
+                            pendingParsedCount = parsedCount
+                            pendingIsNoOpSameTargets = false
+                            return@Button
+                        }
+
                         onConfirmSingle(singleItem, orderedTargets, parsedCount)
+                        onDismiss()
                     } else {
+                        // Batch mode: check every (item, selectedProfile) pair against real profile.allAmals
+                        val batchDups = mutableListOf<WaqtDuplicateMatch>()
+                        orderedTargets.forEach { (pid, _) ->
+                            val profile = profiles.firstOrNull { it.id == pid } ?: return@forEach
+                            items.forEach { batchItem ->
+                                WaqtDuplicateChecker.findRuhaniDuplicateInProfile(
+                                    item = batchItem,
+                                    profile = profile,
+                                    lang = lang,
+                                    ignoreOwnRuhaniId = false
+                                )?.let { batchDups.add(it) }
+                            }
+                        }
+                        if (batchDups.isNotEmpty()) {
+                            pendingDuplicateMatches = batchDups
+                            pendingOrderedTargets = orderedTargets
+                            pendingIsNoOpSameTargets = false
+                            return@Button
+                        }
                         onConfirmBatch(items, orderedTargets)
+                        onDismiss()
                     }
-                    onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
@@ -518,6 +600,40 @@ fun AssignRuhaniToWaqtSheet(
                 )
             }
         }
+    }
+
+    if (pendingDuplicateMatches.isNotEmpty()) {
+        val dupProfileIds = pendingDuplicateMatches.map { it.profileId }.toSet()
+        val nonDupTargets = pendingOrderedTargets.filter { (pid, _) -> pid !in dupProfileIds }
+        val hasCleanTargets = !pendingIsNoOpSameTargets && nonDupTargets.isNotEmpty()
+
+        WaqtDuplicateWarningDialog(
+            duplicates = pendingDuplicateMatches,
+            hasNonDuplicateTargets = hasCleanTargets,
+            onAddNonDuplicatesOnly = if (hasCleanTargets) {
+                {
+                    if (isSingle) {
+                        onConfirmSingle(singleItem, nonDupTargets, pendingParsedCount)
+                    } else {
+                        onConfirmBatch(items, nonDupTargets)
+                    }
+                    pendingDuplicateMatches = emptyList()
+                    onDismiss()
+                }
+            } else null,
+            onProceedAnyway = if (!pendingIsNoOpSameTargets) {
+                {
+                    if (isSingle) {
+                        onConfirmSingle(singleItem, pendingOrderedTargets, pendingParsedCount)
+                    } else {
+                        onConfirmBatch(items, pendingOrderedTargets)
+                    }
+                    pendingDuplicateMatches = emptyList()
+                    onDismiss()
+                }
+            } else null,
+            onDismiss = { pendingDuplicateMatches = emptyList() }
+        )
     }
 }
 

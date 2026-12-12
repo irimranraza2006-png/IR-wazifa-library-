@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.ProfileData
+import com.example.data.model.WaqtDuplicateChecker
+import com.example.data.model.WaqtDuplicateMatch
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -91,6 +93,8 @@ fun MultiCategoryCustomAmalDialog(
     var virtue by remember { mutableStateOf("") }
     var targetCountText by remember { mutableStateOf("1") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var duplicateMatches by remember { mutableStateOf<List<WaqtDuplicateMatch>>(emptyList()) }
+    var pendingTargets by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = colors.primaryAccent,
@@ -412,15 +416,27 @@ fun MultiCategoryCustomAmalDialog(
                                 targets.isEmpty() -> errorMessage = strings.selectAtLeastOneProfileError
                                 cleanTitle.isEmpty() -> errorMessage = strings.titleRequiredError
                                 else -> {
-                                    val count = targetCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                                    onSave(
-                                        targets,
-                                        cleanTitle,
-                                        arabic.trim(),
-                                        translation.trim(),
-                                        virtue.trim(),
-                                        count
+                                    val realDups = WaqtDuplicateChecker.findCustomAmalDuplicates(
+                                        title = cleanTitle,
+                                        arabic = arabic.trim(),
+                                        targetProfileIds = targets.map { it.first },
+                                        profiles = profiles,
+                                        lang = lang
                                     )
+                                    if (realDups.isNotEmpty()) {
+                                        duplicateMatches = realDups
+                                        pendingTargets = targets
+                                    } else {
+                                        val count = targetCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                        onSave(
+                                            targets,
+                                            cleanTitle,
+                                            arabic.trim(),
+                                            translation.trim(),
+                                            virtue.trim(),
+                                            count
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -437,5 +453,41 @@ fun MultiCategoryCustomAmalDialog(
                 }
             }
         }
+    }
+
+    if (duplicateMatches.isNotEmpty()) {
+        val dupIds = duplicateMatches.map { it.profileId }.toSet()
+        val nonDupTargets = pendingTargets.filter { (pid, _) -> pid !in dupIds }
+        val count = targetCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+        WaqtDuplicateWarningDialog(
+            duplicates = duplicateMatches,
+            hasNonDuplicateTargets = nonDupTargets.isNotEmpty(),
+            onAddNonDuplicatesOnly = if (nonDupTargets.isNotEmpty()) {
+                {
+                    duplicateMatches = emptyList()
+                    onSave(
+                        nonDupTargets,
+                        title.trim(),
+                        arabic.trim(),
+                        translation.trim(),
+                        virtue.trim(),
+                        count
+                    )
+                }
+            } else null,
+            onProceedAnyway = {
+                duplicateMatches = emptyList()
+                onSave(
+                    pendingTargets,
+                    title.trim(),
+                    arabic.trim(),
+                    translation.trim(),
+                    virtue.trim(),
+                    count
+                )
+            },
+            onDismiss = { duplicateMatches = emptyList() }
+        )
     }
 }

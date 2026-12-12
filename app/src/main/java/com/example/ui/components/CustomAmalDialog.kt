@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.AmalItem
 import com.example.data.model.ProfileData
+import com.example.data.model.WaqtDuplicateChecker
+import com.example.data.model.WaqtDuplicateMatch
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -81,6 +83,7 @@ fun CustomAmalDialog(
         mutableStateOf((editingAmal?.countTarget ?: 1).toString())
     }
     var showError by remember { mutableStateOf(false) }
+    var duplicateMatches by remember { mutableStateOf<List<WaqtDuplicateMatch>>(emptyList()) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -211,16 +214,28 @@ fun CustomAmalDialog(
                             if (title.isBlank()) {
                                 showError = true
                             } else {
-                                val parsedCount = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                                onSave(
-                                    editingAmal?.id,
-                                    selectedSectionId.ifEmpty { profile.sections.first().id },
-                                    title,
-                                    arabic,
-                                    translation,
-                                    virtue,
-                                    parsedCount
+                                val realDups = WaqtDuplicateChecker.findCustomAmalDuplicates(
+                                    title = title,
+                                    arabic = arabic,
+                                    targetProfileIds = listOf(profile.id),
+                                    profiles = listOf(profile),
+                                    lang = language,
+                                    excludeAmalId = editingAmal?.id
                                 )
+                                if (realDups.isNotEmpty()) {
+                                    duplicateMatches = realDups
+                                } else {
+                                    val parsedCount = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                    onSave(
+                                        editingAmal?.id,
+                                        selectedSectionId.ifEmpty { profile.sections.first().id },
+                                        title,
+                                        arabic,
+                                        translation,
+                                        virtue,
+                                        parsedCount
+                                    )
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -236,6 +251,27 @@ fun CustomAmalDialog(
                 }
             }
         }
+    }
+
+    if (duplicateMatches.isNotEmpty()) {
+        WaqtDuplicateWarningDialog(
+            duplicates = duplicateMatches,
+            hasNonDuplicateTargets = false,
+            onProceedAnyway = {
+                val parsedCount = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                duplicateMatches = emptyList()
+                onSave(
+                    editingAmal?.id,
+                    selectedSectionId.ifEmpty { profile.sections.first().id },
+                    title,
+                    arabic,
+                    translation,
+                    virtue,
+                    parsedCount
+                )
+            },
+            onDismiss = { duplicateMatches = emptyList() }
+        )
     }
 }
 

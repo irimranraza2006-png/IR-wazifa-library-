@@ -778,6 +778,76 @@ class Strings(
         isEnglish -> "Tap for translation & Tafsir"
         else -> "ট্যাপ করে অনুবাদ ও তাফসীর দেখুন"
     }
+    val ruhaniQuranHadithDuasTab: String = when {
+        isUrdu -> "قرآن و حدیث کی ۸۰ دعائیں"
+        isEnglish -> "80 Quran & Hadith Duas"
+        else -> "কুরআন ও হাদীসের ৮০টি দোয়া"
+    }
+    val ruhaniBookshelfHeading: String = when {
+        isUrdu -> "تمام کتب (الگ الگ پڑھیں)"
+        isEnglish -> "All Books (Read Separately)"
+        else -> "সকল কিতাব (আলাদা আলাদা পড়ুন)"
+    }
+    val ruhaniBookshelfSubtitle: String = when {
+        isUrdu -> "ہر کتاب مکمل طور پر الگ ہے — کسی بھی کتاب پر ٹیپ کر کے پڑھیں"
+        isEnglish -> "Each book is completely separate — tap any book to read it cleanly"
+        else -> "প্রতিটি কিতাব সম্পূর্ণ আলাদা — যেকোনো একটি কিতাব খুলে নিরিবিলি পড়ুন"
+    }
+    val ruhaniAiHeroTitle: String = when {
+        isUrdu -> "روحانی AI مددگار — تمام کتب سے تلاش کریں"
+        isEnglish -> "Ruhani AI Helper — Search All Books Together"
+        else -> "রূহানী এআই সহায়ক — সবগুলো কিতাব থেকে খুঁজুন"
+    }
+    val ruhaniAiHeroSubtitle: String = when {
+        isUrdu -> "بیماری، دعا یا نماز کے مسائل پوچھیں — AI تمام کتب کی تصدیق کر کے درست جواب دے گا"
+        isEnglish -> "Ask any symptom, dua, or prayer rule — AI cross-checks all books for verified answers"
+        else -> "যেকোনো রোগ, দোয়া বা নামায-মাসআলা জিজ্ঞেস করুন — সবগুলো কিতাব যাচাই করে নির্ভুল উত্তর দেবে"
+    }
+    val ruhaniOpenBookLabel: String = when {
+        isUrdu -> "کتاب کھولیں"
+        isEnglish -> "Open Book"
+        else -> "বই খুলুন"
+    }
+    val ruhaniAllBooksBackLabel: String = when {
+        isUrdu -> "تمام کتب"
+        isEnglish -> "All Books"
+        else -> "সকল কিতাব"
+    }
+    val ruhaniBookSearchPlaceholder: String = when {
+        isUrdu -> "اس کتاب میں تلاش کریں..."
+        isEnglish -> "Search inside this book..."
+        else -> "এই কিতাবের ভেতরে খুঁজুন..."
+    }
+    val waqtDuplicateDialogTitle: String = when {
+        isUrdu -> "یہ عمل پہلے سے موجود ہے"
+        isEnglish -> "Amal Already Exists in Waqt"
+        else -> "আমলটি আগে থেকেই যুক্ত রয়েছে"
+    }
+    val waqtDuplicateDialogBodyPrefix: String = when {
+        isUrdu -> "تصدیق سے معلوم ہوا کہ یہ عمل پہلے ہی درج ذیل وقت میں شامل ہے:"
+        isEnglish -> "Verified in your saved list — this amal is already added to:"
+        else -> "প্রকৃত তালিকা যাচাই করে দেখা গেছে, এই আমলটি আগে থেকেই নিচের ওয়াক্তে যুক্ত আছে:"
+    }
+    val waqtDuplicateAlreadyHereBadge: String = when {
+        isUrdu -> "اس وقت میں پہلے سے موجود"
+        isEnglish -> "Already in this Waqt"
+        else -> "এই ওয়াক্তে আগে থেকেই যুক্ত আছে"
+    }
+    val waqtDuplicateSkipAndAddBtn: String = when {
+        isUrdu -> "باقی نئے اوقات میں شامل کریں"
+        isEnglish -> "Add to New Waqts Only"
+        else -> "বাকি নতুন ওয়াক্তে যুক্ত করুন"
+    }
+    val waqtDuplicateKeepAnywayBtn: String = when {
+        isUrdu -> "پھر بھی شامل کریں"
+        isEnglish -> "Add Anyway"
+        else -> "তবুও যুক্ত করুন"
+    }
+    val waqtDuplicateGotItBtn: String = when {
+        isUrdu -> "ٹھیک ہے"
+        isEnglish -> "OK"
+        else -> "ঠিক আছে"
+    }
 }
 
 object AppStrings {

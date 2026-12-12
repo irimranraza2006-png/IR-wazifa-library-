@@ -53,11 +53,11 @@ private data class SurahLookupEntry(
 object QuranReferenceExtractor {
 
     private val SURAH_CATALOG: List<SurahLookupEntry> = listOf(
-        SurahLookupEntry(1, "ফাতিহা", "Al-Fatiha", 7, listOf("ফাতিহা", "ফাতেহা", "fatiha", "fatihah", "الفاتحة")),
+        SurahLookupEntry(1, "ফাতিহা", "Al-Fatiha", 7, listOf("ফাতিহা", "ফাতিহাহ", "ফাতেহা", "fatiha", "fatihah", "الفاتحة")),
         SurahLookupEntry(2, "বাকারা", "Al-Baqarah", 286, listOf("বাকারা", "বাক্বারা", "বাকারাহ", "baqarah", "baqara", "البقرة")),
         SurahLookupEntry(3, "আলে ইমরান", "Aal-E-Imran", 200, listOf("আলে ইমরান", "আলে-ইমরান", "ইমরান", "imran", "آل عمران")),
         SurahLookupEntry(4, "নিসা", "An-Nisa", 176, listOf("নিসা", "নিছা", "nisa", "النساء")),
-        SurahLookupEntry(5, "মায়িদা", "Al-Maidah", 120, listOf("মায়িদা", "মায়েদা", "মায়েদা", "maidah", "maida", "المائدة")),
+        SurahLookupEntry(5, "মায়িদা", "Al-Maidah", 120, listOf("মায়িদা", "মায়িদাহ", "মায়িদাহ", "মায়িদা", "মায়েদা", "মায়েদা", "maidah", "maida", "المائدة")),
         SurahLookupEntry(6, "আনআম", "Al-An'am", 165, listOf("আনআম", "আনআ'ম", "anam", "an'am", "الأنعام")),
         SurahLookupEntry(7, "আরাফ", "Al-A'raf", 206, listOf("আরাফ", "আ'রাফ", "araf", "a'raf", "الأعراف")),
         SurahLookupEntry(8, "আনফাল", "Al-Anfal", 75, listOf("আনফাল", "anfal", "الأنفال")),
@@ -78,7 +78,7 @@ object QuranReferenceExtractor {
         SurahLookupEntry(23, "মুমিনুন", "Al-Mu'minun", 118, listOf("মুমিনুন", "মুমিনূন", "মু’মিনুন", "muminun", "mu'minun", "المؤمنون")),
         SurahLookupEntry(24, "নূর", "An-Nur", 64, listOf("নূর", "নুর", "nur", "noor", "النور")),
         SurahLookupEntry(25, "ফোরকান", "Al-Furqan", 77, listOf("ফোরকান", "ফুরকান", "ফুরক্বান", "furqan", "الفرقان")),
-        SurahLookupEntry(26, "শুআরা", "Ash-Shu'ara", 227, listOf("শুআরা", "শুআ'রা", "shuara", "الشعراء")),
+        SurahLookupEntry(26, "শুআরা", "Ash-Shu'ara", 227, listOf("শুআরা", "শুআ'রা", "শু'আরা", "শু’আরা", "shuara", "الشعراء")),
         SurahLookupEntry(27, "নামল", "An-Naml", 93, listOf("নামল", "নামাল", "naml", "النمل")),
         SurahLookupEntry(28, "কাসাস", "Al-Qasas", 88, listOf("কাসাস", "ক্বাসাস", "qasas", "القصص")),
         SurahLookupEntry(29, "আনকাবুত", "Al-Ankabut", 69, listOf("আনকাবুত", "আনকাবূত", "ankabut", "العنكبوت")),

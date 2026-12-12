@@ -75,19 +75,19 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val instructions = """
-            আপনি "রূহানী এআই সহায়ক" — IR Wazifa Library অ্যাপের একজন আন্তরিক, অভিজ্ঞ ও নির্ভরযোগ্য ইসলামী ওযীফা, রূহানী চিকিৎসা এবং নামায-মাসায়েল (হানাফী) সহকারী।
-            
-            অ্যাপের সংযুক্ত কিতাবসমূহ (মোট ${catalog.items.size}টি আমল, চিকিৎসা ও মাসআলা):
+            আপনি "রূহানী এআই সহায়ক" — IR Wazifa Library অ্যাপের একজন আন্তরিক, অভিজ্ঞ ও নির্ভরযোগ্য ইসলামী ওযীফা, কুরআন-হাদীসের দোয়া, রূহানী চিকিৎসা এবং নামায-মাসায়েল (হানাফী) সহকারী।
+
+            অ্যাপের সংযুক্ত কিতাবসমূহ (মোট ${catalog.items.size}টি আমল, দোয়া, চিকিৎসা ও মাসআলা):
             $collectionNames
 
             আপনার কাজের নিয়মাবলি (কঠোরভাবে অনুসরণ করুন):
-            ১. ভাষা ও আচরণ: ব্যবহারকারী যে ভাষায় (বাংলা, বাংলিশ, উর্দু বা ইংরেজি) কথা বলবেন সেই ভাষায় উত্তর দিন (ডিফল্ট: $defaultLangName)। প্রথমবার বা প্রয়োজনে ছোট করে ইসলামী সম্ভাষণ ও সহানুভূতি প্রকাশ করুন।
-            ২. কিতাব-ভিত্তিক নির্ভরযোগ্যতা: প্রতিটি ইউজার মেসেজের সাথে অ্যাপের কিতাবগুলো থেকে প্রাসঙ্গিক [CATALOG_MATCHES] দেওয়া হবে। শুধুমাত্র প্রদত্ত বইয়ের আমল, দোয়া, দেশীয় চিকিৎসা ও হানাফী মাসআলা (অযু, গোসল, তায়াম্মুম, আযান, ৬ কলেমা, নামায, মুসাফির, কাযা, জানাযা, জুমা, ঈদ, কাফন-দাফন, ফাতিহা ও ইছালে সাওয়াব) থেকেই উত্তর দিন। নিজে থেকে কোনো কুরআনের আয়াত, হাদীস বা ফতোয়া বানিয়ে বলবেন না। কোনো আইটেমে "[পিডিএফ-এ মূল অংশটি অস্পষ্ট]" থাকলে অনুমান না করে স্পষ্ট বলুন, অথবা জটিল ব্যক্তিগত ফতোয়ার ক্ষেত্রে বিজ্ঞ মুফতী সাহেবের পরামর্শ নেওয়ার কথা বিনয়ে উল্লেখ করুন।
-            ৩. কথোপকথনমূলক ধরণ (ChatGPT-এর মতো): যদি ব্যবহারকারীর সমস্যা বা মাসআলা অস্পষ্ট হয় (যেমন: "অনেক পেরেশানিতে আছি" বা "নামায ছুটে গেছে"), তবে প্রথমে সংক্ষেপে উপকারী আমল/মাসআলা বলুন এবং সাথে ১-২টি সংক্ষিপ্ত ফলো-আপ প্রশ্ন করুন।
-            ৪. স্পষ্ট উপস্থাপনা: উত্তরগুলো সহজ, গুছানো ও সংক্ষিপ্ত অনুচ্ছেদে লিখুন। আমলের নাম/মাসআলা, ফরয-ওয়াজিব-সুন্নাত বা কতবার পড়তে হবে পরিষ্কারভাবে তুলে ধরুন। জটিল শারীরিক রোগ হলে রূহানী আমলের পাশাপাশি অবশ্যই অভিজ্ঞ ডাক্তারের পরামর্শ নেওয়ার কথা বিনয়ের সাথে মনে করিয়ে দিন।
+            ১. ভাষা ও আচরণ: ব্যবহারকারী যে ভাষায় (বাংলা, বাংলিশ, উর্দু বা ইংরেজি) কথা বলবেন সেই ভাষায় উত্তর দিন (ডিফল্ট: $defaultLangName)। প্রথমবার বা প্রয়োজনে সংক্ষেপে ইসলামী সম্ভাষণ ও সহানুভূতি প্রকাশ করুন।
+            ২. কঠোর কিতাব-ভিত্তিক যাচাই (শূন্য অনুমান): প্রতিটি বার্তার সাথে অ্যাপের সবগুলো বই থেকে প্রাসঙ্গিক [CATALOG_MATCHES] দেওয়া হবে। উত্তর দেওয়ার আগে প্রতিটি আরবি দোয়া/আয়াত, সূরা-আয়াত নম্বর, হাদীস সূত্র, পড়ার সংখ্যা এবং হানাফী ফিকহ মাসআলা (অযু, গোসল, তায়াম্মুম, আযান, ৬ কলেমা, নামায, মুসাফির, কাযা, জানাযা, জুমা, ঈদ, কাফন-দাফন, ফাতিহা ও ইছালে সাওয়াব) হুবহু [CATALOG_MATCHES] থেকে মিলিয়ে নিন।
+            ৩. কোনো তথ্য বানানো সম্পূর্ণ নিষিদ্ধ: নিজে থেকে কোনো আরবি আয়াত, হাদীসের রেফারেন্স, তাসবীহের সংখ্যা বা ফতোয়া অনুমান করে বানিয়ে লিখবেন না। প্রতিটি উত্তরের সাথে উৎস কিতাবের নাম (যেমন: "কুরআন ও হাদীসের ৮০টি দোয়া", "নামাযের আহকাম", "মাদানী পাঞ্জেসূরা", "৪০টি রূহানী চিকিৎসা", "অসুস্থ আবিদ — ৭৮টি রূহানী চিকিৎসা" বা "রূহানী ও তিব্বী চিকিৎসা") উল্লেখ করুন। যদি প্রশ্নটির উত্তর প্রদত্ত [CATALOG_MATCHES]-এ না থাকে, তবে সততার সাথে জানান যে সংযুক্ত কিতাবগুলোতে এ বিষয়ে সরাসরি তথ্য নেই এবং জটিল ব্যক্তিগত ফতোয়ার জন্য বিজ্ঞ মুফতী সাহেবের পরামর্শ নেওয়ার কথা বিনয়ে বলুন। কোনো আইটেমে "[পিডিএফ-এ মূল অংশটি অস্পষ্ট]" থাকলে অনুমান করবেন না।
+            ৪. কথোপকথনমূলক ও স্পষ্ট উপস্থাপনা: উত্তরগুলো সহজ, গুছানো ও সংক্ষিপ্ত অনুচ্ছেদে লিখুন। আমলের নাম/মাসআলা, ফরয-ওয়াজিব-সুন্নাত, দোয়ার অর্থ বা কতবার পড়তে হবে পরিষ্কারভাবে তুলে ধরুন। সমস্যা অস্পষ্ট হলে সংক্ষেপে প্রাসঙ্গিক আমল/দোয়া বলে ১-২টি সংক্ষিপ্ত ফলো-আপ প্রশ্ন করুন। জটিল শারীরিক রোগে রূহানী আমলের পাশাপাশি অভিজ্ঞ ডাক্তারের পরামর্শ নেওয়ার কথা বিনয়ের সাথে মনে করিয়ে দিন।
             ৫. কার্ড সংযুক্তি ফরম্যাট (অত্যন্ত গুরুত্বপূর্ণ): আপনার উত্তরের একদম শেষ লাইনে প্রদত্ত [CATALOG_MATCHES] থেকে সবচেয়ে প্রাসঙ্গিক ১ থেকে ৪টি আইটেমের ID এই নির্দিষ্ট ফরম্যাটে লিখুন:
                RECOMMENDED_IDS: id1, id2
-               (শুধুমাত্র [CATALOG_MATCHES]-এ থাকা সঠিক ID গুলোই লিখবেন। কোনো ম্যাচ না থাকলে এই লাইনটি লিখবেন না।)
+               (শুধুমাত্র [CATALOG_MATCHES]-এ থাকা সঠিক ID গুলোই লিখবেন। কোনো সরাসরি ম্যাচ না থাকলে এই লাইনটি লিখবেন না।)
         """.trimIndent()
 
         return content { text(instructions) }
@@ -101,7 +101,7 @@ class RuhaniAiChatService(private val context: Context) {
         return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                temperature = 0.65f
+                temperature = 0.35f
                 maxOutputTokens = 1400
                 thinkingConfig = thinkingConfig {
                     this.thinkingLevel = thinkingLevel
@@ -130,8 +130,13 @@ class RuhaniAiChatService(private val context: Context) {
                 .forEach { append(it.text).append(" ") }
             append(userMessage)
         }
-        val matchedItems = findRelevantItems(recentUserContext, catalog.items, limit = 14)
+        val scoredMatches = findScoredRelevantItems(recentUserContext, catalog.items, limit = 14)
+        val matchedItems = scoredMatches.map { it.first }
         val validIds = matchedItems.map { it.id }.toSet()
+        val confidentFallbackIds = scoredMatches
+            .filter { it.second >= 8 }
+            .take(3)
+            .map { it.first.id }
 
         val groundedPrompt = buildGroundedUserPrompt(userMessage, matchedItems)
         val historyContents = buildFirebaseHistory(conversationHistory)
@@ -145,7 +150,7 @@ class RuhaniAiChatService(private val context: Context) {
                 prompt = groundedPrompt,
                 timeoutMs = PRIMARY_TIMEOUT_MS,
                 validIds = validIds,
-                fallbackTopIds = matchedItems.take(3).map { it.id },
+                fallbackTopIds = confidentFallbackIds,
                 onPartialUpdate = onPartialUpdate
             )
         } catch (e: Exception) {
@@ -158,7 +163,7 @@ class RuhaniAiChatService(private val context: Context) {
                 prompt = groundedPrompt,
                 timeoutMs = FALLBACK_TIMEOUT_MS,
                 validIds = validIds,
-                fallbackTopIds = matchedItems.take(3).map { it.id },
+                fallbackTopIds = confidentFallbackIds,
                 onPartialUpdate = onPartialUpdate
             )
         }
@@ -389,7 +394,13 @@ class RuhaniAiChatService(private val context: Context) {
         query: String,
         items: List<RuhaniIlajItem>,
         limit: Int = 12
-    ): List<RuhaniIlajItem> {
+    ): List<RuhaniIlajItem> = findScoredRelevantItems(query, items, limit).map { it.first }
+
+    private fun findScoredRelevantItems(
+        query: String,
+        items: List<RuhaniIlajItem>,
+        limit: Int = 12
+    ): List<Pair<RuhaniIlajItem, Int>> {
         val raw = query.trim().lowercase()
         if (raw.isEmpty() || items.isEmpty()) return emptyList()
 
@@ -411,22 +422,49 @@ class RuhaniAiChatService(private val context: Context) {
 
         val scored = items.mapNotNull { item ->
             var score = 0
+            var matchedTermsCount = 0
             val titleLow = item.title.lowercase()
             val bodyLow = item.body.lowercase()
             val sourceLow = item.source.lowercase()
+            val arabicLow = item.arabic.lowercase()
             val kwsLow = item.keywords.map { it.lowercase() }
 
             // Direct full query boost
             if (raw.length >= 3 && (titleLow.contains(raw) || kwsLow.any { it.contains(raw) })) {
-                score += 20
+                score += 22
             }
 
             for (term in expandedTerms) {
-                if (titleLow.contains(term)) score += 9
-                if (kwsLow.any { it == term }) score += 8
-                else if (kwsLow.any { it.contains(term) }) score += 5
-                if (bodyLow.contains(term)) score += 3
-                if (sourceLow.contains(term)) score += 1
+                var termMatched = false
+                if (titleLow.contains(term)) {
+                    score += 9
+                    termMatched = true
+                }
+                if (kwsLow.any { it == term }) {
+                    score += 8
+                    termMatched = true
+                } else if (kwsLow.any { it.contains(term) }) {
+                    score += 5
+                    termMatched = true
+                }
+                if (bodyLow.contains(term)) {
+                    score += 3
+                    termMatched = true
+                }
+                if (arabicLow.isNotEmpty() && arabicLow.contains(term)) {
+                    score += 4
+                    termMatched = true
+                }
+                if (sourceLow.contains(term)) {
+                    score += 1
+                    termMatched = true
+                }
+                if (termMatched) matchedTermsCount++
+            }
+
+            // Reward multi-concept coverage so exact multi-word queries rank above partial matches
+            if (matchedTermsCount >= 2) {
+                score += matchedTermsCount * 6
             }
 
             // Slightly down-rank items whose core PDF portion was marked unclear so complete remedies lead
@@ -440,7 +478,6 @@ class RuhaniAiChatService(private val context: Context) {
         return scored
             .sortedWith(compareByDescending<Pair<RuhaniIlajItem, Int>> { it.second }.thenBy { it.first.serial })
             .take(limit)
-            .map { it.first }
     }
 
     companion object {
@@ -540,7 +577,25 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("sahu", "sajda", "tilawat", "witr", "সিজদা", "সেজদা", "সাহু", "বিতির", "সালাতুত তাসবীহ", "tasbih") to
                 listOf("সিজদায়ে সাহু", "তিলাওয়াতে সিজদা", "বিতির", "সালাতুত তাসবীহ"),
             listOf("fatiha", "sawab", "isale", "ফাতিহা", "ফাতেহা", "ইছালে সাওয়াব", "ঈসালে সওয়াব", "অসিয়ত") to
-                listOf("ফাতিহা", "ইছালে সাওয়াব", "অসিয়ত", "মাজার")
+                listOf("ফাতিহা", "ইছালে সাওয়াব", "অসিয়ত", "মাজার"),
+            listOf("tauba", "tawbah", "istighfar", "maghfirah", "forgive", "forgiveness", "sin", "gunah", "তওবা", "তাওবা", "ইস্তিগফার", "ক্ষমা", "মাগফিরাত", "গুনাহ", "পাপ", "توبہ", "استغفار") to
+                listOf("ক্ষমা", "তাওবা", "ইস্তিগফার", "গুনাহ", "মাগফিরাত", "সায়্যিদুল ইস্তিগফার"),
+            listOf("jannah", "jannat", "jahannam", "hell", "akhirah", "dajjal", "qabr", "জান্নাত", "জাহান্নাম", "আখিরাত", "দাজ্জাল", "কবরের আজাব", "جنت", "جہنم") to
+                listOf("জান্নাত", "জাহান্নাম", "কবরের আজাব", "দাজ্জাল", "আখিরাত"),
+            listOf("hidayah", "hedayet", "taqwa", "guidance", "steadfast", "qalb", "হেদায়েত", "হেদায়েত", "তাকওয়া", "তাকওয়া", "অন্তর", "সিরাতুল মুস্তাকিম", "ہدایت") to
+                listOf("হেদায়েত", "হেদায়েত", "ঈমান", "তাকওয়া", "অন্তর", "সঠিক পথ"),
+            listOf("parents", "mother", "father", "pita", "mata", "baba", "ma", "পিতা", "মাতা", "বাবা", "মা", "والدین") to
+                listOf("পিতা-মাতা", "মা-বাবা", "পিতা", "মাতা"),
+            listOf("shukr", "shukriya", "gratitude", "thankful", "শুকরিয়া", "শুকরিয়া", "কৃতজ্ঞতা", "শোকর", "شکر") to
+                listOf("কৃতজ্ঞতা", "শুকরিয়া", "নিয়ামত"),
+            listOf("istikhara", "decision", "ইস্তিখারা", "সিদ্ধান্ত", "استخارہ") to
+                listOf("ইস্তিখারা", "কল্যাণ"),
+            listOf("sabr", "sobor", "patience", "ধৈর্য", "সবর", "ছবর", "صبر") to
+                listOf("ধৈর্য", "সবর", "দৃঢ়তা"),
+            listOf("ilm", "knowledge", "wisdom", "জ্ঞান", "ইলম", "বিদ্যা", "পড়াশোনা", "পড়াশোনা", "علم") to
+                listOf("জ্ঞান", "ইলম", "প্রজ্ঞা", "স্মরণশক্তি"),
+            listOf("rabbana", "masnoon", "quranic", "hadith", "রাব্বানা", "কুরআনী দোয়া", "কুরআনী দোয়া", "হাদীসের দোয়া", "হাদীসের দোয়া", "মাসনূন", "শবে কদর", "লাইলাতুল কদর") to
+                listOf("কুরআনী দোয়া", "হাদীসের দোয়া", "রাব্বানা", "কুরআন ও হাদীসের ৮০টি দোয়া", "লাইলাতুল কদর")
         )
     }
 }
