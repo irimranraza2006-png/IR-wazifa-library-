@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
@@ -94,6 +95,8 @@ fun HomeScreen(
     uiState: ShajrahUiState,
     onOpenProfile: (String) -> Unit,
     onOpenShajra: () -> Unit,
+    onOpenRuhaniIlaj: () -> Unit = {},
+    onOpenRuhaniAiChat: () -> Unit = {},
     onOpenFreeTasbih: () -> Unit = {},
     onResumeQuran: (QuranLastRead) -> Unit = {},
     modifier: Modifier = Modifier
@@ -314,6 +317,85 @@ fun HomeScreen(
                         isActiveWaqt = fridayNow,
                         onClick = { onOpenProfile(jumaProfile.id) }
                     )
+                }
+            }
+
+            // Dedicated Ruhani Ilaj & Symptom Search Card
+            if (uiState.ruhaniCatalog.items.isNotEmpty()) {
+                item(key = "home_ruhani_ilaj_card") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_ruhani_ilaj_card"),
+                        cornerRadius = 18.dp,
+                        strongSurface = true,
+                        borderColor = colors.doneAccent.copy(alpha = 0.42f),
+                        onClick = onOpenRuhaniIlaj,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.HealthAndSafety,
+                                    contentDescription = strings.ruhaniTitle,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.ruhaniTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = strings.ruhaniSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = onOpenRuhaniAiChat,
+                                shape = CircleShape,
+                                color = colors.primaryAccent,
+                                modifier = Modifier.testTag("home_ruhani_ai_chat_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = strings.ruhaniModeAiChat,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = strings.ruhaniAiOpenChatShortcut,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

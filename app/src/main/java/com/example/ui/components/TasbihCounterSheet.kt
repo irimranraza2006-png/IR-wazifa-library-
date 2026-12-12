@@ -33,8 +33,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -76,9 +78,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
 import com.example.i18n.formatDigits
+import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -216,6 +222,37 @@ fun TasbihCounterSheet(
                         contentDescription = strings.close,
                         tint = colors.mutedText
                     )
+                }
+            }
+
+            // Compact scrollable Arabic Dua preview so the user can always read while counting
+            val combinedArabic = remember(amal.id) {
+                amal.arabicBlocks.mapNotNull { it.arabic.takeIf(String::isNotBlank) }.joinToString("\n\n")
+            }
+            if (combinedArabic.isNotBlank()) {
+                val fonts = LocalAppFonts.current
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 132.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.arabicSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.65f))
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = combinedArabic,
+                            fontFamily = fonts.arabic,
+                            fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f).sp,
+                            lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f) * 1.65f).sp,
+                            color = colors.titleText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
 
@@ -682,7 +719,7 @@ private fun FullScreenTasbihDialog(
 }
 
 @Suppress("DEPRECATION")
-private fun performHapticTap(context: Context, isComplete: Boolean, isMilestone: Boolean = false) {
+internal fun performHapticTap(context: Context, isComplete: Boolean, isMilestone: Boolean = false) {
     runCatching {
         val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager

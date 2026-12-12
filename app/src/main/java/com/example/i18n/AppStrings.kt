@@ -531,6 +531,238 @@ class Strings(
         else -> "পাওয়া যায়নি"
     }
     val quranTafsirNotAvailableBadge: String = "$quranTafsirTitle • $quranNotAvailableBadge"
+
+    // Ruhani Ilaj & Multi-Waqt Assignment
+    val ruhaniTitle: String = when {
+        isUrdu -> "روحانی علاج و وظائف"
+        isEnglish -> "Ruhani Ilaj & Wazaif"
+        else -> "রূহানী চিকিৎসা ও ওযীফা"
+    }
+    val ruhaniSubtitle: String = when {
+        isUrdu -> "بیماری یا مسئلہ لکھ کر مستند دعائیں، اسمائے حسنیٰ اور نبوی علاج تلاش کریں"
+        isEnglish -> "Search symptoms & problems for authentic Asma-ul-Husna Wazaif & Prophetic remedies"
+        else -> "রোগ বা সমস্যা লিখে মুহূর্তেই রূহানী দোয়া, ওযীফা ও ভেষজ চিকিৎসা খুঁজুন"
+    }
+    val ruhaniSearchPlaceholder: String = when {
+        isUrdu -> "مسئلہ لکھیں: سر درد، قرض، دشمن، بیماری، اولاد، پریشانی..."
+        isEnglish -> "Search problem: headache, debt, illness, enemy, rizq..."
+        else -> "সমস্যা লিখুন: মাথা ব্যথা, ঋণ, রোগ, শত্রু, রিজিক, সন্তান..."
+    }
+    val ruhaniAllTab: String = when {
+        isUrdu -> "سب"
+        isEnglish -> "All"
+        else -> "সকল"
+    }
+    val ruhaniAsmaTab: String = when {
+        isUrdu -> "اسمائے حسنیٰ (۱۰۱)"
+        isEnglish -> "Asma-ul-Husna (101)"
+        else -> "আসমাউল হুসনা (১০১)"
+    }
+    val ruhaniRogTab: String = when {
+        isUrdu -> "۳۰ روحانی و دیسی علاج"
+        isEnglish -> "30 Remedies"
+        else -> "৩০টি রূহানী ও ভেষজ"
+    }
+    val ruhaniCatHealth: String = when {
+        isUrdu -> "بیماری و شفا"
+        isEnglish -> "Health & Shifa"
+        else -> "রোগ ও সুস্থতা"
+    }
+    val ruhaniCatProtection: String = when {
+        isUrdu -> "حفاظت و مصیبت"
+        isEnglish -> "Protection"
+        else -> "সুরক্ষা ও বিপদমুক্তি"
+    }
+    val ruhaniCatRizq: String = when {
+        isUrdu -> "رزق و قرض"
+        isEnglish -> "Rizq & Debt"
+        else -> "রিজিক ও ঋণমুক্তি"
+    }
+    val ruhaniCatFamily: String = when {
+        isUrdu -> "خاندان و اولاد"
+        isEnglish -> "Family"
+        else -> "পরিবার ও সন্তান"
+    }
+    val ruhaniCatHeart: String = when {
+        isUrdu -> "دل، حافظہ و سکون"
+        isEnglish -> "Heart & Mind"
+        else -> "অন্তর, স্মৃতি ও শান্তি"
+    }
+    val ruhaniCatHerbal: String = when {
+        isUrdu -> "سنت و جڑی بوٹی"
+        isEnglish -> "Herbal & Sunnah"
+        else -> "ভেষজ ও সুন্নাত"
+    }
+    val ruhaniAddToWaqtBtn: String = when {
+        isUrdu -> "وقت میں شامل کریں"
+        isEnglish -> "Add to Waqt"
+        else -> "ওয়াক্তে যুক্ত করুন"
+    }
+    val ruhaniAddedBadgePrefix: String = when {
+        isUrdu -> "شامل ہے"
+        isEnglish -> "Added"
+        else -> "যুক্ত আছে"
+    }
+    val ruhaniMultiSelectBtn: String = when {
+        isUrdu -> "متعدد منتخب کریں"
+        isEnglish -> "Multi-Select"
+        else -> "একাধিক বাছাই"
+    }
+    val ruhaniMultiSelectDoneBtn: String = when {
+        isUrdu -> "بند کریں"
+        isEnglish -> "Done"
+        else -> "বাতিল"
+    }
+    val ruhaniAssignSheetTitle: String = when {
+        isUrdu -> "نماز کے اوقات میں شامل کریں"
+        isEnglish -> "Add to Prayer Waqt(s)"
+        else -> "ওয়াক্ত বা সময়ে যুক্ত করুন"
+    }
+    val ruhaniAssignSheetSubtitle: String = when {
+        isUrdu -> "ایک یا کئی اوقات منتخب کریں — ایک کلک میں ترتیب وار شامل ہو جائے گا"
+        isEnglish -> "Select one or multiple Waqts — adds in clean serial order with 1 click"
+        else -> "এক বা একাধিক ওয়াক্ত বেছে নিন — এক ক্লিকে সিরিয়াল অনুযায়ী যুক্ত হয়ে যাবে"
+    }
+    val ruhaniPresetSuggested: String = when {
+        isUrdu -> "تجویز کردہ وقت"
+        isEnglish -> "Suggested Waqt"
+        else -> "প্রস্তাবিত ওয়াক্ত"
+    }
+    val ruhaniPresetFiveWaqts: String = when {
+        isUrdu -> "۵ اوقات ایک ساتھ"
+        isEnglish -> "All 5 Prayers"
+        else -> "৫ ওয়াক্ত একসাথে"
+    }
+    val ruhaniPresetMorningEvening: String = when {
+        isUrdu -> "صبح و شام"
+        isEnglish -> "Morning & Evening"
+        else -> "সকাল ও সন্ধ্যা"
+    }
+    val ruhaniPresetAllWaqts: String = when {
+        isUrdu -> "تمام اوقات"
+        isEnglish -> "All Waqts"
+        else -> "সব ওয়াক্ত"
+    }
+    val ruhaniConfirmOneClickBtn: String = when {
+        isUrdu -> "ایک کلک میں شامل کریں"
+        isEnglish -> "Add with 1 Click"
+        else -> "এক ক্লিকে যুক্ত করুন"
+    }
+    val ruhaniAssignedSuccessMsg: String = when {
+        isUrdu -> "منتخب اوقات میں ترتیب وار شامل ہو گیا"
+        isEnglish -> "Added to selected Waqt(s) in serial order"
+        else -> "নির্বাচিত ওয়াক্তগুলোতে সিরিয়াল অনুযায়ী যুক্ত হয়েছে"
+    }
+    val ruhaniRemovedFromWaqtsMsg: String = when {
+        isUrdu -> "اوقات سے ہٹا دیا گیا"
+        isEnglish -> "Removed from Waqt schedule"
+        else -> "ওয়াক্ত তালিকা থেকে সরানো হয়েছে"
+    }
+    val ruhaniSyncOnlineDesc: String = when {
+        isUrdu -> "آن لائن نئے وظائف چیک کریں"
+        isEnglish -> "Check online for new remedies"
+        else -> "অনলাইন থেকে নতুন আমল সিঙ্ক করুন"
+    }
+    val ruhaniSyncUpToDateMsg: String = when {
+        isUrdu -> "روحانی علاج لائبریری تازہ ترین ہے (آف لائن دستیاب)"
+        isEnglish -> "Ruhani Ilaj library is up to date (available offline)"
+        else -> "রূহানী চিকিৎসা লাইব্রেরি হালনাগাদ রয়েছে (অফলাইনে প্রস্তুত)"
+    }
+    val ruhaniSyncNewAddedPrefix: String = when {
+        isUrdu -> "نئے وظائف شامل ہو گئے:"
+        isEnglish -> "Synced new entries:"
+        else -> "নতুন আমল সিঙ্ক হয়েছে:"
+    }
+    val ruhaniSyncOfflineMsg: String = when {
+        isUrdu -> "انٹرنیٹ دستیاب نہیں — آف لائن لائبریری استعمال ہو رہی ہے"
+        isEnglish -> "Offline — using built-in Ruhani Ilaj library"
+        else -> "ইন্টারনেট সংযোগ নেই — সম্পূর্ণ অফলাইন লাইব্রেরি চালু আছে"
+    }
+    val ruhaniDuroodPearlsTitle: String = when {
+        isUrdu -> "درود شریف کے فضائل و احادیث"
+        isEnglish -> "Virtues of Durood Sharif & Intro"
+        else -> "দরূদে পাকের ফযিলত ও ভূমিকা"
+    }
+    val ruhaniOpenLibraryBtn: String = when {
+        isUrdu -> "کھولیں"
+        isEnglish -> "Open"
+        else -> "খুঁজুন"
+    }
+    val ruhaniAmalBadge: String = when {
+        isUrdu -> "روحانی عمل"
+        isEnglish -> "Ruhani Amal"
+        else -> "রূহানী আমল"
+    }
+    val ruhaniOsusthoTab: String = when {
+        isUrdu -> "بیمار عابد (۸۹)"
+        isEnglish -> "Osustho Abid (89)"
+        else -> "অসুস্থ আবিদ (৮৯)"
+    }
+    val ruhaniPanjSurahTab: String = when {
+        isUrdu -> "مدنی پنج سورہ (۱۷۳)"
+        isEnglish -> "Madani Panj Surah (173)"
+        else -> "মাদানী পাঞ্জেসূরা (১৭৩)"
+    }
+    val ruhaniModeAiChat: String = when {
+        isUrdu -> "روحانی AI چیٹ"
+        isEnglish -> "Ruhani AI Chat"
+        else -> "রূহানী এআই চ্যাট"
+    }
+    val ruhaniModeLibrary: String = when {
+        isUrdu -> "کتابیں و تلاش"
+        isEnglish -> "Books & Search"
+        else -> "বই ও লাইব্রেরি"
+    }
+    val ruhaniAiOnlineBadge: String = when {
+        isUrdu -> "آن لائن AI"
+        isEnglish -> "Online AI"
+        else -> "অনলাইন এআই"
+    }
+    val ruhaniAiOfflineBadge: String = when {
+        isUrdu -> "آف لائن مددگار"
+        isEnglish -> "Offline Helper"
+        else -> "অফলাইন সহায়ক"
+    }
+    val ruhaniAiWelcomeTitle: String = when {
+        isUrdu -> "السلام علیکم! اپنا مسئلہ بیان کریں"
+        isEnglish -> "Assalamu Alaikum! Ask Your Ruhani AI Helper"
+        else -> "আসসালামু আলাইকুম! আপনার সমস্যা বলুন"
+    }
+    val ruhaniAiWelcomeSubtitle: String = when {
+        isUrdu -> "بیماری، پریشانی یا ضرورت لکھیں — میں آپ کی تمام کتابوں سے مستند روحانی عمل تلاش کر کے جواب دوں گا۔"
+        isEnglish -> "Describe your symptom or concern naturally — I will converse with you and find authentic remedies from all bundled books."
+        else -> "আপনার রোগ, ব্যথা বা যেকোনো পেরেশানির কথা স্বাভাবিকভাবে লিখুন — আমি সবগুলো বই থেকে সঠিক রূহানী আমল খুঁজে দেব এবং প্রয়োজনে ফলো-আপ প্রশ্নও করব।"
+    }
+    val ruhaniAiInputPlaceholder: String = when {
+        isUrdu -> "اپنا مسئلہ یا سوال لکھیں..."
+        isEnglish -> "Describe your symptom or ask a question..."
+        else -> "আপনার সমস্যা বা প্রশ্ন লিখুন..."
+    }
+    val ruhaniAiNewChatDesc: String = when {
+        isUrdu -> "نئی چیٹ"
+        isEnglish -> "New Chat"
+        else -> "নতুন চ্যাট"
+    }
+    val ruhaniAiThinkingText: String = when {
+        isUrdu -> "کتابوں سے مستند عمل تلاش کیا جا رہا ہے..."
+        isEnglish -> "Searching authentic books & preparing answer..."
+        else -> "বইগুলো থেকে উপযুক্ত আমল খুঁজে উত্তর তৈরি হচ্ছে..."
+    }
+    val ruhaniAiRecommendedLabel: String = when {
+        isUrdu -> "کتاب سے تجویز کردہ اعمال"
+        isEnglish -> "Recommended Remedies from Books"
+        else -> "বই থেকে প্রস্তাবিত আমলসমূহ"
+    }
+    val ruhaniAiOpenChatShortcut: String = when {
+        isUrdu -> "AI چیٹ"
+        isEnglish -> "AI Chat"
+        else -> "এআই চ্যাট"
+    }
+    val ruhaniAiErrorPrefix: String = when {
+        isUrdu -> "آن لائن AI سے رابطہ نہیں ہو سکا"
+        isEnglish -> "Online AI could not connect"
+        else -> "অনলাইন এআই-এর সাথে সংযোগ ব্যর্থ হয়েছে"
+    }
 }
 
 object AppStrings {

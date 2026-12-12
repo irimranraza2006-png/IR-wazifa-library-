@@ -19,6 +19,7 @@ import com.example.data.model.DailyResetMode
 import com.example.data.model.LocalizedText
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranReadingMode
+import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.ShajraCouplet
 import com.example.data.model.ShajraDocument
 import com.example.data.model.SurahAyah
@@ -232,7 +233,8 @@ class ShajrahRepository(
         val cleanArabic = arabic.trim()
         val cleanTranslation = translation.trim()
         val cleanVirtue = virtue.trim()
-        targets.distinct().forEach { (profileId, sectionId) ->
+        val baseTime = System.currentTimeMillis()
+        targets.distinct().forEachIndexed { idx, (profileId, sectionId) ->
             val id = "custom_${UUID.randomUUID().toString().take(8)}"
             dao.upsertCustomAmal(
                 CustomAmalEntity(
@@ -243,10 +245,114 @@ class ShajrahRepository(
                     arabic = cleanArabic,
                     translation = cleanTranslation,
                     virtue = cleanVirtue,
-                    countTarget = safeTargetCount
+                    countTarget = safeTargetCount,
+                    createdAt = baseTime + idx
                 )
             )
         }
+    }
+
+    /**
+     * Syncs a single Ruhani Ilaj item across one or multiple (profileId, sectionId) Waqt slots
+     * in 1 click without creating duplicates. Checking adds it; unchecking removes it from that Waqt.
+     */
+    suspend fun syncRuhaniItemToTargets(
+        item: RuhaniIlajItem,
+        selectedTargets: List<Pair<String, String>>,
+        countTarget: Int
+    ): Int {
+        val prefix = "ruhani_${item.id}_"
+        val existing = dao.getAllCustomAmalsOnce().filter { it.id.startsWith(prefix) }
+        val selectedIds = selectedTargets.distinct().map { (p, s) -> "${prefix}${p}__${s}" }.toSet()
+
+        // Remove deselected targets cleanly
+        existing.filter { it.id !in selectedIds }.forEach { old ->
+            dao.deleteCustomAmal(old.id)
+        }
+
+        val safeCount = countTarget.coerceAtLeast(1)
+        val cleanTitle = if (item.arabic.isNotBlank() && !item.title.contains(item.arabic)) {
+            "${item.title} (${item.arabic})"
+        } else {
+            item.title
+        }
+        val cleanVirtue = buildString {
+            append(item.body.trim())
+            if (item.source.isNotBlank()) {
+                append("\n\nসূত্র: ")
+                append(item.source)
+            }
+        }
+        val existingMap = existing.associateBy { it.id }
+        val baseTime = System.currentTimeMillis()
+
+        selectedTargets.distinct().forEachIndexed { idx, (profileId, sectionId) ->
+            val id = "${prefix}${profileId}__${sectionId}"
+            val preservedCreatedAt = existingMap[id]?.createdAt ?: (baseTime + idx)
+            dao.upsertCustomAmal(
+                CustomAmalEntity(
+                    id = id,
+                    profileId = profileId,
+                    sectionId = sectionId,
+                    title = cleanTitle,
+                    arabic = item.arabic.trim(),
+                    translation = "",
+                    virtue = cleanVirtue,
+                    countTarget = safeCount,
+                    createdAt = preservedCreatedAt
+                )
+            )
+        }
+        return selectedTargets.distinct().size
+    }
+
+    /**
+     * Batch-assigns multiple Ruhani Ilaj items in their exact serial order into all selected
+     * (profileId, sectionId) Waqt slots in one click.
+     */
+    suspend fun assignRuhaniBatchToTargets(
+        items: List<RuhaniIlajItem>,
+        targets: List<Pair<String, String>>
+    ): Int {
+        val uniqueTargets = targets.distinct()
+        if (items.isEmpty() || uniqueTargets.isEmpty()) return 0
+        val baseTime = System.currentTimeMillis()
+        var orderCounter = 0L
+        var totalUpserts = 0
+
+        items.forEach { item ->
+            val prefix = "ruhani_${item.id}_"
+            val cleanTitle = if (item.arabic.isNotBlank() && !item.title.contains(item.arabic)) {
+                "${item.title} (${item.arabic})"
+            } else {
+                item.title
+            }
+            val cleanVirtue = buildString {
+                append(item.body.trim())
+                if (item.source.isNotBlank()) {
+                    append("\n\nসূত্র: ")
+                    append(item.source)
+                }
+            }
+            uniqueTargets.forEach { (profileId, sectionId) ->
+                val id = "${prefix}${profileId}__${sectionId}"
+                dao.upsertCustomAmal(
+                    CustomAmalEntity(
+                        id = id,
+                        profileId = profileId,
+                        sectionId = sectionId,
+                        title = cleanTitle,
+                        arabic = item.arabic.trim(),
+                        translation = "",
+                        virtue = cleanVirtue,
+                        countTarget = item.countTarget.coerceAtLeast(1),
+                        createdAt = baseTime + (orderCounter++)
+                    )
+                )
+                totalUpserts++
+            }
+        }
+        return totalUpserts
     }
 
     suspend fun deleteCustomAmal(id: String) {
@@ -468,33 +574,36 @@ class ShajrahRepository(
                     if (sectionCustoms.isEmpty()) {
                         section
                     } else {
-                        val mapped = sectionCustoms.mapIndexed { idx, c ->
-                            AmalItem(
-                                id = c.id,
-                                profileId = c.profileId,
-                                sectionId = c.sectionId,
-                                serial = "+${idx + 1}",
-                                title = LocalizedText.uniform(c.title),
-                                countTarget = c.countTarget,
-                                countLabel = LocalizedText(
-                                    bn = "${c.countTarget} বার",
-                                    ur = "${c.countTarget} بار",
-                                    en = "${c.countTarget} times"
-                                ),
-                                arabicBlocks = if (c.arabic.isNotBlank()) {
-                                    listOf(
-                                        ArabicBlock(
-                                            arabic = c.arabic,
-                                            translation = LocalizedText.uniform(c.translation)
+                        val existingCount = section.amals.size
+                        val mapped = sectionCustoms
+                            .sortedBy { it.createdAt }
+                            .mapIndexed { idx, c ->
+                                AmalItem(
+                                    id = c.id,
+                                    profileId = c.profileId,
+                                    sectionId = c.sectionId,
+                                    serial = "${existingCount + idx + 1}",
+                                    title = LocalizedText.uniform(c.title),
+                                    countTarget = c.countTarget,
+                                    countLabel = LocalizedText(
+                                        bn = "${c.countTarget} বার",
+                                        ur = "${c.countTarget} بار",
+                                        en = "${c.countTarget} times"
+                                    ),
+                                    arabicBlocks = if (c.arabic.isNotBlank()) {
+                                        listOf(
+                                            ArabicBlock(
+                                                arabic = c.arabic,
+                                                translation = LocalizedText.uniform(c.translation)
+                                            )
                                         )
-                                    )
-                                } else emptyList(),
-                                translation = LocalizedText.uniform(c.translation),
-                                virtue = LocalizedText.uniform(c.virtue),
-                                isInfoOnly = c.arabic.isBlank(),
-                                isCustom = true
-                            )
-                        }
+                                    } else emptyList(),
+                                    translation = LocalizedText.uniform(c.translation),
+                                    virtue = LocalizedText.uniform(c.virtue),
+                                    isInfoOnly = false,
+                                    isCustom = true
+                                )
+                            }
                         section.copy(amals = section.amals + mapped)
                     }
                 }

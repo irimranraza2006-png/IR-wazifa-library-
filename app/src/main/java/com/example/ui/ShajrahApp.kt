@@ -58,6 +58,7 @@ import com.example.data.model.AppUpdateInfo
 import com.example.data.model.QuranReaderRequest
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.FloatingGlassNavBar
+import com.example.ui.components.FloatingThumbTasbihCounter
 import com.example.ui.components.FreeTasbihSheet
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassCard
@@ -67,6 +68,7 @@ import com.example.ui.screens.ProfileDetailScreen
 import com.example.ui.screens.QuranHomeScreen
 import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.QuranTranslationReaderScreen
+import com.example.ui.screens.RuhaniIlajScreen
 import com.example.ui.screens.SearchAndBookmarksScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShajraAaliyaScreen
@@ -81,6 +83,7 @@ private sealed interface ScreenDestination {
     data object Loading : ScreenDestination
     data class QuranReader(val request: QuranReaderRequest) : ScreenDestination
     data object ShajraAaliya : ScreenDestination
+    data object RuhaniIlaj : ScreenDestination
     data class ProfileDetail(val profileId: String) : ScreenDestination
     data class MainTabs(val tab: MainTab) : ScreenDestination
 }
@@ -90,11 +93,12 @@ fun ShajrahApp(
     viewModel: ShajrahViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        delay(850L)
+        delay(320L)
         splashHoldActive = false
     }
 
@@ -131,6 +135,7 @@ fun ShajrahApp(
             uiState.isLoading || splashHoldActive -> ScreenDestination.Loading
             uiState.activeQuranRequest != null -> ScreenDestination.QuranReader(uiState.activeQuranRequest!!)
             uiState.showShajraScreen -> ScreenDestination.ShajraAaliya
+            uiState.showRuhaniIlaj -> ScreenDestination.RuhaniIlaj
             uiState.selectedProfileId != null -> ScreenDestination.ProfileDetail(uiState.selectedProfileId!!)
             else -> ScreenDestination.MainTabs(uiState.activeTab)
         }
@@ -232,6 +237,28 @@ fun ShajrahApp(
                             )
                         }
 
+                        ScreenDestination.RuhaniIlaj -> {
+                            RuhaniIlajScreen(
+                                catalog = uiState.ruhaniCatalog,
+                                profiles = uiState.profiles,
+                                customAmals = uiState.customAmals,
+                                isSyncingOnline = uiState.isSyncingRuhani,
+                                initialQuery = uiState.ruhaniInitialQuery,
+                                initialAiChatMode = uiState.ruhaniStartInAiChat,
+                                aiChatState = ruhaniAiChatState,
+                                onSendAiMessage = viewModel::sendRuhaniAiMessage,
+                                onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
+                                onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
+                                onClearAiChat = viewModel::clearRuhaniAiChat,
+                                onSyncOnline = viewModel::syncRuhaniIlajOnline,
+                                onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
+                                onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
+                                onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
+                                onShowMessage = viewModel::showMessage,
+                                onClose = viewModel::closeRuhaniIlaj
+                            )
+                        }
+
                         is ScreenDestination.ProfileDetail -> {
                             val profile = uiState.selectedProfile
                             if (profile != null) {
@@ -245,6 +272,7 @@ fun ShajrahApp(
                                     onToggleComplete = viewModel::toggleAmalCompleted,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onOpenCounter = viewModel::openCounter,
+                                    onQuickIncrementCounter = viewModel::updateAmalCounter,
                                     onOpenFocusSurah = viewModel::openFocusSurah,
                                     onSaveCustomAmal = viewModel::saveCustomAmal,
                                     onDeleteCustomAmal = viewModel::deleteCustomAmal
@@ -259,6 +287,8 @@ fun ShajrahApp(
                                         uiState = uiState,
                                         onOpenProfile = { id -> viewModel.openProfile(id) },
                                         onOpenShajra = viewModel::openShajra,
+                                        onOpenRuhaniIlaj = { viewModel.openRuhaniIlaj() },
+                                        onOpenRuhaniAiChat = { viewModel.openRuhaniIlaj(startInAiChat = true) },
                                         onOpenFreeTasbih = viewModel::openFreeTasbih,
                                         onResumeQuran = viewModel::openQuranLastRead
                                     )
@@ -280,12 +310,15 @@ fun ShajrahApp(
                                 MainTab.SEARCH_SAVED -> {
                                     SearchAndBookmarksScreen(
                                         profiles = uiState.profiles,
+                                        ruhaniItems = uiState.ruhaniCatalog.items,
                                         wazifaBookmarkIds = uiState.bookmarkIds,
                                         quranBookmarks = uiState.quran.bookmarks,
                                         quranChapters = uiState.quran.chapters,
                                         onOpenAmal = { profileId, amalId ->
                                             viewModel.openProfile(profileId, highlightAmalId = amalId)
                                         },
+                                        onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
+                                        onOpenRuhaniAiChat = { q -> viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true) },
                                         onToggleWazifaBookmark = viewModel::toggleBookmark,
                                         onOpenQuranBookmark = viewModel::openQuranBookmark,
                                         onRemoveQuranBookmark = viewModel::removeQuranBookmark
@@ -359,16 +392,31 @@ fun ShajrahApp(
                     )
                 }
 
-                // Smart Tasbih Counter Bottom Sheet
+                // Right-Thumb Floating Tasbih Counter (non-blocking — dua stays 100% visible & scrollable)
+                // with optional Expand button to open the full sheet (which also shows the Arabic dua).
                 uiState.activeCounterAmal?.let { amal ->
-                    TasbihCounterSheet(
-                        amal = amal,
-                        progress = uiState.progressMap[amal.id],
-                        onUpdateCount = { count, target ->
-                            viewModel.updateAmalCounter(amal.id, count, target)
-                        },
-                        onDismiss = viewModel::closeCounter
-                    )
+                    var expandCounterSheet by remember(amal.id) { mutableStateOf(false) }
+                    if (expandCounterSheet) {
+                        TasbihCounterSheet(
+                            amal = amal,
+                            progress = uiState.progressMap[amal.id],
+                            onUpdateCount = { count, target ->
+                                viewModel.updateAmalCounter(amal.id, count, target)
+                            },
+                            onDismiss = { expandCounterSheet = false }
+                        )
+                    } else {
+                        FloatingThumbTasbihCounter(
+                            amal = amal,
+                            progress = uiState.progressMap[amal.id],
+                            onUpdateCount = { count, target ->
+                                viewModel.updateAmalCounter(amal.id, count, target)
+                            },
+                            onExpandSheet = { expandCounterSheet = true },
+                            onDismiss = viewModel::closeCounter,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                        )
+                    }
                 }
 
                 // Standalone Free Tasbih Counter Bottom Sheet

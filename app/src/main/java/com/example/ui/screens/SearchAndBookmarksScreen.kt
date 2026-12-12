@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
@@ -57,6 +58,7 @@ import com.example.data.model.AmalItem
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
+import com.example.data.model.RuhaniIlajItem
 import com.example.i18n.formatDigits
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
@@ -75,10 +77,13 @@ private data class IndexedAmalEntry(
 @Composable
 fun SearchAndBookmarksScreen(
     profiles: List<ProfileData>,
+    ruhaniItems: List<RuhaniIlajItem> = emptyList(),
     wazifaBookmarkIds: Set<String>,
     quranBookmarks: List<QuranBookmark>,
     quranChapters: List<QuranChapter>,
     onOpenAmal: (profileId: String, amalId: String) -> Unit,
+    onOpenRuhaniSearch: (query: String) -> Unit = {},
+    onOpenRuhaniAiChat: (query: String) -> Unit = {},
     onToggleWazifaBookmark: (amalId: String) -> Unit,
     onOpenQuranBookmark: (QuranBookmark) -> Unit,
     onRemoveQuranBookmark: (String) -> Unit,
@@ -119,6 +124,11 @@ fun SearchAndBookmarksScreen(
                     amal.ayahs.any { it.arabic.contains(trimmedQuery, ignoreCase = true) || it.translation.matchesQuery(trimmedQuery) }
             }
         }
+    }
+
+    val filteredRuhaniResults = remember(ruhaniItems, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) emptyList()
+        else ruhaniItems.filter { it.matchesQuery(trimmedQuery) }.take(12)
     }
 
     val chapterById = remember(quranChapters) {
@@ -238,8 +248,75 @@ fun SearchAndBookmarksScreen(
                 )
             }
 
+            // Direct ChatGPT-Style Ruhani AI Assistant Entry Card right inside Search
+            item(key = "search_ruhani_ai_shortcut") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_open_ai_chat_card"),
+                    cornerRadius = 16.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.42f),
+                    onClick = { onOpenRuhaniAiChat(trimmedQuery) },
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = strings.ruhaniModeAiChat,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.ruhaniModeAiChat,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (trimmedQuery.isNotEmpty()) {
+                                    "“$trimmedQuery” — ${strings.ruhaniAiOpenChatShortcut}"
+                                } else {
+                                    strings.ruhaniAiWelcomeSubtitle
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent
+                        ) {
+                            Text(
+                                text = strings.ruhaniAiOpenChatShortcut,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (trimmedQuery.isNotEmpty()) {
-                if (filteredSearchAmals.isEmpty()) {
+                if (filteredSearchAmals.isEmpty() && filteredRuhaniResults.isEmpty()) {
                     item(key = "wazifa_search_empty") {
                         LiquidGlassCard(
                             modifier = Modifier
@@ -258,6 +335,81 @@ fun SearchAndBookmarksScreen(
                         }
                     }
                 } else {
+                    if (filteredRuhaniResults.isNotEmpty()) {
+                        item(key = "search_ruhani_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${strings.ruhaniTitle} (${formatDigits(filteredRuhaniResults.size, lang)})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.doneAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    onClick = { onOpenRuhaniSearch(trimmedQuery) },
+                                    shape = CircleShape,
+                                    color = colors.doneAccent.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = strings.ruhaniOpenLibraryBtn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.doneAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        items(filteredRuhaniResults, key = { "search_ruhani_${it.id}" }) { rItem ->
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 16.dp,
+                                borderColor = colors.doneAccent.copy(alpha = 0.35f),
+                                onClick = { onOpenRuhaniSearch(rItem.title) },
+                                contentPadding = PaddingValues(13.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = rItem.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (rItem.arabic.isNotBlank()) {
+                                            Text(
+                                                text = rItem.arabic,
+                                                fontFamily = fonts.arabic,
+                                                fontSize = 15.sp,
+                                                color = colors.primaryAccent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IslamicRichText(
+                                        text = rItem.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                     items(filteredSearchAmals, key = { "search_amal_${it.profile.id}_${it.amal.id}" }) { entry ->
                         WazifaBookmarkOrSearchCard(
                             entry = entry,

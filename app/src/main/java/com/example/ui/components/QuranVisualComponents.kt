@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +57,13 @@ private val EXTRA_PAREN_SPACE_OPEN = Regex("""\(\s+""")
 private val EXTRA_PAREN_SPACE_CLOSE = Regex("""\s+\)""")
 private val REFERENCE_PAREN_REGEX = Regex("""\(\s*(সূত্র|حوالہ|Ref|Source)\s*[:：]\s*([^)]+)\)""", RegexOption.IGNORE_CASE)
 private val INLINE_NUMBER_SPLIT_REGEX = Regex("""(?<!\n)\s+(?=(?:[০-৯0-9]{1,2}[.)]|•)\s+)""")
+private val MULTI_SPACE_REGEX = Regex("""[ \t]{2,}""")
+private val LINE_EDGE_SPACE_REGEX = Regex(""" *\n *""")
+private val MULTI_NEWLINE_REGEX = Regex("""\n{3,}""")
+private val BULLET_NUM_PREFIX_REGEX = Regex("""^[০-৯0-9]{1,2}[.)]\s+.*""")
+
+private val structuredProseCache = LruCache<String, List<StructuredProseLine>>(160)
+private val islamicRichTextCache = LruCache<String, AnnotatedString>(240)
 
 private fun sanitizeQuranicSegment(text: String): String {
     if (text.isEmpty()) return ""
@@ -65,7 +73,7 @@ private fun sanitizeQuranicSegment(text: String): String {
         .replace('\uFE8E', '\u0627')
         .replace(QURAN_ALT_SPACE_REGEX, " ")
         .replace(SPACE_BEFORE_ARABIC_MARK_REGEX, "$1")
-        .replace(Regex("""[ \t]{2,}"""), " ")
+        .replace(MULTI_SPACE_REGEX, " ")
 }
 
 /**
@@ -85,7 +93,7 @@ fun sanitizeQuranicArabicText(text: String): String {
  */
 fun cleanDisplayProse(text: String): String {
     if (text.isEmpty()) return ""
-    var cleaned = text
+    return text
         .replace(STRAY_CONTROL_REGEX, "")
         .replace(EMPTY_BRACKET_REGEX, "")
         .replace(STRAY_SYMBOLS_REGEX, "")
@@ -99,11 +107,10 @@ fun cleanDisplayProse(text: String): String {
             val ref = mr.groupValues[2].trim()
             "\n$label: $ref"
         }
-        .replace(Regex("""[ \t]{2,}"""), " ")
-        .replace(Regex(""" *\n *"""), "\n")
-        .replace(Regex("""\n{3,}"""), "\n\n")
+        .replace(MULTI_SPACE_REGEX, " ")
+        .replace(LINE_EDGE_SPACE_REGEX, "\n")
+        .replace(MULTI_NEWLINE_REGEX, "\n\n")
         .trim()
-    return cleaned
 }
 
 data class StructuredProseLine(
@@ -118,10 +125,12 @@ data class StructuredProseLine(
  * scannable points and subtle reference lines so readers clearly see what to read and how.
  */
 fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
+    if (rawText.isBlank()) return emptyList()
+    structuredProseCache.get(rawText)?.let { return it }
     val cleaned = cleanDisplayProse(rawText)
     if (cleaned.isBlank()) return emptyList()
     val expanded = cleaned.replace(INLINE_NUMBER_SPLIT_REGEX, "\n")
-    return expanded.split('\n')
+    val parsed = expanded.split('\n')
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .map { line ->
@@ -133,7 +142,7 @@ fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
             val isBullet = !isRef && (
                 line.startsWith("•") ||
                     line.startsWith("- ") ||
-                    Regex("""^[০-৯0-9]{1,2}[.)]\s+.*""").matches(line)
+                    BULLET_NUM_PREFIX_REGEX.matches(line)
                 )
             val normalizedText = if (line.startsWith("•") || line.startsWith("- ")) {
                 line.removePrefix("•").removePrefix("-").trim()
@@ -149,6 +158,8 @@ fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
                 isHeading = isHeading
             )
         }
+    structuredProseCache.put(rawText, parsed)
+    return parsed
 }
 
 private val HARAKAT_MARKS_REGEX = Regex("[\\u064B-\\u0652\\u0670]")
@@ -168,8 +179,10 @@ fun formatIslamicRichText(
     arabicFontSize: TextUnit = TextUnit.Unspecified
 ): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
+    val cacheKey = "${System.identityHashCode(arabicFont)}:${System.identityHashCode(urduFont)}:${System.identityHashCode(banglaFont)}:$preferUrduForArabicScript:${arabicColor?.value ?: 0UL}:${arabicFontSize.value}:$text"
+    islamicRichTextCache.get(cacheKey)?.let { return it }
     val cleaned = cleanDisplayProse(text)
-    return buildAnnotatedString {
+    val built = buildAnnotatedString {
         append(cleaned)
         // Style Bangla runs with the dedicated Bangla font if provided
         if (banglaFont != null) {
@@ -200,6 +213,8 @@ fun formatIslamicRichText(
             )
         }
     }
+    islamicRichTextCache.put(cacheKey, built)
+    return built
 }
 
 @Composable

@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -69,7 +68,7 @@ fun LiquidGlassBackground(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16000, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 24000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "orb_phase"
@@ -79,38 +78,35 @@ fun LiquidGlassBackground(
         0.35f
     }
 
+    val bgBrush = remember(colors.bgTop, colors.bgMid, colors.bgBottom) {
+        Brush.verticalGradient(
+            colors = listOf(colors.bgTop, colors.bgMid, colors.bgBottom)
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(colors.bgTop, colors.bgMid, colors.bgBottom)
-                )
-            )
+            .background(bgBrush)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val orb1Center = Offset(
-                x = w * (0.15f + 0.16f * orbProgress),
-                y = h * (0.12f + 0.08f * (1f - orbProgress))
+                x = w * (0.18f + 0.12f * orbProgress),
+                y = h * (0.10f + 0.06f * (1f - orbProgress))
             )
             val orb2Center = Offset(
-                x = w * (0.85f - 0.14f * orbProgress),
-                y = h * (0.38f + 0.10f * orbProgress)
-            )
-            val orb3Center = Offset(
-                x = w * (0.30f + 0.22f * (1f - orbProgress)),
-                y = h * (0.82f - 0.08f * orbProgress)
+                x = w * (0.84f - 0.10f * orbProgress),
+                y = h * (0.76f - 0.08f * orbProgress)
             )
 
-            val r1 = w * 0.65f
-            val r2 = w * 0.58f
-            val r3 = w * 0.70f
+            val r1 = w * 0.62f
+            val r2 = w * 0.60f
 
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors.glowOrb1, Color.Transparent),
+                    colors = listOf(colors.glowOrb1.copy(alpha = colors.glowOrb1.alpha * 0.72f), Color.Transparent),
                     center = orb1Center,
                     radius = r1
                 ),
@@ -119,21 +115,12 @@ fun LiquidGlassBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors.glowOrb2, Color.Transparent),
+                    colors = listOf(colors.glowOrb2.copy(alpha = colors.glowOrb2.alpha * 0.68f), Color.Transparent),
                     center = orb2Center,
                     radius = r2
                 ),
                 center = orb2Center,
                 radius = r2
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.glowOrb3, Color.Transparent),
-                    center = orb3Center,
-                    radius = r3
-                ),
-                center = orb3Center,
-                radius = r3
             )
         }
         content()
@@ -179,28 +166,9 @@ fun LiquidGlassCard(
         else -> fillTop.copy(alpha = (fillTop.alpha * 0.96f).coerceIn(0.82f, 1f))
     }
 
-    val topSpecularGloss = if (settings.liquidGlassBlur) {
-        if (colors.isDark) colors.glassHighlight.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.68f)
-    } else {
-        Color.Transparent
-    }
-    val bottomSoftDepth = if (settings.liquidGlassBlur) {
-        if (colors.isDark) Color.Black.copy(alpha = 0.24f) else colors.primaryAccent.copy(alpha = 0.04f)
-    } else {
-        Color.Transparent
-    }
-
-    val baseBorder = borderColor ?: colors.glassBorder
-    val outerSpecularBrush = if (settings.liquidGlassBlur) {
-        Brush.linearGradient(
-            colors = listOf(
-                if (colors.isDark) colors.primaryAccent.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.95f),
-                baseBorder,
-                if (colors.isDark) baseBorder.copy(alpha = 0.55f) else colors.primaryAccent.copy(alpha = 0.22f)
-            )
-        )
-    } else {
-        Brush.linearGradient(listOf(baseBorder, baseBorder))
+    val baseBorder = borderColor ?: colors.glassBorder.copy(alpha = 0.78f)
+    val surfaceBrush = remember(fillTop, fillBottom) {
+        Brush.verticalGradient(colors = listOf(fillTop, fillBottom))
     }
 
     val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
@@ -212,57 +180,25 @@ fun LiquidGlassCard(
     )
 
     val baseModifier = modifier
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .then(
+            if (onClick != null) {
+                Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+            } else {
+                Modifier
+            }
+        )
         .shadow(
-            elevation = if (colors.isDark) 8.dp else 4.dp,
+            elevation = if (colors.isDark) 4.dp else 2.dp,
             shape = shape,
             ambientColor = colors.shadowColor,
             spotColor = colors.shadowColor
         )
         .clip(shape)
-        .background(
-            Brush.verticalGradient(
-                colors = listOf(fillTop, fillBottom)
-            )
-        )
-        .drawWithContent {
-            drawContent()
-            if (settings.liquidGlassBlur) {
-                // Top specular glass refraction sheen
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(topSpecularGloss, Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.28f
-                    )
-                )
-                // Subtle bottom inner depth rim
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, bottomSoftDepth),
-                        startY = size.height * 0.78f,
-                        endY = size.height
-                    )
-                )
-                // Luminous top-edge specular line
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            if (colors.isDark) colors.primaryAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.90f),
-                            Color.Transparent
-                        )
-                    ),
-                    start = Offset(size.width * 0.10f, 1.dp.toPx()),
-                    end = Offset(size.width * 0.90f, 1.dp.toPx()),
-                    strokeWidth = 1.2.dp.toPx()
-                )
-            }
-        }
-        .border(BorderStroke(borderWidth, outerSpecularBrush), shape)
+        .background(surfaceBrush)
+        .border(BorderStroke(borderWidth, baseBorder), shape)
 
     val finalModifier = if (onClick != null) {
         baseModifier.clickable(

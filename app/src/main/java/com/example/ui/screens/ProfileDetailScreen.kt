@@ -90,6 +90,9 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 
+import androidx.compose.ui.platform.LocalContext
+import com.example.ui.components.performHapticTap
+
 @Composable
 fun ProfileDetailScreen(
     profile: ProfileData,
@@ -101,6 +104,7 @@ fun ProfileDetailScreen(
     onToggleComplete: (AmalItem) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onOpenCounter: (String) -> Unit,
+    onQuickIncrementCounter: (amalId: String, nextCount: Int, target: Int) -> Unit = { _, _, _ -> },
     onOpenFocusSurah: (String) -> Unit,
     onSaveCustomAmal: (
         existingId: String?,
@@ -244,7 +248,7 @@ fun ProfileDetailScreen(
                 start = 14.dp,
                 end = 14.dp,
                 top = 4.dp,
-                bottom = 36.dp
+                bottom = 136.dp
             ),
             verticalArrangement = Arrangement.spacedBy(settings.cardDensity.spacingDp.dp)
         ) {
@@ -360,6 +364,9 @@ fun ProfileDetailScreen(
                         onToggleComplete = { onToggleComplete(amal) },
                         onToggleBookmark = { onToggleBookmark(amal.id) },
                         onOpenCounter = { onOpenCounter(amal.id) },
+                        onQuickIncrement = { nextCount, target ->
+                            onQuickIncrementCounter(amal.id, nextCount, target)
+                        },
                         onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
                         onEditCustom = {
                             editingAmal = amal
@@ -420,6 +427,7 @@ private fun AmalGlassCard(
     onToggleComplete: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpenCounter: () -> Unit,
+    onQuickIncrement: (nextCount: Int, target: Int) -> Unit,
     onOpenFocusSurah: () -> Unit,
     onEditCustom: () -> Unit,
     onDeleteCustom: () -> Unit
@@ -428,6 +436,7 @@ private fun AmalGlassCard(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
+    val context = LocalContext.current
     val language = settings.wazifaLanguage
 
     val isDone = progress?.completed == true
@@ -438,7 +447,7 @@ private fun AmalGlassCard(
         mutableStateOf(settings.defaultShowTranslation || amal.isInfoOnly)
     }
     var showVirtue by remember(amal.id, settings.defaultShowVirtue) {
-        mutableStateOf(settings.defaultShowVirtue)
+        mutableStateOf(settings.defaultShowVirtue || amal.id.startsWith("ruhani_"))
     }
 
     val translationText = amal.translation.get(language)
@@ -448,17 +457,17 @@ private fun AmalGlassCard(
 
     val borderCol = when {
         isHighlighted -> colors.primaryAccent
-        isDone -> colors.doneAccent.copy(alpha = 0.60f)
-        else -> colors.glassBorder
+        isDone -> colors.doneAccent.copy(alpha = 0.45f)
+        else -> colors.glassBorder.copy(alpha = 0.72f)
     }
 
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("amal_card_${amal.id}"),
-        cornerRadius = 22.dp,
+        cornerRadius = 18.dp,
         borderColor = borderCol,
-        borderWidth = if (isHighlighted || isDone) 1.5.dp else 1.dp,
+        borderWidth = if (isHighlighted) 1.5.dp else 1.dp,
         contentPadding = PaddingValues(
             horizontal = settings.cardDensity.horizontalDp.dp,
             vertical = settings.cardDensity.verticalDp.dp
@@ -527,16 +536,18 @@ private fun AmalGlassCard(
                                 }
                             }
                             if (amal.isCustom) {
+                                val isRuhani = amal.id.startsWith("ruhani_")
+                                val badgeColor = if (isRuhani) colors.secondaryAccent else colors.doneAccent
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(colors.doneAccent.copy(alpha = 0.16f))
+                                        .background(badgeColor.copy(alpha = 0.16f))
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = strings.customAmalBadge,
+                                        text = if (isRuhani) strings.ruhaniAmalBadge else strings.customAmalBadge,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = colors.doneAccent,
+                                        color = badgeColor,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -597,12 +608,12 @@ private fun AmalGlassCard(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape((14f * boxScale).dp))
+                                .clip(RoundedCornerShape((13f * boxScale).dp))
                                 .background(colors.arabicSurface)
                                 .border(
-                                    1.dp,
-                                    colors.glassBorder.copy(alpha = 0.55f),
-                                    RoundedCornerShape((14f * boxScale).dp)
+                                    0.75.dp,
+                                    colors.glassBorder.copy(alpha = 0.38f),
+                                    RoundedCornerShape((13f * boxScale).dp)
                                 )
                                 .padding(
                                     horizontal = (14f * boxScale).dp,
@@ -850,25 +861,58 @@ private fun AmalGlassCard(
                 }
 
                 if (amal.hasCounter) {
+                    val accent = if (isDone) colors.doneAccent else colors.primaryAccent
+                    // Inline +1 quick counter pill (count right on the card without any popup)
+                    GlassPillButton(
+                        onClick = {
+                            val next = currentCount + 1
+                            onQuickIncrement(next, targetCount)
+                            if (settings.hapticEnabled) {
+                                val isComplete = next == targetCount
+                                val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
+                                performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+                            }
+                        },
+                        selected = currentCount > 0,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("inline_count_${amal.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = strings.tapToCount,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Right-Thumb Floating Orb Launcher (pins mini thumb counter at bottom-right while reading)
                     GlassPillButton(
                         onClick = onOpenCounter,
-                        selected = currentCount > 0,
-                        accentColor = if (isDone) colors.doneAccent else colors.primaryAccent,
+                        selected = false,
+                        accentColor = accent,
                         modifier = Modifier.testTag("open_counter_${amal.id}"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.TouchApp,
-                            contentDescription = null,
-                            tint = if (isDone) colors.doneAccent else colors.primaryAccent,
+                            contentDescription = strings.counterBtn,
+                            tint = accent,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "${strings.counterBtn} (${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)})",
+                            text = strings.counterBtn,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isDone) colors.doneAccent else colors.primaryAccent,
-                            fontWeight = FontWeight.Bold
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
