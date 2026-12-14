@@ -606,10 +606,14 @@ fun ShajrahApp(
                     OnboardingOverlay(
                         currentLanguage = uiState.settings.language,
                         currentCityId = uiState.settings.prayerCityId,
+                        customLat = uiState.settings.gpsLatitude,
+                        customLng = uiState.settings.gpsLongitude,
+                        customLocationName = uiState.settings.gpsLocationLabel,
                         elderFriendlyMode = uiState.settings.elderFriendlyMode,
                         onSelectLanguage = viewModel::syncAllLanguages,
                         onToggleElderMode = viewModel::setElderFriendlyMode,
                         onSelectCity = viewModel::selectPrayerCity,
+                        onUpdateGpsLocation = viewModel::updateGpsLocation,
                         onFinish = viewModel::completeOnboarding
                     )
                 }

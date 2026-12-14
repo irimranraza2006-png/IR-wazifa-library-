@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,12 +47,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
@@ -62,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1142,6 +1147,40 @@ fun QiblaAndPrayerScreen(
     }
 
     if (showCityPicker) {
+        var citySearch by remember { mutableStateOf("") }
+        var cityRegion by remember { mutableStateOf("ALL") }
+        val filteredCities = remember(citySearch, cityRegion) {
+            PrayerTimeCalculator.PRESET_CITIES.filter { city ->
+                (cityRegion == "ALL" || city.region == cityRegion) && city.matchesQuery(citySearch)
+            }
+        }
+        val regionTabs = listOf(
+            "ALL" to when (lang) {
+                AppLanguage.BANGLA -> "সব"
+                AppLanguage.URDU -> "سب"
+                AppLanguage.ENGLISH -> "All"
+            },
+            "BD" to when (lang) {
+                AppLanguage.BANGLA -> "বাংলাদেশ"
+                AppLanguage.URDU -> "بنگلہ دیش"
+                AppLanguage.ENGLISH -> "BD"
+            },
+            "IN" to when (lang) {
+                AppLanguage.BANGLA -> "ভারত"
+                AppLanguage.URDU -> "بھارت"
+                AppLanguage.ENGLISH -> "India"
+            },
+            "PK" to when (lang) {
+                AppLanguage.BANGLA -> "পাকিস্তান"
+                AppLanguage.URDU -> "پاکستان"
+                AppLanguage.ENGLISH -> "Pakistan"
+            },
+            "WORLD" to when (lang) {
+                AppLanguage.BANGLA -> "বিশ্ব"
+                AppLanguage.URDU -> "عالم"
+                AppLanguage.ENGLISH -> "World"
+            }
+        )
         AlertDialog(
             onDismissRequest = { showCityPicker = false },
             title = {
@@ -1155,30 +1194,98 @@ fun QiblaAndPrayerScreen(
                 )
             },
             text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(PrayerTimeCalculator.PRESET_CITIES, key = { it.id }) { city ->
-                        val selected = customLat == null && city.id == cityId
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) colors.primaryAccent.copy(alpha = 0.14f) else Color.Transparent,
-                            border = if (selected) BorderStroke(1.dp, colors.primaryAccent) else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSelectCity(city)
-                                    showCityPicker = false
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = citySearch,
+                        onValueChange = { citySearch = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (citySearch.isNotEmpty()) {
+                                IconButton(onClick = { citySearch = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
                                 }
-                        ) {
+                            }
+                        },
+                        placeholder = {
                             Text(
-                                text = city.displayName(lang),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (selected) colors.primaryAccent else colors.titleText,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "শহর বা জেলা খুঁজুন..."
+                                    AppLanguage.URDU -> "شہر تلاش کریں..."
+                                    AppLanguage.ENGLISH -> "Search city..."
+                                }
                             )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("qibla_city_search_input")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(regionTabs, key = { it.first }) { (code, label) ->
+                            val isSel = cityRegion == code
+                            Surface(
+                                onClick = { cityRegion = code },
+                                shape = CircleShape,
+                                color = if (isSel) colors.primaryAccent else colors.glassSurface,
+                                border = BorderStroke(1.dp, if (isSel) colors.primaryAccent else colors.glassBorder)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSel) Color.White else colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredCities, key = { it.id }) { city ->
+                            val selected = customLat == null && city.id == cityId
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.primaryAccent.copy(alpha = 0.14f) else Color.Transparent,
+                                border = if (selected) BorderStroke(1.dp, colors.primaryAccent) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        onSelectCity(city)
+                                        showCityPicker = false
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = city.displayName(lang),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (selected) colors.primaryAccent else colors.titleText,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        Text(
+                                            text = city.secondaryLabel(lang),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

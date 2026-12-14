@@ -21,12 +21,28 @@ data class PrayerCity(
     val nameEn: String,
     val nameUr: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val region: String = "WORLD"
 ) {
     fun displayName(lang: AppLanguage): String = when (lang) {
         AppLanguage.BANGLA -> nameBn
         AppLanguage.URDU -> nameUr
         AppLanguage.ENGLISH -> nameEn
+    }
+
+    fun secondaryLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BANGLA -> nameEn
+        AppLanguage.URDU -> nameEn
+        AppLanguage.ENGLISH -> nameBn
+    }
+
+    fun matchesQuery(query: String): Boolean {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return true
+        return nameBn.lowercase().contains(q) ||
+            nameEn.lowercase().contains(q) ||
+            nameUr.lowercase().contains(q) ||
+            id.lowercase().contains(q)
     }
 }
 
@@ -122,28 +138,73 @@ object PrayerTimeCalculator {
     private const val KAABA_LNG = 39.826206
 
     val PRESET_CITIES: List<PrayerCity> = listOf(
-        PrayerCity("dhaka", "ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh", "ڈھاکہ، بنگلہ دیش", 23.8103, 90.4125),
-        PrayerCity("chattogram", "চট্টগ্রাম, বাংলাদেশ", "Chattogram, Bangladesh", "چٹاگانگ، بنگلہ دیش", 22.3569, 91.7832),
-        PrayerCity("sylhet", "সিলেট, বাংলাদেশ", "Sylhet, Bangladesh", "سلہٹ، بنگلہ دیش", 24.8949, 91.8687),
-        PrayerCity("rajshahi", "রাজশাহী, বাংলাদেশ", "Rajshahi, Bangladesh", "راجشاہی، بنگلہ دیش", 24.3745, 88.6042),
-        PrayerCity("khulna", "খুলনা, বাংলাদেশ", "Khulna, Bangladesh", "کھلنا، بنگلہ دیش", 22.8456, 89.5403),
-        PrayerCity("barishal", "বরিশাল, বাংলাদেশ", "Barishal, Bangladesh", "باریشال، بنگلہ دیش", 22.7010, 90.3535),
-        PrayerCity("rangpur", "রংপুর, বাংলাদেশ", "Rangpur, Bangladesh", "رنگپور، بنگلہ دیش", 25.7439, 89.2752),
-        PrayerCity("mymensingh", "ময়মনসিংহ, বাংলাদেশ", "Mymensingh, Bangladesh", "میمن سنگھ، بنگلہ دیش", 24.7471, 90.4203),
-        PrayerCity("kolkata", "কলকাতা, ভারত", "Kolkata, India", "کولکاتا، بھارت", 22.5726, 88.3639),
-        PrayerCity("delhi", "দিল্লি, ভারত", "New Delhi, India", "نئی دہلی، بھارت", 28.6139, 77.2090),
-        PrayerCity("mumbai", "মুম্বাই, ভারত", "Mumbai, India", "ممبئی، بھارت", 19.0760, 72.8777),
-        PrayerCity("karachi", "করাচি, পাকিস্তান", "Karachi, Pakistan", "کراچی، پاکستان", 24.8607, 67.0011),
-        PrayerCity("lahore", "লাহোর, পাকিস্তান", "Lahore, Pakistan", "لاہور، پاکستان", 31.5204, 74.3587),
-        PrayerCity("makkah", "মক্কা মুকাররমা", "Makkah, Saudi Arabia", "مکہ مکرمہ", 21.4225, 39.8262),
-        PrayerCity("madinah", "মদীনা মুনাওয়ারা", "Madinah, Saudi Arabia", "مدینہ منورہ", 24.4672, 39.6112),
-        PrayerCity("dubai", "দুবাই, ইউএই", "Dubai, UAE", "دبئی، یو اے ای", 25.2048, 55.2708),
-        PrayerCity("london", "লন্ডন, যুক্তরাজ্য", "London, UK", "لندن، برطانیہ", 51.5072, -0.1276),
-        PrayerCity("new_york", "নিউ ইয়র্ক, যুক্তরাষ্ট্র", "New York, USA", "نیویارک، امریکہ", 40.7128, -74.0060)
+        // Bangladesh — All 8 Divisions + Major Districts
+        PrayerCity("dhaka", "ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh", "ڈھاکہ، بنگلہ دیش", 23.8103, 90.4125, "BD"),
+        PrayerCity("chattogram", "চট্টগ্রাম, বাংলাদেশ", "Chattogram, Bangladesh", "چٹاگانگ، بنگلہ دیش", 22.3569, 91.7832, "BD"),
+        PrayerCity("sylhet", "সিলেট, বাংলাদেশ", "Sylhet, Bangladesh", "سلہٹ، بنگلہ دیش", 24.8949, 91.8687, "BD"),
+        PrayerCity("rajshahi", "রাজশাহী, বাংলাদেশ", "Rajshahi, Bangladesh", "راجشاہی، بنگلہ دیش", 24.3745, 88.6042, "BD"),
+        PrayerCity("khulna", "খুলনা, বাংলাদেশ", "Khulna, Bangladesh", "کھلنا، بنگلہ دیش", 22.8456, 89.5403, "BD"),
+        PrayerCity("barishal", "বরিশাল, বাংলাদেশ", "Barishal, Bangladesh", "باریشال، بنگلہ دیش", 22.7010, 90.3535, "BD"),
+        PrayerCity("rangpur", "রংপুর, বাংলাদেশ", "Rangpur, Bangladesh", "رنگپور، بنگلہ دیش", 25.7439, 89.2752, "BD"),
+        PrayerCity("mymensingh", "ময়মনসিংহ, বাংলাদেশ", "Mymensingh, Bangladesh", "میمن سنگھ، بنگلہ دیش", 24.7471, 90.4203, "BD"),
+        PrayerCity("cumilla", "কুমিল্লা, বাংলাদেশ", "Cumilla, Bangladesh", "کمیلہ، بنگلہ دیش", 23.4607, 91.1809, "BD"),
+        PrayerCity("bogura", "বগুড়া, বাংলাদেশ", "Bogura, Bangladesh", "بوگورہ، بنگلہ دیش", 24.8465, 89.3773, "BD"),
+        PrayerCity("narayanganj", "নারায়ণগঞ্জ, বাংলাদেশ", "Narayanganj, Bangladesh", "نارائن گنج، بنگلہ دیش", 23.6238, 90.5000, "BD"),
+        PrayerCity("gazipur", "গাজীপুর, বাংলাদেশ", "Gazipur, Bangladesh", "غازی پور، بنگلہ دیش", 23.9999, 90.4203, "BD"),
+        PrayerCity("coxs_bazar", "কক্সবাজার, বাংলাদেশ", "Cox's Bazar, Bangladesh", "کاکس بازار، بنگلہ دیش", 21.4272, 92.0058, "BD"),
+        PrayerCity("jashore", "যশোর, বাংলাদেশ", "Jashore, Bangladesh", "جیسور، بنگلہ دیش", 23.1664, 89.2081, "BD"),
+        PrayerCity("dinajpur", "দিনাজপুর, বাংলাদেশ", "Dinajpur, Bangladesh", "دیناج پور، بنگلہ دیش", 25.6279, 88.6332, "BD"),
+        PrayerCity("kushtia", "কুষ্টিয়া, বাংলাদেশ", "Kushtia, Bangladesh", "کشتیا، بنگلہ دیش", 23.9013, 89.1205, "BD"),
+        PrayerCity("pabna", "পাবনা, বাংলাদেশ", "Pabna, Bangladesh", "پبنہ، بنگلہ دیش", 24.0064, 89.2372, "BD"),
+        PrayerCity("tangail", "টাঙ্গাইল, বাংলাদেশ", "Tangail, Bangladesh", "ٹانگائل، بنگلہ دیش", 24.2513, 89.9167, "BD"),
+        PrayerCity("noakhali", "নোয়াখালী, বাংলাদেশ", "Noakhali, Bangladesh", "نواکھالی، بنگلہ دیش", 22.8696, 91.0994, "BD"),
+        PrayerCity("faridpur", "ফরিদপুর, বাংলাদেশ", "Faridpur, Bangladesh", "فرید پور، بنگلہ دیش", 23.6071, 89.8429, "BD"),
+        PrayerCity("brahmanbaria", "ব্রাহ্মণবাড়িয়া, বাংলাদেশ", "Brahmanbaria, Bangladesh", "برہمن باڑیہ، بنگلہ دیش", 23.9571, 91.1119, "BD"),
+        PrayerCity("satkhira", "সাতক্ষীরা, বাংলাদেশ", "Satkhira, Bangladesh", "ساتکھیرا، بنگلہ دیش", 22.7185, 89.0705, "BD"),
+        // India
+        PrayerCity("kolkata", "কলকাতা, ভারত", "Kolkata, India", "کولکاتا، بھارت", 22.5726, 88.3639, "IN"),
+        PrayerCity("murshidabad", "মুর্শিদাবাদ, ভারত", "Murshidabad, India", "مرشد آباد، بھارت", 24.1759, 88.2802, "IN"),
+        PrayerCity("malda", "মালদা, ভারত", "Malda, India", "مالدہ، بھارت", 25.0108, 88.1411, "IN"),
+        PrayerCity("bareilly", "বেরেলী শরীফ, ভারত", "Bareilly Sharif, India", "بریلی شریف، بھارت", 28.3670, 79.4304, "IN"),
+        PrayerCity("ajmer", "আজমীর শরীফ, ভারত", "Ajmer Sharif, India", "اجمیر شریف، بھارت", 26.4499, 74.6399, "IN"),
+        PrayerCity("delhi", "দিল্লি, ভারত", "New Delhi, India", "نئی دہلی، بھارت", 28.6139, 77.2090, "IN"),
+        PrayerCity("mumbai", "মুম্বাই, ভারত", "Mumbai, India", "ممبئی، بھارت", 19.0760, 72.8777, "IN"),
+        PrayerCity("hyderabad_in", "হায়দরাবাদ, ভারত", "Hyderabad, India", "حیدرآباد، بھارت", 17.3850, 78.4867, "IN"),
+        // Pakistan
+        PrayerCity("karachi", "করাচি, পাকিস্তান", "Karachi, Pakistan", "کراچی، پاکستان", 24.8607, 67.0011, "PK"),
+        PrayerCity("lahore", "লাহোর, পাকিস্তান", "Lahore, Pakistan", "لاہور، پاکستان", 31.5204, 74.3587, "PK"),
+        PrayerCity("islamabad", "ইসলামাবাদ, পাকিস্তান", "Islamabad, Pakistan", "اسلام آباد، پاکستان", 33.6844, 73.0479, "PK"),
+        PrayerCity("multan", "মুলতান, পাকিস্তান", "Multan, Pakistan", "ملتان، پاکستان", 30.1575, 71.5249, "PK"),
+        // Haramain & World
+        PrayerCity("makkah", "মক্কা মুকাররমা", "Makkah, Saudi Arabia", "مکہ مکرمہ", 21.4225, 39.8262, "WORLD"),
+        PrayerCity("madinah", "মদীনা মুনাওয়ারা", "Madinah, Saudi Arabia", "مدینہ منورہ", 24.4672, 39.6112, "WORLD"),
+        PrayerCity("riyadh", "রিয়াদ, সৌদি আরব", "Riyadh, Saudi Arabia", "ریاض، سعودی عرب", 24.7136, 46.6753, "WORLD"),
+        PrayerCity("jeddah", "জেদ্দা, সৌদি আরব", "Jeddah, Saudi Arabia", "جدہ، سعودی عرب", 21.4858, 39.1925, "WORLD"),
+        PrayerCity("dubai", "দুবাই, ইউএই", "Dubai, UAE", "دبئی، یو اے ای", 25.2048, 55.2708, "WORLD"),
+        PrayerCity("doha", "দোহা, কাতার", "Doha, Qatar", "دوحہ، قطر", 25.2854, 51.5310, "WORLD"),
+        PrayerCity("london", "লন্ডন, যুক্তরাজ্য", "London, UK", "لندن، برطانیہ", 51.5072, -0.1276, "WORLD"),
+        PrayerCity("new_york", "নিউ ইয়র্ক, যুক্তরাষ্ট্র", "New York, USA", "نیویارک، امریکہ", 40.7128, -74.0060, "WORLD")
     )
 
     fun cityById(id: String): PrayerCity =
         PRESET_CITIES.firstOrNull { it.id == id } ?: PRESET_CITIES.first()
+
+    /**
+     * Finds the closest preset city to the given GPS coordinates using spherical distance.
+     */
+    fun findNearestCity(latitude: Double, longitude: Double): PrayerCity {
+        val lat1 = Math.toRadians(latitude)
+        val lon1 = Math.toRadians(longitude)
+        return PRESET_CITIES.minByOrNull { city ->
+            val lat2 = Math.toRadians(city.latitude)
+            val lon2 = Math.toRadians(city.longitude)
+            val dLat = lat2 - lat1
+            val dLon = lon2 - lon1
+            val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
+                cos(lat1) * cos(lat2) * sin(dLon / 2.0) * sin(dLon / 2.0)
+            2.0 * atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
+        } ?: PRESET_CITIES.first()
+    }
 
     /**
      * Computes true great-circle compass bearing (degrees clockwise from True North, 0..360)
