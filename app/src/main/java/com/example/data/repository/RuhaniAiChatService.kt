@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import com.example.AppCheckDiagnostics
 import com.example.data.model.AppLanguage
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
@@ -147,44 +148,71 @@ class RuhaniAiChatService(private val context: Context) {
         val systemInstruction = buildSystemInstruction(catalog, appLanguage)
 
         val primaryModel = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+        // Ensure reCAPTCHA App Check has finished cold initialization before first Gemini call
+        val preCheckError = if (!AppCheckDiagnostics.lastTokenReady) {
+            AppCheckDiagnostics.ensureTokenReady(forceRefresh = false, timeoutMs = 6_000L)
+        } else null
+
+        suspend fun executeAttempt(): RuhaniAiStreamUpdate {
+            return try {
+                streamWithModel(
+                    model = primaryModel,
+                    history = historyContents,
+                    prompt = groundedPrompt,
+                    timeoutMs = PRIMARY_TIMEOUT_MS,
+                    validIds = validIds,
+                    fallbackTopIds = confidentFallbackIds,
+                    onPartialUpdate = onPartialUpdate
+                )
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Primary model ($PRIMARY_MODEL) timed out; falling back to $FALLBACK_MODEL")
+                val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
+                streamWithModel(
+                    model = fallbackModel,
+                    history = historyContents,
+                    prompt = groundedPrompt,
+                    timeoutMs = FALLBACK_TIMEOUT_MS,
+                    validIds = validIds,
+                    fallbackTopIds = confidentFallbackIds,
+                    onPartialUpdate = onPartialUpdate
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!shouldFailover(e)) throw e
+                Log.w(TAG, "Primary model ($PRIMARY_MODEL) failed (${e.javaClass.simpleName}: ${e.message}); falling back to $FALLBACK_MODEL")
+                val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
+                streamWithModel(
+                    model = fallbackModel,
+                    history = historyContents,
+                    prompt = groundedPrompt,
+                    timeoutMs = FALLBACK_TIMEOUT_MS,
+                    validIds = validIds,
+                    fallbackTopIds = confidentFallbackIds,
+                    onPartialUpdate = onPartialUpdate
+                )
+            }
+        }
+
         return try {
-            streamWithModel(
-                model = primaryModel,
-                history = historyContents,
-                prompt = groundedPrompt,
-                timeoutMs = PRIMARY_TIMEOUT_MS,
-                validIds = validIds,
-                fallbackTopIds = confidentFallbackIds,
-                onPartialUpdate = onPartialUpdate
-            )
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL) timed out; falling back to $FALLBACK_MODEL")
-            val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
-            streamWithModel(
-                model = fallbackModel,
-                history = historyContents,
-                prompt = groundedPrompt,
-                timeoutMs = FALLBACK_TIMEOUT_MS,
-                validIds = validIds,
-                fallbackTopIds = confidentFallbackIds,
-                onPartialUpdate = onPartialUpdate
-            )
+            executeAttempt()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!shouldFailover(e)) throw e
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL) failed (${e.javaClass.simpleName}: ${e.message}); falling back to $FALLBACK_MODEL")
-            val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
-            streamWithModel(
-                model = fallbackModel,
-                history = historyContents,
-                prompt = groundedPrompt,
-                timeoutMs = FALLBACK_TIMEOUT_MS,
-                validIds = validIds,
-                fallbackTopIds = confidentFallbackIds,
-                onPartialUpdate = onPartialUpdate
-            )
+            val msgLower = e.message.orEmpty().lowercase()
+            if ("app check" in msgLower) {
+                // Force-refresh App Check token once in case cold-start reCAPTCHA wasn't ready
+                val refreshErr = AppCheckDiagnostics.ensureTokenReady(forceRefresh = true, timeoutMs = 8_000L)
+                if (refreshErr == null) {
+                    executeAttempt()
+                } else {
+                    val detail = refreshErr.ifBlank { preCheckError ?: AppCheckDiagnostics.lastTokenError ?: e.message.orEmpty() }
+                    throw IllegalStateException(detail, e)
+                }
+            } else {
+                throw e
+            }
         }
     }
 
@@ -251,16 +279,41 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val primary = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+        val preCheckError = if (!AppCheckDiagnostics.lastTokenReady) {
+            AppCheckDiagnostics.ensureTokenReady(forceRefresh = false, timeoutMs = 6_000L)
+        } else null
+
+        suspend fun executeVision(): RuhaniAiStreamUpdate {
+            return try {
+                runVision(primary, PRIMARY_TIMEOUT_MS)
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!shouldFailover(e)) throw e
+                runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+            }
+        }
+
         return try {
-            runVision(primary, PRIMARY_TIMEOUT_MS)
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+            executeVision()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!shouldFailover(e)) throw e
-            runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+            val msgLower = e.message.orEmpty().lowercase()
+            if ("app check" in msgLower) {
+                val refreshErr = AppCheckDiagnostics.ensureTokenReady(forceRefresh = true, timeoutMs = 8_000L)
+                if (refreshErr == null) {
+                    executeVision()
+                } else {
+                    val detail = refreshErr.ifBlank { preCheckError ?: AppCheckDiagnostics.lastTokenError ?: e.message.orEmpty() }
+                    throw IllegalStateException(detail, e)
+                }
+            } else {
+                throw e
+            }
         }
     }
 

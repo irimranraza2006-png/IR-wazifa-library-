@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -81,12 +83,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,6 +152,7 @@ fun RuhaniAiChatPane(
     onOpenCounter: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
+    bottomNavClearance: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -287,12 +292,18 @@ fun RuhaniAiChatPane(
             }
         }
 
-        // Sticky ChatGPT-Style Bottom Input Bar
+        // Sticky ChatGPT-Style Bottom Input Bar (sits cleanly above FloatingGlassNavBar when keyboard is closed)
+        val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 6.dp,
+                    bottom = if (isImeVisible) 8.dp else bottomNavClearance + 8.dp
+                ),
             shape = RoundedCornerShape(26.dp),
             color = colors.glassSurfaceStrong,
             border = BorderStroke(1.dp, colors.glassBorder),
@@ -446,23 +457,23 @@ private fun AiWelcomeSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         // Sparkle Emblem
         Surface(
             shape = CircleShape,
             color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
             border = BorderStroke(1.2.dp, colors.primaryAccent.copy(alpha = 0.45f)),
-            modifier = Modifier.size(62.dp)
+            modifier = Modifier.size(52.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = strings.ruhaniModeAiChat,
                     tint = colors.primaryAccent,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }

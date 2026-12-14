@@ -239,7 +239,7 @@ fun RuhaniIlajScreen(
     val isInIsolatedBook = !showAiChat && !showSavedOnlyView && selectedBookId != null
     val isInExternalSearch = !showAiChat && !showSavedOnlyView && selectedBookId == null && externalSearchQuery.isNotBlank()
 
-    val isAtEmbeddedRoot = isEmbeddedTab && !multiSelectMode && !showSavedOnlyView && !isInIsolatedBook && !isInExternalSearch && !(showAiChat && !initialAiChatMode)
+    val isAtEmbeddedRoot = isEmbeddedTab && !multiSelectMode && !showSavedOnlyView && !isInIsolatedBook && !isInExternalSearch
 
     BackHandler(enabled = !isAtEmbeddedRoot) {
         when {
@@ -573,6 +573,7 @@ fun RuhaniIlajScreen(
                         onOpenCounter = onOpenQuickCounter,
                         onOpenQuranReference = onOpenQuranReference,
                         onShowMessage = onShowMessage,
+                        bottomNavClearance = if (isEmbeddedTab) 86.dp else 0.dp,
                         modifier = Modifier.weight(1f)
                     )
                 }
