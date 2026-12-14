@@ -1,8 +1,15 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,9 +52,14 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.util.ArabicAudioPlayer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -129,6 +141,7 @@ fun RuhaniAiChatPane(
     assignedCountByItemId: Map<String, Int>,
     totalLibraryCount: Int,
     onSendMessage: (String) -> Unit,
+    onSendImageMessage: (Uri, String) -> Unit = { _, _ -> },
     onStopGenerating: () -> Unit,
     onRetryLast: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
@@ -145,6 +158,62 @@ fun RuhaniAiChatPane(
 
     var draftInput by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val playingSpeechId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && !chatState.isGenerating) {
+            val note = draftInput.trim()
+            draftInput = ""
+            onSendImageMessage(uri, note)
+        }
+    }
+
+    val voiceInputLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                if (!chatState.isGenerating) {
+                    onSendMessage(spoken)
+                } else {
+                    draftInput = spoken
+                }
+            }
+        }
+    }
+
+    fun launchVoiceQuestion() {
+        val localeTag = when (lang) {
+            AppLanguage.BANGLA -> "bn-BD"
+            AppLanguage.URDU -> "ur-PK"
+            AppLanguage.ENGLISH -> "en-US"
+        }
+        val promptLabel = when (lang) {
+            AppLanguage.BANGLA -> "আপনার প্রশ্ন বা সমস্যার কথা বলুন..."
+            AppLanguage.URDU -> "اپنا سوال یا مسئلہ بولیں..."
+            AppLanguage.ENGLISH -> "Speak your question..."
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, promptLabel)
+        }
+        runCatching { voiceInputLauncher.launch(intent) }.onFailure {
+            onShowMessage(
+                when (lang) {
+                    AppLanguage.BANGLA -> "এই ফোনে গুগল ভয়েস ইনপুট পাওয়া যায়নি"
+                    AppLanguage.URDU -> "اس فون میں وائس ان پٹ دستیاب نہیں"
+                    AppLanguage.ENGLISH -> "Voice input is not available on this device"
+                }
+            )
+        }
+    }
 
     val lastMsgLength = chatState.messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(chatState.messages.size, lastMsgLength) {
@@ -189,6 +258,17 @@ fun RuhaniAiChatPane(
                             message = msg,
                             recommendedItems = recommendedItems,
                             assignedCountByItemId = assignedCountByItemId,
+                            isSpeaking = playingSpeechId == "ai_reply_${msg.id}",
+                            onToggleSpeak = {
+                                ArabicAudioPlayer.toggleSpeak(
+                                    context = context,
+                                    id = "ai_reply_${msg.id}",
+                                    arabicText = "",
+                                    fallbackText = msg.text,
+                                    appLanguage = lang,
+                                    onError = onShowMessage
+                                )
+                            },
                             onCopyText = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, msg.text))
@@ -262,6 +342,61 @@ fun RuhaniAiChatPane(
                 )
 
                 val canSend = draftInput.trim().isNotEmpty()
+
+                if (!chatState.isGenerating) {
+                    Surface(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = CircleShape,
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .padding(bottom = 4.dp)
+                            .size(44.dp)
+                            .testTag("ruhani_ai_vision_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.ImageSearch,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "ছবি থেকে দোয়া/পাতা পড়ুন"
+                                    AppLanguage.URDU -> "تصویر سے دعا پڑھیں"
+                                    AppLanguage.ENGLISH -> "Read Dua from Photo"
+                                },
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { launchVoiceQuestion() },
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .padding(bottom = 4.dp)
+                            .size(44.dp)
+                            .testTag("ruhani_ai_voice_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "কণ্ঠস্বরে প্রশ্ন করুন"
+                                    AppLanguage.URDU -> "آواز سے سوال کریں"
+                                    AppLanguage.ENGLISH -> "Ask by Voice"
+                                },
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
                 Surface(
                     onClick = {
                         if (chatState.isGenerating) {
@@ -453,6 +588,8 @@ private fun AssistantChatBubble(
     message: RuhaniChatMessage,
     recommendedItems: List<RuhaniIlajItem>,
     assignedCountByItemId: Map<String, Int>,
+    isSpeaking: Boolean,
+    onToggleSpeak: () -> Unit,
     onCopyText: () -> Unit,
     onRetry: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
@@ -534,8 +671,21 @@ private fun AssistantChatBubble(
 
                     if (!message.isStreaming && message.text.isNotBlank()) {
                         IconButton(
+                            onClick = onToggleSpeak,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .testTag("chat_speak_btn_${message.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                contentDescription = "শুনুন",
+                                tint = if (isSpeaking) colors.doneAccent else colors.primaryAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        IconButton(
                             onClick = onCopyText,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,

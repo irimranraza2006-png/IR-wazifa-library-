@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -56,9 +57,17 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,13 +78,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,15 +112,19 @@ import com.example.data.model.RuhaniCategory
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.model.AppLanguage
 import com.example.i18n.formatDigits
 import com.example.ui.components.AssignRuhaniToWaqtSheet
 import com.example.ui.components.IslamicRichText
+import com.example.ui.components.IslamicShareCardDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranDeepLinkRow
+import com.example.ui.components.ShareCardPayload
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.util.ArabicAudioPlayer
 
 private fun quickChipsForBook(collectionId: String?): List<String> = when (collectionId) {
     "namaz_ahkam" -> listOf(
@@ -144,17 +160,24 @@ fun RuhaniIlajScreen(
     catalog: RuhaniIlajCatalog,
     profiles: List<ProfileData>,
     customAmals: List<CustomAmalEntity>,
+    ruhaniBookmarks: Set<String> = emptySet(),
+    ruhaniNotes: Map<String, String> = emptyMap(),
     isSyncingOnline: Boolean,
     initialQuery: String = "",
     initialAiChatMode: Boolean = false,
+    isEmbeddedTab: Boolean = false,
     aiChatState: RuhaniAiChatUiState = RuhaniAiChatUiState(),
     onSendAiMessage: (String) -> Unit = {},
+    onSendAiImageMessage: (Uri, String) -> Unit = { _, _ -> },
     onStopAiGeneration: () -> Unit = {},
     onRetryAiMessage: () -> Unit = {},
     onClearAiChat: () -> Unit = {},
     onSyncOnline: () -> Unit,
     onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int) -> Unit,
     onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>) -> Unit,
+    onToggleRuhaniBookmark: (String) -> Unit = {},
+    onSaveRuhaniNote: (String, String) -> Unit = { _, _ -> },
+    onStartChillaFromItem: (RuhaniIlajItem) -> Unit = {},
     onOpenQuickCounter: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
@@ -167,7 +190,14 @@ fun RuhaniIlajScreen(
     val lang = settings.language
     val context = LocalContext.current
 
+    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) {
+        onDispose { ArabicAudioPlayer.stop() }
+    }
+
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
+    var showSavedOnlyView by remember { mutableStateOf(false) }
+    var bookBookmarksOnly by remember { mutableStateOf(false) }
     // null = Separate Bookshelf Hub (no mixing of books); non-null = strict isolated book reader
     var selectedBookId by remember { mutableStateOf<String?>(null) }
     // When launched with an explicit search query from global Search screen, allow viewing that query directly
@@ -180,8 +210,10 @@ fun RuhaniIlajScreen(
     var multiSelectMode by remember { mutableStateOf(false) }
     val selectedBatchIds = remember { mutableStateListOf<String>() }
 
-    // Active assignment bottom sheet targets
+    // Active dialogs/sheets
     var sheetItems by remember { mutableStateOf<List<RuhaniIlajItem>?>(null) }
+    var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+    var noteEditingItem by remember { mutableStateOf<RuhaniIlajItem?>(null) }
 
     val itemById = remember(catalog.items) { catalog.items.associateBy { it.id } }
     val itemCountByBook = remember(catalog.items) {
@@ -190,25 +222,32 @@ fun RuhaniIlajScreen(
     val selectedBookMeta = remember(catalog.collections, selectedBookId) {
         selectedBookId?.let { id -> catalog.collections.firstOrNull { it.id == id } }
     }
+    val savedItems = remember(catalog.items, ruhaniBookmarks, ruhaniNotes) {
+        catalog.items.filter { it.id in ruhaniBookmarks || it.id in ruhaniNotes }
+    }
 
     fun exitOpenedBook() {
         selectedBookId = null
         bookQuery = ""
         selectedCategory = RuhaniCategory.ALL
+        bookBookmarksOnly = false
         showDuroodIntro = false
         multiSelectMode = false
         selectedBatchIds.clear()
     }
 
-    val isInIsolatedBook = !showAiChat && selectedBookId != null
-    val isInExternalSearch = !showAiChat && selectedBookId == null && externalSearchQuery.isNotBlank()
+    val isInIsolatedBook = !showAiChat && !showSavedOnlyView && selectedBookId != null
+    val isInExternalSearch = !showAiChat && !showSavedOnlyView && selectedBookId == null && externalSearchQuery.isNotBlank()
 
-    BackHandler {
+    val isAtEmbeddedRoot = isEmbeddedTab && !multiSelectMode && !showSavedOnlyView && !isInIsolatedBook && !isInExternalSearch && !(showAiChat && !initialAiChatMode)
+
+    BackHandler(enabled = !isAtEmbeddedRoot) {
         when {
             multiSelectMode -> {
                 multiSelectMode = false
                 selectedBatchIds.clear()
             }
+            showSavedOnlyView -> showSavedOnlyView = false
             isInIsolatedBook -> exitOpenedBook()
             isInExternalSearch -> externalSearchQuery = ""
             showAiChat && !initialAiChatMode -> showAiChat = false
@@ -240,10 +279,11 @@ fun RuhaniIlajScreen(
     val bookAvailableCategories = remember(bookAllItems) {
         bookAllItems.map { it.category }.distinct()
     }
-    val filteredBookItems = remember(bookAllItems, bookQuery, selectedCategory) {
+    val filteredBookItems = remember(bookAllItems, bookQuery, selectedCategory, bookBookmarksOnly, ruhaniBookmarks, ruhaniNotes) {
         bookAllItems.filter { item ->
             val matchCat = selectedCategory == RuhaniCategory.ALL || item.category == selectedCategory
-            matchCat && item.matchesQuery(bookQuery)
+            val matchSaved = !bookBookmarksOnly || (item.id in ruhaniBookmarks || item.id in ruhaniNotes)
+            matchCat && matchSaved && item.matchesQuery(bookQuery)
         }
     }
 
@@ -271,33 +311,43 @@ fun RuhaniIlajScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        when {
-                            multiSelectMode -> {
-                                multiSelectMode = false
-                                selectedBatchIds.clear()
+                if (!isAtEmbeddedRoot) {
+                    IconButton(
+                        onClick = {
+                            when {
+                                multiSelectMode -> {
+                                    multiSelectMode = false
+                                    selectedBatchIds.clear()
+                                }
+                                showSavedOnlyView -> showSavedOnlyView = false
+                                isInIsolatedBook -> exitOpenedBook()
+                                isInExternalSearch -> externalSearchQuery = ""
+                                else -> onClose()
                             }
-                            isInIsolatedBook -> exitOpenedBook()
-                            isInExternalSearch -> externalSearchQuery = ""
-                            else -> onClose()
-                        }
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("ruhani_back_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = strings.backDesc,
-                        tint = colors.titleText
-                    )
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ruhani_back_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.backDesc,
+                            tint = colors.titleText
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
                             showAiChat -> strings.ruhaniModeAiChat
+                            showSavedOnlyView -> when (lang) {
+                                AppLanguage.BANGLA -> "সংরক্ষিত বুকমার্ক ও নোট"
+                                AppLanguage.URDU -> "محفوظ بُک مارکس اور نوٹس"
+                                AppLanguage.ENGLISH -> "Saved Bookmarks & Notes"
+                            }
                             selectedBookMeta != null -> selectedBookMeta.title
                             else -> strings.ruhaniTitle
                         },
@@ -311,6 +361,8 @@ fun RuhaniIlajScreen(
                         text = when {
                             showAiChat ->
                                 "${if (aiChatState.isOnlineAvailable) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge} • ${formatDigits(catalog.collections.size, lang)}টি বই • ${formatDigits(catalog.items.size, lang)} ${strings.amalsCountSuffix}"
+                            showSavedOnlyView ->
+                                "${formatDigits(savedItems.size, lang)} ${strings.amalsCountSuffix}"
                             selectedBookMeta != null ->
                                 "${formatDigits(filteredBookItems.size, lang)} / ${formatDigits(bookAllItems.size, lang)} ${strings.amalsCountSuffix}"
                             isInExternalSearch ->
@@ -514,6 +566,7 @@ fun RuhaniIlajScreen(
                         assignedCountByItemId = assignedCountByItemId,
                         totalLibraryCount = catalog.items.size,
                         onSendMessage = onSendAiMessage,
+                        onSendImageMessage = onSendAiImageMessage,
                         onStopGenerating = onStopAiGeneration,
                         onRetryLast = onRetryAiMessage,
                         onAddToWaqt = { item -> sheetItems = listOf(item) },
@@ -758,6 +811,9 @@ fun RuhaniIlajScreen(
                             RuhaniIlajCard(
                                 item = item,
                                 assignedWaqtCount = assignedCount,
+                                isBookmarked = item.id in ruhaniBookmarks,
+                                personalNote = ruhaniNotes[item.id].orEmpty(),
+                                isPlayingAudio = playingAudioId == item.id,
                                 multiSelectMode = multiSelectMode,
                                 isSelectedInBatch = isSelectedInBatch,
                                 onToggleBatchSelect = {
@@ -767,6 +823,19 @@ fun RuhaniIlajScreen(
                                 onAddToWaqt = { sheetItems = listOf(item) },
                                 onOpenCounter = { onOpenQuickCounter(item) },
                                 onOpenQuranReference = onOpenQuranReference,
+                                onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
+                                onOpenNoteEditor = { noteEditingItem = item },
+                                onStartChilla = { onStartChillaFromItem(item) },
+                                onToggleAudio = {
+                                    ArabicAudioPlayer.toggleSpeak(
+                                        context = context,
+                                        id = item.id,
+                                        arabicText = item.arabic,
+                                        fallbackText = "${item.title}. ${item.body}",
+                                        appLanguage = lang,
+                                        onError = onShowMessage
+                                    )
+                                },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -774,15 +843,75 @@ fun RuhaniIlajScreen(
                                     onShowMessage(strings.copiedToClipboardMsg)
                                 },
                                 onShare = {
-                                    val formatted = formatRuhaniShareText(item)
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, item.title)
-                                            putExtra(Intent.EXTRA_TEXT, formatted)
-                                        }
-                                        context.startActivity(Intent.createChooser(intent, strings.shareBtnLabel))
+                                    shareCardPayload = ShareCardPayload(
+                                        title = item.title,
+                                        arabic = item.arabic,
+                                        body = item.body,
+                                        source = item.source
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // 2B. SAVED BOOKMARKS & PERSONAL NOTES VIEW
+                showSavedOnlyView -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (savedItems.isEmpty()) {
+                            item(key = "saved_empty_state") {
+                                EmptyRuhaniSearchCard(
+                                    when (lang) {
+                                        AppLanguage.BANGLA -> "এখনো কোনো দোয়া বা আমল বুকমার্ক বা নোট করা হয়নি"
+                                        AppLanguage.URDU -> "ابھی تک کوئی عمل بُک مارک یا نوٹ نہیں کیا گیا"
+                                        AppLanguage.ENGLISH -> "No bookmarked items or personal notes yet"
                                     }
+                                )
+                            }
+                        }
+                        items(savedItems, key = { "saved_${it.id}" }) { item ->
+                            RuhaniIlajCard(
+                                item = item,
+                                assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
+                                isBookmarked = item.id in ruhaniBookmarks,
+                                personalNote = ruhaniNotes[item.id].orEmpty(),
+                                isPlayingAudio = playingAudioId == item.id,
+                                multiSelectMode = false,
+                                isSelectedInBatch = false,
+                                onToggleBatchSelect = {},
+                                onAddToWaqt = { sheetItems = listOf(item) },
+                                onOpenCounter = { onOpenQuickCounter(item) },
+                                onOpenQuranReference = onOpenQuranReference,
+                                onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
+                                onOpenNoteEditor = { noteEditingItem = item },
+                                onStartChilla = { onStartChillaFromItem(item) },
+                                onToggleAudio = {
+                                    ArabicAudioPlayer.toggleSpeak(
+                                        context = context,
+                                        id = item.id,
+                                        arabicText = item.arabic,
+                                        fallbackText = "${item.title}. ${item.body}",
+                                        appLanguage = lang,
+                                        onError = onShowMessage
+                                    )
+                                },
+                                onCopy = {
+                                    val formatted = formatRuhaniShareText(item)
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText(item.title, formatted))
+                                    onShowMessage(strings.copiedToClipboardMsg)
+                                },
+                                onShare = {
+                                    shareCardPayload = ShareCardPayload(
+                                        title = item.title,
+                                        arabic = item.arabic,
+                                        body = item.body,
+                                        source = item.source
+                                    )
                                 }
                             )
                         }
@@ -847,6 +976,9 @@ fun RuhaniIlajScreen(
                             RuhaniIlajCard(
                                 item = item,
                                 assignedWaqtCount = assignedCount,
+                                isBookmarked = item.id in ruhaniBookmarks,
+                                personalNote = ruhaniNotes[item.id].orEmpty(),
+                                isPlayingAudio = playingAudioId == item.id,
                                 multiSelectMode = multiSelectMode,
                                 isSelectedInBatch = isSelectedInBatch,
                                 onToggleBatchSelect = {
@@ -856,6 +988,19 @@ fun RuhaniIlajScreen(
                                 onAddToWaqt = { sheetItems = listOf(item) },
                                 onOpenCounter = { onOpenQuickCounter(item) },
                                 onOpenQuranReference = onOpenQuranReference,
+                                onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
+                                onOpenNoteEditor = { noteEditingItem = item },
+                                onStartChilla = { onStartChillaFromItem(item) },
+                                onToggleAudio = {
+                                    ArabicAudioPlayer.toggleSpeak(
+                                        context = context,
+                                        id = item.id,
+                                        arabicText = item.arabic,
+                                        fallbackText = "${item.title}. ${item.body}",
+                                        appLanguage = lang,
+                                        onError = onShowMessage
+                                    )
+                                },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -863,15 +1008,12 @@ fun RuhaniIlajScreen(
                                     onShowMessage(strings.copiedToClipboardMsg)
                                 },
                                 onShare = {
-                                    val formatted = formatRuhaniShareText(item)
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, item.title)
-                                            putExtra(Intent.EXTRA_TEXT, formatted)
-                                        }
-                                        context.startActivity(Intent.createChooser(intent, strings.shareBtnLabel))
-                                    }
+                                    shareCardPayload = ShareCardPayload(
+                                        title = item.title,
+                                        arabic = item.arabic,
+                                        body = item.body,
+                                        source = item.source
+                                    )
                                 }
                             )
                         }
@@ -979,6 +1121,67 @@ fun RuhaniIlajScreen(
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        // Saved Bookmarks & Personal Notes Quick Shortcut Pill
+                        item(key = "bookshelf_saved_notes_card") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ruhani_saved_bookmarks_btn"),
+                                cornerRadius = 18.dp,
+                                borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
+                                onClick = { showSavedOnlyView = true },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bookmark,
+                                            contentDescription = null,
+                                            tint = colors.secondaryAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "সংরক্ষিত বুকমার্ক ও ব্যক্তিগত নোট"
+                                                AppLanguage.URDU -> "محفوظ بُک مارکس اور ذاتی نوٹس"
+                                                AppLanguage.ENGLISH -> "Saved Bookmarks & Personal Notes"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "${formatDigits(ruhaniBookmarks.size, lang)}টি বুকমার্ক • ${formatDigits(ruhaniNotes.size, lang)}টি নোট"
+                                                AppLanguage.URDU -> "${formatDigits(ruhaniBookmarks.size, lang)} بُک مارک • ${formatDigits(ruhaniNotes.size, lang)} نوٹس"
+                                                AppLanguage.ENGLISH -> "${ruhaniBookmarks.size} bookmarks • ${ruhaniNotes.size} notes"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = colors.secondaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -1129,6 +1332,131 @@ fun RuhaniIlajScreen(
             onDismiss = { sheetItems = null }
         )
     }
+
+    // Beautiful Shareable Islamic Graphic Card Dialog
+    shareCardPayload?.let { payload ->
+        IslamicShareCardDialog(
+            payload = payload,
+            onDismiss = { shareCardPayload = null },
+            onShowMessage = onShowMessage
+        )
+    }
+
+    // Personal Note Editor Dialog
+    noteEditingItem?.let { item ->
+        var noteDraft by remember(item.id) { mutableStateOf(ruhaniNotes[item.id].orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { noteEditingItem = null },
+            containerColor = colors.glassSurfaceStrong,
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "ব্যক্তিগত নোট লিখুন"
+                        AppLanguage.URDU -> "ذاتی نوٹ لکھیں"
+                        AppLanguage.ENGLISH -> "Personal Note"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primaryAccent,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        placeholder = {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "যেমন: ফজরের পর ৭ দিন পড়েছি, আলহামদুলিল্লাহ উপকার হয়েছে..."
+                                    AppLanguage.URDU -> "اپنا ذاتی تجربہ یا یادداشت یہاں لکھیں..."
+                                    AppLanguage.ENGLISH -> "Add your personal reflection or reminder..."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                        },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ruhani_note_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveRuhaniNote(item.id, noteDraft)
+                        noteEditingItem = null
+                        onShowMessage(
+                            when (lang) {
+                                AppLanguage.BANGLA -> if (noteDraft.isBlank()) "নোট মুছে ফেলা হয়েছে" else "ব্যক্তিগত নোট সংরক্ষিত হয়েছে"
+                                AppLanguage.URDU -> if (noteDraft.isBlank()) "نوٹ حذف کر دیا گیا" else "ذاتی نوٹ محفوظ ہو گیا"
+                                AppLanguage.ENGLISH -> if (noteDraft.isBlank()) "Note cleared" else "Personal note saved"
+                            }
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                    modifier = Modifier.testTag("ruhani_note_save_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "সংরক্ষণ"
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                        },
+                        color = Color.White
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!ruhaniNotes[item.id].isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                onSaveRuhaniNote(item.id, "")
+                                noteEditingItem = null
+                                onShowMessage(
+                                    when (lang) {
+                                        AppLanguage.BANGLA -> "নোট মুছে ফেলা হয়েছে"
+                                        AppLanguage.URDU -> "نوٹ حذف کر دیا گیا"
+                                        AppLanguage.ENGLISH -> "Note removed"
+                                    }
+                                )
+                            }
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "মুছুন"
+                                    AppLanguage.URDU -> "حذف"
+                                    AppLanguage.ENGLISH -> "Delete"
+                                },
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    TextButton(onClick = { noteEditingItem = null }) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "বাতিল"
+                                AppLanguage.URDU -> "منسوخ"
+                                AppLanguage.ENGLISH -> "Cancel"
+                            },
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1259,12 +1587,19 @@ private fun EmptyRuhaniSearchCard(message: String) {
 private fun RuhaniIlajCard(
     item: RuhaniIlajItem,
     assignedWaqtCount: Int,
+    isBookmarked: Boolean = false,
+    personalNote: String = "",
+    isPlayingAudio: Boolean = false,
     multiSelectMode: Boolean,
     isSelectedInBatch: Boolean,
     onToggleBatchSelect: () -> Unit,
     onAddToWaqt: () -> Unit,
     onOpenCounter: () -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit,
+    onToggleBookmark: () -> Unit = {},
+    onOpenNoteEditor: () -> Unit = {},
+    onStartChilla: () -> Unit = {},
+    onToggleAudio: () -> Unit = {},
     onCopy: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -1334,6 +1669,42 @@ private fun RuhaniIlajCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val (badgeLabel, badgeColor) = remember(item.collectionId, item.source, lang) {
+                            val srcLower = item.source.lowercase()
+                            when {
+                                item.collectionId == "panj_surah" || srcLower.contains("সূরা") || srcLower.contains("কুরআন") || srcLower.contains("quran") ->
+                                    (if (lang == AppLanguage.ENGLISH) "Quran" else "কুরআন") to colors.doneAccent
+                                item.collectionId == "quran_hadith_duas" || srcLower.contains("হাদিস") || srcLower.contains("হাদীস") || srcLower.contains("বুখারি") || srcLower.contains("মুসলিম") ->
+                                    (if (lang == AppLanguage.ENGLISH) "Hadith" else "সহীহ হাদীস") to colors.primaryAccent
+                                item.collectionId == "namaz_ahkam" ->
+                                    (if (lang == AppLanguage.ENGLISH) "Hanafi Fiqh" else "হানাফী ফিকহ") to colors.secondaryAccent
+                                else ->
+                                    (if (lang == AppLanguage.ENGLISH) "Verified" else "রূহানী আমল") to colors.primaryAccent
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = badgeColor.copy(alpha = if (colors.isDark) 0.18f else 0.11f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Verified,
+                                    contentDescription = null,
+                                    tint = badgeColor,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = badgeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         Text(
                             text = item.source,
                             style = MaterialTheme.typography.labelSmall,
@@ -1412,101 +1783,191 @@ private fun RuhaniIlajCard(
                 )
             }
 
-            if (!multiSelectMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (personalNote.isNotBlank() && !multiSelectMode) {
+                Surface(
+                    onClick = onOpenNoteEditor,
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                    border = BorderStroke(0.85.dp, colors.secondaryAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val isAssigned = assignedWaqtCount > 0
-                    val waqtBtnColor = if (isAssigned) colors.doneAccent else colors.primaryAccent
-                    Surface(
-                        onClick = onAddToWaqt,
-                        shape = CircleShape,
-                        color = waqtBtnColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                        border = BorderStroke(1.dp, waqtBtnColor.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .heightIn(min = 42.dp)
-                            .testTag("ruhani_add_waqt_${item.id}")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isAssigned) Icons.Filled.CheckCircle else Icons.Filled.AddTask,
-                                contentDescription = null,
-                                tint = waqtBtnColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (isAssigned) {
-                                    "${strings.ruhaniAddedBadgePrefix} (${formatDigits(assignedWaqtCount, lang)})"
-                                } else {
-                                    strings.ruhaniAddToWaqtBtn
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = waqtBtnColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = null,
+                            tint = colors.secondaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = personalNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.titleText,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
+                }
+            }
 
-                    if (item.countTarget > 1) {
+            if (!multiSelectMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val isAssigned = assignedWaqtCount > 0
+                        val waqtBtnColor = if (isAssigned) colors.doneAccent else colors.primaryAccent
                         Surface(
-                            onClick = onOpenCounter,
+                            onClick = onAddToWaqt,
                             shape = CircleShape,
-                            color = colors.glassSurface,
-                            border = BorderStroke(1.dp, colors.glassBorder),
+                            color = waqtBtnColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            border = BorderStroke(1.dp, waqtBtnColor.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .heightIn(min = 42.dp)
-                                .testTag("ruhani_counter_${item.id}")
+                                .testTag("ruhani_add_waqt_${item.id}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.TouchApp,
-                                    contentDescription = strings.counterBtn,
-                                    tint = colors.primaryAccent,
+                                    imageVector = if (isAssigned) Icons.Filled.CheckCircle else Icons.Filled.AddTask,
+                                    contentDescription = null,
+                                    tint = waqtBtnColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = strings.counterBtn,
+                                    text = if (isAssigned) {
+                                        "${strings.ruhaniAddedBadgePrefix} (${formatDigits(assignedWaqtCount, lang)})"
+                                    } else {
+                                        strings.ruhaniAddToWaqtBtn
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.SemiBold
+                                    color = waqtBtnColor,
+                                    fontWeight = FontWeight.Bold
                                 )
+                            }
+                        }
+
+                        if (item.countTarget > 1) {
+                            Surface(
+                                onClick = onOpenCounter,
+                                shape = CircleShape,
+                                color = colors.glassSurface,
+                                border = BorderStroke(1.dp, colors.glassBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 42.dp)
+                                    .testTag("ruhani_counter_${item.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TouchApp,
+                                        contentDescription = strings.counterBtn,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = strings.counterBtn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(44.dp)
+                    // Secondary compact utility toolbar: Audio Listen, Bookmark, Personal Note, Copy, Share Card
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = strings.copyBtnLabel,
-                            tint = colors.mutedText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Share,
-                            contentDescription = strings.shareBtnLabel,
-                            tint = colors.mutedText,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        IconButton(
+                            onClick = onStartChilla,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ruhani_chilla_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Flag,
+                                contentDescription = "Start 40-Day Chilla",
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onToggleAudio,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ruhani_audio_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingAudio) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
+                                contentDescription = "Listen",
+                                tint = if (isPlayingAudio) colors.primaryAccent else colors.mutedText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onToggleBookmark,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ruhani_bookmark_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Bookmark",
+                                tint = if (isBookmarked) colors.secondaryAccent else colors.mutedText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenNoteEditor,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ruhani_note_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EditNote,
+                                contentDescription = "Personal Note",
+                                tint = if (personalNote.isNotBlank()) colors.secondaryAccent else colors.mutedText,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onCopy,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = strings.copyBtnLabel,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onShare,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ruhani_share_card_${item.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = strings.shareBtnLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }

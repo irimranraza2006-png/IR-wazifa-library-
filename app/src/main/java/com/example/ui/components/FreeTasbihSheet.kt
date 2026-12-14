@@ -42,10 +42,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import com.example.util.TasbihVolumeBus
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,6 +148,57 @@ fun FreeTasbihSheet(
         label = "free_tasbih_scale"
     )
 
+    var fatimiAutoMode by remember { mutableStateOf(false) }
+
+    val latestCount by rememberUpdatedState(count)
+    val latestTarget by rememberUpdatedState(target)
+    val latestIndex by rememberUpdatedState(safeIndex)
+    val latestFatimi by rememberUpdatedState(fatimiAutoMode)
+
+    fun performIncrement() {
+        val curCount = latestCount
+        val curTarget = latestTarget
+        val curIdx = latestIndex
+        val next = curCount + 1
+
+        if (latestFatimi && curIdx in 0..2) {
+            val stageTarget = if (curIdx == 2) 34 else 33
+            if (next >= stageTarget) {
+                if (settings.hapticEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                if (curIdx < 2) {
+                    val nextIdx = curIdx + 1
+                    val nextTarget = if (nextIdx == 2) 34 else 33
+                    onUpdateState(0, nextTarget, nextIdx)
+                } else {
+                    onUpdateState(stageTarget, stageTarget, 2)
+                }
+                return
+            }
+        }
+
+        if (settings.hapticEnabled) {
+            val hitGoal = curTarget > 0 && next == curTarget
+            haptic.performHapticFeedback(
+                if (hitGoal) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+            )
+        }
+        onUpdateState(next, curTarget, curIdx)
+    }
+
+    DisposableEffect(settings.volumeButtonTasbih) {
+        TasbihVolumeBus.setEnabled(settings.volumeButtonTasbih)
+        TasbihVolumeBus.setCounterActive(true)
+        onDispose { TasbihVolumeBus.setCounterActive(false) }
+    }
+
+    LaunchedEffect(Unit) {
+        TasbihVolumeBus.incrementEvents.collect {
+            performIncrement()
+        }
+    }
+
     BackHandler(onBack = onDismiss)
 
     ModalBottomSheet(
@@ -190,6 +249,78 @@ fun FreeTasbihSheet(
                         contentDescription = strings.close,
                         tint = colors.mutedText
                     )
+                }
+            }
+
+            // Quick Mode Row: Tasbih-e-Fatimi Auto-Switch (33-33-34) + Volume Key Indicator
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassPillButton(
+                    onClick = {
+                        fatimiAutoMode = !fatimiAutoMode
+                        if (fatimiAutoMode) {
+                            onUpdateState(0, 33, 0)
+                        }
+                    },
+                    selected = fatimiAutoMode,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("free_tasbih_fatimi_btn"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoMode,
+                        contentDescription = null,
+                        tint = if (fatimiAutoMode) colors.primaryAccent else colors.mutedText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "তাসবীহে ফাতেমী (৩৩-৩৩-৩৪)"
+                            AppLanguage.URDU -> "تسبیح فاطمی (۳۳-۳۳-۳۴)"
+                            AppLanguage.ENGLISH -> "Fatimi Auto (33-33-34)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (fatimiAutoMode) colors.primaryAccent else colors.bodyText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                if (settings.volumeButtonTasbih) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(0.9.dp, colors.doneAccent.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VolumeUp,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "ভলিউম বাটন চালু"
+                                    AppLanguage.URDU -> "والیوم بٹن فعال"
+                                    AppLanguage.ENGLISH -> "Vol Key On"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
 
@@ -303,16 +434,7 @@ fun FreeTasbihSheet(
                     .clickable(
                         interactionSource = interactionSource,
                         indication = ripple(bounded = true, color = ringColor),
-                        onClick = {
-                            val next = count + 1
-                            if (settings.hapticEnabled) {
-                                val hitGoal = target > 0 && next == target
-                                haptic.performHapticFeedback(
-                                    if (hitGoal) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
-                                )
-                            }
-                            onUpdateState(next, target, safeIndex)
-                        }
+                        onClick = { performIncrement() }
                     )
                     .testTag("free_tasbih_tap_circle"),
                 contentAlignment = Alignment.Center

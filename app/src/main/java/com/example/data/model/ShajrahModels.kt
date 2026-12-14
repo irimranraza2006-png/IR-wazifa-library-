@@ -239,7 +239,25 @@ data class AppSettings(
     val jumaReminderMinute: Int = 0,
     val freeTasbihCount: Int = 0,
     val freeTasbihTarget: Int = 33,
-    val freeTasbihDhikrIndex: Int = 0
+    val freeTasbihDhikrIndex: Int = 0,
+    val prayerCityId: String = "dhaka",
+    val gpsLatitude: Double? = null,
+    val gpsLongitude: Double? = null,
+    val gpsLocationLabel: String = "",
+    val dailyAmalHistory: Map<String, Int> = emptyMap(),
+    val ruhaniBookmarks: Set<String> = emptySet(),
+    val ruhaniNotes: Map<String, String> = emptyMap(),
+    val onboardingCompleted: Boolean = false,
+    val elderFriendlyMode: Boolean = false,
+    val volumeButtonTasbih: Boolean = true,
+    val safarModeEnabled: Boolean = false,
+    val chillaItems: List<ChillaTrackerItem> = emptyList(),
+    val personalDuas: List<PersonalDuaItem> = emptyList(),
+    val qazaCounts: QazaNamazCounts = QazaNamazCounts(),
+    val khatamGoalDays: Int = 30,
+    val selectedQariId: String = "ar.alafasy",
+    val quizBestScore: Int = 0,
+    val jummahChecklistDone: Set<String> = emptySet()
 ) {
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }
@@ -265,3 +283,90 @@ data class AppSettings(
         FontSlot.URDU -> urduFontKey
     }
 }
+
+data class AmalStreakSummary(
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val activeDaysCount: Int,
+    val totalCompletedLogged: Int
+)
+
+object AmalStreakCalculator {
+    fun compute(history: Map<String, Int>, todayKey: String): AmalStreakSummary {
+        val activeDates = history.filterValues { it > 0 }.keys.sorted()
+        if (activeDates.isEmpty()) {
+            return AmalStreakSummary(0, 0, 0, 0)
+        }
+        val activeSet = activeDates.toSet()
+        val cal = java.util.Calendar.getInstance()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+
+        // Compute current streak ending today (or yesterday if user hasn't finished any yet today)
+        var currentStreak = 0
+        val startOffset = if (todayKey in activeSet) 0 else -1
+        cal.add(java.util.Calendar.DAY_OF_YEAR, startOffset)
+        while (fmt.format(cal.time) in activeSet) {
+            currentStreak++
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+
+        // Compute best historical streak
+        var bestStreak = 0
+        var run = 0
+        var prevMillis: Long? = null
+        for (dateStr in activeDates) {
+            val parsed = runCatching { fmt.parse(dateStr)?.time }.getOrNull() ?: continue
+            if (prevMillis != null) {
+                val diffDays = ((parsed - prevMillis) / 86_400_000L).toInt()
+                run = if (diffDays == 1) run + 1 else 1
+            } else {
+                run = 1
+            }
+            if (run > bestStreak) bestStreak = run
+            prevMillis = parsed
+        }
+
+        return AmalStreakSummary(
+            currentStreak = currentStreak,
+            bestStreak = maxOf(bestStreak, currentStreak),
+            activeDaysCount = activeSet.size,
+            totalCompletedLogged = history.values.sum()
+        )
+    }
+
+    fun todayDateKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+}
+
+data class ChillaTrackerItem(
+    val id: String,
+    val title: String,
+    val totalDays: Int = 40,
+    val completedDates: Set<String> = emptySet(),
+    val targetCountPerDay: Int = 1,
+    val note: String = ""
+) {
+    val completedDaysCount: Int get() = completedDates.size
+    val remainingDays: Int get() = (totalDays - completedDaysCount).coerceAtLeast(0)
+    val isFinished: Boolean get() = completedDaysCount >= totalDays
+}
+
+data class PersonalDuaItem(
+    val id: String,
+    val title: String,
+    val forWhom: String = "",
+    val note: String = "",
+    val prayedToday: Boolean = false
+)
+
+data class QazaNamazCounts(
+    val fajr: Int = 0,
+    val zuhr: Int = 0,
+    val asr: Int = 0,
+    val maghrib: Int = 0,
+    val isha: Int = 0,
+    val witr: Int = 0
+) {
+    val total: Int get() = fajr + zuhr + asr + maghrib + isha + witr
+}
+

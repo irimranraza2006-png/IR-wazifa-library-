@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
+import com.example.data.model.IslamicContentBank
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
 import com.example.data.model.QuranLastRead
@@ -96,6 +97,10 @@ fun QuranHomeScreen(
     onOpenLastRead: (QuranLastRead) -> Unit,
     onToggleKhatamPara: (Int) -> Unit,
     onResetKhatam: () -> Unit,
+    khatamGoalDays: Int = 30,
+    selectedQariId: String = "ar.alafasy",
+    onSelectKhatamGoalDays: (Int) -> Unit = {},
+    onSelectQari: (String) -> Unit = {},
     onSearchQuran: suspend (String) -> List<QuranSearchResult>,
     onOpenSearchResult: (QuranSearchResult) -> Unit,
     modifier: Modifier = Modifier
@@ -463,6 +468,91 @@ fun QuranHomeScreen(
                                 trackColor = colors.glassBorder.copy(alpha = 0.7f),
                                 strokeCap = StrokeCap.Round
                             )
+
+                            // Daily Khatam Planner (15 / 30 / 60 days) + Qari Selector
+                            val remainingPages = ((30 - completedCount) * 20).coerceAtLeast(0)
+                            val safeDays = khatamGoalDays.coerceAtLeast(1)
+                            val pagesPerDay = if (remainingPages == 0) 0 else ((remainingPages + safeDays - 1) / safeDays).coerceAtLeast(1)
+                            val pagesPerWaqt = if (pagesPerDay == 0) 0 else ((pagesPerDay + 4) / 5).coerceAtLeast(1)
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.glassSurface.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, colors.glassBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (lang == AppLanguage.ENGLISH) {
+                                                "Daily Goal: ~$pagesPerDay pages/day (~$pagesPerWaqt/Waqt)"
+                                            } else {
+                                                "দৈনিক লক্ষ্য: প্রায় ${formatDigits(pagesPerDay, lang)} পৃষ্ঠা/দিন (প্রতি ওয়াক্তে ~${formatDigits(pagesPerWaqt, lang)} পৃষ্ঠা)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(15, 30, 60).forEach { goal ->
+                                            val sel = khatamGoalDays == goal
+                                            Surface(
+                                                onClick = { onSelectKhatamGoalDays(goal) },
+                                                shape = CircleShape,
+                                                color = if (sel) colors.primaryAccent else colors.glassSurfaceStrong,
+                                                border = BorderStroke(0.8.dp, if (sel) colors.primaryAccent else colors.glassBorder)
+                                            ) {
+                                                Text(
+                                                    text = if (lang == AppLanguage.ENGLISH) "${goal}d" else "${formatDigits(goal, lang)} দিন",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (sel) Color.White else colors.titleText,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        IslamicContentBank.QARI_OPTIONS.forEach { qari ->
+                                            val sel = selectedQariId == qari.id
+                                            Surface(
+                                                onClick = { onSelectQari(qari.id) },
+                                                shape = CircleShape,
+                                                color = if (sel) colors.doneAccent.copy(alpha = 0.20f) else colors.glassSurfaceStrong,
+                                                border = BorderStroke(0.8.dp, if (sel) colors.doneAccent else colors.glassBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = when (qari.id) {
+                                                        "ar.alafasy" -> if (lang == AppLanguage.ENGLISH) "Alafasy" else "আল-আফাসী"
+                                                        "ar.husary" -> if (lang == AppLanguage.ENGLISH) "Husary" else "আল-হুসারী"
+                                                        else -> if (lang == AppLanguage.ENGLISH) "Sudais" else "আস-সুদাইস"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (sel) colors.doneAccent else colors.mutedText,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
                             AnimatedVisibility(visible = khatamExpanded) {
                                 Column(

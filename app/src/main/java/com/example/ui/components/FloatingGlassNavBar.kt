@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -9,22 +12,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
@@ -46,7 +51,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.AppLanguage
 import com.example.ui.MainTab
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 
@@ -58,28 +66,40 @@ fun FloatingGlassNavBar(
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
+    val lang = LocalAppSettings.current.language
+
+    val libraryLabel = when (lang) {
+        AppLanguage.BANGLA -> "লাইব্রেরি"
+        AppLanguage.URDU -> "لائبریری"
+        AppLanguage.ENGLISH -> "Library"
+    }
+    val toolsLabel = when (lang) {
+        AppLanguage.BANGLA -> "টুলস"
+        AppLanguage.URDU -> "ٹولز"
+        AppLanguage.ENGLISH -> "Tools"
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
                     elevation = if (colors.isDark) 12.dp else 8.dp,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(28.dp),
                     ambientColor = colors.shadowColor,
                     spotColor = colors.shadowColor
                 )
-                .clip(CircleShape)
-                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.94f else 0.96f))
-                .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), CircleShape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .clip(RoundedCornerShape(28.dp))
+                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.95f else 0.97f))
+                .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), RoundedCornerShape(28.dp))
+                .padding(horizontal = 5.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -93,6 +113,15 @@ fun FloatingGlassNavBar(
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
+                label = libraryLabel,
+                selectedIcon = Icons.Filled.AutoAwesome,
+                unselectedIcon = Icons.Outlined.AutoAwesome,
+                selected = activeTab == MainTab.LIBRARY,
+                testTag = "nav_library",
+                onClick = { onSelectTab(MainTab.LIBRARY) },
+                modifier = Modifier.weight(1f)
+            )
+            NavPillItem(
                 label = strings.navQuran,
                 selectedIcon = Icons.Filled.MenuBook,
                 unselectedIcon = Icons.Outlined.MenuBook,
@@ -102,12 +131,12 @@ fun FloatingGlassNavBar(
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
-                label = strings.navSearchSaved,
-                selectedIcon = Icons.Filled.Bookmark,
-                unselectedIcon = Icons.Outlined.BookmarkBorder,
-                selected = activeTab == MainTab.SEARCH_SAVED,
-                testTag = "nav_search_saved",
-                onClick = { onSelectTab(MainTab.SEARCH_SAVED) },
+                label = toolsLabel,
+                selectedIcon = Icons.Filled.GridView,
+                unselectedIcon = Icons.Outlined.GridView,
+                selected = activeTab == MainTab.TOOLS,
+                testTag = "nav_tools",
+                onClick = { onSelectTab(MainTab.TOOLS) },
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
@@ -144,23 +173,23 @@ private fun NavPillItem(
         animationSpec = tween(200),
         label = "nav_pill_fg"
     )
-    val pillScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (selected) 1.0f else 0.98f,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+    val pillScale by animateFloatAsState(
+        targetValue = if (selected) 1.0f else 0.97f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "nav_pill_scale"
     )
 
-    Row(
+    Column(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 50.dp)
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale
             }
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(22.dp))
             .background(bgColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -168,9 +197,9 @@ private fun NavPillItem(
                 onClick = onClick
             )
             .testTag(testTag)
-            .padding(horizontal = 8.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
@@ -178,11 +207,10 @@ private fun NavPillItem(
             tint = contentColor,
             modifier = Modifier.size(20.dp)
         )
-        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = label,
             color = contentColor,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

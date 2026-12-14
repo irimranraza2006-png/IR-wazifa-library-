@@ -58,10 +58,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.example.data.model.AmalStreakCalculator
+import com.example.data.model.QazaNamazCounts
+import com.example.util.DailyPrayerTimes
+import com.example.util.PrayerTimeCalculator
+import java.util.Calendar
+
 enum class MainTab {
     HOME,
+    LIBRARY,
     QURAN,
-    SEARCH_SAVED,
+    TOOLS,
     SETTINGS
 }
 
@@ -90,6 +99,9 @@ data class ShajrahUiState(
     val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
     val showRuhaniIlaj: Boolean = false,
+    val showQiblaScreen: Boolean = false,
+    val showStatsScreen: Boolean = false,
+    val showGlobalSearch: Boolean = false,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
     val isSyncingRuhani: Boolean = false,
@@ -125,6 +137,9 @@ private data class NavUiState(
     val highlightAmalId: String? = null,
     val showShajraScreen: Boolean = false,
     val showRuhaniIlaj: Boolean = false,
+    val showQiblaScreen: Boolean = false,
+    val showStatsScreen: Boolean = false,
+    val showGlobalSearch: Boolean = false,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
     val isSyncingRuhani: Boolean = false,
@@ -216,6 +231,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             highlightAmalId = nav.highlightAmalId,
             showShajraScreen = nav.showShajraScreen,
             showRuhaniIlaj = nav.showRuhaniIlaj,
+            showQiblaScreen = nav.showQiblaScreen,
+            showStatsScreen = nav.showStatsScreen,
+            showGlobalSearch = nav.showGlobalSearch,
             ruhaniInitialQuery = nav.ruhaniInitialQuery,
             ruhaniStartInAiChat = nav.ruhaniStartInAiChat,
             isSyncingRuhani = nav.isSyncingRuhani,
@@ -267,10 +285,40 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             highlightAmalId = null,
             showShajraScreen = false,
             showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
             activeQuranRequest = null,
             activeCounterAmalId = null,
             quickCounterAmal = null
         )
+    }
+
+    fun openQiblaScreen() {
+        navState.value = navState.value.copy(
+            showQiblaScreen = true,
+            showStatsScreen = false,
+            showShajraScreen = false,
+            showRuhaniIlaj = false,
+            selectedProfileId = null
+        )
+    }
+
+    fun closeQiblaScreen() {
+        navState.value = navState.value.copy(showQiblaScreen = false)
+    }
+
+    fun openStatsScreen() {
+        navState.value = navState.value.copy(
+            showStatsScreen = true,
+            showQiblaScreen = false,
+            showShajraScreen = false,
+            showRuhaniIlaj = false,
+            selectedProfileId = null
+        )
+    }
+
+    fun closeStatsScreen() {
+        navState.value = navState.value.copy(showStatsScreen = false)
     }
 
     fun openProfile(profileId: String, highlightAmalId: String? = null) {
@@ -432,6 +480,116 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
             }
+        }
+    }
+
+    fun sendRuhaniAiImageMessage(imageUri: Uri, userNote: String) {
+        if (_ruhaniAiChat.value.isGenerating) return
+        val catalog = uiState.value.ruhaniCatalog
+        val lang = uiState.value.settings.language
+        val userLabel = if (userNote.isNotBlank()) {
+            "📷 [ছবি সংযুক্ত] $userNote"
+        } else {
+            when (lang) {
+                AppLanguage.BANGLA -> "📷 [ছবি সংযুক্ত] এই ছবির আরবি দোয়া/পৃষ্ঠাটি পড়ে উচ্চারণ, অর্থ ও আমল বলে দিন।"
+                AppLanguage.URDU -> "📷 [تصویر منسلک] اس تصویر کی عربی دعا/صفحہ پڑھ کر ترجمہ اور عمل بتائیں۔"
+                AppLanguage.ENGLISH -> "📷 [Photo attached] Read this Arabic dua/page and explain its meaning & usage."
+            }
+        }
+        val userMsg = RuhaniChatMessage(
+            id = "u_${UUID.randomUUID().toString().take(8)}",
+            role = RuhaniChatRole.USER,
+            text = userLabel
+        )
+        val assistantId = "a_${UUID.randomUUID().toString().take(8)}"
+        val placeholder = RuhaniChatMessage(
+            id = assistantId,
+            role = RuhaniChatRole.ASSISTANT,
+            text = "",
+            isStreaming = true,
+            sourceMode = RuhaniChatSourceMode.ONLINE_AI
+        )
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            messages = _ruhaniAiChat.value.messages + userMsg + placeholder,
+            isGenerating = true,
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+        )
+
+        aiChatJob?.cancel()
+        aiChatJob = viewModelScope.launch {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    decodeScaledBitmap(imageUri, maxDim = 1024)
+                } ?: error("ছবিটি পড়া যায়নি — অনুগ্রহ করে অন্য একটি স্পষ্ট ছবি বাছাই করুন।")
+
+                val result = ruhaniAiChatService.streamOnlineImageReply(
+                    bitmap = bitmap,
+                    userNote = userNote,
+                    catalog = catalog,
+                    appLanguage = lang,
+                    onPartialUpdate = { partial ->
+                        updateAssistantMessage(assistantId) { msg ->
+                            msg.copy(
+                                text = partial.visibleText,
+                                recommendedItemIds = partial.recommendedIds,
+                                isStreaming = true
+                            )
+                        }
+                    }
+                )
+                updateAssistantMessage(assistantId) { msg ->
+                    msg.copy(
+                        text = result.visibleText,
+                        recommendedItemIds = result.recommendedIds,
+                        isStreaming = false,
+                        sourceMode = RuhaniChatSourceMode.ONLINE_AI
+                    )
+                }
+            } catch (ce: CancellationException) {
+                updateAssistantMessage(assistantId) { msg -> msg.copy(isStreaming = false) }
+                throw ce
+            } catch (e: Exception) {
+                val errMsg = e.localizedMessage?.take(140) ?: e.javaClass.simpleName
+                updateAssistantMessage(assistantId) { msg ->
+                    msg.copy(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "ছবি বিশ্লেষণের জন্য অনলাইন এআই সংযোগ প্রয়োজন। ইন্টারনেট চালু করে পুনরায় চেষ্টা করুন।"
+                            AppLanguage.URDU -> "تصویر پڑھنے کے لیے انٹرنیٹ اور آن لائن AI درکار ہے۔"
+                            AppLanguage.ENGLISH -> "Online AI connection is required to analyze images. Please check internet and retry."
+                        },
+                        isStreaming = false,
+                        sourceMode = RuhaniChatSourceMode.ERROR_WITH_FALLBACK,
+                        errorDetail = errMsg
+                    )
+                }
+            } finally {
+                _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+                    isGenerating = false,
+                    isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+                )
+            }
+        }
+    }
+
+    private fun decodeScaledBitmap(uri: Uri, maxDim: Int): Bitmap? {
+        val resolver = getApplication<Application>().contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
+        var sample = 1
+        while (w / sample > maxDim * 2 || h / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        val maxSide = maxOf(raw.width, raw.height)
+        return if (maxSide > maxDim) {
+            val scale = maxDim.toFloat() / maxSide.toFloat()
+            Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+        } else {
+            raw
         }
     }
 
@@ -744,11 +902,85 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     // Amal Progress & Custom Amals
     fun toggleAmalCompleted(amal: AmalItem) {
         val current = uiState.value.progressMap[amal.id]
-        viewModelScope.launch { repository.toggleCompleted(amal, current) }
+        viewModelScope.launch {
+            repository.toggleCompleted(amal, current)
+            syncTodayStreakAndWidget()
+        }
     }
 
     fun updateAmalCounter(amalId: String, count: Int, target: Int, autoComplete: Boolean = true) {
-        viewModelScope.launch { repository.updateCounter(amalId, count, target, autoComplete) }
+        viewModelScope.launch {
+            repository.updateCounter(amalId, count, target, autoComplete)
+            syncTodayStreakAndWidget()
+        }
+    }
+
+    private suspend fun syncTodayStreakAndWidget() {
+        val profiles = repository.profilesFlow.first().filter { it.id != "juma" }
+        val progress = repository.progressMapFlow.first()
+        val total = profiles.sumOf { it.trackableAmals.size }
+        val completed = profiles.sumOf { p ->
+            p.trackableAmals.count { progress[it.id]?.completed == true }
+        }
+        val todayKey = com.example.data.model.AmalStreakCalculator.todayDateKey()
+        repository.settingsStore.recordDailyAmalCompleted(todayKey, completed)
+        val settings = repository.settingsStore.currentSettings()
+        val streak = com.example.data.model.AmalStreakCalculator.compute(
+            settings.dailyAmalHistory,
+            todayKey
+        ).currentStreak
+        com.example.widget.WazifaHomeWidgetProvider.saveSnapshotAndRefresh(
+            context = getApplication(),
+            todayCompleted = completed,
+            todayTotal = total,
+            streak = streak,
+            cityId = settings.prayerCityId
+        )
+    }
+
+    fun selectPrayerCity(city: com.example.util.PrayerCity) {
+        viewModelScope.launch {
+            repository.settingsStore.updatePrayerCity(city.id)
+            syncTodayStreakAndWidget()
+        }
+    }
+
+    fun updateGpsLocation(lat: Double, lng: Double, label: String) {
+        viewModelScope.launch {
+            repository.settingsStore.updateGpsLocation(lat, lng, label)
+        }
+    }
+
+    fun toggleRuhaniBookmark(itemId: String) {
+        viewModelScope.launch {
+            val added = repository.settingsStore.toggleRuhaniBookmark(itemId)
+            val lang = uiState.value.settings.language
+            val msg = when (lang) {
+                AppLanguage.BANGLA -> if (added) "প্রিয় তালিকায় বুকমার্ক করা হয়েছে" else "বুকমার্ক সরানো হয়েছে"
+                AppLanguage.URDU -> if (added) "پسندیدہ میں بُک مارک کر دیا گیا" else "بُک مارک ہٹا دیا گیا"
+                AppLanguage.ENGLISH -> if (added) "Saved to Library Bookmarks" else "Removed from Bookmarks"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
+    fun saveRuhaniNote(itemId: String, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.saveRuhaniNote(itemId, note)
+            val lang = uiState.value.settings.language
+            val msg = when (lang) {
+                AppLanguage.BANGLA -> if (note.isBlank()) "নোট মুছে ফেলা হয়েছে" else "ব্যক্তিগত নোট সংরক্ষিত হয়েছে"
+                AppLanguage.URDU -> if (note.isBlank()) "نوٹ حذف کر دیا گیا" else "ذاتی نوٹ محفوظ ہو گیا"
+                AppLanguage.ENGLISH -> if (note.isBlank()) "Note deleted" else "Personal note saved"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
+    fun applyReadingPreset(presetKey: String) {
+        viewModelScope.launch {
+            repository.settingsStore.applyReadingPreset(presetKey)
+        }
     }
 
     fun toggleBookmark(amalId: String) {
@@ -983,6 +1215,161 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             _snackbarMessages.tryEmit(if (result.isSuccess) s.backupImportSuccess else s.backupError)
+        }
+    }
+
+    // --- v2.0 Power Features & Unified Tools Actions ---
+
+    fun openGlobalSearch() {
+        navState.value = navState.value.copy(showGlobalSearch = true)
+    }
+
+    fun closeGlobalSearch() {
+        navState.value = navState.value.copy(showGlobalSearch = false)
+    }
+
+    fun openSurahKahf() {
+        openQuranSurah(18, withTranslation = true)
+    }
+
+    fun completeOnboarding(enableAutoReminders: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.completeOnboarding()
+            if (enableAutoReminders) {
+                val s = repository.settingsFlow.first()
+                val city = PrayerTimeCalculator.cityById(s.prayerCityId)
+                val lat = s.gpsLatitude ?: city.latitude
+                val lng = s.gpsLongitude ?: city.longitude
+                val times = PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance())
+                syncAutoHanafiReminders(times)
+            }
+        }
+    }
+
+    fun syncAutoHanafiReminders(prayerTimes: DailyPrayerTimes) {
+        viewModelScope.launch {
+            repository.settingsStore.syncAllWaqtRemindersFromMinutes(
+                fajrMin = prayerTimes.fajrMinutes,
+                zuhrMin = prayerTimes.zuhrMinutes,
+                asrMin = prayerTimes.asrMinutes,
+                maghribMin = prayerTimes.maghribMinutes,
+                ishaMin = prayerTimes.ishaMinutes,
+                enableAll = true
+            )
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            val lang = updated.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.BANGLA -> "৫ ওয়াক্ত ও জুমআর রিমাইন্ডার আপনার শহরের হানাফী সময় অনুযায়ী সেট হয়েছে"
+                    AppLanguage.URDU -> "پانچوں نمازوں اور جمعہ کی یاددہانی حنفی اوقات کے مطابق سیٹ ہو گئی"
+                    AppLanguage.ENGLISH -> "All 5 Waqt & Jummah reminders synced to Hanafi prayer times"
+                }
+            )
+        }
+    }
+
+    fun setElderFriendlyMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setElderFriendlyMode(enabled)
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                if (enabled) {
+                    if (lang == AppLanguage.ENGLISH) "Elder-Friendly Mode enabled (Large Text)" else "মুরব্বী মোড চালু হয়েছে — অক্ষর বড় ও স্পষ্ট করা হয়েছে"
+                } else {
+                    if (lang == AppLanguage.ENGLISH) "Standard text size restored" else "সাধারণ ফন্ট সাইজ ফিরে এসেছে"
+                }
+            )
+        }
+    }
+
+    fun setVolumeButtonTasbih(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setVolumeButtonTasbih(enabled)
+        }
+    }
+
+    fun setSafarMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setSafarMode(enabled)
+        }
+    }
+
+    fun addChillaItem(title: String, totalDays: Int, targetCountPerDay: Int, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.addChillaItem(title, totalDays, targetCountPerDay, note)
+            _snackbarMessages.tryEmit("চিল্লা ট্র্যাকার শুরু হয়েছে: $title")
+        }
+    }
+
+    fun startChillaFromRuhaniItem(item: RuhaniIlajItem) {
+        addChillaItem(
+            title = item.title,
+            totalDays = 40,
+            targetCountPerDay = item.countTarget.coerceAtLeast(1),
+            note = item.source
+        )
+    }
+
+    fun toggleChillaToday(chillaId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.toggleChillaToday(chillaId, AmalStreakCalculator.todayDateKey())
+        }
+    }
+
+    fun deleteChillaItem(chillaId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.deleteChillaItem(chillaId)
+        }
+    }
+
+    fun addPersonalDua(title: String, forWhom: String, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.addPersonalDua(title, forWhom, note)
+            _snackbarMessages.tryEmit("ব্যক্তিগত দোয়া সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun togglePersonalDuaPrayed(duaId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.togglePersonalDuaPrayed(duaId)
+        }
+    }
+
+    fun deletePersonalDua(duaId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.deletePersonalDua(duaId)
+        }
+    }
+
+    fun updateQazaCounts(counts: QazaNamazCounts) {
+        viewModelScope.launch {
+            repository.settingsStore.updateQazaCounts(counts)
+        }
+    }
+
+    fun setKhatamGoalDays(days: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.setKhatamGoalDays(days)
+        }
+    }
+
+    fun setSelectedQariId(qariId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.setSelectedQariId(qariId)
+            _snackbarMessages.tryEmit("ক্বারী নির্বাচিত হয়েছে")
+        }
+    }
+
+    fun updateQuizBestScore(score: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.updateQuizBestScore(score)
+        }
+    }
+
+    fun toggleJummahChecklistItem(itemId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.toggleJummahChecklistItem(itemId)
         }
     }
 }

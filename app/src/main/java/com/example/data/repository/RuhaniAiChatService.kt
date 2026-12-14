@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
@@ -21,7 +22,10 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "RuhaniAiChatService"
@@ -153,6 +157,21 @@ class RuhaniAiChatService(private val context: Context) {
                 fallbackTopIds = confidentFallbackIds,
                 onPartialUpdate = onPartialUpdate
             )
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL) timed out; falling back to $FALLBACK_MODEL")
+            val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
+            streamWithModel(
+                model = fallbackModel,
+                history = historyContents,
+                prompt = groundedPrompt,
+                timeoutMs = FALLBACK_TIMEOUT_MS,
+                validIds = validIds,
+                fallbackTopIds = confidentFallbackIds,
+                onPartialUpdate = onPartialUpdate
+            )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (!shouldFailover(e)) throw e
             Log.w(TAG, "Primary model ($PRIMARY_MODEL) failed (${e.javaClass.simpleName}: ${e.message}); falling back to $FALLBACK_MODEL")
@@ -166,6 +185,82 @@ class RuhaniAiChatService(private val context: Context) {
                 fallbackTopIds = confidentFallbackIds,
                 onPartialUpdate = onPartialUpdate
             )
+        }
+    }
+
+    /**
+     * Multimodal AI Vision: reads an Arabic Dua, Quranic Ayah, or Islamic book page from a photo,
+     * returning clear Arabic transcription, Bangla pronunciation, translation, and guidance.
+     */
+    suspend fun streamOnlineImageReply(
+        bitmap: Bitmap,
+        userNote: String,
+        catalog: RuhaniIlajCatalog,
+        appLanguage: AppLanguage,
+        onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
+    ): RuhaniAiStreamUpdate {
+        val systemInstruction = buildSystemInstruction(catalog, appLanguage)
+        val langPrompt = when (appLanguage) {
+            AppLanguage.BANGLA -> """
+                এই ছবিটি মনোযোগ দিয়ে পড়ুন (এতে আরবি দোয়া, কুরআনের আয়াত বা ইসলামী কিতাবের পাতা থাকতে পারে)।
+                ১. ছবিতে থাকা আরবি লেখা হুবহু স্পষ্ট করে লিখুন।
+                ২. বাংলা উচ্চারণ ও সরল বাংলা অনুবাদ লিখুন।
+                ৩. যদি এটি কুরআনের আয়াত, হাদীস বা মাসআলা হয় তবে সংক্ষেপে এর আমলের নিয়ম ও ফযীলত জানান।
+                ৪. যদি ছবিটি অস্পষ্ট হয় বা কোনো দোয়া/মাসআলা না থাকে তবে সততার সাথে জানিয়ে দিন।
+                ব্যবহারকারীর অতিরিক্ত প্রশ্ন: ${userNote.ifBlank { "ছবিটির দোয়া ও অর্থ বুঝিয়ে দিন" }}
+            """.trimIndent()
+            AppLanguage.URDU -> """
+                اس تصویر کو غور سے پڑھیں۔ عربی دعا یا عبارت واضح لکھیں، اردو ترجمہ اور مختصر وضاحت بیان کریں۔
+                صارف کا سوال: ${userNote.ifBlank { "اس تصویر کی دعا اور معنی بتائیں" }}
+            """.trimIndent()
+            AppLanguage.ENGLISH -> """
+                Read this image carefully (it may contain an Arabic Dua, Quranic verse, or Islamic book page).
+                1. Transcribe the Arabic text clearly.
+                2. Provide clear pronunciation and English translation.
+                3. Explain its brief virtue or practical method if identifiable.
+                User note: ${userNote.ifBlank { "Please read and explain the dua/text in this photo" }}
+            """.trimIndent()
+        }
+
+        val multimodalContent = content {
+            image(bitmap)
+            text(langPrompt)
+        }
+
+        suspend fun runVision(model: GenerativeModel, timeoutMs: Long): RuhaniAiStreamUpdate {
+            val rawBuilder = StringBuilder()
+            withTimeout(timeoutMs) {
+                model.generateContentStream(multimodalContent).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        rawBuilder.append(delta)
+                        onPartialUpdate(
+                            RuhaniAiStreamUpdate(
+                                visibleText = rawBuilder.toString().replace(Regex("\\*\\*(.*?)\\*\\*"), "$1").trim(),
+                                recommendedIds = emptyList()
+                            )
+                        )
+                    }
+                }
+            }
+            val finalText = rawBuilder.toString().replace(Regex("\\*\\*(.*?)\\*\\*"), "$1").trim()
+            if (finalText.isBlank()) error("Empty vision response received.")
+            val update = RuhaniAiStreamUpdate(finalText, emptyList())
+            onPartialUpdate(update)
+            return update
+        }
+
+        val primary = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+        return try {
+            runVision(primary, PRIMARY_TIMEOUT_MS)
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!shouldFailover(e)) throw e
+            runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
         }
     }
 
@@ -210,10 +305,16 @@ class RuhaniAiChatService(private val context: Context) {
     }
 
     private fun shouldFailover(e: Exception): Boolean {
-        if (e is TimeoutCancellationException || e is QuotaExceededException || e is ServerException) {
+        if (e is TimeoutCancellationException || e is QuotaExceededException) {
             return true
         }
         val msg = e.message?.lowercase().orEmpty()
+        if (msg.contains("app check") || Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg)) {
+            return false
+        }
+        if (e is ServerException) {
+            return true
+        }
         return msg.contains("429") ||
             msg.contains("500") ||
             msg.contains("503") ||

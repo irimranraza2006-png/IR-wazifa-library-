@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,7 +10,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,11 +112,21 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.data.model.CardDensity
 import com.example.data.model.EyeComfortMode
+import com.example.data.model.IslamicContentBank
+import com.example.util.WazifaPdfExporter
 
 @Composable
 fun SettingsScreen(
@@ -144,6 +157,7 @@ fun SettingsScreen(
     onSetDefaultShowTranslation: (Boolean) -> Unit,
     onSetDefaultShowVirtue: (Boolean) -> Unit,
     onSetTapToTranslateQuran: (Boolean) -> Unit,
+    onApplyReadingPreset: (String) -> Unit = {},
     onResetLayoutSizes: () -> Unit,
     onSaveMultiCategoryCustomAmal: (
         targets: List<Pair<String, String>>,
@@ -156,6 +170,8 @@ fun SettingsScreen(
     onDeleteCustomAmal: (String) -> Unit,
     onSetHaptic: (Boolean) -> Unit,
     onSetKeepScreenAwake: (Boolean) -> Unit,
+    onSetElderFriendlyMode: (Boolean) -> Unit = {},
+    onSetVolumeButtonTasbih: (Boolean) -> Unit = {},
     onSetResetMode: (DailyResetMode) -> Unit,
     onSetWaqtReminder: (waqtId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
     onResetTodayProgress: () -> Unit,
@@ -172,6 +188,8 @@ fun SettingsScreen(
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
+    var showAdvancedDisplay by remember { mutableStateOf(false) }
+    var showAdvancedReading by remember { mutableStateOf(false) }
     var activeFontSlot by remember(lang) {
         mutableStateOf(
             when (lang) {
@@ -308,6 +326,134 @@ fun SettingsScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Quick Accessibility & Reading Modes Card (Elder Mode + Volume Tasbih + 1-Tap Themes)
+            item(key = "section_quick_modes") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_quick_modes_card"),
+                    cornerRadius = 22.dp,
+                    strongSurface = true,
+                    borderColor = colors.doneAccent.copy(alpha = 0.32f),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "কুইক মোড ও সহজলভ্যতা"
+                                AppLanguage.URDU -> "کوئیک موڈز اور آسانی"
+                                AppLanguage.ENGLISH -> "Quick Modes & Accessibility"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        // 1-Tap Theme Chips: Light, Dark, Sepia, AMOLED
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val isLight = settings.themeMode == AppThemeMode.LIGHT && settings.eyeComfortMode == EyeComfortMode.OFF
+                            val isDark = settings.themeMode == AppThemeMode.DARK && settings.eyeComfortMode == EyeComfortMode.OFF
+                            val isSepia = settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA
+                            val isAmoled = settings.eyeComfortMode == EyeComfortMode.OLED_GLASS
+                            listOf(
+                                Triple(if (lang == AppLanguage.ENGLISH) "Light" else "লাইট", isLight) {
+                                    onSetThemeMode(AppThemeMode.LIGHT)
+                                    onSetEyeComfortMode(EyeComfortMode.OFF)
+                                },
+                                Triple(if (lang == AppLanguage.ENGLISH) "Dark" else "ডার্ক", isDark) {
+                                    onSetThemeMode(AppThemeMode.DARK)
+                                    onSetEyeComfortMode(EyeComfortMode.OFF)
+                                },
+                                Triple(if (lang == AppLanguage.ENGLISH) "Sepia" else "সেপিয়া", isSepia) {
+                                    onSetThemeMode(AppThemeMode.LIGHT)
+                                    onSetEyeComfortMode(EyeComfortMode.WARM_SEPIA)
+                                },
+                                Triple("AMOLED", isAmoled) {
+                                    onSetThemeMode(AppThemeMode.DARK)
+                                    onSetEyeComfortMode(EyeComfortMode.OLED_GLASS)
+                                }
+                            ).forEach { (label, sel, action) ->
+                                Surface(
+                                    onClick = action,
+                                    shape = CircleShape,
+                                    color = if (sel) colors.primaryAccent else colors.glassSurface,
+                                    border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                                    modifier = Modifier.weight(1f).heightIn(min = 40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (sel) Color.White else colors.titleText,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.Visibility, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (lang == AppLanguage.ENGLISH) "Elder-Friendly Mode (Large Text)" else "মুরব্বী মোড (বড় ও স্পষ্ট লেখা)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (lang == AppLanguage.ENGLISH) "Increases Arabic & Bangla text size for easy reading" else "এক ক্লিকে আরবি ও বাংলা ফন্ট বড় এবং চোখের আরামদায়ক করে",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Switch(
+                                checked = settings.elderFriendlyMode,
+                                onCheckedChange = onSetElderFriendlyMode,
+                                modifier = Modifier.testTag("settings_elder_mode_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (lang == AppLanguage.ENGLISH) "Volume-Button Tasbih" else "ভলিউম বাটন তাসবীহ কাউন্টার",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (lang == AppLanguage.ENGLISH) "Count Tasbih eyes-closed using Volume Up/Down keys" else "তাসবীহ খোলা অবস্থায় ভলিউম বাটন টিপে চোখ বন্ধ করে গণনা করুন",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Switch(
+                                checked = settings.volumeButtonTasbih,
+                                onCheckedChange = onSetVolumeButtonTasbih,
+                                modifier = Modifier.testTag("settings_volume_tasbih_switch")
+                            )
                         }
                     }
                 }
@@ -522,8 +668,13 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
+                    // Clean 1-Tap Reading & Layout Presets (Compact / Standard / Large)
                     Text(
-                        text = strings.cardDensityLabel,
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "পড়ার সাইজ প্রিসেট"
+                            AppLanguage.URDU -> "مطالعہ سائز پری سیٹ"
+                            AppLanguage.ENGLISH -> "Reading Size Preset"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.titleText,
                         fontWeight = FontWeight.SemiBold
@@ -535,7 +686,7 @@ fun SettingsScreen(
                         CompactSegmentChip(
                             label = strings.densityCompact,
                             selected = settings.cardDensity == CardDensity.COMPACT,
-                            onClick = { onSetCardDensity(CardDensity.COMPACT) },
+                            onClick = { onApplyReadingPreset("compact") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("density_compact_chip")
@@ -543,7 +694,7 @@ fun SettingsScreen(
                         CompactSegmentChip(
                             label = strings.densityStandard,
                             selected = settings.cardDensity == CardDensity.STANDARD,
-                            onClick = { onSetCardDensity(CardDensity.STANDARD) },
+                            onClick = { onApplyReadingPreset("standard") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("density_standard_chip")
@@ -551,29 +702,52 @@ fun SettingsScreen(
                         CompactSegmentChip(
                             label = strings.densityComfortable,
                             selected = settings.cardDensity == CardDensity.COMFORTABLE,
-                            onClick = { onSetCardDensity(CardDensity.COMFORTABLE) },
+                            onClick = { onApplyReadingPreset("comfortable") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("density_comfortable_chip")
                         )
                     }
 
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
+                    TextButton(
+                        onClick = { showAdvancedDisplay = !showAdvancedDisplay },
+                        modifier = Modifier.testTag("settings_advanced_display_toggle")
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> if (showAdvancedDisplay) "উন্নত ভিজ্যুয়াল অপশন লুকান" else "উন্নত ভিজ্যুয়াল অপশন দেখান"
+                                AppLanguage.URDU -> if (showAdvancedDisplay) "ایڈوانسڈ آپشن چھپائیں" else "ایڈوانسڈ آپشن دکھائیں"
+                                AppLanguage.ENGLISH -> if (showAdvancedDisplay) "Hide Advanced Effects" else "Advanced Visual Effects"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedDisplay) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
-                    CompactSwitchRow(
-                        title = strings.glassBlurToggle,
-                        subtitle = strings.glassBlurHint,
-                        checked = settings.liquidGlassBlur,
-                        onCheckedChange = onSetLiquidGlassBlur,
-                        switchTag = "liquid_glass_blur_switch"
-                    )
-                    CompactSwitchRow(
-                        title = strings.bgAnimToggle,
-                        subtitle = strings.bgAnimHint,
-                        checked = settings.backgroundAnimation,
-                        onCheckedChange = onSetBackgroundAnimation,
-                        switchTag = "background_animation_switch"
-                    )
+                    AnimatedVisibility(visible = showAdvancedDisplay) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompactSwitchRow(
+                                title = strings.glassBlurToggle,
+                                subtitle = strings.glassBlurHint,
+                                checked = settings.liquidGlassBlur,
+                                onCheckedChange = onSetLiquidGlassBlur,
+                                switchTag = "liquid_glass_blur_switch"
+                            )
+                            CompactSwitchRow(
+                                title = strings.bgAnimToggle,
+                                subtitle = strings.bgAnimHint,
+                                checked = settings.backgroundAnimation,
+                                onCheckedChange = onSetBackgroundAnimation,
+                                switchTag = "background_animation_switch"
+                            )
+                        }
+                    }
                 }
             }
 
@@ -847,30 +1021,6 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
-                    CompactSliderRow(
-                        label = strings.arabicSizeLabel,
-                        valueText = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp",
-                        value = settings.arabicFontSizeSp,
-                        valueRange = 18f..42f,
-                        onValueChange = onSetArabicSize
-                    )
-                    CompactSliderRow(
-                        label = strings.bodySizeLabel,
-                        valueText = "${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
-                        value = settings.bodyFontSizeSp,
-                        valueRange = 13f..22f,
-                        onValueChange = onSetBodySize
-                    )
-                    CompactSliderRow(
-                        label = strings.arabicLineHeightLabel,
-                        valueText = String.format("%.1fx", settings.arabicLineHeightMultiplier),
-                        value = settings.arabicLineHeightMultiplier,
-                        valueRange = 1.4f..2.5f,
-                        onValueChange = onSetArabicLineHeight
-                    )
-
-                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
-
                     CompactSwitchRow(
                         title = strings.keepAwakeToggle,
                         checked = settings.keepScreenAwake,
@@ -888,19 +1038,65 @@ fun SettingsScreen(
                     )
 
                     TextButton(
-                        onClick = onResetLayoutSizes,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .testTag("reset_sizes_btn")
+                        onClick = { showAdvancedReading = !showAdvancedReading },
+                        modifier = Modifier.testTag("settings_advanced_reading_toggle")
                     ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> if (showAdvancedReading) "ফন্ট স্লাইডার লুকান" else "উন্নত ফন্ট সাইজ কাস্টমাইজেশন"
+                                AppLanguage.URDU -> if (showAdvancedReading) "فونٹ سلائیڈر چھپائیں" else "ایڈوانسڈ فونٹ سائز"
+                                AppLanguage.ENGLISH -> if (showAdvancedReading) "Hide Font Sliders" else "Advanced Font Sliders"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent
+                        )
                         Icon(
-                            imageVector = Icons.Filled.RestartAlt,
+                            imageVector = if (showAdvancedReading) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                             contentDescription = null,
                             tint = colors.primaryAccent,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.resetSizesBtn, color = colors.primaryAccent)
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedReading) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompactSliderRow(
+                                label = strings.arabicSizeLabel,
+                                valueText = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp",
+                                value = settings.arabicFontSizeSp,
+                                valueRange = 18f..42f,
+                                onValueChange = onSetArabicSize
+                            )
+                            CompactSliderRow(
+                                label = strings.bodySizeLabel,
+                                valueText = "${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
+                                value = settings.bodyFontSizeSp,
+                                valueRange = 13f..22f,
+                                onValueChange = onSetBodySize
+                            )
+                            CompactSliderRow(
+                                label = strings.arabicLineHeightLabel,
+                                valueText = String.format("%.1fx", settings.arabicLineHeightMultiplier),
+                                value = settings.arabicLineHeightMultiplier,
+                                valueRange = 1.4f..2.5f,
+                                onValueChange = onSetArabicLineHeight
+                            )
+                            TextButton(
+                                onClick = onResetLayoutSizes,
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .testTag("reset_sizes_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RestartAlt,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(strings.resetSizesBtn, color = colors.primaryAccent)
+                            }
+                        }
                     }
                 }
             }
@@ -1215,6 +1411,187 @@ fun SettingsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    GlassPillButton(
+                        onClick = {
+                            WazifaPdfExporter.exportAndShareRoutinePdf(
+                                context = context,
+                                profiles = profiles,
+                                chillas = settings.chillaItems,
+                                personalDuas = settings.personalDuas,
+                                language = lang
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_export_pdf_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PictureAsPdf,
+                                contentDescription = null,
+                                tint = Color(0xFFD9383A),
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (lang == AppLanguage.ENGLISH) "Export Printable Routine PDF" else "আমার ওযীফা রুটিন PDF এক্সপোর্ট করুন",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5.5 Developer Profile & Direct WhatsApp Support Card (Imran Raza)
+            item(key = "section_developer_support") {
+                fun openWhatsApp(prefillMessage: String) {
+                    val encoded = Uri.encode(prefillMessage)
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$encoded")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    runCatching { context.startActivity(intent) }
+                }
+
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_developer_card"),
+                    cornerRadius = 22.dp,
+                    strongSurface = true,
+                    borderColor = colors.secondaryAccent.copy(alpha = 0.45f),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.developer_avatar),
+                                contentDescription = IslamicContentBank.DEVELOPER_NAME,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(66.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, colors.secondaryAccent, CircleShape)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = IslamicContentBank.DEVELOPER_NAME,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.Verified,
+                                        contentDescription = "Verified Developer",
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "প্রতিষ্ঠাতা ও ডেভেলপার • IR Wazifa Library"
+                                        AppLanguage.URDU -> "بانی و ڈیولپر • IR Wazifa Library"
+                                        AppLanguage.ENGLISH -> "Founder & Developer • IR Wazifa Library"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "WhatsApp: ${IslamicContentBank.DEVELOPER_WHATSAPP_RAW}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "কোনো দোয়া, আয়াত বা মাসআলায় বানান ভুল চোখে পড়লে অথবা নতুন কিতাব/ফিচার যুক্ত করতে চাইলে সরাসরি হোয়াটসঅ্যাপে জানান।"
+                                AppLanguage.URDU -> "کسی دعا یا مسئلے میں غلطی کی نشاندہی یا نئی کتاب شامل کروانے کے لیے براہِ راست واٹس ایپ پر رابطہ کریں۔"
+                                AppLanguage.ENGLISH -> "Spotted a typo in any dua/ayah or want to request a new book or feature? Reach out directly on WhatsApp."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.bodyText
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    openWhatsApp("আস-সালামু আলাইকুম ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি সংশোধন/মতামত জানাতে চাচ্ছি: ")
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                                border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.50f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 46.dp)
+                                    .testTag("settings_whatsapp_report_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = if (lang == AppLanguage.ENGLISH) "Report Mistake" else "ভুল জানান",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.doneAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = {
+                                    openWhatsApp("আস-সালামু আলাইকুম ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 46.dp)
+                                    .testTag("settings_whatsapp_book_request_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = if (lang == AppLanguage.ENGLISH) "Request Book" else "নতুন বই অনুরোধ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }

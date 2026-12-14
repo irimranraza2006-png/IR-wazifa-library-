@@ -39,7 +39,10 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -52,12 +55,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +75,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
+import com.example.data.model.IslamicContentBank
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranJuzMeta
@@ -84,8 +90,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
+import com.example.ui.components.IslamicShareCardDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranTafsirModalSheet
+import com.example.ui.components.ShareCardPayload
 import com.example.ui.components.StructuredProseView
 import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.copyTextToClipboard
@@ -95,6 +103,7 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.util.QuranAudioPlayer
 
 private sealed interface TranslationListRow {
     val stableKey: String
@@ -146,9 +155,16 @@ fun QuranTranslationReaderScreen(
     var isLoading by remember(request) { mutableStateOf(true) }
     var controlsHidden by remember { mutableStateOf(false) }
     var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
+    var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+
+    val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) {
+        onDispose { QuranAudioPlayer.stop() }
+    }
 
     BackHandler {
         when {
+            shareCardPayload != null -> shareCardPayload = null
             activeTafsirRequest != null -> activeTafsirRequest = null
             controlsHidden -> controlsHidden = false
             else -> onClose()
@@ -371,10 +387,23 @@ fun QuranTranslationReaderScreen(
                             is TranslationListRow.AyahRow -> {
                                 val bookmarkId = "tr_${row.ayah.surahNumber}_${row.ayah.ayahNumber}"
                                 val isBookmarked = bookmarkId in bookmarkedIds
+                                val ayahAudioKey = "${row.ayah.surahNumber}:${row.ayah.ayahNumber}"
+                                val isThisPlaying = audioState.activeKey == ayahAudioKey && audioState.isPlaying
+                                val isThisPreparing = audioState.activeKey == ayahAudioKey && audioState.isPreparing
                                 TranslatedAyahCard(
                                     ayah = row.ayah,
                                     chapter = chapterMap[row.ayah.surahNumber],
                                     isBookmarked = isBookmarked,
+                                    isPlayingAudio = isThisPlaying,
+                                    isPreparingAudio = isThisPreparing,
+                                    onToggleAudio = {
+                                        QuranAudioPlayer.togglePlayAyah(
+                                            surahId = row.ayah.surahNumber,
+                                            ayahNumber = row.ayah.ayahNumber,
+                                            qariId = settings.selectedQariId
+                                        )
+                                    },
+                                    onShareGraphicCard = { payload -> shareCardPayload = payload },
                                     onToggleBookmark = {
                                         onToggleBookmark(
                                             QuranBookmark(
@@ -552,6 +581,39 @@ fun QuranTranslationReaderScreen(
                         )
                     }
 
+                    // Hifz Memorization Repeat Cycle Pill (1x / 3x / 5x / 7x)
+                    Surface(
+                        onClick = { QuranAudioPlayer.cycleRepeatTarget() },
+                        shape = CircleShape,
+                        color = if (audioState.repeatTarget > 1) colors.doneAccent.copy(alpha = 0.20f) else colors.glassSurface,
+                        border = BorderStroke(
+                            0.8.dp,
+                            if (audioState.repeatTarget > 1) colors.doneAccent else colors.glassBorder
+                        ),
+                        modifier = Modifier
+                            .padding(end = 2.dp)
+                            .testTag("quran_hifz_repeat_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Repeat,
+                                contentDescription = "Hifz Repeat",
+                                tint = if (audioState.repeatTarget > 1) colors.doneAccent else colors.mutedText,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${audioState.repeatTarget}x",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (audioState.repeatTarget > 1) colors.doneAccent else colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = { onStepArabicSize(-2f) },
                         modifier = Modifier
@@ -628,6 +690,12 @@ fun QuranTranslationReaderScreen(
         }
 
         // Bottom spacing inset support
+        shareCardPayload?.let { payload ->
+            IslamicShareCardDialog(
+                payload = payload,
+                onDismiss = { shareCardPayload = null }
+            )
+        }
         Spacer(modifier = Modifier.navigationBarsPadding())
     }
 
@@ -823,6 +891,10 @@ private fun TranslatedAyahCard(
     ayah: QuranTranslatedAyah,
     chapter: QuranChapter?,
     isBookmarked: Boolean,
+    isPlayingAudio: Boolean = false,
+    isPreparingAudio: Boolean = false,
+    onToggleAudio: () -> Unit = {},
+    onShareGraphicCard: (ShareCardPayload) -> Unit = {},
     onToggleBookmark: () -> Unit,
     onReadTafsir: () -> Unit
 ) {
@@ -901,6 +973,21 @@ private fun TranslatedAyahCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                    if (IslamicContentBank.isSajdahAyah(ayah.surahNumber, ayah.ayahNumber)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                            border = BorderStroke(0.85.dp, colors.secondaryAccent.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = if (lang == AppLanguage.ENGLISH) "Sajdah Tilawat" else "সিজদাহ তিলাওয়াত",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     if (shanText.isNotBlank()) {
                         Surface(
                             shape = CircleShape,
@@ -917,18 +1004,41 @@ private fun TranslatedAyahCard(
                     }
                 }
 
-                IconButton(
-                    onClick = onToggleBookmark,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("quran_tr_bookmark_btn_${ayah.key}")
-                ) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
-                        tint = if (isBookmarked) colors.primaryAccent else colors.mutedText,
-                        modifier = Modifier.size(21.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onToggleAudio,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("quran_tr_audio_btn_${ayah.key}")
+                    ) {
+                        if (isPreparingAudio) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isPlayingAudio) Icons.Filled.StopCircle else Icons.Filled.PlayArrow,
+                                contentDescription = "Recite Ayah",
+                                tint = if (isPlayingAudio) colors.doneAccent else colors.primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onToggleBookmark,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("quran_tr_bookmark_btn_${ayah.key}")
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
+                            tint = if (isBookmarked) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
 
@@ -1035,10 +1145,13 @@ private fun TranslatedAyahCard(
 
                     Surface(
                         onClick = {
-                            shareTextChooser(
-                                context = context,
-                                title = "$surahDisplayLabel (${ayah.key})",
-                                text = formattedCopyShareText
+                            onShareGraphicCard(
+                                ShareCardPayload(
+                                    title = "$surahDisplayLabel (${formatDigits(ayah.surahNumber, lang)}:${formatDigits(ayah.ayahNumber, lang)})",
+                                    arabic = ayah.arabic.trim(),
+                                    body = translationText,
+                                    source = "আল-কুরআন • $surahDisplayLabel"
+                                )
                             )
                         },
                         shape = CircleShape,

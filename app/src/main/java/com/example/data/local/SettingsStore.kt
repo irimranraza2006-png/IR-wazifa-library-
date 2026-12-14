@@ -15,9 +15,12 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CardDensity
+import com.example.data.model.ChillaTrackerItem
 import com.example.data.model.DailyResetMode
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.FontSlot
+import com.example.data.model.PersonalDuaItem
+import com.example.data.model.QazaNamazCounts
 import com.example.data.model.QuranReadingMode
 import com.example.data.model.UploadedFont
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +101,24 @@ class SettingsStore(private val context: Context) {
         val FREE_TASBIH_COUNT = intPreferencesKey("free_tasbih_count")
         val FREE_TASBIH_TARGET = intPreferencesKey("free_tasbih_target")
         val FREE_TASBIH_DHIKR_INDEX = intPreferencesKey("free_tasbih_dhikr_index")
+        val PRAYER_CITY_ID = stringPreferencesKey("prayer_city_id")
+        val GPS_LAT_STR = stringPreferencesKey("gps_lat_str")
+        val GPS_LNG_STR = stringPreferencesKey("gps_lng_str")
+        val GPS_LOCATION_LABEL = stringPreferencesKey("gps_location_label")
+        val DAILY_AMAL_HISTORY_JSON = stringPreferencesKey("daily_amal_history_json")
+        val RUHANI_BOOKMARKS_JSON = stringPreferencesKey("ruhani_bookmarks_json")
+        val RUHANI_NOTES_JSON = stringPreferencesKey("ruhani_notes_json")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val ELDER_FRIENDLY_MODE = booleanPreferencesKey("elder_friendly_mode")
+        val VOLUME_BUTTON_TASBIH = booleanPreferencesKey("volume_button_tasbih")
+        val SAFAR_MODE_ENABLED = booleanPreferencesKey("safar_mode_enabled")
+        val CHILLA_ITEMS_JSON = stringPreferencesKey("chilla_items_json")
+        val PERSONAL_DUAS_JSON = stringPreferencesKey("personal_duas_json")
+        val QAZA_COUNTS_JSON = stringPreferencesKey("qaza_counts_json")
+        val KHATAM_GOAL_DAYS = intPreferencesKey("khatam_goal_days")
+        val SELECTED_QARI_ID = stringPreferencesKey("selected_qari_id")
+        val QUIZ_BEST_SCORE = intPreferencesKey("quiz_best_score")
+        val JUMMAH_CHECKLIST_JSON = stringPreferencesKey("jummah_checklist_json")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -179,7 +200,25 @@ class SettingsStore(private val context: Context) {
             jumaReminderMinute = prefs[Keys.JUMA_REMINDER_MIN] ?: 0,
             freeTasbihCount = (prefs[Keys.FREE_TASBIH_COUNT] ?: 0).coerceAtLeast(0),
             freeTasbihTarget = (prefs[Keys.FREE_TASBIH_TARGET] ?: 33).coerceAtLeast(0),
-            freeTasbihDhikrIndex = (prefs[Keys.FREE_TASBIH_DHIKR_INDEX] ?: 0).coerceAtLeast(0)
+            freeTasbihDhikrIndex = (prefs[Keys.FREE_TASBIH_DHIKR_INDEX] ?: 0).coerceAtLeast(0),
+            prayerCityId = prefs[Keys.PRAYER_CITY_ID] ?: "dhaka",
+            gpsLatitude = prefs[Keys.GPS_LAT_STR]?.toDoubleOrNull(),
+            gpsLongitude = prefs[Keys.GPS_LNG_STR]?.toDoubleOrNull(),
+            gpsLocationLabel = prefs[Keys.GPS_LOCATION_LABEL] ?: "",
+            dailyAmalHistory = parseStringIntMap(prefs[Keys.DAILY_AMAL_HISTORY_JSON]),
+            ruhaniBookmarks = parseStringSet(prefs[Keys.RUHANI_BOOKMARKS_JSON]),
+            ruhaniNotes = parseStringStringMap(prefs[Keys.RUHANI_NOTES_JSON]),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            elderFriendlyMode = prefs[Keys.ELDER_FRIENDLY_MODE] ?: false,
+            volumeButtonTasbih = prefs[Keys.VOLUME_BUTTON_TASBIH] ?: true,
+            safarModeEnabled = prefs[Keys.SAFAR_MODE_ENABLED] ?: false,
+            chillaItems = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]),
+            personalDuas = parsePersonalDuas(prefs[Keys.PERSONAL_DUAS_JSON]),
+            qazaCounts = parseQazaCounts(prefs[Keys.QAZA_COUNTS_JSON]),
+            khatamGoalDays = (prefs[Keys.KHATAM_GOAL_DAYS] ?: 30).coerceIn(7, 365),
+            selectedQariId = prefs[Keys.SELECTED_QARI_ID] ?: "ar.alafasy",
+            quizBestScore = prefs[Keys.QUIZ_BEST_SCORE] ?: 0,
+            jummahChecklistDone = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON])
         )
     }
 
@@ -501,6 +540,414 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.DISMISSED_UPDATE_CODE] = versionCode
         }
     }
+
+    suspend fun updatePrayerCity(cityId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.PRAYER_CITY_ID] = cityId
+            prefs.remove(Keys.GPS_LAT_STR)
+            prefs.remove(Keys.GPS_LNG_STR)
+            prefs[Keys.GPS_LOCATION_LABEL] = ""
+        }
+    }
+
+    suspend fun updateGpsLocation(lat: Double, lng: Double, label: String) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.GPS_LAT_STR] = lat.toString()
+            prefs[Keys.GPS_LNG_STR] = lng.toString()
+            prefs[Keys.GPS_LOCATION_LABEL] = label
+        }
+    }
+
+    suspend fun recordDailyAmalCompleted(dateKey: String, completedCount: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            val current = parseStringIntMap(prefs[Keys.DAILY_AMAL_HISTORY_JSON]).toMutableMap()
+            current[dateKey] = completedCount.coerceAtLeast(0)
+            // Keep latest 90 days only to keep preferences tiny
+            val trimmed = current.entries
+                .sortedByDescending { it.key }
+                .take(90)
+                .associate { it.key to it.value }
+            prefs[Keys.DAILY_AMAL_HISTORY_JSON] = serializeStringIntMap(trimmed)
+        }
+    }
+
+    suspend fun toggleRuhaniBookmark(itemId: String): Boolean {
+        var added = false
+        context.shajrahDataStore.edit { prefs ->
+            val set = parseStringSet(prefs[Keys.RUHANI_BOOKMARKS_JSON]).toMutableSet()
+            added = if (itemId in set) {
+                set.remove(itemId)
+                false
+            } else {
+                set.add(itemId)
+                true
+            }
+            prefs[Keys.RUHANI_BOOKMARKS_JSON] = serializeStringSet(set)
+        }
+        return added
+    }
+
+    suspend fun saveRuhaniNote(itemId: String, note: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val map = parseStringStringMap(prefs[Keys.RUHANI_NOTES_JSON]).toMutableMap()
+            val cleaned = note.trim()
+            if (cleaned.isEmpty()) map.remove(itemId) else map[itemId] = cleaned
+            prefs[Keys.RUHANI_NOTES_JSON] = serializeStringStringMap(map)
+        }
+    }
+
+    suspend fun applyReadingPreset(presetKey: String) {
+        context.shajrahDataStore.edit {
+            when (presetKey) {
+                "compact" -> {
+                    it[Keys.ARABIC_FONT_SIZE] = 22f
+                    it[Keys.BODY_FONT_SIZE] = 14f
+                    it[Keys.ARABIC_LINE_HEIGHT] = 1.6f
+                    it[Keys.CARD_DENSITY] = CardDensity.COMPACT.key
+                    it[Keys.CARD_SIZE_SCALE] = 0.94f
+                    it[Keys.TEXT_BOX_SIZE_SCALE] = 0.94f
+                }
+                "comfortable" -> {
+                    it[Keys.ARABIC_FONT_SIZE] = 32f
+                    it[Keys.BODY_FONT_SIZE] = 18f
+                    it[Keys.ARABIC_LINE_HEIGHT] = 1.95f
+                    it[Keys.CARD_DENSITY] = CardDensity.COMFORTABLE.key
+                    it[Keys.CARD_SIZE_SCALE] = 1.06f
+                    it[Keys.TEXT_BOX_SIZE_SCALE] = 1.08f
+                }
+                else -> {
+                    it[Keys.ARABIC_FONT_SIZE] = 26f
+                    it[Keys.BODY_FONT_SIZE] = 15.5f
+                    it[Keys.ARABIC_LINE_HEIGHT] = 1.75f
+                    it[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
+                    it[Keys.CARD_SIZE_SCALE] = 1.0f
+                    it[Keys.TEXT_BOX_SIZE_SCALE] = 1.0f
+                }
+            }
+        }
+    }
+
+    suspend fun completeOnboarding() {
+        context.shajrahDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = true }
+    }
+
+    suspend fun setElderFriendlyMode(enabled: Boolean) {
+        context.shajrahDataStore.edit {
+            it[Keys.ELDER_FRIENDLY_MODE] = enabled
+            if (enabled) {
+                it[Keys.ARABIC_FONT_SIZE] = 34f
+                it[Keys.BODY_FONT_SIZE] = 19.5f
+                it[Keys.ARABIC_LINE_HEIGHT] = 2.0f
+                it[Keys.CARD_DENSITY] = CardDensity.COMFORTABLE.key
+                it[Keys.CARD_SIZE_SCALE] = 1.08f
+                it[Keys.TEXT_BOX_SIZE_SCALE] = 1.12f
+                it[Keys.BACKGROUND_ANIMATION] = false
+                it[Keys.HAPTIC_ENABLED] = true
+            } else {
+                it[Keys.ARABIC_FONT_SIZE] = 26f
+                it[Keys.BODY_FONT_SIZE] = 15.5f
+                it[Keys.ARABIC_LINE_HEIGHT] = 1.75f
+                it[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
+                it[Keys.CARD_SIZE_SCALE] = 1.0f
+                it[Keys.TEXT_BOX_SIZE_SCALE] = 1.0f
+            }
+        }
+    }
+
+    suspend fun setVolumeButtonTasbih(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.VOLUME_BUTTON_TASBIH] = enabled }
+    }
+
+    suspend fun setSafarMode(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.SAFAR_MODE_ENABLED] = enabled }
+    }
+
+    suspend fun addChillaItem(title: String, totalDays: Int, targetCountPerDay: Int, note: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+        context.shajrahDataStore.edit { prefs ->
+            val list = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]).toMutableList()
+            list.add(
+                0,
+                ChillaTrackerItem(
+                    id = "chilla_${UUID.randomUUID().toString().take(8)}",
+                    title = cleanTitle,
+                    totalDays = totalDays.coerceIn(3, 120),
+                    completedDates = emptySet(),
+                    targetCountPerDay = targetCountPerDay.coerceAtLeast(1),
+                    note = note.trim()
+                )
+            )
+            prefs[Keys.CHILLA_ITEMS_JSON] = serializeChillaItems(list)
+        }
+    }
+
+    suspend fun toggleChillaToday(chillaId: String, todayKey: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val list = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]).map { item ->
+                if (item.id == chillaId) {
+                    val updated = item.completedDates.toMutableSet()
+                    if (todayKey in updated) updated.remove(todayKey) else updated.add(todayKey)
+                    item.copy(completedDates = updated)
+                } else {
+                    item
+                }
+            }
+            prefs[Keys.CHILLA_ITEMS_JSON] = serializeChillaItems(list)
+        }
+    }
+
+    suspend fun deleteChillaItem(chillaId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val list = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]).filterNot { it.id == chillaId }
+            prefs[Keys.CHILLA_ITEMS_JSON] = serializeChillaItems(list)
+        }
+    }
+
+    suspend fun addPersonalDua(title: String, forWhom: String, note: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        context.shajrahDataStore.edit { prefs ->
+            val list = parsePersonalDuas(prefs[Keys.PERSONAL_DUAS_JSON]).toMutableList()
+            list.add(
+                0,
+                PersonalDuaItem(
+                    id = "dua_${UUID.randomUUID().toString().take(8)}",
+                    title = clean,
+                    forWhom = forWhom.trim(),
+                    note = note.trim(),
+                    prayedToday = false
+                )
+            )
+            prefs[Keys.PERSONAL_DUAS_JSON] = serializePersonalDuas(list)
+        }
+    }
+
+    suspend fun togglePersonalDuaPrayed(duaId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val list = parsePersonalDuas(prefs[Keys.PERSONAL_DUAS_JSON]).map {
+                if (it.id == duaId) it.copy(prayedToday = !it.prayedToday) else it
+            }
+            prefs[Keys.PERSONAL_DUAS_JSON] = serializePersonalDuas(list)
+        }
+    }
+
+    suspend fun deletePersonalDua(duaId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val list = parsePersonalDuas(prefs[Keys.PERSONAL_DUAS_JSON]).filterNot { it.id == duaId }
+            prefs[Keys.PERSONAL_DUAS_JSON] = serializePersonalDuas(list)
+        }
+    }
+
+    suspend fun updateQazaCounts(counts: QazaNamazCounts) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.QAZA_COUNTS_JSON] = JSONObject().apply {
+                put("fajr", counts.fajr.coerceAtLeast(0))
+                put("zuhr", counts.zuhr.coerceAtLeast(0))
+                put("asr", counts.asr.coerceAtLeast(0))
+                put("maghrib", counts.maghrib.coerceAtLeast(0))
+                put("isha", counts.isha.coerceAtLeast(0))
+                put("witr", counts.witr.coerceAtLeast(0))
+            }.toString()
+        }
+    }
+
+    suspend fun setKhatamGoalDays(days: Int) {
+        context.shajrahDataStore.edit { it[Keys.KHATAM_GOAL_DAYS] = days.coerceIn(7, 365) }
+    }
+
+    suspend fun setSelectedQariId(qariId: String) {
+        context.shajrahDataStore.edit { it[Keys.SELECTED_QARI_ID] = qariId }
+    }
+
+    suspend fun updateQuizBestScore(score: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            val prev = prefs[Keys.QUIZ_BEST_SCORE] ?: 0
+            if (score > prev) prefs[Keys.QUIZ_BEST_SCORE] = score
+        }
+    }
+
+    suspend fun toggleJummahChecklistItem(itemId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val set = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON]).toMutableSet()
+            if (itemId in set) set.remove(itemId) else set.add(itemId)
+            prefs[Keys.JUMMAH_CHECKLIST_JSON] = serializeStringSet(set)
+        }
+    }
+
+    suspend fun syncAllWaqtRemindersFromMinutes(
+        fajrMin: Int,
+        zuhrMin: Int,
+        asrMin: Int,
+        maghribMin: Int,
+        ishaMin: Int,
+        enableAll: Boolean = true
+    ) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.FAJR_REMINDER_ENABLED] = enableAll
+            prefs[Keys.FAJR_REMINDER_HOUR] = (fajrMin / 60).coerceIn(0, 23)
+            prefs[Keys.FAJR_REMINDER_MIN] = (fajrMin % 60).coerceIn(0, 59)
+
+            prefs[Keys.ZUHR_REMINDER_ENABLED] = enableAll
+            prefs[Keys.ZUHR_REMINDER_HOUR] = (zuhrMin / 60).coerceIn(0, 23)
+            prefs[Keys.ZUHR_REMINDER_MIN] = (zuhrMin % 60).coerceIn(0, 59)
+
+            prefs[Keys.ASR_REMINDER_ENABLED] = enableAll
+            prefs[Keys.ASR_REMINDER_HOUR] = (asrMin / 60).coerceIn(0, 23)
+            prefs[Keys.ASR_REMINDER_MIN] = (asrMin % 60).coerceIn(0, 59)
+
+            prefs[Keys.MAGHRIB_REMINDER_ENABLED] = enableAll
+            prefs[Keys.MAGHRIB_REMINDER_HOUR] = (maghribMin / 60).coerceIn(0, 23)
+            prefs[Keys.MAGHRIB_REMINDER_MIN] = (maghribMin % 60).coerceIn(0, 59)
+
+            prefs[Keys.ISHA_REMINDER_ENABLED] = enableAll
+            prefs[Keys.ISHA_REMINDER_HOUR] = (ishaMin / 60).coerceIn(0, 23)
+            prefs[Keys.ISHA_REMINDER_MIN] = (ishaMin % 60).coerceIn(0, 59)
+
+            prefs[Keys.JUMA_REMINDER_ENABLED] = enableAll
+            prefs[Keys.JUMA_REMINDER_HOUR] = 10
+            prefs[Keys.JUMA_REMINDER_MIN] = 0
+        }
+    }
+
+    private fun parseChillaItems(raw: String?): List<ChillaTrackerItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val datesArr = o.optJSONArray("dates")
+                    val dates = buildSet {
+                        if (datesArr != null) {
+                            for (j in 0 until datesArr.length()) {
+                                val d = datesArr.optString(j, "")
+                                if (d.isNotBlank()) add(d)
+                            }
+                        }
+                    }
+                    add(
+                        ChillaTrackerItem(
+                            id = o.optString("id", "chilla_$i"),
+                            title = o.optString("title", ""),
+                            totalDays = o.optInt("days", 40),
+                            completedDates = dates,
+                            targetCountPerDay = o.optInt("count", 1),
+                            note = o.optString("note", "")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeChillaItems(list: List<ChillaTrackerItem>): String =
+        JSONArray().apply {
+            list.forEach { item ->
+                put(JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("days", item.totalDays)
+                    put("count", item.targetCountPerDay)
+                    put("note", item.note)
+                    put("dates", JSONArray().apply { item.completedDates.forEach { put(it) } })
+                })
+            }
+        }.toString()
+
+    private fun parsePersonalDuas(raw: String?): List<PersonalDuaItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        PersonalDuaItem(
+                            id = o.optString("id", "dua_$i"),
+                            title = o.optString("title", ""),
+                            forWhom = o.optString("forWhom", ""),
+                            note = o.optString("note", ""),
+                            prayedToday = o.optBoolean("prayed", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializePersonalDuas(list: List<PersonalDuaItem>): String =
+        JSONArray().apply {
+            list.forEach { d ->
+                put(JSONObject().apply {
+                    put("id", d.id)
+                    put("title", d.title)
+                    put("forWhom", d.forWhom)
+                    put("note", d.note)
+                    put("prayed", d.prayedToday)
+                })
+            }
+        }.toString()
+
+    private fun parseQazaCounts(raw: String?): QazaNamazCounts {
+        if (raw.isNullOrBlank()) return QazaNamazCounts()
+        return runCatching {
+            val o = JSONObject(raw)
+            QazaNamazCounts(
+                fajr = o.optInt("fajr", 0),
+                zuhr = o.optInt("zuhr", 0),
+                asr = o.optInt("asr", 0),
+                maghrib = o.optInt("maghrib", 0),
+                isha = o.optInt("isha", 0),
+                witr = o.optInt("witr", 0)
+            )
+        }.getOrDefault(QazaNamazCounts())
+    }
+
+    private fun parseStringIntMap(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun serializeStringIntMap(map: Map<String, Int>): String =
+        JSONObject().apply { map.forEach { (k, v) -> put(k, v) } }.toString()
+
+    private fun parseStringSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "")
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    private fun serializeStringSet(set: Set<String>): String =
+        JSONArray().apply { set.forEach { put(it) } }.toString()
+
+    private fun parseStringStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                obj.keys().forEach { k ->
+                    val v = obj.optString(k, "")
+                    if (v.isNotBlank()) put(k, v)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun serializeStringStringMap(map: Map<String, String>): String =
+        JSONObject().apply { map.forEach { (k, v) -> put(k, v) } }.toString()
 
     private fun parseUploadedFonts(raw: String?): List<UploadedFont> {
         if (raw.isNullOrBlank()) return emptyList()

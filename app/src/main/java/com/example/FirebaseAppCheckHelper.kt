@@ -16,6 +16,12 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+// Private marker so we ONLY reuse DebugAppCheckProviderFactory when a verified harness token
+// was explicitly injected via launch Intent (never when DebugAppCheckProviderFactory itself
+// auto-generated an unregistered random UUID on a user's physical phone).
+private const val APPCHECK_META_PREFS = "ir_wazifa_appcheck_meta"
+private const val KEY_HARNESS_TOKEN_VERIFIED = "harness_token_verified"
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         // 1. Ensure FirebaseApp is initialized
@@ -24,41 +30,50 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            // 2. Debug: Read debug token from Intent extra (AI Studio / emulator harness)
+            // 2. Debug: Check if the AI Studio emulator/test harness supplied a debug token
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             val persistenceKey = FirebaseApp.getInstance().persistenceKey
-            val prefs = context.getSharedPreferences(
+            val debugPrefs = context.getSharedPreferences(
                 "$DEBUG_STORE_PREFIX$persistenceKey",
                 Context.MODE_PRIVATE
             )
+            val metaPrefs = context.getSharedPreferences(APPCHECK_META_PREFS, Context.MODE_PRIVATE)
 
             if (!debugToken.isNullOrEmpty()) {
                 // CRITICAL: Use synchronous commit() so the secret is written before
                 // DebugAppCheckProviderFactory reads it.
-                prefs.edit()
+                debugPrefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
-                Log.d(TAG, "App Check debug secret configured successfully.")
+                metaPrefs.edit()
+                    .putBoolean(KEY_HARNESS_TOKEN_VERIFIED, true)
+                    .commit()
+                Log.d(TAG, "App Check debug secret configured from launch Intent.")
                 FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                     DebugAppCheckProviderFactory.getInstance()
                 )
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+            } else if (
+                metaPrefs.getBoolean(KEY_HARNESS_TOKEN_VERIFIED, false) &&
+                !debugPrefs.getString(DEBUG_SECRET_KEY, null).isNullOrEmpty()
+            ) {
+                // Same AI Studio emulator relaunched without repeating the Intent extra
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                Log.d(TAG, "DebugAppCheckProviderFactory installed with verified harness token.")
             } else {
-                val savedToken = prefs.getString(DEBUG_SECRET_KEY, null)
-                if (!savedToken.isNullOrEmpty()) {
+                // Real Android phone running standalone GitHub Actions APK (fresh install OR
+                // in-place upgrade over an older build that may have auto-generated an invalid UUID).
+                // Clear any stale auto-generated debug secret and use reCAPTCHA Enterprise App Check.
+                if (debugPrefs.contains(DEBUG_SECRET_KEY)) {
+                    debugPrefs.edit().remove(DEBUG_SECRET_KEY).commit()
+                }
+                if (!installRecaptchaProvider(context)) {
+                    Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         DebugAppCheckProviderFactory.getInstance()
                     )
-                    Log.d(TAG, "DebugAppCheckProviderFactory installed with saved token.")
-                } else {
-                    // Standalone GitHub Actions Debug APK installed on a real user phone:
-                    // Use reCAPTCHA App Check if provisioned so Gemini AI works without an emulator debug token.
-                    if (!installRecaptchaProvider(context)) {
-                        Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
-                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                            DebugAppCheckProviderFactory.getInstance()
-                        )
-                    }
                 }
             }
         } else {

@@ -111,10 +111,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore Firebase google-services.json (for Online AI)
+      - name: Restore Firebase google-services.json & App Check Config (for Online AI)
         env:
           GOOGLE_SERVICES_JSON_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          RECAPTCHA_SITE_KEY_SECRET: ${{ secrets.RECAPTCHA_SITE_KEY }}
         run: |
           set -euo pipefail
           AI_CONFIGURED="false"
@@ -135,14 +136,36 @@ jobs:
 
           if [ "$AI_CONFIGURED" = "true" ]; then
             python3 - <<'PY'
-          import json, sys
+          import json, os, sys
           with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
               data = json.load(f)
           pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in data.get("client", [])]
           if "com.aistudio.shajrahaliyah.qrzatx" not in pkgs:
               print("ERROR: app/google-services.json does not include com.aistudio.shajrahaliyah.qrzatx! Found:", pkgs)
               sys.exit(1)
-          print("Verified valid app/google-services.json for com.aistudio.shajrahaliyah.qrzatx (Online AI ENABLED).")
+          project_id = data.get("project_info", {}).get("project_id", "")
+          print(f"Verified valid app/google-services.json for com.aistudio.shajrahaliyah.qrzatx (project={project_id}, Online AI ENABLED).")
+
+          # Ensure public reCAPTCHA Enterprise site key resource exists so real phones pass Firebase App Check
+          cfg_path = "app/src/main/res/values/firebase_applet_config.xml"
+          if not os.path.exists(cfg_path) or os.path.getsize(cfg_path) == 0:
+              site_key = os.environ.get("RECAPTCHA_SITE_KEY_SECRET", "").strip()
+              if not site_key and project_id == "gen-lang-client-0173109162":
+                  site_key = "6LdJ60UuAAAAAKBkJML7bncv1AtaeBGVEqOMf1fa"
+              if site_key:
+                  os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+                  with open(cfg_path, "w", encoding="utf-8") as out:
+                      out.write(
+                          '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n'
+                          '<resources>\n'
+                          f'    <string name="recaptcha_site_key" translatable="false">{site_key}</string>\n'
+                          '</resources>\n'
+                      )
+                  print("Generated app/src/main/res/values/firebase_applet_config.xml (reCAPTCHA App Check ENABLED).")
+              else:
+                  print("WARNING: firebase_applet_config.xml missing and no RECAPTCHA_SITE_KEY secret configured.")
+          else:
+              print("Using existing app/src/main/res/values/firebase_applet_config.xml (reCAPTCHA App Check ENABLED).")
           PY
           fi
           echo "ONLINE_AI_CONFIGURED=$AI_CONFIGURED" >> "$GITHUB_ENV"
@@ -150,8 +173,8 @@ jobs:
       - name: Build Debug APK
         run: |
           set -euo pipefail
-          AUTO_CODE=$((10 + GITHUB_RUN_NUMBER))
-          AUTO_NAME="1.5.${GITHUB_RUN_NUMBER}"
+          AUTO_CODE=$((30 + GITHUB_RUN_NUMBER))
+          AUTO_NAME="2.0.${GITHUB_RUN_NUMBER}"
           echo "AUTO_VERSION_CODE=$AUTO_CODE" >> "$GITHUB_ENV"
           echo "AUTO_VERSION_NAME=$AUTO_NAME" >> "$GITHUB_ENV"
           echo "Building APK versionCode=$AUTO_CODE versionName=$AUTO_NAME"
@@ -216,10 +239,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION_NAME="${AUTO_VERSION_NAME:-1.5}"
+          VERSION_NAME="${AUTO_VERSION_NAME:-2.0.0}"
           TAG="v${VERSION_NAME}"
           AI_STATUS=$([ "${ONLINE_AI_CONFIGURED:-false}" = "true" ] && echo "Online AI: Enabled" || echo "Online AI: Offline-only (add GOOGLE_SERVICES_JSON secret)")
-          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-6}, versionCode=${AUTO_VERSION_CODE:-6}). ${AI_STATUS}. Keystore SHA-256: ${KEYSTORE_SHA256}."
+          NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-30}, versionCode=${AUTO_VERSION_CODE:-30}). ${AI_STATUS}. Keystore SHA-256: ${KEYSTORE_SHA256}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"
@@ -246,9 +269,9 @@ jobs:
               "latestVersionName": vn,
               "downloadUrl": f"https://github.com/{repo}/releases/download/v{vn}/IR-Wazifa-Library.apk",
               "releaseNotes": {
-                  "bn": f"IR Wazifa Library-এর নতুন ভার্সন v{vn} প্রকাশিত হয়েছে। রূহানী এআই চ্যাট, মাদানী পাঞ্জেসূরাসহ ৪টি বই (৩৯৩+ আমল), কুরআনে সরাসরি সূরা/আয়াত লিংক ও গুরুত্বপূর্ণ আপডেট পেতে এখনই আপডেট করুন।",
-                  "ur": f"IR Wazifa Library کا نیا ورژن v{vn} دستیاب ہے۔ روحانی AI چیٹ، مدنی پنج سورہ سمیت ۴ کتابیں (۳۹۳+ اعمال) اور براہِ راست قرآن لنکس کے لیے ابھی اپ ڈیٹ کریں۔",
-                  "en": f"IR Wazifa Library v{vn} is now available with Ruhani AI Chat, 4 books (393+ remedies), and direct Quran Surah & Ayah links."
+                  "bn": f"IR Wazifa Library-এর মেগা আপডেট v{vn} প্রকাশিত হয়েছে! ৫-ট্যাব আধুনিক নেভিগেশন, এআই ভিশন ও ভয়েস উত্তর, কুরআন অডিও তিলাওয়াত ও হিফজ রিপিট, খতম প্ল্যানার, জুমআ স্পেশাল ড্যাশবোর্ড, অনুভূতি অনুযায়ী দোয়া, চিল্লা ট্র্যাকার, সকাল-সন্ধ্যার আযকার, ৯৯ নাম, কাযা-যাকাত-মিরাস ক্যালকুলেটর, ভলিউম বাটন তাসবীহ, পিডিএফ রুটিন ও মুরব্বী মোড পেতে এখনই আপডেট করুন।",
+                  "ur": f"IR Wazifa Library کا میگا اپ ڈیٹ v{vn} دستیاب ہے! ۵-ٹیب نیویگیشن، AI وژن اور وائس جواب، قرآن تلاوت آڈیو و حفظ ریپیٹ، ختم پلانر، جمعہ اسپیشل ڈیش بورڈ، جذبات کے مطابق دعائیں، چلہ ٹریکر، صبح و شام اذکار، ۹۹ نام، قضا/زکوٰۃ/وراثت کیلکولیٹر، والیوم بٹن تسبیح، PDF روٹین اور بزرگ موڈ کے لیے ابھی اپ ڈیٹ کریں۔",
+                  "en": f"IR Wazifa Library v{vn} Mega Update is now available with 5-tab navigation, AI Vision & voice replies, Quran audio & Hifz repeat, Khatam planner, Jummah dashboard, mood duas, Chilla tracker, Adhkar, 99 Names, Qaza/Zakat/Miras calculators, volume Tasbih, PDF routine export & Elder Mode."
               }
           }
           with open("content/version.json", "w", encoding="utf-8") as f:

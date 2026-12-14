@@ -49,7 +49,8 @@ class RuhaniIlajRepository(private val context: Context) {
         val chosen = if (
             synced != null &&
             synced.items.isNotEmpty() &&
-            (synced.version > bundled.version || synced.items.size > bundled.items.size)
+            (synced.version > bundled.version ||
+                (synced.version == bundled.version && synced.items.size > bundled.items.size))
         ) {
             synced
         } else {
@@ -78,7 +79,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 if (parsed.items.isEmpty()) error("Empty remote catalog")
                 val isRemoteNewerOrLarger =
                     parsed.version > currentCatalog.version ||
-                    parsed.items.size > currentCount
+                    (parsed.version == currentCatalog.version && parsed.items.size > currentCount)
                 if (!isRemoteNewerOrLarger) {
                     return@runCatching 0
                 }
