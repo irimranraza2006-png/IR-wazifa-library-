@@ -2,14 +2,14 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
+import java.security.MessageDigest
 
 private const val TAG = "AppCheckInit"
 
@@ -25,7 +25,11 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 // auto-generated an unregistered random UUID on a user's physical phone).
 private const val APPCHECK_META_PREFS = "ir_wazifa_appcheck_meta"
 private const val KEY_HARNESS_TOKEN_VERIFIED = "harness_token_verified"
-private const val KEY_RECAPTCHA_MIGRATED_V2 = "recaptcha_migrated_v2"
+private const val KEY_RECAPTCHA_MIGRATED_V3 = "recaptcha_migrated_v3"
+
+// Registered AI Studio debug keystore SHA-256 for com.aistudio.shajrahaliyah.qrzatx
+private const val REGISTERED_SHA256 =
+    "7D:3E:0F:5B:B6:89:52:75:93:E3:27:0D:DF:28:9C:FC:15:E4:B8:19:07:26:0D:23:B3:55:78:7F:B7:92:51:33"
 
 object AppCheckDiagnostics {
     @Volatile
@@ -33,53 +37,41 @@ object AppCheckDiagnostics {
         internal set
 
     @Volatile
-    var lastTokenReady: Boolean = false
-        internal set
-
-    @Volatile
-    var lastTokenError: String? = null
+    var lastInitError: String? = null
         internal set
 
     /**
-     * Ensures an App Check token is fetched (or refreshed) before a Firebase AI request,
-     * returning null on success or the real underlying App Check error message on failure.
+     * Reads this APK's own signing certificate SHA-256 locally (zero network calls) so
+     * App Check failures immediately reveal whether a GitHub Actions signing key mismatch occurred.
      */
-    suspend fun ensureTokenReady(forceRefresh: Boolean = false, timeoutMs: Long = 8_000L): String? {
-        val result = withTimeoutOrNull(timeoutMs) {
-            suspendCancellableCoroutine<String?> { cont ->
-                try {
-                    FirebaseAppCheck.getInstance()
-                        .getAppCheckToken(forceRefresh)
-                        .addOnSuccessListener { tokenResult ->
-                            val token = tokenResult?.token
-                            if (!token.isNullOrBlank()) {
-                                lastTokenReady = true
-                                lastTokenError = null
-                                if (cont.isActive) cont.resume(null)
-                            } else {
-                                val msg = "Empty App Check token ($activeProvider)"
-                                lastTokenReady = false
-                                lastTokenError = msg
-                                if (cont.isActive) cont.resume(msg)
-                            }
-                        }
-                        .addOnFailureListener { err ->
-                            val detail = err.localizedMessage?.take(160) ?: err.javaClass.simpleName
-                            val msg = "App Check ($activeProvider): $detail"
-                            lastTokenReady = false
-                            lastTokenError = msg
-                            Log.e(TAG, "App Check token fetch failed: $msg", err)
-                            if (cont.isActive) cont.resume(msg)
-                        }
-                } catch (e: Exception) {
-                    val msg = "App Check ($activeProvider): ${e.localizedMessage ?: e.javaClass.simpleName}"
-                    lastTokenReady = false
-                    lastTokenError = msg
-                    if (cont.isActive) cont.resume(msg)
-                }
-            }
+    fun getSigningSha256(context: Context): String? {
+        return runCatching {
+            val pm = context.packageManager
+            val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signers = info.signingInfo?.apkContentsSigners
+                signers?.firstOrNull()?.toByteArray()
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info.signatures?.firstOrNull()?.toByteArray()
+            } ?: return null
+
+            val digest = MessageDigest.getInstance("SHA-256").digest(certBytes)
+            digest.joinToString(":") { b -> "%02X".format(b) }
+        }.getOrNull()
+    }
+
+    fun formatAppCheckFailure(context: Context, rawError: String): String {
+        val actualSha = getSigningSha256(context)
+        val shaStatus = when {
+            actualSha == null -> ""
+            actualSha.equals(REGISTERED_SHA256, ignoreCase = true) -> " [SHA OK]"
+            else -> " [SHA mismatch: ${actualSha.take(23)}...]"
         }
-        return result
+        val base = lastInitError ?: rawError
+        return "$base ($activeProvider)$shaStatus"
     }
 }
 
@@ -131,15 +123,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 AppCheckDiagnostics.activeProvider = "debug_harness"
                 Log.d(TAG, "DebugAppCheckProviderFactory installed with verified harness token.")
             } else {
-                // Real Android phone running standalone APK (fresh install OR in-place upgrade).
-                // Clear any stale auto-generated debug secret or cached token from older builds,
-                // then install & pre-warm reCAPTCHA Enterprise App Check.
+                // Real Android phone running standalone APK: clear any stale debug secret/backoff cache
+                // once and install reCAPTCHA Enterprise App Check cleanly WITHOUT spamming token fetches.
                 if (debugPrefs.contains(DEBUG_SECRET_KEY)) {
                     debugPrefs.edit().remove(DEBUG_SECRET_KEY).commit()
                 }
-                if (!metaPrefs.getBoolean(KEY_RECAPTCHA_MIGRATED_V2, false)) {
+                if (!metaPrefs.getBoolean(KEY_RECAPTCHA_MIGRATED_V3, false)) {
                     tokenStorePrefs.edit().clear().commit()
-                    metaPrefs.edit().putBoolean(KEY_RECAPTCHA_MIGRATED_V2, true).commit()
+                    metaPrefs.edit().putBoolean(KEY_RECAPTCHA_MIGRATED_V3, true).commit()
                 }
                 if (!installRecaptchaProvider(context)) {
                     Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
@@ -154,7 +145,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             installRecaptchaProvider(context)
         }
     } catch (e: Exception) {
-        AppCheckDiagnostics.lastTokenError = e.localizedMessage ?: e.javaClass.simpleName
+        AppCheckDiagnostics.lastInitError = e.localizedMessage ?: e.javaClass.simpleName
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }
@@ -165,32 +156,20 @@ private fun installRecaptchaProvider(context: Context): Boolean {
         val siteKey = context.getString(resId)
         if (siteKey.isNotBlank()) {
             val appCheck = FirebaseAppCheck.getInstance()
-            appCheck.setTokenAutoRefreshEnabled(true)
             appCheck.installAppCheckProviderFactory(
-                RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+                RecaptchaAppCheckProviderFactory.getInstance(siteKey),
+                /* isTokenAutoRefreshEnabled = */ true
             )
             AppCheckDiagnostics.activeProvider = "recaptcha"
-            Log.d(TAG, "RecaptchaAppCheckProviderFactory installed; pre-warming token.")
-            // Pre-warm reCAPTCHA client immediately on startup so first AI chat doesn't race cold init
-            appCheck.getAppCheckToken(false)
-                .addOnSuccessListener { result ->
-                    AppCheckDiagnostics.lastTokenReady = !result?.token.isNullOrBlank()
-                    AppCheckDiagnostics.lastTokenError = null
-                    Log.d(TAG, "App Check reCAPTCHA token pre-warmed successfully.")
-                }
-                .addOnFailureListener { err ->
-                    val detail = err.localizedMessage?.take(160) ?: err.javaClass.simpleName
-                    AppCheckDiagnostics.lastTokenReady = false
-                    AppCheckDiagnostics.lastTokenError = "reCAPTCHA: $detail"
-                    Log.e(TAG, "App Check reCAPTCHA pre-warm failed: $detail", err)
-                }
+            AppCheckDiagnostics.lastInitError = null
+            Log.d(TAG, "RecaptchaAppCheckProviderFactory installed cleanly.")
             return true
         } else {
-            AppCheckDiagnostics.lastTokenError = "recaptcha_site_key is blank"
+            AppCheckDiagnostics.lastInitError = "recaptcha_site_key is blank"
             Log.e(TAG, "recaptcha_site_key resource string is blank.")
         }
     } else {
-        AppCheckDiagnostics.lastTokenError = "recaptcha_site_key missing"
+        AppCheckDiagnostics.lastInitError = "recaptcha_site_key missing"
         Log.e(TAG, "recaptcha_site_key string resource not found in package.")
     }
     return false

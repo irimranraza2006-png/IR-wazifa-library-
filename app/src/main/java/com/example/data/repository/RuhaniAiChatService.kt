@@ -148,13 +148,8 @@ class RuhaniAiChatService(private val context: Context) {
         val systemInstruction = buildSystemInstruction(catalog, appLanguage)
 
         val primaryModel = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
-        // Ensure reCAPTCHA App Check has finished cold initialization before first Gemini call
-        val preCheckError = if (!AppCheckDiagnostics.lastTokenReady) {
-            AppCheckDiagnostics.ensureTokenReady(forceRefresh = false, timeoutMs = 6_000L)
-        } else null
-
-        suspend fun executeAttempt(): RuhaniAiStreamUpdate {
-            return try {
+        return try {
+            try {
                 streamWithModel(
                     model = primaryModel,
                     history = historyContents,
@@ -193,26 +188,14 @@ class RuhaniAiChatService(private val context: Context) {
                     onPartialUpdate = onPartialUpdate
                 )
             }
-        }
-
-        return try {
-            executeAttempt()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msgLower = e.message.orEmpty().lowercase()
-            if ("app check" in msgLower) {
-                // Force-refresh App Check token once in case cold-start reCAPTCHA wasn't ready
-                val refreshErr = AppCheckDiagnostics.ensureTokenReady(forceRefresh = true, timeoutMs = 8_000L)
-                if (refreshErr == null) {
-                    executeAttempt()
-                } else {
-                    val detail = refreshErr.ifBlank { preCheckError ?: AppCheckDiagnostics.lastTokenError ?: e.message.orEmpty() }
-                    throw IllegalStateException(detail, e)
-                }
-            } else {
-                throw e
+            val raw = e.message.orEmpty()
+            if ("app check" in raw.lowercase() || "too many attempts" in raw.lowercase()) {
+                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
             }
+            throw e
         }
     }
 
@@ -279,12 +262,8 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val primary = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
-        val preCheckError = if (!AppCheckDiagnostics.lastTokenReady) {
-            AppCheckDiagnostics.ensureTokenReady(forceRefresh = false, timeoutMs = 6_000L)
-        } else null
-
-        suspend fun executeVision(): RuhaniAiStreamUpdate {
-            return try {
+        return try {
+            try {
                 runVision(primary, PRIMARY_TIMEOUT_MS)
             } catch (e: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -295,25 +274,14 @@ class RuhaniAiChatService(private val context: Context) {
                 if (!shouldFailover(e)) throw e
                 runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
             }
-        }
-
-        return try {
-            executeVision()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msgLower = e.message.orEmpty().lowercase()
-            if ("app check" in msgLower) {
-                val refreshErr = AppCheckDiagnostics.ensureTokenReady(forceRefresh = true, timeoutMs = 8_000L)
-                if (refreshErr == null) {
-                    executeVision()
-                } else {
-                    val detail = refreshErr.ifBlank { preCheckError ?: AppCheckDiagnostics.lastTokenError ?: e.message.orEmpty() }
-                    throw IllegalStateException(detail, e)
-                }
-            } else {
-                throw e
+            val raw = e.message.orEmpty()
+            if ("app check" in raw.lowercase() || "too many attempts" in raw.lowercase()) {
+                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
             }
+            throw e
         }
     }
 
