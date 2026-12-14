@@ -51,8 +51,13 @@ jobs:
           if [ -n "$KEYSTORE_B64_SECRET" ]; then
             printf '%s' "$KEYSTORE_B64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
+          elif [ -s "debug.keystore.base64" ]; then
+            # Always prefer the Firebase-registered debug.keystore.base64 committed in the repository
+            # so GitHub APKs match the exact SHA-1/SHA-256 registered in Firebase App Check & reCAPTCHA.
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Decoded Firebase-registered debug.keystore from repository debug.keystore.base64."
           else
-            # Check if a permanent signing key is already pinned on the orphan branch
+            # Fallback only when debug.keystore.base64 is absent from the repository
             if git ls-remote --heads origin "$PIN_BRANCH" | grep -q "$PIN_BRANCH"; then
               echo "Found pinned signing key branch ($PIN_BRANCH); restoring constant keystore..."
               git fetch --depth=1 origin "$PIN_BRANCH"
@@ -62,20 +67,13 @@ jobs:
                 exit 1
               fi
             else
-              # First-time setup only (when signing-key-pin branch does not exist yet)
-              if [ -f "debug.keystore.base64" ]; then
-                tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-                echo "Decoded debug.keystore from repository debug.keystore.base64."
-              else
-                echo "First-time setup: generating one permanent debug.keystore to pin on branch $PIN_BRANCH."
-                rm -f debug.keystore
-                keytool -genkeypair -v -keystore debug.keystore \
-                  -storepass android -alias androiddebugkey -keypass android \
-                  -keyalg RSA -keysize 2048 -validity 10000 \
-                  -dname "CN=Android Debug,O=Android,C=US"
-              fi
+              echo "First-time setup: generating one permanent debug.keystore to pin on branch $PIN_BRANCH."
+              rm -f debug.keystore
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
 
-              # Pin this exact keystore to orphan branch so future pushes never change the APK signature
               if [ -s "debug.keystore" ]; then
                 PIN_DIR="/tmp/pin-keystore-repo"
                 rm -rf "$PIN_DIR"
