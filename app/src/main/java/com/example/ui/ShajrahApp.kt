@@ -534,7 +534,9 @@ fun ShajrahApp(
                                         onResetTodayProgress = viewModel::resetTodayProgress,
                                         onExportBackup = viewModel::exportBackupToUri,
                                         onImportBackup = viewModel::importBackupFromUri,
-                                        onCheckUpdates = viewModel::checkForUpdatesManually
+                                        onCheckUpdates = viewModel::checkForUpdatesManually,
+                                        onSelectPrayerCity = viewModel::selectPrayerCity,
+                                        onUpdateGpsLocation = viewModel::updateGpsLocation
                                     )
                                 }
                             }

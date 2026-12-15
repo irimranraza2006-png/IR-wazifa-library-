@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
@@ -300,8 +301,37 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { onOpenQiblaAndPrayer() }
+                                    .clickable { onOpenQiblaAndPrayer() },
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                val homeLocationLabel = if (
+                                    uiState.settings.gpsLatitude != null &&
+                                    uiState.settings.gpsLongitude != null &&
+                                    uiState.settings.gpsLocationLabel.isNotBlank()
+                                ) {
+                                    uiState.settings.gpsLocationLabel
+                                } else {
+                                    selectedCity.displayName(language)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LocationOn,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = homeLocationLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
                                     text = when (language) {
                                         AppLanguage.BANGLA -> "পরবর্তী: ${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"

@@ -18,6 +18,7 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.ResponseStoppedException
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
@@ -107,7 +108,7 @@ class RuhaniAiChatService(private val context: Context) {
             modelName = modelName,
             generationConfig = generationConfig {
                 temperature = 0.35f
-                maxOutputTokens = 1400
+                maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
                     this.thinkingLevel = thinkingLevel
                 }
@@ -233,26 +234,32 @@ class RuhaniAiChatService(private val context: Context) {
             """.trimIndent()
         }
 
+        val safeBitmap = downscaleBitmapForVision(bitmap, maxSide = 1440)
         val multimodalContent = content {
-            image(bitmap)
+            image(safeBitmap)
             text(langPrompt)
         }
 
         suspend fun runVision(model: GenerativeModel, timeoutMs: Long): RuhaniAiStreamUpdate {
             val rawBuilder = StringBuilder()
-            withTimeout(timeoutMs) {
-                model.generateContentStream(multimodalContent).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) {
-                        rawBuilder.append(delta)
-                        onPartialUpdate(
-                            RuhaniAiStreamUpdate(
-                                visibleText = rawBuilder.toString().replace(Regex("\\*\\*(.*?)\\*\\*"), "$1").trim(),
-                                recommendedIds = emptyList()
+            try {
+                withTimeout(timeoutMs) {
+                    model.generateContentStream(multimodalContent).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) {
+                            rawBuilder.append(delta)
+                            onPartialUpdate(
+                                RuhaniAiStreamUpdate(
+                                    visibleText = rawBuilder.toString().replace(Regex("\\*\\*(.*?)\\*\\*"), "$1").trim(),
+                                    recommendedIds = emptyList()
+                                )
                             )
-                        )
+                        }
                     }
                 }
+            } catch (e: ResponseStoppedException) {
+                if (rawBuilder.isBlank()) throw e
+                Log.w(TAG, "Vision stream stopped early (${e.message}); preserving received text.")
             }
             val finalText = rawBuilder.toString().replace(Regex("\\*\\*(.*?)\\*\\*"), "$1").trim()
             if (finalText.isBlank()) error("Empty vision response received.")
@@ -285,6 +292,17 @@ class RuhaniAiChatService(private val context: Context) {
         }
     }
 
+    private fun downscaleBitmapForVision(bitmap: Bitmap, maxSide: Int): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        val longest = maxOf(w, h)
+        if (longest <= maxSide || w <= 0 || h <= 0) return bitmap
+        val scale = maxSide.toFloat() / longest.toFloat()
+        val newW = (w * scale).toInt().coerceAtLeast(1)
+        val newH = (h * scale).toInt().coerceAtLeast(1)
+        return runCatching { Bitmap.createScaledBitmap(bitmap, newW, newH, true) }.getOrDefault(bitmap)
+    }
+
     private suspend fun streamWithModel(
         model: GenerativeModel,
         history: List<Content>,
@@ -295,21 +313,26 @@ class RuhaniAiChatService(private val context: Context) {
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
         val rawBuilder = StringBuilder()
-        withTimeout(timeoutMs) {
-            val chat = model.startChat(history = history)
-            chat.sendMessageStream(prompt).collect { chunk ->
-                val part = chunk.text
-                if (!part.isNullOrEmpty()) {
-                    rawBuilder.append(part)
-                    val parsed = parseResponsePayload(
-                        rawText = rawBuilder.toString(),
-                        validIds = validIds,
-                        isFinal = false,
-                        fallbackIds = emptyList()
-                    )
-                    onPartialUpdate(parsed)
+        try {
+            withTimeout(timeoutMs) {
+                val chat = model.startChat(history = history)
+                chat.sendMessageStream(prompt).collect { chunk ->
+                    val part = chunk.text
+                    if (!part.isNullOrEmpty()) {
+                        rawBuilder.append(part)
+                        val parsed = parseResponsePayload(
+                            rawText = rawBuilder.toString(),
+                            validIds = validIds,
+                            isFinal = false,
+                            fallbackIds = emptyList()
+                        )
+                        onPartialUpdate(parsed)
+                    }
                 }
             }
+        } catch (e: ResponseStoppedException) {
+            if (rawBuilder.isBlank()) throw e
+            Log.w(TAG, "Chat stream stopped early (${e.message}); preserving received text.")
         }
         val finalRaw = rawBuilder.toString()
         if (finalRaw.isBlank()) {

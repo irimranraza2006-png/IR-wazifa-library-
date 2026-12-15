@@ -118,6 +118,11 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -126,6 +131,9 @@ import com.example.R
 import com.example.data.model.CardDensity
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.IslamicContentBank
+import com.example.ui.components.CascadingLocationPicker
+import com.example.util.PrayerCity
+import com.example.util.PrayerTimeCalculator
 import com.example.util.WazifaPdfExporter
 
 @Composable
@@ -178,6 +186,8 @@ fun SettingsScreen(
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
     onCheckUpdates: () -> Unit,
+    onSelectPrayerCity: (PrayerCity) -> Unit = {},
+    onUpdateGpsLocation: (Double, Double, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -187,6 +197,7 @@ fun SettingsScreen(
 
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
@@ -328,6 +339,153 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Smart 5-Level Location Card (Country -> Division -> District -> Thana -> Area)
+            item(key = "section_location_picker") {
+                val activeCity = remember(settings.prayerCityId) {
+                    PrayerTimeCalculator.cityById(settings.prayerCityId)
+                }
+                val currentLocationText = if (
+                    settings.gpsLatitude != null &&
+                    settings.gpsLongitude != null &&
+                    settings.gpsLocationLabel.isNotBlank()
+                ) {
+                    settings.gpsLocationLabel
+                } else {
+                    activeCity.displayName(lang)
+                }
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showLocationDialog = true }
+                        .testTag("settings_location_card"),
+                    cornerRadius = 20.dp,
+                    strongSurface = false,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.30f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.LocationOn,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "আপনার লোকেশন ও নামাযের এলাকা"
+                                    AppLanguage.URDU -> "آپ کی لوکیشن اور نماز کا علاقہ"
+                                    AppLanguage.ENGLISH -> "Your Location & Prayer Area"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = currentLocationText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { showLocationDialog = true },
+                            shape = CircleShape,
+                            color = colors.primaryAccent,
+                            modifier = Modifier
+                                .heightIn(min = 40.dp)
+                                .testTag("settings_change_location_btn")
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "পরিবর্তন"
+                                    AppLanguage.URDU -> "تبدیل"
+                                    AppLanguage.ENGLISH -> "Change"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (showLocationDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showLocationDialog = false },
+                        title = {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "লোকেশন নির্বাচন করুন"
+                                    AppLanguage.URDU -> "لوکیشن منتخب کریں"
+                                    AppLanguage.ENGLISH -> "Select Location"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 460.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CascadingLocationPicker(
+                                    language = lang,
+                                    currentCityId = settings.prayerCityId,
+                                    customLat = settings.gpsLatitude,
+                                    customLng = settings.gpsLongitude,
+                                    customLocationName = settings.gpsLocationLabel,
+                                    startEmptyForWizard = false,
+                                    onLocationSelected = { lat, lng, label, districtId ->
+                                        PrayerTimeCalculator.PRESET_CITIES
+                                            .firstOrNull { it.id == districtId }
+                                            ?.let { onSelectPrayerCity(it) }
+                                        onUpdateGpsLocation(lat, lng, label)
+                                    }
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = { showLocationDialog = false },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                modifier = Modifier.testTag("settings_location_save_btn")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "সংরক্ষণ করুন"
+                                        AppLanguage.URDU -> "محفوظ کریں"
+                                        AppLanguage.ENGLISH -> "Save"
+                                    },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    )
                 }
             }
 

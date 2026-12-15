@@ -1,19 +1,11 @@
 package com.example.ui.components
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.pm.PackageManager
-import android.location.LocationManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,25 +30,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,20 +52,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.example.data.model.AppLanguage
-import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
 import java.util.Calendar
-import kotlin.math.roundToInt
 
 @Composable
 fun OnboardingOverlay(
@@ -106,13 +78,8 @@ fun OnboardingOverlay(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
-    val context = LocalContext.current
-    var step by remember { mutableIntStateOf(0) } // 0 = Language & Elder Mode, 1 = Location, 2 = Reminders
+    var step by remember { mutableIntStateOf(0) } // 0 = Language & Elder Mode, 1 = 5-Level Location, 2 = Reminders
     var enableReminders by remember { mutableStateOf(true) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedRegion by remember { mutableStateOf("ALL") }
-    var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
-    var gpsStatusError by remember { mutableStateOf(false) }
 
     val selectedCity = remember(currentCityId) { PrayerTimeCalculator.cityById(currentCityId) }
     val activeLat = customLat ?: selectedCity.latitude
@@ -125,66 +92,6 @@ fun OnboardingOverlay(
 
     val previewTimes = remember(activeLat, activeLng) {
         PrayerTimeCalculator.calculate(activeLat, activeLng, Calendar.getInstance())
-    }
-
-    val filteredCities = remember(searchQuery, selectedRegion) {
-        PrayerTimeCalculator.PRESET_CITIES.filter { city ->
-            val regionMatch = selectedRegion == "ALL" || city.region == selectedRegion
-            regionMatch && city.matchesQuery(searchQuery)
-        }
-    }
-
-    fun applyDetectedGpsLocation() {
-        val loc = readOnboardingCoarseLocation(context)
-        if (loc != null) {
-            val nearest = PrayerTimeCalculator.findNearestCity(loc.first, loc.second)
-            val smartLabel = when (currentLanguage) {
-                AppLanguage.BANGLA -> "${nearest.nameBn} (GPS)"
-                AppLanguage.URDU -> "${nearest.nameUr} (GPS)"
-                AppLanguage.ENGLISH -> "${nearest.nameEn} (GPS)"
-            }
-            onUpdateGpsLocation(loc.first, loc.second, smartLabel)
-            gpsStatusError = false
-            gpsStatusMessage = when (currentLanguage) {
-                AppLanguage.BANGLA -> "লোকেশন পাওয়া গেছে: $smartLabel"
-                AppLanguage.URDU -> "لوکیشن مل گئی: $smartLabel"
-                AppLanguage.ENGLISH -> "Detected: $smartLabel"
-            }
-        } else {
-            gpsStatusError = true
-            gpsStatusMessage = when (currentLanguage) {
-                AppLanguage.BANGLA -> "জিপিএস চালু নেই—নিচের সার্চ বা তালিকা থেকে আপনার জেলা বেছে নিন।"
-                AppLanguage.URDU -> "جی پی ایس دستیاب نہیں—نیچے فہرست سے اپنا شہر منتخب کریں۔"
-                AppLanguage.ENGLISH -> "Location unavailable right now — pick your city below."
-            }
-        }
-    }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            applyDetectedGpsLocation()
-        } else {
-            gpsStatusError = true
-            gpsStatusMessage = when (currentLanguage) {
-                AppLanguage.BANGLA -> "লোকেশন অনুমতি দেওয়া হয়নি—তালিকা থেকে আপনার শহর বেছে নিন।"
-                AppLanguage.URDU -> "لوکیشن کی اجازت نہیں ملی—فہرست سے اپنا شہر منتخب کریں۔"
-                AppLanguage.ENGLISH -> "Permission denied — please choose your city from the list."
-            }
-        }
-    }
-
-    fun requestGpsAutoDetect() {
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            applyDetectedGpsLocation()
-        } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
     }
 
     val bgGradient = Brush.verticalGradient(
@@ -439,7 +346,7 @@ fun OnboardingOverlay(
                             }
 
                             1 -> {
-                                // STEP 1: BEAUTIFUL SMART LOCATION PICKER
+                                // STEP 1: 5-LEVEL CASCADING DROPDOWN LOCATION PICKER
                                 Text(
                                     text = when (currentLanguage) {
                                         AppLanguage.BANGLA -> "আপনার লোকেশন নির্বাচন করুন"
@@ -453,387 +360,29 @@ fun OnboardingOverlay(
                                 )
                                 Text(
                                     text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "আপনার এলাকার সঠিক হানাফী নামাযের সময়, সাহরি-ইফতার ও কিবলা দেখার জন্য"
-                                        AppLanguage.URDU -> "اپنے علاقے کے درست حنفی اوقاتِ نماز، سحر و افطار اور قبلہ کے لیے"
-                                        AppLanguage.ENGLISH -> "For accurate Hanafi prayer times, Sehri-Iftar & Qibla direction"
+                                        AppLanguage.BANGLA -> "ড্রপডাউন থেকে ধাপে ধাপে দেশ → বিভাগ → জেলা → থানা ও এলাকা বেছে নিন"
+                                        AppLanguage.URDU -> "ڈراپ ڈاؤن سے مرحلہ وار ملک ← صوبہ ← ضلع ← تحصیل اور علاقہ منتخب کریں"
+                                        AppLanguage.ENGLISH -> "Select Country → Division → District → Thana & Area step by step"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
                                 )
 
-                                // Selected Location Live Preview Hero Card
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                                    border = BorderStroke(1.2.dp, colors.primaryAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("onboard_selected_location_card")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = colors.primaryAccent,
-                                                modifier = Modifier.size(36.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.LocationOn,
-                                                        contentDescription = null,
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = activeLocationLabel,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = colors.titleText,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${String.format("%.2f", activeLat)}° N, ${String.format("%.2f", activeLng)}° E",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.mutedText
-                                                )
-                                            }
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = colors.doneAccent.copy(alpha = 0.16f)
-                                            ) {
-                                                Text(
-                                                    text = when (currentLanguage) {
-                                                        AppLanguage.BANGLA -> "নির্বাচিত"
-                                                        AppLanguage.URDU -> "منتخب"
-                                                        AppLanguage.ENGLISH -> "Selected"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.doneAccent,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // Live Prayer & Qibla mini stats
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            LocationPreviewStatPill(
-                                                icon = Icons.Filled.WbTwilight,
-                                                label = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "ফজর"
-                                                    AppLanguage.URDU -> "فجر"
-                                                    AppLanguage.ENGLISH -> "Fajr"
-                                                },
-                                                value = PrayerTimeCalculator.formatMinutes12Hour(
-                                                    previewTimes.fajrMinutes,
-                                                    currentLanguage
-                                                ),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            LocationPreviewStatPill(
-                                                icon = Icons.Filled.WbSunny,
-                                                label = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "মাগরিব"
-                                                    AppLanguage.URDU -> "مغرب"
-                                                    AppLanguage.ENGLISH -> "Maghrib"
-                                                },
-                                                value = PrayerTimeCalculator.formatMinutes12Hour(
-                                                    previewTimes.maghribMinutes,
-                                                    currentLanguage
-                                                ),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            LocationPreviewStatPill(
-                                                icon = Icons.Filled.Explore,
-                                                label = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "কিবলা"
-                                                    AppLanguage.URDU -> "قبلہ"
-                                                    AppLanguage.ENGLISH -> "Qibla"
-                                                },
-                                                value = "${formatDigits(previewTimes.qiblaDegrees.roundToInt(), currentLanguage)}°",
-                                                modifier = Modifier.weight(0.85f)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // 1-Tap GPS Auto-Detect Button
-                                FilledTonalButton(
-                                    onClick = { requestGpsAutoDetect() },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
-                                        contentColor = colors.doneAccent
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("onboard_gps_detect_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.MyLocation,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "জিপিএস দিয়ে আমার বর্তমান লোকেশন খুঁজুন"
-                                            AppLanguage.URDU -> "جی پی ایس سے موجودہ لوکیشن تلاش کریں"
-                                            AppLanguage.ENGLISH -> "Auto-detect my location (GPS)"
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-
-                                if (gpsStatusMessage != null) {
-                                    Text(
-                                        text = gpsStatusMessage!!,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (gpsStatusError) Color(0xFFD97706) else colors.doneAccent,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-
-                                // Instant City / District Search Bar
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.Search,
-                                            contentDescription = null,
-                                            tint = colors.primaryAccent
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { searchQuery = "" }) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Close,
-                                                    contentDescription = "Clear search",
-                                                    tint = colors.mutedText
-                                                )
-                                            }
-                                        }
-                                    },
-                                    placeholder = {
-                                        Text(
-                                            text = when (currentLanguage) {
-                                                AppLanguage.BANGLA -> "জেলা বা শহর খুঁজুন (ঢাকা, সিলেট, বগুড়া...)"
-                                                AppLanguage.URDU -> "شہر تلاش کریں (ڈھاکہ، کراچی، کولکاتا...)"
-                                                AppLanguage.ENGLISH -> "Search city or district (Dhaka, Sylhet...)"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = colors.primaryAccent,
-                                        unfocusedBorderColor = colors.glassBorder,
-                                        focusedContainerColor = colors.glassSurface,
-                                        unfocusedContainerColor = colors.glassSurface
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("onboard_city_search_input")
-                                )
-
-                                // Region Filter Chips
-                                val regions = listOf(
-                                    "ALL" to when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "সব"
-                                        AppLanguage.URDU -> "سب"
-                                        AppLanguage.ENGLISH -> "All"
-                                    },
-                                    "BD" to when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "বাংলাদেশ"
-                                        AppLanguage.URDU -> "بنگلہ دیش"
-                                        AppLanguage.ENGLISH -> "Bangladesh"
-                                    },
-                                    "IN" to when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "ভারত"
-                                        AppLanguage.URDU -> "بھارت"
-                                        AppLanguage.ENGLISH -> "India"
-                                    },
-                                    "PK" to when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "পাকিস্তান"
-                                        AppLanguage.URDU -> "پاکستان"
-                                        AppLanguage.ENGLISH -> "Pakistan"
-                                    },
-                                    "WORLD" to when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "হারামাইন ও বিশ্ব"
-                                        AppLanguage.URDU -> "حرمین و عالم"
-                                        AppLanguage.ENGLISH -> "Haramain & World"
+                                CascadingLocationPicker(
+                                    language = currentLanguage,
+                                    currentCityId = currentCityId,
+                                    customLat = customLat,
+                                    customLng = customLng,
+                                    customLocationName = customLocationName,
+                                    startEmptyForWizard = true,
+                                    onLocationSelected = { lat, lng, label, districtId ->
+                                        PrayerTimeCalculator.PRESET_CITIES
+                                            .firstOrNull { it.id == districtId }
+                                            ?.let { onSelectCity(it) }
+                                        onUpdateGpsLocation(lat, lng, label)
                                     }
                                 )
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    items(regions, key = { it.first }) { (code, label) ->
-                                        val isSel = selectedRegion == code
-                                        Surface(
-                                            onClick = { selectedRegion = code },
-                                            shape = CircleShape,
-                                            color = if (isSel) colors.primaryAccent else colors.glassSurface,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isSel) colors.primaryAccent else colors.glassBorder
-                                            ),
-                                            modifier = Modifier.testTag("onboard_region_chip_$code")
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (isSel) Color.White else colors.titleText,
-                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Scrollable City Selector List
-                                if (filteredCities.isEmpty()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = colors.glassSurface,
-                                        border = BorderStroke(1.dp, colors.glassBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "কোনো শহর পাওয়া যায়নি"
-                                                    AppLanguage.URDU -> "کوئی شہر نہیں ملا"
-                                                    AppLanguage.ENGLISH -> "No matching city found"
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.mutedText
-                                            )
-                                            TextButton(onClick = {
-                                                searchQuery = ""
-                                                selectedRegion = "ALL"
-                                            }) {
-                                                Text(
-                                                    text = when (currentLanguage) {
-                                                        AppLanguage.BANGLA -> "সব শহর দেখুন"
-                                                        AppLanguage.URDU -> "تمام شہر دیکھیں"
-                                                        AppLanguage.ENGLISH -> "Show all cities"
-                                                    },
-                                                    color = colors.primaryAccent
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 160.dp, max = 215.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        items(filteredCities, key = { it.id }) { city ->
-                                            val sel = customLat == null && city.id == currentCityId
-                                            val qiblaDeg = remember(city.id) {
-                                                PrayerTimeCalculator.calculateQiblaBearing(city.latitude, city.longitude).roundToInt()
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = if (sel) colors.primaryAccent.copy(alpha = 0.16f) else colors.glassSurface,
-                                                border = BorderStroke(
-                                                    width = if (sel) 1.4.dp else 1.dp,
-                                                    color = if (sel) colors.primaryAccent else colors.glassBorder
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 50.dp)
-                                                    .clickable {
-                                                        onSelectCity(city)
-                                                        gpsStatusMessage = null
-                                                    }
-                                                    .testTag("onboard_city_${city.id}")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.LocationOn,
-                                                        contentDescription = null,
-                                                        tint = if (sel) colors.primaryAccent else colors.mutedText,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = city.displayName(currentLanguage),
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            color = if (sel) colors.primaryAccent else colors.titleText,
-                                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = city.secondaryLabel(currentLanguage),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = colors.mutedText,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = colors.primaryAccent.copy(alpha = 0.10f)
-                                                    ) {
-                                                        Text(
-                                                            text = "${formatDigits(qiblaDeg, currentLanguage)}°",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = colors.primaryAccent,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        )
-                                                    }
-                                                    if (sel) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.CheckCircle,
-                                                            contentDescription = null,
-                                                            tint = colors.primaryAccent,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
                             else -> {
@@ -1052,68 +601,4 @@ fun OnboardingOverlay(
             }
         }
     }
-}
-
-@Composable
-private fun LocationPreviewStatPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalLiquidGlassColors.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.glassSurface.copy(alpha = if (colors.isDark) 0.55f else 0.85f),
-        border = BorderStroke(1.dp, colors.glassBorder),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(12.dp)
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.mutedText,
-                    maxLines = 1
-                )
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.titleText,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@SuppressLint("MissingPermission")
-private fun readOnboardingCoarseLocation(context: Context): Pair<Double, Double>? {
-    return runCatching {
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.GPS_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
-        val best = providers
-            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
-            .maxByOrNull { it.time }
-        best?.let { it.latitude to it.longitude }
-    }.getOrNull()
 }

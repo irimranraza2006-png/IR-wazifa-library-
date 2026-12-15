@@ -49,17 +49,26 @@ jobs:
           PIN_BRANCH="signing-key-pin"
           FIREBASE_EXPECTED_SHA256="7D:3E:0F:5B:B6:89:52:75:93:E3:27:0D:DF:28:9C:FC:15:E4:B8:19:07:26:0D:23:B3:55:78:7F:B7:92:51:33"
 
-          if [ -s "debug.keystore.base64" ]; then
-            # STRICT PRIORITY #1: Always use the Firebase-registered debug.keystore.base64 committed in this repo
-            # so GitHub APKs ALWAYS match the exact SHA-1/SHA-256 registered in Firebase App Check & reCAPTCHA,
-            # even if an older DEBUG_KEYSTORE_BASE64 secret or signing-key-pin branch still exists.
+          if [ -s "app/android-debug-signing.json" ]; then
+            # STRICT PRIORITY #1: Decode the Firebase-registered debug keystore from app/android-debug-signing.json.
+            # Placed beside app/google-services.json so AI Studio GitHub Sync always pushes it cleanly.
+            python3 - <<'PY'
+          import base64, json
+          with open("app/android-debug-signing.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          raw = base64.b64decode("".join(data["keystoreBase64"].split()))
+          with open("debug.keystore", "wb") as out:
+              out.write(raw)
+          print(f"Decoded Firebase-registered debug.keystore from app/android-debug-signing.json ({len(raw)} bytes).")
+          PY
+          elif [ -s "debug.keystore.base64" ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Decoded Firebase-registered debug.keystore from repository debug.keystore.base64 (strict priority)."
+            echo "Decoded Firebase-registered debug.keystore from repository debug.keystore.base64."
           elif [ -n "$KEYSTORE_B64_SECRET" ]; then
             printf '%s' "$KEYSTORE_B64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Decoded debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
           else
-            # Fallback only when neither debug.keystore.base64 nor DEBUG_KEYSTORE_BASE64 secret exists
+            # Fallback only when no keystore source exists in the repository or secrets
             if git ls-remote --heads origin "$PIN_BRANCH" | grep -q "$PIN_BRANCH"; then
               echo "Found pinned signing key branch ($PIN_BRANCH); restoring constant keystore..."
               git fetch --depth=1 origin "$PIN_BRANCH"
@@ -109,11 +118,11 @@ jobs:
           fi
           echo "Keystore SHA-1:   ${ACTUAL_SHA1:-unknown}"
           echo "Keystore SHA-256: $ACTUAL_SHA256"
-          if [ -s "debug.keystore.base64" ] && [ "$ACTUAL_SHA256" != "$FIREBASE_EXPECTED_SHA256" ]; then
-            echo "ERROR: debug.keystore SHA-256 ($ACTUAL_SHA256) does NOT match Firebase-registered SHA-256 ($FIREBASE_EXPECTED_SHA256)! Aborting build to prevent App Check failure."
+          if [ "$ACTUAL_SHA256" != "$FIREBASE_EXPECTED_SHA256" ]; then
+            echo "ERROR: debug.keystore SHA-256 ($ACTUAL_SHA256) does NOT match Firebase-registered SHA-256 ($FIREBASE_EXPECTED_SHA256)! Aborting build so a broken APK is never published."
             exit 1
           fi
-          echo "Verified debug.keystore matches Firebase App Check SHA-256."
+          echo "Verified debug.keystore matches Firebase App Check SHA-256 ($FIREBASE_EXPECTED_SHA256)."
           echo "KEYSTORE_SHA256=$ACTUAL_SHA256" >> "$GITHUB_ENV"
 
       - name: Set up Gradle
