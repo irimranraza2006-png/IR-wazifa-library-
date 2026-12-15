@@ -33,7 +33,7 @@ class QuranRepository(private val context: Context) {
 
     companion object {
         private const val VERSION_JSON_URL =
-            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/content/version.json"
+            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/update-manifest/content/version.json"
         private const val GITHUB_LATEST_RELEASE_URL =
             "https://api.github.com/repos/irimranraza2006-png/IR-wazifa-library-/releases/latest"
         private const val FALLBACK_RELEASES_PAGE =

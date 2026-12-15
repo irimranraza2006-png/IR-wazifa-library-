@@ -270,12 +270,14 @@ jobs:
               --latest
           fi
 
-      - name: Update content/version.json for Old & New App Auto-Update Popups
+      - name: Update update-manifest Branch version.json (No Main Branch Conflicts)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir -p content
+          MANIFEST_DIR="/tmp/update-manifest-repo"
+          rm -rf "$MANIFEST_DIR"
+          mkdir -p "$MANIFEST_DIR/content"
           python3 - <<'PY'
           import json, os
           vc = int(os.environ["AUTO_VERSION_CODE"])
@@ -286,24 +288,26 @@ jobs:
               "latestVersionName": vn,
               "downloadUrl": f"https://github.com/{repo}/releases/download/v{vn}/IR-Wazifa-Library.apk",
               "releaseNotes": {
-                  "bn": f"IR Wazifa Library-এর মেগা আপডেট v{vn} প্রকাশিত হয়েছে! ৫-ট্যাব আধুনিক নেভিগেশন, এআই ভিশন ও ভয়েস উত্তর, কুরআন অডিও তিলাওয়াত ও হিফজ রিপিট, খতম প্ল্যানার, জুমআ স্পেশাল ড্যাশবোর্ড, অনুভূতি অনুযায়ী দোয়া, চিল্লা ট্র্যাকার, সকাল-সন্ধ্যার আযকার, ৯৯ নাম, কাযা-যাকাত-মিরাস ক্যালকুলেটর, ভলিউম বাটন তাসবীহ, পিডিএফ রুটিন ও মুরব্বী মোড পেতে এখনই আপডেট করুন।",
-                  "ur": f"IR Wazifa Library کا میگا اپ ڈیٹ v{vn} دستیاب ہے! ۵-ٹیب نیویگیشن، AI وژن اور وائس جواب، قرآن تلاوت آڈیو و حفظ ریپیٹ، ختم پلانر، جمعہ اسپیشل ڈیش بورڈ، جذبات کے مطابق دعائیں، چلہ ٹریکر، صبح و شام اذکار، ۹۹ نام، قضا/زکوٰۃ/وراثت کیلکولیٹر، والیوم بٹن تسبیح، PDF روٹین اور بزرگ موڈ کے لیے ابھی اپ ڈیٹ کریں۔",
-                  "en": f"IR Wazifa Library v{vn} Mega Update is now available with 5-tab navigation, AI Vision & voice replies, Quran audio & Hifz repeat, Khatam planner, Jummah dashboard, mood duas, Chilla tracker, Adhkar, 99 Names, Qaza/Zakat/Miras calculators, volume Tasbih, PDF routine export & Elder Mode."
+                  "bn": f"IR Wazifa Library-এর নতুন আপডেট v{vn} প্রকাশিত হয়েছে! ৫-ধাপের ড্রপডাউন লোকেশন (দেশ → বিভাগ → জেলা → থানা → এলাকা), স্থায়ী অনলাইন এআই, কুরআন অডিও ও হিফজ রিপিট, খতম প্ল্যানার, জুমআ ড্যাশবোর্ড ও মুরব্বী মোড পেতে এখনই আপডেট করুন।",
+                  "ur": f"IR Wazifa Library کا نیا اپ ڈیٹ v{vn} دستیاب ہے! ۵-مرحلوں والا لوکیشن ڈراپ ڈاؤن، مستحکم آن لائن AI، قرآن آڈیو و حفظ، ختم پلانر اور بزرگ موڈ کے لیے ابھی اپ ڈیٹ کریں۔",
+                  "en": f"IR Wazifa Library v{vn} is now available with 5-level cascading dropdown location picker, fixed Online AI, Quran audio & Hifz repeat, Khatam planner, Jummah dashboard & Elder Mode."
               }
           }
-          with open("content/version.json", "w", encoding="utf-8") as f:
+          with open("/tmp/update-manifest-repo/content/version.json", "w", encoding="utf-8") as f:
               json.dump(payload, f, ensure_ascii=False, indent=2)
               f.write("\n")
           PY
 
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add content/version.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Update content/version.json to v${AUTO_VERSION_NAME} [skip ci]"
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-            echo "Updated content/version.json on ${GITHUB_REF_NAME} to v${AUTO_VERSION_NAME} (versionCode=${AUTO_VERSION_CODE})."
-          else
-            echo "content/version.json already up to date."
-          fi
+          PUSH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          (
+            cd "$MANIFEST_DIR"
+            git init -b update-manifest
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git remote add origin "$PUSH_URL"
+            git add content/version.json
+            git commit -m "Update manifest to v${AUTO_VERSION_NAME} (versionCode=${AUTO_VERSION_CODE})"
+            git push --force origin update-manifest
+          )
+          rm -rf "$MANIFEST_DIR"
+          echo "Published update-manifest/content/version.json for v${AUTO_VERSION_NAME} without touching main branch."
