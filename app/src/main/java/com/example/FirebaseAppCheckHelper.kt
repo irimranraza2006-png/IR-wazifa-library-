@@ -51,6 +51,10 @@ object AppCheckDiagnostics {
     var configuredSiteKeyPrefix: String? = null
         internal set
 
+    @Volatile
+    var firstTokenOutcome: String? = null
+        internal set
+
     /**
      * Reads this APK's own signing certificate SHA-256 locally (zero network calls) so
      * App Check failures immediately reveal whether a GitHub Actions signing key mismatch occurred.
@@ -74,7 +78,49 @@ object AppCheckDiagnostics {
         }.getOrNull()
     }
 
+    suspend fun preflightAppCheckStatus(): String {
+        firstTokenOutcome?.let { existing ->
+            if (!existing.contains("Too many attempts", ignoreCase = true)) {
+                return existing
+            }
+        }
+        val outcome = withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine { cont ->
+                runCatching {
+                    FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                        .addOnSuccessListener { result ->
+                            if (cont.isActive) {
+                                cont.resume("tok=OK(${result.token.length})")
+                            }
+                        }
+                        .addOnFailureListener { ex ->
+                            if (cont.isActive) {
+                                val msg = (ex.cause?.localizedMessage ?: ex.localizedMessage ?: ex.javaClass.simpleName)
+                                    .replace("\n", " ")
+                                    .take(180)
+                                cont.resume("firstErr=$msg")
+                            }
+                        }
+                }.onFailure { ex ->
+                    if (cont.isActive) {
+                        val msg = (ex.cause?.localizedMessage ?: ex.localizedMessage ?: ex.javaClass.simpleName)
+                            .replace("\n", " ")
+                            .take(180)
+                        cont.resume("firstEx=$msg")
+                    }
+                }
+            }
+        } ?: "firstErr=timeout"
+        firstTokenOutcome = outcome
+        return outcome
+    }
+
     suspend fun probeAppCheckTokenStatus(): String {
+        firstTokenOutcome?.let { first ->
+            if (!first.startsWith("tok=OK") && !first.contains("Too many attempts", ignoreCase = true)) {
+                return first
+            }
+        }
         return withTimeoutOrNull(6_000L) {
             suspendCancellableCoroutine { cont ->
                 runCatching {
@@ -86,13 +132,17 @@ object AppCheckDiagnostics {
                         }
                         .addOnFailureListener { ex ->
                             if (cont.isActive) {
-                                val msg = ex.localizedMessage?.take(90) ?: ex.javaClass.simpleName
+                                val msg = (ex.cause?.localizedMessage ?: ex.localizedMessage ?: ex.javaClass.simpleName)
+                                    .replace("\n", " ")
+                                    .take(160)
                                 cont.resume("tokErr=$msg")
                             }
                         }
                 }.onFailure { ex ->
                     if (cont.isActive) {
-                        val msg = ex.localizedMessage?.take(90) ?: ex.javaClass.simpleName
+                        val msg = (ex.cause?.localizedMessage ?: ex.localizedMessage ?: ex.javaClass.simpleName)
+                            .replace("\n", " ")
+                            .take(160)
                         cont.resume("tokEx=$msg")
                     }
                 }

@@ -148,6 +148,7 @@ class RuhaniAiChatService(private val context: Context) {
         val historyContents = buildFirebaseHistory(conversationHistory)
         val systemInstruction = buildSystemInstruction(catalog, appLanguage)
 
+        AppCheckDiagnostics.preflightAppCheckStatus()
         val primaryModel = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
         return try {
             try {
@@ -269,6 +270,7 @@ class RuhaniAiChatService(private val context: Context) {
             return update
         }
 
+        AppCheckDiagnostics.preflightAppCheckStatus()
         val primary = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
         return try {
             try {
