@@ -929,7 +929,8 @@ class RuhaniAiChatService(private val context: Context) {
         )
 
         private val MUHARRAM_HISTORY_CUES = setOf(
-            "মুহাররম", "মহররম", "কারবালা", "হোসাইন", "হুসাইন", "আশুরা", "সাদাত", "মাহনামা", "ইয়াযীদ", "হাসনাইন", "muharram", "karbala", "ashura"
+            "মুহাররম", "মহররম", "কারবালা", "হোসাইন", "হুসাইন", "আশুরা", "সাদাত", "মাহনামা", "ইয়াযীদ", "হাসনাইন",
+            "সফর", "আহমদ রযা", "আলা হযরত", "সদরুল আফাযিল", "বেরেলী", "muharram", "karbala", "ashura", "safar"
         )
 
         private val SALAM_OPENERS = listOf(

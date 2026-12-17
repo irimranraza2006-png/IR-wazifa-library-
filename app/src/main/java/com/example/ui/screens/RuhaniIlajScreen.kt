@@ -1212,10 +1212,13 @@ fun RuhaniIlajScreen(
                                         .testTag("ruhani_bookshelf_filter_input")
                                 )
 
-                                val monthlyCount = remember(catalog.collections) {
+                                val muharramCount = remember(catalog.collections) {
                                     catalog.collections.count { it.id.startsWith("muharram_") }
                                 }
-                                val coreCount = (catalog.collections.size - monthlyCount).coerceAtLeast(0)
+                                val safarCount = remember(catalog.collections) {
+                                    catalog.collections.count { it.id.startsWith("safar_") }
+                                }
+                                val coreCount = (catalog.collections.size - muharramCount - safarCount).coerceAtLeast(0)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1224,8 +1227,9 @@ fun RuhaniIlajScreen(
                                 ) {
                                     listOf(
                                         Triple(0, if (lang == AppLanguage.ENGLISH) "All (${catalog.collections.size})" else "সব কিতাব (${formatDigits(catalog.collections.size, lang)})", colors.primaryAccent),
-                                        Triple(1, if (lang == AppLanguage.ENGLISH) "Wazaif & Books ($coreCount)" else "রূহানী ও দোয়া ($coreCount)".let { if (lang == AppLanguage.BANGLA) "রূহানী ও দোয়া (${formatDigits(coreCount, lang)})" else it }, colors.doneAccent),
-                                        Triple(2, if (lang == AppLanguage.ENGLISH) "Muharram ($monthlyCount)" else "মাসিক: মুহাররম (${formatDigits(monthlyCount, lang)})", colors.secondaryAccent)
+                                        Triple(1, if (lang == AppLanguage.ENGLISH) "Wazaif & Books ($coreCount)" else "রূহানী ও দোয়া (${formatDigits(coreCount, lang)})", colors.doneAccent),
+                                        Triple(2, if (lang == AppLanguage.ENGLISH) "Muharram ($muharramCount)" else "মাসিক: মুহাররম (${formatDigits(muharramCount, lang)})", colors.secondaryAccent),
+                                        Triple(3, if (lang == AppLanguage.ENGLISH) "Safar ($safarCount)" else "মাসিক: সফর (${formatDigits(safarCount, lang)})", MaterialTheme.colorScheme.tertiary)
                                     ).forEach { (idx, label, tabAccent) ->
                                         val selected = shelfTab == idx
                                         Surface(
@@ -1255,8 +1259,9 @@ fun RuhaniIlajScreen(
                         // Dedicated Individual Book Cards — Every Book Strictly Isolated!
                         val visibleCollections = catalog.collections.filter { col ->
                             val matchesShelf = when (shelfTab) {
-                                1 -> !col.id.startsWith("muharram_")
+                                1 -> !col.id.startsWith("muharram_") && !col.id.startsWith("safar_")
                                 2 -> col.id.startsWith("muharram_")
+                                3 -> col.id.startsWith("safar_")
                                 else -> true
                             }
                             val q = shelfQuery.trim()
