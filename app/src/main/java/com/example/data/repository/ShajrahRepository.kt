@@ -72,6 +72,7 @@ class ShajrahRepository(
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
 
     suspend fun loadBuiltInProfiles() = withContext(Dispatchers.IO) {
+        com.example.util.HijriDateHelper.ensureLoaded(context)
         if (builtInProfilesFlow.value.isNotEmpty()) return@withContext
         val fileNames = listOf(
             "fajr.json",

@@ -606,11 +606,11 @@ fun formatSurahLabelWithoutTransliteration(
             else "$surahPrefix ${chapter.urduName}"
         }
         AppLanguage.BANGLA -> {
-            val meaning = chapter.meaningBn.trim()
-            if (meaning.isNotBlank() && meaning != chapter.banglaName) {
-                "$surahPrefix $formattedNumber • $meaning"
-            } else {
-                "$surahPrefix $formattedNumber"
+            val bn = chapter.banglaName.trim()
+            when {
+                bn.startsWith("সূরা") -> bn
+                bn.isNotBlank() -> "$surahPrefix $bn"
+                else -> "$surahPrefix $formattedNumber"
             }
         }
         AppLanguage.ENGLISH -> {

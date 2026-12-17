@@ -88,7 +88,12 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             val cityId = prefs.getString(KEY_CITY_ID, "dhaka") ?: "dhaka"
 
             val now = Calendar.getInstance()
-            val hijri = HijriDateHelper.fromGregorian(now).formatted(AppLanguage.BANGLA)
+            val bdStatus = HijriDateHelper.ensureLoaded(context)
+            val isBd = HijriDateHelper.isBangladeshLocation(cityId, null, null)
+            val hijri = HijriDateHelper.fromGregorian(
+                calendar = now,
+                dayOffset = if (isBd) bdStatus.dayOffset else 0
+            ).formatted(AppLanguage.BANGLA)
             val city = PrayerTimeCalculator.cityById(cityId)
             val times = PrayerTimeCalculator.calculate(city.latitude, city.longitude, now)
             val next = times.nextWaqtInfo(now)

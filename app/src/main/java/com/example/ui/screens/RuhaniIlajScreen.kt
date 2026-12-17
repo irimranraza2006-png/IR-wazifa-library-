@@ -62,10 +62,8 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -81,13 +79,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,6 +104,7 @@ import com.example.data.model.ProfileData
 import com.example.data.model.QuranReference
 import com.example.data.model.QuranReferenceExtractor
 import com.example.data.model.RuhaniAiChatUiState
+import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniCategory
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajCatalog
@@ -124,7 +121,6 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
-import com.example.util.ArabicAudioPlayer
 
 private fun quickChipsForBook(collectionId: String?): List<String> = when (collectionId) {
     "namaz_ahkam" -> listOf(
@@ -172,6 +168,7 @@ fun RuhaniIlajScreen(
     onStopAiGeneration: () -> Unit = {},
     onRetryAiMessage: () -> Unit = {},
     onClearAiChat: () -> Unit = {},
+    onSelectAiResponseStyle: (RuhaniAiResponseStyle) -> Unit = {},
     onSyncOnline: () -> Unit,
     onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int) -> Unit,
     onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>) -> Unit,
@@ -190,11 +187,6 @@ fun RuhaniIlajScreen(
     val lang = settings.language
     val context = LocalContext.current
 
-    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) {
-        onDispose { ArabicAudioPlayer.stop() }
-    }
-
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
     var showSavedOnlyView by remember { mutableStateOf(false) }
     var bookBookmarksOnly by remember { mutableStateOf(false) }
@@ -203,6 +195,8 @@ fun RuhaniIlajScreen(
     // When launched with an explicit search query from global Search screen, allow viewing that query directly
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
+    var shelfQuery by remember { mutableStateOf("") }
+    var shelfTab by remember { mutableStateOf(0) } // 0 = All, 1 = General Wazaif & Books, 2 = Monthly / Muharram
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
 
@@ -569,6 +563,7 @@ fun RuhaniIlajScreen(
                         onSendImageMessage = onSendAiImageMessage,
                         onStopGenerating = onStopAiGeneration,
                         onRetryLast = onRetryAiMessage,
+                        onSelectResponseStyle = onSelectAiResponseStyle,
                         onAddToWaqt = { item -> sheetItems = listOf(item) },
                         onOpenCounter = onOpenQuickCounter,
                         onOpenQuranReference = onOpenQuranReference,
@@ -814,7 +809,6 @@ fun RuhaniIlajScreen(
                                 assignedWaqtCount = assignedCount,
                                 isBookmarked = item.id in ruhaniBookmarks,
                                 personalNote = ruhaniNotes[item.id].orEmpty(),
-                                isPlayingAudio = playingAudioId == item.id,
                                 multiSelectMode = multiSelectMode,
                                 isSelectedInBatch = isSelectedInBatch,
                                 onToggleBatchSelect = {
@@ -827,16 +821,6 @@ fun RuhaniIlajScreen(
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
                                 onStartChilla = { onStartChillaFromItem(item) },
-                                onToggleAudio = {
-                                    ArabicAudioPlayer.toggleSpeak(
-                                        context = context,
-                                        id = item.id,
-                                        arabicText = item.arabic,
-                                        fallbackText = "${item.title}. ${item.body}",
-                                        appLanguage = lang,
-                                        onError = onShowMessage
-                                    )
-                                },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -880,7 +864,6 @@ fun RuhaniIlajScreen(
                                 assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
                                 isBookmarked = item.id in ruhaniBookmarks,
                                 personalNote = ruhaniNotes[item.id].orEmpty(),
-                                isPlayingAudio = playingAudioId == item.id,
                                 multiSelectMode = false,
                                 isSelectedInBatch = false,
                                 onToggleBatchSelect = {},
@@ -890,16 +873,6 @@ fun RuhaniIlajScreen(
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
                                 onStartChilla = { onStartChillaFromItem(item) },
-                                onToggleAudio = {
-                                    ArabicAudioPlayer.toggleSpeak(
-                                        context = context,
-                                        id = item.id,
-                                        arabicText = item.arabic,
-                                        fallbackText = "${item.title}. ${item.body}",
-                                        appLanguage = lang,
-                                        onError = onShowMessage
-                                    )
-                                },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -979,7 +952,6 @@ fun RuhaniIlajScreen(
                                 assignedWaqtCount = assignedCount,
                                 isBookmarked = item.id in ruhaniBookmarks,
                                 personalNote = ruhaniNotes[item.id].orEmpty(),
-                                isPlayingAudio = playingAudioId == item.id,
                                 multiSelectMode = multiSelectMode,
                                 isSelectedInBatch = isSelectedInBatch,
                                 onToggleBatchSelect = {
@@ -992,16 +964,6 @@ fun RuhaniIlajScreen(
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
                                 onStartChilla = { onStartChillaFromItem(item) },
-                                onToggleAudio = {
-                                    ArabicAudioPlayer.toggleSpeak(
-                                        context = context,
-                                        id = item.id,
-                                        arabicText = item.arabic,
-                                        fallbackText = "${item.title}. ${item.body}",
-                                        appLanguage = lang,
-                                        onError = onShowMessage
-                                    )
-                                },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -1187,30 +1149,131 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        // Section Header: Separate Books
+                        // Section Header: Separate Books + Shelf Search & Filter
                         item(key = "bookshelf_section_header") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 4.dp, start = 2.dp, end = 2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = strings.ruhaniBookshelfHeading,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = strings.ruhaniBookshelfHeading,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.ruhaniBookshelfSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = shelfQuery,
+                                    onValueChange = { shelfQuery = it },
+                                    placeholder = {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "কিতাবের নাম খুঁজুন (${formatDigits(catalog.collections.size, lang)}টি বই)..."
+                                                AppLanguage.URDU -> "کتاب تلاش کریں (${formatDigits(catalog.collections.size, lang)} کتب)..."
+                                                AppLanguage.ENGLISH -> "Filter books by title (${catalog.collections.size})..."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.Search, contentDescription = null, tint = colors.primaryAccent)
+                                    },
+                                    trailingIcon = {
+                                        if (shelfQuery.isNotEmpty()) {
+                                            IconButton(onClick = { shelfQuery = "" }) {
+                                                Icon(Icons.Filled.Clear, contentDescription = strings.clearSearchDesc, tint = colors.mutedText)
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = colors.primaryAccent,
+                                        unfocusedBorderColor = colors.glassBorder,
+                                        focusedContainerColor = colors.glassSurfaceStrong,
+                                        unfocusedContainerColor = colors.glassSurface,
+                                        focusedTextColor = colors.titleText,
+                                        unfocusedTextColor = colors.titleText
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ruhani_bookshelf_filter_input")
                                 )
-                                Text(
-                                    text = strings.ruhaniBookshelfSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.mutedText
-                                )
+
+                                val monthlyCount = remember(catalog.collections) {
+                                    catalog.collections.count { it.id.startsWith("muharram_") }
+                                }
+                                val coreCount = (catalog.collections.size - monthlyCount).coerceAtLeast(0)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        Triple(0, if (lang == AppLanguage.ENGLISH) "All (${catalog.collections.size})" else "সব কিতাব (${formatDigits(catalog.collections.size, lang)})", colors.primaryAccent),
+                                        Triple(1, if (lang == AppLanguage.ENGLISH) "Wazaif & Books ($coreCount)" else "রূহানী ও দোয়া ($coreCount)".let { if (lang == AppLanguage.BANGLA) "রূহানী ও দোয়া (${formatDigits(coreCount, lang)})" else it }, colors.doneAccent),
+                                        Triple(2, if (lang == AppLanguage.ENGLISH) "Muharram ($monthlyCount)" else "মাসিক: মুহাররম (${formatDigits(monthlyCount, lang)})", colors.secondaryAccent)
+                                    ).forEach { (idx, label, tabAccent) ->
+                                        val selected = shelfTab == idx
+                                        Surface(
+                                            onClick = { shelfTab = idx },
+                                            shape = CircleShape,
+                                            color = if (selected) tabAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else colors.glassSurface,
+                                            border = BorderStroke(1.dp, if (selected) tabAccent else colors.glassBorder),
+                                            modifier = Modifier.heightIn(min = 40.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) tabAccent else colors.mutedText,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
                         // Dedicated Individual Book Cards — Every Book Strictly Isolated!
-                        itemsIndexed(catalog.collections, key = { _, col -> col.id }) { index, col ->
+                        val visibleCollections = catalog.collections.filter { col ->
+                            val matchesShelf = when (shelfTab) {
+                                1 -> !col.id.startsWith("muharram_")
+                                2 -> col.id.startsWith("muharram_")
+                                else -> true
+                            }
+                            val q = shelfQuery.trim()
+                            val matchesQuery = q.isEmpty() ||
+                                col.title.contains(q, ignoreCase = true) ||
+                                col.subtitle.contains(q, ignoreCase = true) ||
+                                col.id.contains(q, ignoreCase = true)
+                            matchesShelf && matchesQuery
+                        }
+
+                        if (visibleCollections.isEmpty()) {
+                            item(key = "bookshelf_empty_filter") {
+                                EmptyRuhaniSearchCard(strings.noResultsFound)
+                            }
+                        }
+
+                        itemsIndexed(visibleCollections, key = { _, col -> col.id }) { index, col ->
                             val actualCount = itemCountByBook[col.id] ?: col.count
                             val accent = when (index % 3) {
                                 0 -> colors.primaryAccent
@@ -1590,7 +1653,6 @@ private fun RuhaniIlajCard(
     assignedWaqtCount: Int,
     isBookmarked: Boolean = false,
     personalNote: String = "",
-    isPlayingAudio: Boolean = false,
     multiSelectMode: Boolean,
     isSelectedInBatch: Boolean,
     onToggleBatchSelect: () -> Unit,
@@ -1600,7 +1662,6 @@ private fun RuhaniIlajCard(
     onToggleBookmark: () -> Unit = {},
     onOpenNoteEditor: () -> Unit = {},
     onStartChilla: () -> Unit = {},
-    onToggleAudio: () -> Unit = {},
     onCopy: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -1896,7 +1957,7 @@ private fun RuhaniIlajCard(
                         IconButton(
                             onClick = onStartChilla,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("ruhani_chilla_${item.id}")
                         ) {
                             Icon(
@@ -1904,19 +1965,6 @@ private fun RuhaniIlajCard(
                                 contentDescription = "Start 40-Day Chilla",
                                 tint = colors.mutedText,
                                 modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onToggleAudio,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("ruhani_audio_${item.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (isPlayingAudio) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                                contentDescription = "Listen",
-                                tint = if (isPlayingAudio) colors.primaryAccent else colors.mutedText,
-                                modifier = Modifier.size(20.dp)
                             )
                         }
                         IconButton(

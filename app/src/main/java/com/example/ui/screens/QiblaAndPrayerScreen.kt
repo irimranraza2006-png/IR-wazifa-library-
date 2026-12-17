@@ -21,6 +21,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,13 +77,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -91,7 +96,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -146,7 +154,7 @@ fun QiblaAndPrayerScreen(
     }
 
     val now = remember { Calendar.getInstance() }
-    val hijri = remember(now) { HijriDateHelper.fromGregorian(now) }
+    val hijri = remember(now, settings) { HijriDateHelper.fromSettings(settings, now) }
     val prayerTimes = remember(activeLat, activeLng, now) {
         PrayerTimeCalculator.calculate(activeLat, activeLng, now)
     }
@@ -158,6 +166,8 @@ fun QiblaAndPrayerScreen(
     // Hardware compass sensor state
     var azimuthDegrees by remember { mutableFloatStateOf(0f) }
     var sensorAvailable by remember { mutableStateOf(true) }
+    var sensorAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
+    var showCalibrationHelp by remember { mutableStateOf(false) }
     var wasAligned by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
@@ -208,7 +218,11 @@ fun QiblaAndPrayerScreen(
                     }
                 }
 
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+                        sensorAccuracy = accuracy
+                    }
+                }
             }
 
             if (rotationSensor != null) {
@@ -225,10 +239,16 @@ fun QiblaAndPrayerScreen(
     }
 
     val qiblaBearing = prayerTimes.qiblaDegrees.toFloat()
-    val angleDelta = remember(azimuthDegrees, qiblaBearing) {
-        val raw = ((qiblaBearing - azimuthDegrees + 540f) % 360f) - 180f
-        abs(raw)
+    val distanceToKaabaKm = remember(activeLat, activeLng) {
+        PrayerTimeCalculator.calculateDistanceToKaabaKm(activeLat, activeLng).roundToInt()
     }
+    val qiblaCardinal = remember(qiblaBearing, lang) {
+        PrayerTimeCalculator.bearingCardinalLabel(qiblaBearing.toDouble(), lang)
+    }
+    val signedDelta = remember(azimuthDegrees, qiblaBearing) {
+        ((qiblaBearing - azimuthDegrees + 540f) % 360f) - 180f
+    }
+    val angleDelta = abs(signedDelta)
     val isAligned = sensorAvailable && angleDelta <= 4f
 
     LaunchedEffect(isAligned) {
@@ -699,7 +719,7 @@ fun QiblaAndPrayerScreen(
                 }
             }
 
-            // Live Qibla Compass Card
+            // Upgraded Precision Kaaba & Qibla Compass Card
             item(key = "qibla_compass_card") {
                 val dialRotation by animateFloatAsState(
                     targetValue = -azimuthDegrees,
@@ -711,19 +731,56 @@ fun QiblaAndPrayerScreen(
                     animationSpec = spring(stiffness = 180f, dampingRatio = 0.85f),
                     label = "qibla_needle_rot"
                 )
+                val textMeasurer = rememberTextMeasurer()
+                val kaabaGold = Color(0xFFF5C451)
+                val emeraldAlign = Color(0xFF10B981)
+                val cyanSky = Color(0xFF38BDF8)
+                val cardShape = RoundedCornerShape(26.dp)
+                val needsCalibration = sensorAvailable && (
+                    sensorAccuracy == SensorManager.SENSOR_STATUS_UNRELIABLE ||
+                        sensorAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW
+                    )
 
-                LiquidGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 22.dp,
-                    strongSurface = true,
-                    borderColor = if (isAligned) colors.doneAccent else colors.secondaryAccent.copy(alpha = 0.35f),
-                    contentPadding = PaddingValues(16.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = if (colors.isDark) 10.dp else 6.dp,
+                            shape = cardShape,
+                            ambientColor = (if (isAligned) emeraldAlign else cyanSky).copy(alpha = 0.28f),
+                            spotColor = (if (isAligned) emeraldAlign else cyanSky).copy(alpha = 0.34f)
+                        )
+                        .clip(cardShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF071930),
+                                    Color(0xFF0C2A4D),
+                                    Color(0xFF09223E)
+                                )
+                            )
+                        )
+                        .border(
+                            width = if (isAligned) 2.dp else 1.2.dp,
+                            brush = Brush.linearGradient(
+                                colors = if (isAligned) {
+                                    listOf(emeraldAlign, kaabaGold, emeraldAlign)
+                                } else {
+                                    listOf(cyanSky.copy(alpha = 0.55f), kaabaGold.copy(alpha = 0.45f), cyanSky.copy(alpha = 0.30f))
+                                }
+                            ),
+                            shape = cardShape
+                        )
+                        .testTag("qibla_compass_card")
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        // Compass Header Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -731,58 +788,97 @@ fun QiblaAndPrayerScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Explore,
-                                    contentDescription = null,
-                                    tint = if (isAligned) colors.doneAccent else colors.secondaryAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "কিবলা কম্পাস (কাবা শরীফ)"
-                                        AppLanguage.URDU -> "قبلہ کمپاس (کعبہ شریف)"
-                                        AppLanguage.ENGLISH -> "Qibla Compass (Kaaba)"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background((if (isAligned) emeraldAlign else kaabaGold).copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Explore,
+                                        contentDescription = null,
+                                        tint = if (isAligned) emeraldAlign else kaabaGold,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "কাবা শরীফ কিবলা কম্পাস"
+                                            AppLanguage.URDU -> "کعبہ شریف قبلہ کمپاس"
+                                            AppLanguage.ENGLISH -> "Kaaba Qibla Compass"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "পবিত্র মক্কা থেকে দূরত্ব ~${formatDigits(distanceToKaabaKm, lang)} কিমি"
+                                            AppLanguage.URDU -> "مکہ مکرمہ سے فاصلہ ~${formatDigits(distanceToKaabaKm, lang)} کلومیٹر"
+                                            AppLanguage.ENGLISH -> "~$distanceToKaabaKm km to Makkah"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFBAE6FD)
+                                    )
+                                }
                             }
                             Surface(
                                 shape = CircleShape,
-                                color = (if (isAligned) colors.doneAccent else colors.primaryAccent).copy(alpha = 0.14f)
+                                color = (if (isAligned) emeraldAlign else kaabaGold).copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, (if (isAligned) emeraldAlign else kaabaGold).copy(alpha = 0.55f))
                             ) {
                                 Text(
                                     text = "${formatDigits(qiblaBearing.roundToInt(), lang)}°",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isAligned) colors.doneAccent else colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isAligned) Color(0xFFA7F3D0) else kaabaGold,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                                 )
                             }
                         }
 
-                        // Compass Dial Canvas
+                        // Multi-Layer Architectural Kaaba Compass Canvas
                         Box(
-                            modifier = Modifier.size(220.dp),
+                            modifier = Modifier.size(268.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            val ringColor = if (isAligned) colors.doneAccent else colors.primaryAccent
-                            val tickColor = colors.mutedText.copy(alpha = 0.45f)
-                            val northColor = Color(0xFFD9383A)
-                            val kaabaGold = Color(0xFFD4A237)
+                            val ringAccent = if (isAligned) emeraldAlign else cyanSky
+                            val northLabel = when (lang) {
+                                AppLanguage.BANGLA -> "উ"
+                                AppLanguage.URDU -> "ش"
+                                AppLanguage.ENGLISH -> "N"
+                            }
+                            val eastLabel = when (lang) {
+                                AppLanguage.BANGLA -> "পূ"
+                                AppLanguage.URDU -> "م"
+                                AppLanguage.ENGLISH -> "E"
+                            }
+                            val southLabel = when (lang) {
+                                AppLanguage.BANGLA -> "দ"
+                                AppLanguage.URDU -> "ج"
+                                AppLanguage.ENGLISH -> "S"
+                            }
+                            val westLabel = when (lang) {
+                                AppLanguage.BANGLA -> "প"
+                                AppLanguage.URDU -> "غ"
+                                AppLanguage.ENGLISH -> "W"
+                            }
 
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val r = size.minDimension / 2f
                                 val c = Offset(size.width / 2f, size.height / 2f)
 
-                                // Soft radial glow
+                                // Outer cosmic radial glow
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            ringColor.copy(alpha = if (isAligned) 0.22f else 0.10f),
+                                            ringAccent.copy(alpha = if (isAligned) 0.30f else 0.14f),
+                                            kaabaGold.copy(alpha = if (isAligned) 0.10f else 0.04f),
                                             Color.Transparent
                                         ),
                                         center = c,
@@ -792,21 +888,46 @@ fun QiblaAndPrayerScreen(
                                     center = c
                                 )
 
-                                // Outer compass ring
+                                // Outer bezel ring & subtle inner star geometry
                                 drawCircle(
-                                    color = ringColor.copy(alpha = if (isAligned) 0.85f else 0.35f),
+                                    color = ringAccent.copy(alpha = if (isAligned) 0.90f else 0.40f),
                                     radius = r - 6.dp.toPx(),
                                     center = c,
-                                    style = Stroke(width = if (isAligned) 3.5.dp.toPx() else 2.dp.toPx())
+                                    style = Stroke(width = if (isAligned) 3.dp.toPx() else 2.dp.toPx())
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    radius = r - 38.dp.toPx(),
+                                    center = c,
+                                    style = Stroke(width = 1.dp.toPx())
                                 )
 
-                                // Rotating degree ticks
-                                rotate(degrees = if (sensorAvailable) dialRotation else 0f, pivot = c) {
-                                    for (deg in 0 until 360 step 15) {
+                                // Fixed 12-o'clock top alignment lubber marker
+                                val lubberPath = Path().apply {
+                                    moveTo(c.x, c.y - r + 2.dp.toPx())
+                                    lineTo(c.x - 7.dp.toPx(), c.y - r + 14.dp.toPx())
+                                    lineTo(c.x + 7.dp.toPx(), c.y - r + 14.dp.toPx())
+                                    close()
+                                }
+                                drawPath(
+                                    path = lubberPath,
+                                    color = if (isAligned) emeraldAlign else kaabaGold
+                                )
+
+                                // Rotating Compass Rose (ticks + N/E/S/W)
+                                val activeDialRot = if (sensorAvailable) dialRotation else 0f
+                                rotate(degrees = activeDialRot, pivot = c) {
+                                    for (deg in 0 until 360 step 5) {
                                         val isCardinal = deg % 90 == 0
+                                        val isMajor = deg % 30 == 0
                                         val rad = deg * PI / 180.0
-                                        val outerR = r - 12.dp.toPx()
-                                        val innerR = outerR - (if (isCardinal) 14.dp.toPx() else 7.dp.toPx())
+                                        val outerR = r - 14.dp.toPx()
+                                        val tickLen = when {
+                                            isCardinal -> 13.dp.toPx()
+                                            isMajor -> 9.dp.toPx()
+                                            else -> 4.5.dp.toPx()
+                                        }
+                                        val innerR = outerR - tickLen
                                         val start = Offset(
                                             c.x + (innerR * sin(rad)).toFloat(),
                                             c.y - (innerR * cos(rad)).toFloat()
@@ -816,63 +937,275 @@ fun QiblaAndPrayerScreen(
                                             c.y - (outerR * cos(rad)).toFloat()
                                         )
                                         drawLine(
-                                            color = if (deg == 0) northColor else tickColor,
+                                            color = when {
+                                                deg == 0 -> Color(0xFFEF4444)
+                                                isCardinal -> Color.White.copy(alpha = 0.85f)
+                                                isMajor -> Color.White.copy(alpha = 0.45f)
+                                                else -> Color.White.copy(alpha = 0.20f)
+                                            },
                                             start = start,
                                             end = end,
-                                            strokeWidth = if (isCardinal) 3.dp.toPx() else 1.5.dp.toPx(),
+                                            strokeWidth = if (isCardinal) 2.6.dp.toPx() else if (isMajor) 1.6.dp.toPx() else 0.9.dp.toPx(),
                                             cap = StrokeCap.Round
+                                        )
+                                    }
+
+                                    // Cardinal Letters (N, E, S, W)
+                                    val labelRadius = r - 36.dp.toPx()
+                                    val cardinals = listOf(
+                                        Triple(0.0, northLabel, Color(0xFFF87171)),
+                                        Triple(90.0, eastLabel, Color(0xFFE0F2FE)),
+                                        Triple(180.0, southLabel, Color(0xFFE0F2FE)),
+                                        Triple(270.0, westLabel, Color(0xFFE0F2FE))
+                                    )
+                                    cardinals.forEach { (deg, lbl, col) ->
+                                        val rad = deg * PI / 180.0
+                                        val tx = c.x + (labelRadius * sin(rad)).toFloat()
+                                        val ty = c.y - (labelRadius * cos(rad)).toFloat()
+                                        val measured = textMeasurer.measure(
+                                            text = lbl,
+                                            style = TextStyle(
+                                                color = col,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        )
+                                        drawText(
+                                            textLayoutResult = measured,
+                                            topLeft = Offset(
+                                                tx - measured.size.width / 2f,
+                                                ty - measured.size.height / 2f
+                                            )
                                         )
                                     }
                                 }
 
-                                // Qibla Arrow Pointer pointing toward Kaaba
-                                rotate(degrees = if (sensorAvailable) qiblaPointerRotation else qiblaBearing, pivot = c) {
-                                    val tipY = c.y - (r - 28.dp.toPx())
-                                    val arrowPath = Path().apply {
-                                        moveTo(c.x, tipY)
-                                        lineTo(c.x - 11.dp.toPx(), c.y + 8.dp.toPx())
-                                        lineTo(c.x, c.y - 4.dp.toPx())
-                                        lineTo(c.x + 11.dp.toPx(), c.y + 8.dp.toPx())
+                                // Rotating Qibla Beam + 3D Architectural Kaaba Icon
+                                val activeQiblaRot = if (sensorAvailable) qiblaPointerRotation else qiblaBearing
+                                rotate(degrees = activeQiblaRot, pivot = c) {
+                                    // Alignment beam cone from center toward Kaaba
+                                    val beamColor = if (isAligned) emeraldAlign else kaabaGold
+                                    val beamRadius = r - 48.dp.toPx()
+                                    val beamPath = Path().apply {
+                                        moveTo(c.x, c.y)
+                                        lineTo(c.x - 16.dp.toPx(), c.y - beamRadius)
+                                        lineTo(c.x + 16.dp.toPx(), c.y - beamRadius)
                                         close()
                                     }
-                                    drawPath(path = arrowPath, color = if (isAligned) colors.doneAccent else kaabaGold)
-                                    // Kaaba cube dot at tip
+                                    drawPath(
+                                        path = beamPath,
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                beamColor.copy(alpha = if (isAligned) 0.36f else 0.22f),
+                                                beamColor.copy(alpha = 0.02f)
+                                            ),
+                                            startY = c.y - beamRadius,
+                                            endY = c.y
+                                        )
+                                    )
+
+                                    // Pointer shaft
+                                    val kaabaCenterY = c.y - (r - 56.dp.toPx())
+                                    drawLine(
+                                        color = beamColor,
+                                        start = Offset(c.x, c.y - 12.dp.toPx()),
+                                        end = Offset(c.x, kaabaCenterY + 14.dp.toPx()),
+                                        strokeWidth = 3.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+
+                                    // Halo behind Kaaba Sharif cube
                                     drawCircle(
-                                        color = if (isAligned) colors.doneAccent else kaabaGold,
-                                        radius = 6.dp.toPx(),
-                                        center = Offset(c.x, tipY - 6.dp.toPx())
+                                        color = beamColor.copy(alpha = if (isAligned) 0.34f else 0.18f),
+                                        radius = 22.dp.toPx(),
+                                        center = Offset(c.x, kaabaCenterY)
+                                    )
+
+                                    // Stylized Kaaba Sharif Cube (Kiswah Black + Golden Hizam & Door)
+                                    val kSize = 26.dp.toPx()
+                                    val kLeft = c.x - kSize / 2f
+                                    val kTop = kaabaCenterY - kSize / 2f
+                                    // Subtle top roof facet for 3D depth
+                                    val roofPath = Path().apply {
+                                        moveTo(kLeft, kTop)
+                                        lineTo(kLeft + kSize * 0.18f, kTop - 4.5.dp.toPx())
+                                        lineTo(kLeft + kSize * 0.82f, kTop - 4.5.dp.toPx())
+                                        lineTo(kLeft + kSize, kTop)
+                                        close()
+                                    }
+                                    drawPath(path = roofPath, color = Color(0xFF2B2B2B))
+                                    // Main Kiswah body
+                                    drawRoundRect(
+                                        color = Color(0xFF111111),
+                                        topLeft = Offset(kLeft, kTop),
+                                        size = Size(kSize, kSize),
+                                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = beamColor,
+                                        topLeft = Offset(kLeft, kTop),
+                                        size = Size(kSize, kSize),
+                                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                                        style = Stroke(width = 1.4.dp.toPx())
+                                    )
+                                    // Golden Hizam (Kiswah calligraphy belt)
+                                    drawRect(
+                                        color = kaabaGold,
+                                        topLeft = Offset(kLeft + 1.dp.toPx(), kTop + kSize * 0.25f),
+                                        size = Size(kSize - 2.dp.toPx(), 3.8.dp.toPx())
+                                    )
+                                    // Golden Kaaba Door (Bab-ul-Kaaba)
+                                    drawRoundRect(
+                                        color = kaabaGold,
+                                        topLeft = Offset(c.x - 2.6.dp.toPx(), kTop + kSize * 0.48f),
+                                        size = Size(5.2.dp.toPx(), kSize * 0.36f),
+                                        cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
                                     )
                                 }
 
-                                // Center pivot
-                                drawCircle(color = ringColor, radius = 6.dp.toPx(), center = c)
-                                drawCircle(color = Color.White, radius = 2.5.dp.toPx(), center = c)
+                                // Center Compass Pivot
+                                drawCircle(color = Color(0xFF0A1E38), radius = 13.dp.toPx(), center = c)
+                                drawCircle(
+                                    color = if (isAligned) emeraldAlign else kaabaGold,
+                                    radius = 13.dp.toPx(),
+                                    center = c,
+                                    style = Stroke(width = 2.dp.toPx())
+                                )
+                                drawCircle(
+                                    color = if (isAligned) emeraldAlign else kaabaGold,
+                                    radius = 4.5.dp.toPx(),
+                                    center = c
+                                )
                             }
                         }
 
-                        Text(
-                            text = when {
-                                !sensorAvailable -> when (lang) {
-                                    AppLanguage.BANGLA -> "এই ডিভাইসে ম্যাগনেটিক কম্পাস সেন্সর নেই। উত্তর দিক থেকে ${formatDigits(qiblaBearing.roundToInt(), lang)}° কোণে কিবলা।"
-                                    AppLanguage.URDU -> "اس ڈیوائس میں مقناطیسی کمپاس سینسر نہیں ہے۔ شمال سے ${formatDigits(qiblaBearing.roundToInt(), lang)}° پر قبلہ ہے۔"
-                                    AppLanguage.ENGLISH -> "No magnetic compass sensor on this device. Qibla is ${qiblaBearing.roundToInt()}° clockwise from North."
+                        // Live Turn Direction / Alignment Banner
+                        val deltaInt = angleDelta.roundToInt()
+                        val instructionText = when {
+                            !sensorAvailable -> {
+                                val clockPos = (((qiblaBearing / 30f).roundToInt()) % 12).let { if (it == 0) 12 else it }
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "কম্পাস সেন্সর নেই • উত্তর দিক থেকে ${formatDigits(qiblaBearing.roundToInt(), lang)}° (ঘড়ির ${formatDigits(clockPos, lang)}-টার দিকে) কিবলা"
+                                    AppLanguage.URDU -> "کمپاس سینسر دستیاب نہیں • شمال سے ${formatDigits(qiblaBearing.roundToInt(), lang)}° (گھڑی کے ${formatDigits(clockPos, lang)} بجے کی سمت) قبلہ ہے"
+                                    AppLanguage.ENGLISH -> "No magnetic sensor • Qibla is ${qiblaBearing.roundToInt()}° from North (~$clockPos o'clock)"
                                 }
-                                isAligned -> when (lang) {
-                                    AppLanguage.BANGLA -> "সঠিক কিবলা মুখী হয়েছেন — আলহামদুলিল্লাহ!"
-                                    AppLanguage.URDU -> "بالکل قبلہ رخ ہیں — الحمد للہ!"
-                                    AppLanguage.ENGLISH -> "Aligned with the Qibla!"
-                                }
-                                else -> when (lang) {
-                                    AppLanguage.BANGLA -> "ফোনটি সমতল রেখে ঘোরান যতক্ষণ না তীরচিহ্নটি ঠিক উপরে সবুজ হয়ে স্থির হয়"
-                                    AppLanguage.URDU -> "فون کو سیدھا رکھ کر گھمائیں جب تک تیر اوپر سبز نہ ہو جائے"
-                                    AppLanguage.ENGLISH -> "Hold your phone flat and rotate until the golden arrow turns green at the top"
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isAligned) colors.doneAccent else colors.mutedText,
-                            fontWeight = if (isAligned) FontWeight.Bold else FontWeight.Normal,
-                            textAlign = TextAlign.Center
-                        )
+                            }
+                            isAligned -> when (lang) {
+                                AppLanguage.BANGLA -> "সঠিক কাবা শরীফ মুখী হয়েছেন — আলহামদুলিল্লাহ ✓"
+                                AppLanguage.URDU -> "بالکل کعبہ شریف کی سمت میں ہیں — الحمد للہ ✓"
+                                AppLanguage.ENGLISH -> "Aligned directly with Holy Kaaba ✓"
+                            }
+                            signedDelta > 0f -> when (lang) {
+                                AppLanguage.BANGLA -> "ডান দিকে ${formatDigits(deltaInt, lang)}° ঘোরান →"
+                                AppLanguage.URDU -> "دائیں جانب ${formatDigits(deltaInt, lang)}° گھمائیں →"
+                                AppLanguage.ENGLISH -> "Rotate Right ${deltaInt}° →"
+                            }
+                            else -> when (lang) {
+                                AppLanguage.BANGLA -> "← বাম দিকে ${formatDigits(deltaInt, lang)}° ঘোরান"
+                                AppLanguage.URDU -> "← بائیں جانب ${formatDigits(deltaInt, lang)}° گھمائیں"
+                                AppLanguage.ENGLISH -> "← Rotate Left ${deltaInt}°"
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = (if (isAligned) emeraldAlign else cyanSky).copy(alpha = if (isAligned) 0.24f else 0.14f),
+                            border = BorderStroke(1.dp, (if (isAligned) emeraldAlign else cyanSky).copy(alpha = 0.50f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = instructionText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isAligned) Color(0xFFA7F3D0) else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+
+                        // 3-Column Qibla Telemetry Pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QiblaStatTile(
+                                label = when (lang) {
+                                    AppLanguage.BANGLA -> "কিবলা দিক"
+                                    AppLanguage.URDU -> "سمتِ قبلہ"
+                                    AppLanguage.ENGLISH -> "Qibla Dir"
+                                },
+                                value = "${formatDigits(qiblaBearing.roundToInt(), lang)}° $qiblaCardinal",
+                                accent = kaabaGold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            QiblaStatTile(
+                                label = when (lang) {
+                                    AppLanguage.BANGLA -> "কাবা দূরত্ব"
+                                    AppLanguage.URDU -> "کعبہ فاصلہ"
+                                    AppLanguage.ENGLISH -> "Distance"
+                                },
+                                value = when (lang) {
+                                    AppLanguage.BANGLA -> "~${formatDigits(distanceToKaabaKm, lang)} কিমি"
+                                    AppLanguage.URDU -> "~${formatDigits(distanceToKaabaKm, lang)} کلومیٹر"
+                                    AppLanguage.ENGLISH -> "~$distanceToKaabaKm km"
+                                },
+                                accent = cyanSky,
+                                modifier = Modifier.weight(1f)
+                            )
+                            QiblaStatTile(
+                                label = when (lang) {
+                                    AppLanguage.BANGLA -> "সেন্সর মান"
+                                    AppLanguage.URDU -> "سینسر"
+                                    AppLanguage.ENGLISH -> "Accuracy"
+                                },
+                                value = when {
+                                    !sensorAvailable -> if (lang == AppLanguage.ENGLISH) "Manual" else "ম্যানুয়াল"
+                                    needsCalibration -> if (lang == AppLanguage.ENGLISH) "Calibrate ∞" else "∞ ঘোরান"
+                                    else -> if (lang == AppLanguage.ENGLISH) "High" else "উচ্চ"
+                                },
+                                accent = if (needsCalibration || !sensorAvailable) Color(0xFFF59E0B) else emeraldAlign,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Sensor Calibration Helper Toggle
+                        Surface(
+                            onClick = { showCalibrationHelp = !showCalibrationHelp },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.08f),
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> if (showCalibrationHelp) "ক্যালিব্রেশন টিপস লুকান ▲" else "কম্পাস ক্যালিব্রেশন ও সঠিক দিক নির্দেশনা ▼"
+                                    AppLanguage.URDU -> if (showCalibrationHelp) "رہنمائی چھپائیں ▲" else "کمپاس کیلیبریشن رہنمائی ▼"
+                                    AppLanguage.ENGLISH -> if (showCalibrationHelp) "Hide calibration guide ▲" else "Compass calibration & accuracy guide ▼"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFBAE6FD),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        if (showCalibrationHelp) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.09f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "• ফোনটি সমতল রাখুন এবং কভারের চুম্বক বা লোহা থেকে দূরে রাখুন।\n• দিক ঠিক না মনে হলে ফোনটি বাতাসে বড় ‘∞’ (আট) আকারে ২–৩ বার ঘোরান।\n• সূর্য বা ঘড়ির কাঁটা মিলিয়েও উত্তর-পশ্চিম কোণ যাচাই করতে পারেন।"
+                                        AppLanguage.URDU -> "• فون کو ہموار رکھیں اور مقناطیسی کور یا لوہے سے دور رکھیں۔\n• درستگی کے لیے فون کو ہوا میں '∞' شکل میں 2-3 بار گھمائیں۔"
+                                        AppLanguage.ENGLISH -> "• Hold phone flat away from magnetic cases or metal objects.\n• Wave the phone in a figure-8 (∞) motion 2–3 times to calibrate the magnetometer."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFE0F2FE),
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1234,6 +1567,43 @@ private fun MiniTimeBadge(
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.titleText,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun QiblaStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.30f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = Color(0xFFBAE6FD),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

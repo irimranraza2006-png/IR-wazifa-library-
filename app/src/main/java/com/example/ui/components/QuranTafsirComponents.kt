@@ -23,12 +23,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -156,6 +157,11 @@ private fun parseTafsirBlocks(rawText: String): List<ParsedTafsirBlock> {
 fun QuranTafsirModalSheet(
     request: TafsirSheetRequest,
     chapter: QuranChapter?,
+    onPrevAyah: (() -> Unit)? = null,
+    onNextAyah: (() -> Unit)? = null,
+    canPrevAyah: Boolean = false,
+    canNextAyah: Boolean = false,
+    onAskAiAboutAyah: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -426,6 +432,129 @@ fun QuranTafsirModalSheet(
                         )
                     }
                 }
+
+                if (onAskAiAboutAyah != null) {
+                    val askPrompt = remember(surahLabel, referenceBadge, request.arabicAyahText, settings.language) {
+                        when (settings.language) {
+                            AppLanguage.BANGLA -> "$surahLabel ($referenceBadge) আয়াতটির সহজ শিক্ষা, শানে নুযূল ও আমাদের দৈনন্দিন আমলি দিক কী?"
+                            AppLanguage.URDU -> "$surahLabel ($referenceBadge) کی آیت کا خلاصہ، شانِ نزول اور عملی پیغام بیان کریں۔"
+                            AppLanguage.ENGLISH -> "Explain the key lessons, context (Shan-e-Nuzul), and practical guidance of $surahLabel ($referenceBadge)."
+                        }
+                    }
+                    Surface(
+                        onClick = { onAskAiAboutAyah(askPrompt) },
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tafsir_ask_ai_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.BANGLA -> " এআই প্রশ্ন"
+                                    AppLanguage.URDU -> " AI سوال"
+                                    AppLanguage.ENGLISH -> " Ask AI"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (onPrevAyah != null || onNextAyah != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { if (canPrevAyah) onPrevAyah?.invoke() },
+                        enabled = canPrevAyah,
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tafsir_prev_ayah_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = if (canPrevAyah) colors.primaryAccent else colors.mutedText.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.BANGLA -> "আগের আয়াত"
+                                    AppLanguage.URDU -> "پچھلی آیت"
+                                    AppLanguage.ENGLISH -> "Prev Ayah"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canPrevAyah) colors.titleText else colors.mutedText.copy(alpha = 0.45f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { if (canNextAyah) onNextAyah?.invoke() },
+                        enabled = canNextAyah,
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tafsir_next_ayah_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.BANGLA -> "পরের আয়াত"
+                                    AppLanguage.URDU -> "اگلی آیت"
+                                    AppLanguage.ENGLISH -> "Next Ayah"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canNextAyah) colors.titleText else colors.mutedText.copy(alpha = 0.45f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (canNextAyah) colors.primaryAccent else colors.mutedText.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(
@@ -628,9 +757,35 @@ private fun TafsirParagraphItem(
                 }
             }
         } else if (bodyRemainder.isNotBlank()) {
-            val isHeadingLine = bodyRemainder.length <= 75 &&
-                (bodyRemainder.endsWith(":") || bodyRemainder.endsWith("؟") || isFirst)
-            if (isRtl) {
+            val isStructuredHeading = listOf(
+                "মূল বিষয়", "শানে নুযূল", "শানে নুযুল", "ব্যাখ্যা", "তাফসীর", "আমলি শিক্ষা", "শিক্ষা",
+                "خلاصہ", "شان نزول", "تفسیر", "Summary", "Context", "Lesson"
+            ).any { key -> bodyRemainder.startsWith(key, ignoreCase = true) }
+            val isHeadingLine = isStructuredHeading || (bodyRemainder.length <= 75 &&
+                (bodyRemainder.endsWith(":") || bodyRemainder.endsWith("؟") || isFirst))
+            if (isStructuredHeading) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = accentColor.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.30f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    IslamicRichText(
+                        text = bodyRemainder,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = bodyFont,
+                            fontSize = (fontSizeSp + 1f).sp,
+                            lineHeight = lineHeightSp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = accentColor,
+                        arabicColor = titleColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            } else if (isRtl) {
                 Text(
                     text = bodyRemainder,
                     fontFamily = bodyFont,

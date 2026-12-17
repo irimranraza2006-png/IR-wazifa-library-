@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
@@ -67,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -95,7 +99,9 @@ fun TasbihCounterSheet(
     amal: AmalItem,
     progress: AmalProgress?,
     onUpdateCount: (count: Int, target: Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    siblingAmals: List<AmalItem> = emptyList(),
+    onSwitchAmal: ((AmalItem) -> Unit)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -181,13 +187,39 @@ fun TasbihCounterSheet(
         contentColor = colors.titleText,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        val currentIdx = remember(amal.id, siblingAmals) {
+            siblingAmals.indexOfFirst { it.id == amal.id }
+        }
+        val canSwipeAmals = siblingAmals.size > 1 && currentIdx >= 0 && onSwitchAmal != null
+        val prevSibling = if (canSwipeAmals && currentIdx > 0) siblingAmals[currentIdx - 1] else null
+        val nextSibling = if (canSwipeAmals && currentIdx < siblingAmals.lastIndex) siblingAmals[currentIdx + 1] else null
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (canSwipeAmals) {
+                        Modifier.pointerInput(amal.id, siblingAmals) {
+                            var dragDelta = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragDelta = 0f },
+                                onHorizontalDrag = { _, dragAmount -> dragDelta += dragAmount },
+                                onDragEnd = {
+                                    if (dragDelta < -120f && nextSibling != null) {
+                                        onSwitchAmal?.invoke(nextSibling)
+                                    } else if (dragDelta > 120f && prevSibling != null) {
+                                        onSwitchAmal?.invoke(prevSibling)
+                                    }
+                                    dragDelta = 0f
+                                }
+                            )
+                        }
+                    } else Modifier
+                )
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Header
             Row(
@@ -222,6 +254,63 @@ fun TasbihCounterSheet(
                         contentDescription = strings.close,
                         tint = colors.mutedText
                     )
+                }
+            }
+
+            if (canSwipeAmals) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { prevSibling?.let { onSwitchAmal?.invoke(it) } },
+                            enabled = prevSibling != null,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("tasbih_prev_amal_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Previous Amal" else "পূর্ববর্তী আমল",
+                                tint = if (prevSibling != null) colors.primaryAccent else colors.mutedText.copy(alpha = 0.4f)
+                            )
+                        }
+                        Text(
+                            text = when (language) {
+                                com.example.data.model.AppLanguage.BANGLA ->
+                                    "আমল ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)} • সোয়াইপ করুন"
+                                com.example.data.model.AppLanguage.URDU ->
+                                    "عمل ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)} • سوائپ کریں"
+                                com.example.data.model.AppLanguage.ENGLISH ->
+                                    "Amal ${currentIdx + 1} / ${siblingAmals.size} • Swipe"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        IconButton(
+                            onClick = { nextSibling?.let { onSwitchAmal?.invoke(it) } },
+                            enabled = nextSibling != null,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("tasbih_next_amal_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Next Amal" else "পরবর্তী আমল",
+                                tint = if (nextSibling != null) colors.primaryAccent else colors.mutedText.copy(alpha = 0.4f)
+                            )
+                        }
+                    }
                 }
             }
 

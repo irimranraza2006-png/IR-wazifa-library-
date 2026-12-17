@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +31,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragIndicator
@@ -41,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +61,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -87,7 +92,9 @@ fun FloatingThumbTasbihCounter(
     onUpdateCount: (count: Int, target: Int) -> Unit,
     onExpandSheet: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    siblingAmals: List<AmalItem> = emptyList(),
+    onSwitchAmal: ((AmalItem) -> Unit)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -152,6 +159,13 @@ fun FloatingThumbTasbihCounter(
 
     val accent = if (reached) colors.doneAccent else colors.primaryAccent
 
+    val currentIdx = remember(amal.id, siblingAmals) {
+        siblingAmals.indexOfFirst { it.id == amal.id }
+    }
+    val canSwitchAmals = siblingAmals.size > 1 && currentIdx >= 0 && onSwitchAmal != null
+    val prevSibling = if (canSwitchAmals && currentIdx > 0) siblingAmals[currentIdx - 1] else null
+    val nextSibling = if (canSwitchAmals && currentIdx < siblingAmals.lastIndex) siblingAmals[currentIdx + 1] else null
+
     // Force LTR layout direction for the floating dock so it ALWAYS anchors to the physical right thumb edge
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
@@ -159,6 +173,25 @@ fun FloatingThumbTasbihCounter(
                 .navigationBarsPadding()
                 .padding(end = 14.dp, bottom = 22.dp)
                 .offset { IntOffset(0, offsetYPx.roundToInt()) }
+                .then(
+                    if (canSwitchAmals) {
+                        Modifier.pointerInput(amal.id, siblingAmals) {
+                            var dragDelta = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragDelta = 0f },
+                                onHorizontalDrag = { _, dragAmount -> dragDelta += dragAmount },
+                                onDragEnd = {
+                                    if (dragDelta < -96f && nextSibling != null) {
+                                        onSwitchAmal?.invoke(nextSibling)
+                                    } else if (dragDelta > 96f && prevSibling != null) {
+                                        onSwitchAmal?.invoke(prevSibling)
+                                    }
+                                    dragDelta = 0f
+                                }
+                            )
+                        }
+                    } else Modifier
+                )
                 .testTag("floating_thumb_tasbih"),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -228,6 +261,15 @@ fun FloatingThumbTasbihCounter(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (canSwitchAmals && prevSibling != null) {
+                                MiniThumbActionChip(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Previous Amal" else "পূর্ববর্তী আমল",
+                                    tint = colors.primaryAccent,
+                                    onClick = { onSwitchAmal?.invoke(prevSibling) },
+                                    testTag = "thumb_prev_amal_btn"
+                                )
+                            }
                             MiniThumbActionChip(
                                 icon = Icons.Filled.Remove,
                                 contentDescription = strings.minusOne,
@@ -249,6 +291,15 @@ fun FloatingThumbTasbihCounter(
                                 onClick = onExpandSheet,
                                 testTag = "thumb_expand_btn"
                             )
+                            if (canSwitchAmals && nextSibling != null) {
+                                MiniThumbActionChip(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Next Amal" else "পরবর্তী আমল",
+                                    tint = colors.primaryAccent,
+                                    onClick = { onSwitchAmal?.invoke(nextSibling) },
+                                    testTag = "thumb_next_amal_btn"
+                                )
+                            }
                         }
                     }
                 }
@@ -423,7 +474,8 @@ private fun MiniThumbActionChip(
         color = colors.glassSurface,
         border = BorderStroke(1.dp, colors.glassBorder),
         modifier = Modifier
-            .size(38.dp)
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
             .testTag(testTag)
     ) {
         Box(contentAlignment = Alignment.Center) {

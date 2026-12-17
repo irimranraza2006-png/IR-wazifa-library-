@@ -247,6 +247,9 @@ fun ShajrahApp(
                                         }
                                     },
                                     onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onAskAiAboutAyah = { q ->
+                                        viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
+                                    },
                                     onClose = viewModel::closeQuranReader
                                 )
                             } else {
@@ -272,7 +275,11 @@ fun ShajrahApp(
                                     onToggleBookmark = viewModel::toggleQuranBookmark,
                                     onStepArabicSize = viewModel::stepArabicFontSize,
                                     onSetReadingMode = viewModel::setQuranReadingMode,
+                                    onToggleTapToTranslate = viewModel::setTapToTranslateQuran,
                                     onJumpToPage = viewModel::openQuranPage,
+                                    onAskAiAboutAyah = { q ->
+                                        viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
+                                    },
                                     onClose = viewModel::closeQuranReader
                                 )
                             }
@@ -301,6 +308,7 @@ fun ShajrahApp(
                                 onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
                                 onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
                                 onClearAiChat = viewModel::clearRuhaniAiChat,
+                                onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
                                 onSyncOnline = viewModel::syncRuhaniIlajOnline,
                                 onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                 onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
@@ -402,7 +410,9 @@ fun ShajrahApp(
                                         onOpenProfile = { id -> viewModel.openProfile(id) },
                                         onOpenShajra = viewModel::openShajra,
                                         onOpenRuhaniIlaj = { viewModel.selectTab(MainTab.LIBRARY) },
-                                        onOpenRuhaniAiChat = { viewModel.openRuhaniIlaj(startInAiChat = true) },
+                                        onOpenRuhaniAiChat = { q ->
+                                            viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
+                                        },
                                         onOpenFreeTasbih = viewModel::openFreeTasbih,
                                         onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
                                         onOpenStats = viewModel::openStatsScreen,
@@ -429,6 +439,7 @@ fun ShajrahApp(
                                         onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
                                         onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
                                         onClearAiChat = viewModel::clearRuhaniAiChat,
+                                        onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
                                         onSyncOnline = viewModel::syncRuhaniIlajOnline,
                                         onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                         onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
@@ -450,14 +461,11 @@ fun ShajrahApp(
                                         onOpenJuz = { juz, withTr -> viewModel.openQuranJuz(juz, withTr) },
                                         onOpenSurah = { surahId, withTr -> viewModel.openQuranSurah(surahId, withTr) },
                                         onOpenLastRead = viewModel::openQuranLastRead,
-                                        onToggleKhatamPara = viewModel::toggleKhatamPara,
-                                        onResetKhatam = viewModel::resetKhatamProgress,
-                                        khatamGoalDays = uiState.settings.khatamGoalDays,
-                                        selectedQariId = uiState.settings.selectedQariId,
-                                        onSelectKhatamGoalDays = viewModel::setKhatamGoalDays,
-                                        onSelectQari = viewModel::setSelectedQariId,
                                         onSearchQuran = viewModel::searchQuran,
-                                        onOpenSearchResult = viewModel::openQuranSearchResult
+                                        onOpenSearchResult = viewModel::openQuranSearchResult,
+                                        onOpenRuhaniAiChat = { q ->
+                                            viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
+                                        }
                                     )
                                 }
 
@@ -536,7 +544,14 @@ fun ShajrahApp(
                                         onImportBackup = viewModel::importBackupFromUri,
                                         onCheckUpdates = viewModel::checkForUpdatesManually,
                                         onSelectPrayerCity = viewModel::selectPrayerCity,
-                                        onUpdateGpsLocation = viewModel::updateGpsLocation
+                                        onUpdateGpsLocation = viewModel::updateGpsLocation,
+                                        onSetHijriDayOffset = viewModel::setHijriDayOffset,
+                                        onSetHijriNewDayAtMaghrib = viewModel::setHijriNewDayAtMaghrib,
+                                        onSetAutoBangladeshMoonSync = viewModel::setAutoBangladeshMoonSync,
+                                        onRefreshBangladeshMoonSync = viewModel::refreshBangladeshMoonSync,
+                                        onSetAmalSwipeAutoReset = viewModel::setAmalSwipeAutoReset,
+                                        onSetAmalCompletionAlertEnabled = viewModel::setAmalCompletionAlertEnabled,
+                                        onReopenOnboarding = viewModel::reopenOnboarding
                                     )
                                 }
                             }
@@ -569,6 +584,9 @@ fun ShajrahApp(
                 // with optional Expand button to open the full sheet (which also shows the Arabic dua).
                 uiState.activeCounterAmal?.let { amal ->
                     var expandCounterSheet by remember(amal.id) { mutableStateOf(false) }
+                    val siblingCounterAmals = remember(uiState.selectedProfile, amal.id) {
+                        uiState.selectedProfile?.trackableAmals?.filter { it.hasCounter }.orEmpty()
+                    }
                     if (expandCounterSheet) {
                         TasbihCounterSheet(
                             amal = amal,
@@ -576,7 +594,9 @@ fun ShajrahApp(
                             onUpdateCount = { count, target ->
                                 viewModel.updateAmalCounter(amal.id, count, target)
                             },
-                            onDismiss = { expandCounterSheet = false }
+                            onDismiss = { expandCounterSheet = false },
+                            siblingAmals = siblingCounterAmals,
+                            onSwitchAmal = viewModel::switchCounterAmal
                         )
                     } else {
                         FloatingThumbTasbihCounter(
@@ -587,7 +607,9 @@ fun ShajrahApp(
                             },
                             onExpandSheet = { expandCounterSheet = true },
                             onDismiss = viewModel::closeCounter,
-                            modifier = Modifier.align(Alignment.BottomEnd)
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            siblingAmals = siblingCounterAmals,
+                            onSwitchAmal = viewModel::switchCounterAmal
                         )
                     }
                 }

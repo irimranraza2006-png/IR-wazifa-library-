@@ -119,6 +119,11 @@ class SettingsStore(private val context: Context) {
         val SELECTED_QARI_ID = stringPreferencesKey("selected_qari_id")
         val QUIZ_BEST_SCORE = intPreferencesKey("quiz_best_score")
         val JUMMAH_CHECKLIST_JSON = stringPreferencesKey("jummah_checklist_json")
+        val HIJRI_DAY_OFFSET = intPreferencesKey("hijri_day_offset")
+        val HIJRI_NEW_DAY_AT_MAGHRIB = booleanPreferencesKey("hijri_new_day_at_maghrib")
+        val AUTO_BD_MOON_SYNC = booleanPreferencesKey("auto_bd_moon_sync")
+        val AMAL_SWIPE_AUTO_RESET = booleanPreferencesKey("amal_swipe_auto_reset")
+        val AMAL_COMPLETION_ALERT = booleanPreferencesKey("amal_completion_alert")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -218,7 +223,12 @@ class SettingsStore(private val context: Context) {
             khatamGoalDays = (prefs[Keys.KHATAM_GOAL_DAYS] ?: 30).coerceIn(7, 365),
             selectedQariId = prefs[Keys.SELECTED_QARI_ID] ?: "ar.alafasy",
             quizBestScore = prefs[Keys.QUIZ_BEST_SCORE] ?: 0,
-            jummahChecklistDone = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON])
+            jummahChecklistDone = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON]),
+            hijriDayOffset = (prefs[Keys.HIJRI_DAY_OFFSET] ?: 0).coerceIn(-2, 2),
+            hijriNewDayAtMaghrib = prefs[Keys.HIJRI_NEW_DAY_AT_MAGHRIB] ?: true,
+            autoBangladeshMoonSync = prefs[Keys.AUTO_BD_MOON_SYNC] ?: true,
+            amalSwipeAutoReset = prefs[Keys.AMAL_SWIPE_AUTO_RESET] ?: true,
+            amalCompletionAlertEnabled = prefs[Keys.AMAL_COMPLETION_ALERT] ?: true
         )
     }
 
@@ -773,6 +783,30 @@ class SettingsStore(private val context: Context) {
             if (itemId in set) set.remove(itemId) else set.add(itemId)
             prefs[Keys.JUMMAH_CHECKLIST_JSON] = serializeStringSet(set)
         }
+    }
+
+    suspend fun setHijriDayOffset(offset: Int) {
+        context.shajrahDataStore.edit { it[Keys.HIJRI_DAY_OFFSET] = offset.coerceIn(-2, 2) }
+    }
+
+    suspend fun setHijriNewDayAtMaghrib(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.HIJRI_NEW_DAY_AT_MAGHRIB] = enabled }
+    }
+
+    suspend fun setAutoBangladeshMoonSync(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AUTO_BD_MOON_SYNC] = enabled }
+    }
+
+    suspend fun setAmalSwipeAutoReset(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AMAL_SWIPE_AUTO_RESET] = enabled }
+    }
+
+    suspend fun setAmalCompletionAlertEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AMAL_COMPLETION_ALERT] = enabled }
+    }
+
+    suspend fun resetOnboarding() {
+        context.shajrahDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = false }
     }
 
     suspend fun syncAllWaqtRemindersFromMinutes(

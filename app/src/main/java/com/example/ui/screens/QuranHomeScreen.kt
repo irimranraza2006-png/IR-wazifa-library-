@@ -20,30 +20,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -95,14 +87,9 @@ fun QuranHomeScreen(
     onOpenJuz: (juz: Int, withTranslation: Boolean) -> Unit,
     onOpenSurah: (surahId: Int, withTranslation: Boolean) -> Unit,
     onOpenLastRead: (QuranLastRead) -> Unit,
-    onToggleKhatamPara: (Int) -> Unit,
-    onResetKhatam: () -> Unit,
-    khatamGoalDays: Int = 30,
-    selectedQariId: String = "ar.alafasy",
-    onSelectKhatamGoalDays: (Int) -> Unit = {},
-    onSelectQari: (String) -> Unit = {},
     onSearchQuran: suspend (String) -> List<QuranSearchResult>,
     onOpenSearchResult: (QuranSearchResult) -> Unit,
+    onOpenRuhaniAiChat: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -115,7 +102,6 @@ fun QuranHomeScreen(
     var selectedMode by rememberSaveable { mutableIntStateOf(0) }
     // Inside Translation tab: 0 = By Para (1-30), 1 = By Surah (1-114)
     var translationSubTab by rememberSaveable { mutableIntStateOf(0) }
-    var khatamExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Global Search state for Quran & Tafsir
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -397,242 +383,6 @@ fun QuranHomeScreen(
                     }
                 }
 
-                // 30-Para Quran Khatam Progress Tracker Card
-                item(key = "quran_khatam_tracker") {
-                    val completedCount = quran.khatamParas.size.coerceIn(0, 30)
-                    val isComplete = completedCount == 30
-                    val accent = if (isComplete) colors.doneAccent else colors.primaryAccent
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("quran_khatam_card"),
-                        cornerRadius = 20.dp,
-                        borderColor = accent.copy(alpha = 0.35f),
-                        onClick = { khatamExpanded = !khatamExpanded },
-                        contentPadding = PaddingValues(14.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = strings.khatamTitle,
-                                        tint = accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.khatamTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (isComplete) {
-                                            strings.khatamCompleteMsg
-                                        } else {
-                                            "${formatDigits(completedCount, lang)} / ${formatDigits(30, lang)} ${strings.khatamCompletedSuffix}"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isComplete) colors.doneAccent else colors.mutedText
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (khatamExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = null,
-                                    tint = colors.mutedText
-                                )
-                            }
-
-                            LinearProgressIndicator(
-                                progress = { completedCount / 30f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape),
-                                color = accent,
-                                trackColor = colors.glassBorder.copy(alpha = 0.7f),
-                                strokeCap = StrokeCap.Round
-                            )
-
-                            // Daily Khatam Planner (15 / 30 / 60 days) + Qari Selector
-                            val remainingPages = ((30 - completedCount) * 20).coerceAtLeast(0)
-                            val safeDays = khatamGoalDays.coerceAtLeast(1)
-                            val pagesPerDay = if (remainingPages == 0) 0 else ((remainingPages + safeDays - 1) / safeDays).coerceAtLeast(1)
-                            val pagesPerWaqt = if (pagesPerDay == 0) 0 else ((pagesPerDay + 4) / 5).coerceAtLeast(1)
-
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.glassSurface.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, colors.glassBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = if (lang == AppLanguage.ENGLISH) {
-                                                "Daily Goal: ~$pagesPerDay pages/day (~$pagesPerWaqt/Waqt)"
-                                            } else {
-                                                "দৈনিক লক্ষ্য: প্রায় ${formatDigits(pagesPerDay, lang)} পৃষ্ঠা/দিন (প্রতি ওয়াক্তে ~${formatDigits(pagesPerWaqt, lang)} পৃষ্ঠা)"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(15, 30, 60).forEach { goal ->
-                                            val sel = khatamGoalDays == goal
-                                            Surface(
-                                                onClick = { onSelectKhatamGoalDays(goal) },
-                                                shape = CircleShape,
-                                                color = if (sel) colors.primaryAccent else colors.glassSurfaceStrong,
-                                                border = BorderStroke(0.8.dp, if (sel) colors.primaryAccent else colors.glassBorder)
-                                            ) {
-                                                Text(
-                                                    text = if (lang == AppLanguage.ENGLISH) "${goal}d" else "${formatDigits(goal, lang)} দিন",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (sel) Color.White else colors.titleText,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        IslamicContentBank.QARI_OPTIONS.forEach { qari ->
-                                            val sel = selectedQariId == qari.id
-                                            Surface(
-                                                onClick = { onSelectQari(qari.id) },
-                                                shape = CircleShape,
-                                                color = if (sel) colors.doneAccent.copy(alpha = 0.20f) else colors.glassSurfaceStrong,
-                                                border = BorderStroke(0.8.dp, if (sel) colors.doneAccent else colors.glassBorder),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = when (qari.id) {
-                                                        "ar.alafasy" -> if (lang == AppLanguage.ENGLISH) "Alafasy" else "আল-আফাসী"
-                                                        "ar.husary" -> if (lang == AppLanguage.ENGLISH) "Husary" else "আল-হুসারী"
-                                                        else -> if (lang == AppLanguage.ENGLISH) "Sudais" else "আস-সুদাইস"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (sel) colors.doneAccent else colors.mutedText,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(visible = khatamExpanded) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = strings.khatamSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.mutedText
-                                    )
-                                    val paraRows = remember { (1..30).toList().chunked(6) }
-                                    paraRows.forEach { rowParas ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            rowParas.forEach { paraNum ->
-                                                val done = paraNum in quran.khatamParas
-                                                Surface(
-                                                    onClick = { onToggleKhatamPara(paraNum) },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = if (done) {
-                                                        colors.doneAccent.copy(alpha = if (colors.isDark) 0.26f else 0.16f)
-                                                    } else {
-                                                        colors.glassSurfaceStrong
-                                                    },
-                                                    border = BorderStroke(
-                                                        width = 1.dp,
-                                                        color = if (done) colors.doneAccent else colors.glassBorder
-                                                    ),
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .heightIn(min = 42.dp)
-                                                        .testTag("khatam_para_$paraNum")
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Text(
-                                                            text = formatDigits(paraNum, lang),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = if (done) colors.doneAccent else colors.titleText,
-                                                            fontWeight = if (done) FontWeight.Bold else FontWeight.Medium
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (completedCount > 0) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.End
-                                        ) {
-                                            TextButton(
-                                                onClick = onResetKhatam,
-                                                modifier = Modifier.testTag("khatam_reset_btn")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Refresh,
-                                                    contentDescription = null,
-                                                    tint = colors.mutedText,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.size(4.dp))
-                                                Text(
-                                                    text = strings.khatamResetBtn,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.mutedText
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // 3 Mode Selector Tabs: Para | Surah | Translation
                 item(key = "quran_mode_selector") {
                     Row(
@@ -798,6 +548,10 @@ fun QuranHomeScreen(
         QuranTafsirModalSheet(
             request = tafsirReq,
             chapter = chapterById[tafsirReq.surahNumber],
+            onAskAiAboutAyah = { prompt ->
+                activeTafsirRequest = null
+                onOpenRuhaniAiChat(prompt)
+            },
             onDismiss = { activeTafsirRequest = null }
         )
     }

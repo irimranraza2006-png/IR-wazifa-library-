@@ -46,7 +46,8 @@ enum class DailyResetMode(val key: String) {
 
 enum class QuranReadingMode(val key: String) {
     PAGE_SLIDE("slide"),
-    VERTICAL_SCROLL("scroll");
+    VERTICAL_SCROLL("scroll"),
+    SURAH_CONTINUOUS("continuous");
 
     companion object {
         fun fromKey(key: String?): QuranReadingMode =
@@ -257,7 +258,12 @@ data class AppSettings(
     val khatamGoalDays: Int = 30,
     val selectedQariId: String = "ar.alafasy",
     val quizBestScore: Int = 0,
-    val jummahChecklistDone: Set<String> = emptySet()
+    val jummahChecklistDone: Set<String> = emptySet(),
+    val hijriDayOffset: Int = 0,
+    val hijriNewDayAtMaghrib: Boolean = true,
+    val autoBangladeshMoonSync: Boolean = true,
+    val amalSwipeAutoReset: Boolean = true,
+    val amalCompletionAlertEnabled: Boolean = true
 ) {
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }

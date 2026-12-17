@@ -8,6 +8,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,12 +48,11 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.ViewDay
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -62,6 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -70,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,6 +81,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -99,6 +105,8 @@ import com.example.data.model.QuranVerse
 import com.example.i18n.formatDigits
 import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.AuthenticHafeziPageView
+import com.example.ui.components.ContinuousQuranSurahCanvas
+import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.TafsirSheetRequest
@@ -117,6 +125,11 @@ private data class QuranPageGroup(
     val verses: List<QuranVerse>
 )
 
+private data class ContinuousSurahChunk(
+    val surahNumber: Int,
+    val verses: List<QuranVerse>
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuranReaderScreen(
@@ -131,7 +144,9 @@ fun QuranReaderScreen(
     onToggleBookmark: (QuranBookmark) -> Unit,
     onStepArabicSize: (Float) -> Unit,
     onSetReadingMode: (QuranReadingMode) -> Unit = {},
+    onToggleTapToTranslate: (Boolean) -> Unit = {},
     onJumpToPage: (Int) -> Unit = {},
+    onAskAiAboutAyah: (String) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +162,8 @@ fun QuranReaderScreen(
     var isLoading by remember(request) { mutableStateOf(true) }
     var controlsHidden by remember { mutableStateOf(false) }
     var showGoToPageDialog by remember { mutableStateOf(false) }
+    var showReadingSettingsSheet by remember { mutableStateOf(false) }
+    var pinchZoomScale by remember { mutableFloatStateOf(1f) }
 
     var tappedVerse by remember { mutableStateOf<QuranVerse?>(null) }
     var tapTranslationResult by remember { mutableStateOf<QuranTapTranslationResult?>(null) }
@@ -155,6 +172,7 @@ fun QuranReaderScreen(
 
     BackHandler {
         when {
+            showReadingSettingsSheet -> showReadingSettingsSheet = false
             activeTafsirRequest != null -> activeTafsirRequest = null
             tappedVerse != null -> {
                 tappedVerse = null
@@ -203,6 +221,19 @@ fun QuranReaderScreen(
         }
     }
 
+    val surahChunks = remember(verses) {
+        if (verses.isEmpty()) emptyList()
+        else {
+            val grouped = linkedMapOf<Int, MutableList<QuranVerse>>()
+            for (v in verses) {
+                grouped.getOrPut(v.surahNumber) { mutableListOf() }.add(v)
+            }
+            grouped.entries.map { (surahNo, list) ->
+                ContinuousSurahChunk(surahNumber = surahNo, verses = list)
+            }
+        }
+    }
+
     val focusedVerse = remember(verses, request.initialSurah, request.initialAyah) {
         val targetAyah = request.initialAyah ?: return@remember null
         val targetSurah = request.initialSurah ?: request.targetId
@@ -218,72 +249,113 @@ fun QuranReaderScreen(
     }
 
     val listState = rememberLazyListState()
+    val continuousListState = rememberLazyListState()
     val pagerState = rememberPagerState(initialPage = initialPageIndex) { pages.size }
 
-    LaunchedEffect(pages, initialPageIndex, readingMode) {
+    LaunchedEffect(pages, surahChunks, initialPageIndex, readingMode, focusedVerse) {
         if (pages.isEmpty()) return@LaunchedEffect
-        if (readingMode == QuranReadingMode.PAGE_SLIDE) {
-            if (pagerState.currentPage != initialPageIndex && initialPageIndex in pages.indices) {
-                pagerState.scrollToPage(initialPageIndex)
+        when (readingMode) {
+            QuranReadingMode.PAGE_SLIDE -> {
+                if (pagerState.currentPage != initialPageIndex && initialPageIndex in pages.indices) {
+                    pagerState.scrollToPage(initialPageIndex)
+                }
             }
-        } else {
-            val offset = (if (tapToTranslateEnabled) 1 else 0) + (if (focusedVerse != null) 1 else 0)
-            listState.scrollToItem(initialPageIndex + offset)
+            QuranReadingMode.VERTICAL_SCROLL -> {
+                val offset = (if (tapToTranslateEnabled) 1 else 0) + (if (focusedVerse != null) 1 else 0)
+                listState.scrollToItem(initialPageIndex + offset)
+            }
+            QuranReadingMode.SURAH_CONTINUOUS -> {
+                val targetSurah = focusedVerse?.surahNumber ?: pages.getOrNull(initialPageIndex)?.verses?.firstOrNull()?.surahNumber
+                val chunkIdx = surahChunks.indexOfFirst { it.surahNumber == targetSurah }.coerceAtLeast(0)
+                val offset = (if (tapToTranslateEnabled) 1 else 0) + (if (focusedVerse != null) 1 else 0)
+                continuousListState.scrollToItem(chunkIdx + offset)
+            }
         }
     }
 
-    val currentPage by remember(pages, readingMode, tapToTranslateEnabled) {
+    val currentPage by remember(pages, surahChunks, readingMode, tapToTranslateEnabled) {
         derivedStateOf {
             if (pages.isEmpty()) null
-            else if (readingMode == QuranReadingMode.PAGE_SLIDE) {
-                pages.getOrNull(pagerState.currentPage) ?: pages.firstOrNull()
-            } else {
-                val offset = if (tapToTranslateEnabled) 1 else 0
-                val pageIdx = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
-                pages.getOrNull(pageIdx) ?: pages.firstOrNull()
+            else when (readingMode) {
+                QuranReadingMode.PAGE_SLIDE -> pages.getOrNull(pagerState.currentPage) ?: pages.firstOrNull()
+                QuranReadingMode.VERTICAL_SCROLL -> {
+                    val offset = if (tapToTranslateEnabled) 1 else 0
+                    val pageIdx = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
+                    pages.getOrNull(pageIdx) ?: pages.firstOrNull()
+                }
+                QuranReadingMode.SURAH_CONTINUOUS -> {
+                    val offset = if (tapToTranslateEnabled) 1 else 0
+                    val chunkIdx = (continuousListState.firstVisibleItemIndex - offset).coerceAtLeast(0)
+                    val firstSurah = surahChunks.getOrNull(chunkIdx)?.verses?.firstOrNull()
+                    val matchedPage = firstSurah?.let { fv -> pages.firstOrNull { it.pageNumber == fv.pageNumber } }
+                    matchedPage ?: pages.firstOrNull()
+                }
             }
         }
     }
 
-    // Auto-save Last Read position in both Slide and Scroll modes
-    LaunchedEffect(pages, readingMode, tapToTranslateEnabled) {
+    // Auto-save Last Read position in Slide, Scroll, and Continuous modes
+    LaunchedEffect(pages, surahChunks, readingMode, tapToTranslateEnabled) {
         if (pages.isEmpty()) return@LaunchedEffect
-        if (readingMode == QuranReadingMode.PAGE_SLIDE) {
-            snapshotFlow { pagerState.currentPage }
-                .distinctUntilChanged()
-                .collect { idx ->
-                    val page = pages.getOrNull(idx) ?: return@collect
-                    val firstVerse = page.verses.firstOrNull() ?: return@collect
-                    onSaveLastRead(
-                        QuranLastRead(
-                            mode = request.mode,
-                            targetId = request.targetId,
-                            surahNumber = firstVerse.surahNumber,
-                            ayahNumber = firstVerse.ayahNumber,
-                            pageNumber = page.pageNumber,
-                            juzNumber = firstVerse.juzNumber
+        when (readingMode) {
+            QuranReadingMode.PAGE_SLIDE -> {
+                snapshotFlow { pagerState.currentPage }
+                    .distinctUntilChanged()
+                    .collect { idx ->
+                        val page = pages.getOrNull(idx) ?: return@collect
+                        val firstVerse = page.verses.firstOrNull() ?: return@collect
+                        onSaveLastRead(
+                            QuranLastRead(
+                                mode = request.mode,
+                                targetId = request.targetId,
+                                surahNumber = firstVerse.surahNumber,
+                                ayahNumber = firstVerse.ayahNumber,
+                                pageNumber = page.pageNumber,
+                                juzNumber = firstVerse.juzNumber
+                            )
                         )
-                    )
-                }
-        } else {
-            snapshotFlow { listState.firstVisibleItemIndex }
-                .distinctUntilChanged()
-                .collect { rawIdx ->
-                    val offset = if (tapToTranslateEnabled) 1 else 0
-                    val idx = (rawIdx - offset).coerceAtLeast(0)
-                    val page = pages.getOrNull(idx) ?: return@collect
-                    val firstVerse = page.verses.firstOrNull() ?: return@collect
-                    onSaveLastRead(
-                        QuranLastRead(
-                            mode = request.mode,
-                            targetId = request.targetId,
-                            surahNumber = firstVerse.surahNumber,
-                            ayahNumber = firstVerse.ayahNumber,
-                            pageNumber = page.pageNumber,
-                            juzNumber = firstVerse.juzNumber
+                    }
+            }
+            QuranReadingMode.VERTICAL_SCROLL -> {
+                snapshotFlow { listState.firstVisibleItemIndex }
+                    .distinctUntilChanged()
+                    .collect { rawIdx ->
+                        val offset = if (tapToTranslateEnabled) 1 else 0
+                        val idx = (rawIdx - offset).coerceAtLeast(0)
+                        val page = pages.getOrNull(idx) ?: return@collect
+                        val firstVerse = page.verses.firstOrNull() ?: return@collect
+                        onSaveLastRead(
+                            QuranLastRead(
+                                mode = request.mode,
+                                targetId = request.targetId,
+                                surahNumber = firstVerse.surahNumber,
+                                ayahNumber = firstVerse.ayahNumber,
+                                pageNumber = page.pageNumber,
+                                juzNumber = firstVerse.juzNumber
+                            )
                         )
-                    )
-                }
+                    }
+            }
+            QuranReadingMode.SURAH_CONTINUOUS -> {
+                snapshotFlow { continuousListState.firstVisibleItemIndex }
+                    .distinctUntilChanged()
+                    .collect { rawIdx ->
+                        val offset = if (tapToTranslateEnabled) 1 else 0
+                        val idx = (rawIdx - offset).coerceAtLeast(0)
+                        val chunk = surahChunks.getOrNull(idx) ?: return@collect
+                        val firstVerse = chunk.verses.firstOrNull() ?: return@collect
+                        onSaveLastRead(
+                            QuranLastRead(
+                                mode = request.mode,
+                                targetId = request.targetId,
+                                surahNumber = firstVerse.surahNumber,
+                                ayahNumber = firstVerse.ayahNumber,
+                                pageNumber = firstVerse.pageNumber,
+                                juzNumber = firstVerse.juzNumber
+                            )
+                        )
+                    }
+            }
         }
     }
 
@@ -320,9 +392,26 @@ fun QuranReaderScreen(
         }
     }
 
+    val pinchZoomModifier = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            do {
+                val event = awaitPointerEvent()
+                if (event.changes.count { it.pressed } >= 2) {
+                    val zoom = event.calculateZoom()
+                    if (zoom != 1f) {
+                        pinchZoomScale = (pinchZoomScale * zoom).coerceIn(0.85f, 2.15f)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(pinchZoomModifier)
             .testTag("quran_reader_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -398,11 +487,65 @@ fun QuranReaderScreen(
                                     tapToTranslateEnabled = tapToTranslateEnabled,
                                     onTapVerse = { verse -> tappedVerse = verse },
                                     fillViewportHeight = !isLandscape,
+                                    fontScaleMultiplier = pinchZoomScale,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
+                }
+            }
+        } else if (readingMode == QuranReadingMode.SURAH_CONTINUOUS && surahChunks.isNotEmpty()) {
+            // Distraction-free Continuous Surah flowing Quran canvas
+            val listModifier = if (tapToTranslateEnabled) {
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 880.dp)
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 880.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        controlsHidden = !controlsHidden
+                    }
+            }
+
+            LazyColumn(
+                state = continuousListState,
+                modifier = listModifier.testTag("quran_continuous_surah_list"),
+                contentPadding = PaddingValues(
+                    start = 10.dp,
+                    end = 10.dp,
+                    top = if (controlsHidden) 24.dp else 74.dp,
+                    bottom = 36.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (focusedVerse != null) {
+                    item(key = "focused_ayah_banner_cont") {
+                        FocusedAyahBanner(
+                            verse = focusedVerse,
+                            onTap = { tappedVerse = focusedVerse }
+                        )
+                    }
+                }
+                if (tapToTranslateEnabled) {
+                    item(key = "tap_to_translate_hint_cont") {
+                        TapToTranslateHintBanner()
+                    }
+                }
+                items(surahChunks, key = { "cont_surah_${it.surahNumber}" }) { chunk ->
+                    ContinuousQuranSurahCanvas(
+                        surahNumber = chunk.surahNumber,
+                        chapter = chapterMap[chunk.surahNumber],
+                        verses = chunk.verses,
+                        tapToTranslateEnabled = tapToTranslateEnabled,
+                        onTapVerse = { verse -> tappedVerse = verse },
+                        fontScaleMultiplier = pinchZoomScale
+                    )
                 }
             }
         } else {
@@ -457,6 +600,7 @@ fun QuranReaderScreen(
                         juzMeta = juzMap[pageGroup.juzNumber],
                         tapToTranslateEnabled = tapToTranslateEnabled,
                         onTapVerse = { verse -> tappedVerse = verse },
+                        fontScaleMultiplier = pinchZoomScale,
                         fillViewportHeight = false
                     )
                 }
@@ -492,9 +636,7 @@ fun QuranReaderScreen(
                 ) {
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("quran_reader_back_btn")
+                        modifier = Modifier.testTag("quran_reader_back_btn")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -520,8 +662,13 @@ fun QuranReaderScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         currentPage?.let { page ->
+                            val modeTag = when (readingMode) {
+                                QuranReadingMode.PAGE_SLIDE -> strings.quranReadingModeSlide
+                                QuranReadingMode.VERTICAL_SCROLL -> strings.quranReadingModeScroll
+                                QuranReadingMode.SURAH_CONTINUOUS -> strings.quranReadingModeContinuous
+                            }
                             Text(
-                                text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)} ▾",
+                                text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)} • $modeTag",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold,
@@ -531,63 +678,37 @@ fun QuranReaderScreen(
                         }
                     }
 
-                    // 1-Tap Slide <-> Scroll Toggle Icon
-                    val isSlide = readingMode == QuranReadingMode.PAGE_SLIDE
-                    IconButton(
-                        onClick = {
-                            onSetReadingMode(
-                                if (isSlide) QuranReadingMode.VERTICAL_SCROLL else QuranReadingMode.PAGE_SLIDE
-                            )
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag(if (isSlide) "quran_mode_scroll_btn" else "quran_mode_slide_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isSlide) Icons.Filled.SwapHoriz else Icons.Filled.ViewDay,
-                            contentDescription = if (isSlide) strings.quranReadingModeSlide else strings.quranReadingModeScroll,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenTranslationMode,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("quran_open_translation_reader")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = strings.quranTabTranslation,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                     IconButton(
                         onClick = { currentBookmarkCandidate?.let(onToggleBookmark) },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("quran_reader_bookmark_btn")
+                        modifier = Modifier.testTag("quran_reader_bookmark_btn")
                     ) {
                         Icon(
                             imageVector = if (isCurrentPageBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (isCurrentPageBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
                             tint = if (isCurrentPageBookmarked) colors.primaryAccent else colors.bodyText,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showReadingSettingsSheet = true },
+                        modifier = Modifier.testTag("quran_reader_settings_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = strings.quranReadingModeTitle,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(
                         onClick = { controlsHidden = true },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("quran_hide_bars_btn")
+                        modifier = Modifier.testTag("quran_hide_bars_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Fullscreen,
                             contentDescription = strings.hideBarsDesc,
                             tint = colors.bodyText,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1079,11 +1200,256 @@ fun QuranReaderScreen(
     }
 
     activeTafsirRequest?.let { tafsirReq ->
+        val tafsirLang = settings.tafsirLanguage
+        val activeVerseIdx = remember(verses, tafsirReq.surahNumber, tafsirReq.ayahNumber) {
+            val ayahNum = tafsirReq.ayahNumber ?: -1
+            verses.indexOfFirst { it.surahNumber == tafsirReq.surahNumber && it.ayahNumber == ayahNum }
+        }
+        val canPrev = activeVerseIdx > 0
+        val canNext = activeVerseIdx in 0 until verses.lastIndex
+
+        fun navigateRelativeAyah(delta: Int) {
+            val nextIdx = (activeVerseIdx + delta).coerceIn(0, verses.lastIndex)
+            val targetVerse = verses.getOrNull(nextIdx) ?: return
+            coroutineScope.launch {
+                val res = onLookupTapTranslation(targetVerse, settings.quranLanguage)
+                val entry = res.tafsir
+                if (entry?.resolveForDisplay(tafsirLang) != null) {
+                    tappedVerse = targetVerse
+                    tapTranslationResult = res
+                    activeTafsirRequest = TafsirSheetRequest(
+                        surahNumber = targetVerse.surahNumber,
+                        ayahNumber = if (entry.fromAyah > 0) targetVerse.ayahNumber else null,
+                        arabicAyahText = res.arabicText.ifBlank { targetVerse.textIndoPak },
+                        ayahEntry = entry
+                    )
+                }
+            }
+        }
+
         QuranTafsirModalSheet(
             request = tafsirReq,
             chapter = chapterMap[tafsirReq.surahNumber],
+            canPrevAyah = canPrev,
+            canNextAyah = canNext,
+            onPrevAyah = { navigateRelativeAyah(-1) },
+            onNextAyah = { navigateRelativeAyah(1) },
+            onAskAiAboutAyah = { prompt ->
+                activeTafsirRequest = null
+                tappedVerse = null
+                onAskAiAboutAyah(prompt)
+            },
             onDismiss = { activeTafsirRequest = null }
         )
+    }
+
+    if (showReadingSettingsSheet) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showReadingSettingsSheet = false },
+            sheetState = settingsSheetState,
+            containerColor = colors.glassSurfaceStrong,
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            modifier = Modifier.testTag("quran_reading_settings_sheet")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = strings.quranReadingModeTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        QuranReadingMode.PAGE_SLIDE to strings.quranReadingModeSlide,
+                        QuranReadingMode.VERTICAL_SCROLL to strings.quranReadingModeScroll,
+                        QuranReadingMode.SURAH_CONTINUOUS to strings.quranReadingModeContinuous
+                    ).forEach { (modeOption, label) ->
+                        val selected = readingMode == modeOption
+                        GlassPillButton(
+                            onClick = { onSetReadingMode(modeOption) },
+                            selected = selected,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quran_mode_option_${modeOption.key}"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Arabic Font Size + Pinch Zoom Reset
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.arabicSizeLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val effectiveSp = (settings.arabicFontSizeSp * pinchZoomScale).toInt()
+                        Text(
+                            text = "${formatDigits(effectiveSp, lang)} sp",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (pinchZoomScale != 1f) {
+                            GlassPillButton(
+                                onClick = { pinchZoomScale = 1f },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "100%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onStepArabicSize(-2f) },
+                            modifier = Modifier.testTag("quran_sheet_font_dec")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TextDecrease,
+                                contentDescription = strings.decreaseFontDesc,
+                                tint = colors.bodyText
+                            )
+                        }
+                        IconButton(
+                            onClick = { onStepArabicSize(2f) },
+                            modifier = Modifier.testTag("quran_sheet_font_inc")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TextIncrease,
+                                contentDescription = strings.increaseFontDesc,
+                                tint = colors.primaryAccent
+                            )
+                        }
+                    }
+                }
+
+                // Tap-to-Translate Switch
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        ) {
+                            Text(
+                                text = strings.tapToTranslateToggle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Switch(
+                            checked = tapToTranslateEnabled,
+                            onCheckedChange = onToggleTapToTranslate,
+                            modifier = Modifier.testTag("quran_sheet_tap_translate_switch")
+                        )
+                    }
+                }
+
+                // Quick actions: Translation View & Go to Page
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassPillButton(
+                        onClick = {
+                            showReadingSettingsSheet = false
+                            onOpenTranslationMode()
+                        },
+                        selected = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quran_open_translation_reader"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = " ${strings.quranTabTranslation}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    GlassPillButton(
+                        onClick = {
+                            showReadingSettingsSheet = false
+                            showGoToPageDialog = true
+                        },
+                        selected = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quran_sheet_go_to_page_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = colors.titleText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = " ${strings.quranGoToPageTitle}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
     }
 
     if (showGoToPageDialog) {

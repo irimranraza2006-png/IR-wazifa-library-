@@ -97,9 +97,10 @@ object WazifaPdfExporter {
         }
 
         // Header
+        val bdStatus = HijriDateHelper.ensureLoaded(context)
         canvas.drawText("IR Wazifa Library — Daily Amal & Dua Routine", margin, y, titlePaint)
         y += 18f
-        canvas.drawText("Hijri: ${HijriDateHelper.fromGregorian().formatted(language)}  •  Personal Printable Copy", margin, y, subtitlePaint)
+        canvas.drawText("Hijri: ${HijriDateHelper.fromGregorian(dayOffset = bdStatus.dayOffset).formatted(language)}  •  Personal Printable Copy", margin, y, subtitlePaint)
         y += 12f
         canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
         y += 22f

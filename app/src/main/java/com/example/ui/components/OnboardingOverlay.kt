@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,10 +53,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.AppLanguage
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.PrayerCity
@@ -213,19 +217,43 @@ fun OnboardingOverlay(
                             0 -> {
                                 Box(
                                     modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                colors = listOf(
-                                                    colors.primaryAccent.copy(alpha = 0.22f),
-                                                    Color.Transparent
+                                        .fillMaxWidth()
+                                        .height(146.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_onboarding_welcome_1797525177598),
+                                        contentDescription = when (currentLanguage) {
+                                            AppLanguage.BANGLA -> "IR Wazifa Library স্বাগতম চিত্র"
+                                            AppLanguage.URDU -> "IR Wazifa Library خوش آمدید تصویر"
+                                            AppLanguage.ENGLISH -> "IR Wazifa Library welcome artwork"
+                                        },
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        colors.glassSurfaceStrong.copy(alpha = 0.78f)
+                                                    )
                                                 )
                                             )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    BrandLogoSquircle(size = 54.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 10.dp)
+                                            .size(56.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.glassSurfaceStrong.copy(alpha = 0.9f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        BrandLogoSquircle(size = 46.dp)
+                                    }
                                 }
 
                                 Text(

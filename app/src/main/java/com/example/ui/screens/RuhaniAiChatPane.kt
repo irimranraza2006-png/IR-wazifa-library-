@@ -18,6 +18,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,20 +31,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -59,9 +62,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.util.ArabicAudioPlayer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +70,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +99,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.QuranReference
 import com.example.data.model.QuranReferenceExtractor
 import com.example.data.model.RuhaniAiChatUiState
+import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
 import com.example.data.model.RuhaniChatSourceMode
@@ -138,6 +140,24 @@ private fun starterPromptsFor(lang: AppLanguage): List<String> = when (lang) {
     )
 }
 
+private fun responseStyleLabel(style: RuhaniAiResponseStyle, lang: AppLanguage): String = when (style) {
+    RuhaniAiResponseStyle.BALANCED -> when (lang) {
+        AppLanguage.BANGLA -> "সহজ ও গোছানো"
+        AppLanguage.URDU -> "متوازن انداز"
+        AppLanguage.ENGLISH -> "Balanced Card"
+    }
+    RuhaniAiResponseStyle.CONCISE -> when (lang) {
+        AppLanguage.BANGLA -> "সংক্ষিপ্ত"
+        AppLanguage.URDU -> "مختصر"
+        AppLanguage.ENGLISH -> "Concise"
+    }
+    RuhaniAiResponseStyle.DETAILED -> when (lang) {
+        AppLanguage.BANGLA -> "বিস্তারিত মাসআলা"
+        AppLanguage.URDU -> "تفصیلی مسائل"
+        AppLanguage.ENGLISH -> "Detailed Fiqh"
+    }
+}
+
 @Composable
 fun RuhaniAiChatPane(
     chatState: RuhaniAiChatUiState,
@@ -148,6 +168,7 @@ fun RuhaniAiChatPane(
     onSendImageMessage: (Uri, String) -> Unit = { _, _ -> },
     onStopGenerating: () -> Unit,
     onRetryLast: () -> Unit,
+    onSelectResponseStyle: (RuhaniAiResponseStyle) -> Unit = {},
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit = {},
@@ -163,7 +184,6 @@ fun RuhaniAiChatPane(
 
     var draftInput by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val playingSpeechId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -230,16 +250,22 @@ fun RuhaniAiChatPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .imePadding()
             .testTag("ruhani_ai_chat_pane")
     ) {
+        // Response Style Selector Strip
+        ResponseStyleBar(
+            selectedStyle = chatState.responseStyle,
+            lang = lang,
+            onSelectStyle = onSelectResponseStyle
+        )
+
         // Message Thread or Empty Welcome State
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (chatState.messages.isEmpty()) {
@@ -252,6 +278,10 @@ fun RuhaniAiChatPane(
                     )
                 }
             } else {
+                val lastCompletedAssistantId = chatState.messages.lastOrNull {
+                    it.role == RuhaniChatRole.ASSISTANT && !it.isStreaming && it.text.isNotBlank()
+                }?.id
+
                 items(chatState.messages, key = { it.id }) { msg ->
                     if (msg.role == RuhaniChatRole.USER) {
                         UserChatBubble(message = msg)
@@ -263,20 +293,11 @@ fun RuhaniAiChatPane(
                             message = msg,
                             recommendedItems = recommendedItems,
                             assignedCountByItemId = assignedCountByItemId,
-                            isSpeaking = playingSpeechId == "ai_reply_${msg.id}",
-                            onToggleSpeak = {
-                                ArabicAudioPlayer.toggleSpeak(
-                                    context = context,
-                                    id = "ai_reply_${msg.id}",
-                                    arabicText = "",
-                                    fallbackText = msg.text,
-                                    appLanguage = lang,
-                                    onError = onShowMessage
-                                )
-                            },
-                            onCopyText = {
+                            showQuickFollowUps = !chatState.isGenerating && msg.id == lastCompletedAssistantId,
+                            onSendFollowUp = onSendMessage,
+                            onCopyText = { copied ->
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, msg.text))
+                                cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, copied))
                                 onShowMessage(strings.copiedToClipboardMsg)
                             },
                             onRetry = onRetryLast,
@@ -292,12 +313,12 @@ fun RuhaniAiChatPane(
             }
         }
 
-        // Sticky ChatGPT-Style Bottom Input Bar (sits cleanly above FloatingGlassNavBar when keyboard is closed)
+        // Anchored Bottom Input Bar: uses single unified IME/NavigationBar window insets so it stays pinned cleanly above keyboard
         val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(
                     start = 12.dp,
                     end = 12.dp,
@@ -314,7 +335,7 @@ fun RuhaniAiChatPane(
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 OutlinedTextField(
                     value = draftInput,
@@ -355,21 +376,23 @@ fun RuhaniAiChatPane(
                 val canSend = draftInput.trim().isNotEmpty()
 
                 if (!chatState.isGenerating) {
-                    Surface(
+                    IconButton(
                         onClick = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        shape = CircleShape,
-                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .padding(bottom = 4.dp)
-                            .size(44.dp)
+                            .padding(bottom = 2.dp)
                             .testTag("ruhani_ai_vision_btn")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.ImageSearch,
                                 contentDescription = when (lang) {
@@ -378,22 +401,24 @@ fun RuhaniAiChatPane(
                                     AppLanguage.ENGLISH -> "Read Dua from Photo"
                                 },
                                 tint = colors.secondaryAccent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    Surface(
+                    IconButton(
                         onClick = { launchVoiceQuestion() },
-                        shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .padding(bottom = 4.dp)
-                            .size(44.dp)
+                            .padding(bottom = 2.dp)
                             .testTag("ruhani_ai_voice_btn")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.Mic,
                                 contentDescription = when (lang) {
@@ -402,13 +427,13 @@ fun RuhaniAiChatPane(
                                     AppLanguage.ENGLISH -> "Ask by Voice"
                                 },
                                 tint = colors.primaryAccent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
 
-                Surface(
+                IconButton(
                     onClick = {
                         if (chatState.isGenerating) {
                             onStopGenerating()
@@ -418,26 +443,76 @@ fun RuhaniAiChatPane(
                             onSendMessage(textToSend)
                         }
                     },
-                    shape = CircleShape,
-                    color = when {
-                        chatState.isGenerating -> colors.secondaryAccent
-                        canSend -> colors.primaryAccent
-                        else -> colors.glassBorder.copy(alpha = 0.5f)
-                    },
                     modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .size(46.dp)
+                        .padding(bottom = 2.dp)
                         .testTag(if (chatState.isGenerating) "ruhani_ai_stop_btn" else "ruhani_ai_send_btn")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    chatState.isGenerating -> colors.secondaryAccent
+                                    canSend -> colors.primaryAccent
+                                    else -> colors.glassBorder.copy(alpha = 0.5f)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = if (chatState.isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
                             contentDescription = if (chatState.isGenerating) "Stop" else "Send",
                             tint = if (chatState.isGenerating || canSend) Color.White else colors.mutedText,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResponseStyleBar(
+    selectedStyle: RuhaniAiResponseStyle,
+    lang: AppLanguage,
+    onSelectStyle: (RuhaniAiResponseStyle) -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RuhaniAiResponseStyle.entries.forEach { style ->
+            val selected = style == selectedStyle
+            Surface(
+                onClick = { onSelectStyle(style) },
+                shape = CircleShape,
+                color = if (selected) {
+                    colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.14f)
+                } else {
+                    colors.glassSurface
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("ai_style_${style.name.lowercase()}")
+            ) {
+                Text(
+                    text = responseStyleLabel(style, lang),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) colors.primaryAccent else colors.mutedText,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
             }
         }
     }
@@ -461,7 +536,6 @@ private fun AiWelcomeSection(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        // Sparkle Emblem
         Surface(
             shape = CircleShape,
             color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
@@ -478,7 +552,6 @@ private fun AiWelcomeSection(
             }
         }
 
-        // Live Online / Offline Status Pill
         val badgeColor = if (isOnline) colors.doneAccent else colors.secondaryAccent
         Surface(
             shape = CircleShape,
@@ -523,7 +596,6 @@ private fun AiWelcomeSection(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Tappable Starter Prompt Cards
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -594,14 +666,238 @@ private fun UserChatBubble(message: RuhaniChatMessage) {
     }
 }
 
+private val ARABIC_CHAR_REGEX = Regex("[\\u0600-\\u06FF]")
+private val NON_ARABIC_WORD_REGEX = Regex("[\\u0980-\\u09FFa-zA-Z]")
+private val NUMBERED_STEP_REGEX = Regex("^([০-৯0-9]{1,2}[\\.)]|\\([০-৯0-9]{1,2}\\))\\s+(.*)$")
+private val STRUCTURED_SECTION_PREFIXES = listOf(
+    "🎯", "📖", "📿", "📚", "💡", "🕌", "🤲",
+    "মূল উত্তর:", "মূল বিষয়:", "আরবি দোয়া:", "উচ্চারণ:", "বাংলা উচ্চারণ:", "অর্থ:", "অনুবাদ:",
+    "আমলের নিয়ম:", "মাসআলা:", "বিস্তারিত নিয়ম ও মাসআলা:", "সতর্কতা:"
+)
+
+private fun isStandaloneArabicLine(line: String): Boolean {
+    val trimmed = line.trim()
+    if (trimmed.length < 8) return false
+    val arabicCount = ARABIC_CHAR_REGEX.findAll(trimmed).count()
+    if (arabicCount < 6) return false
+    // Ensure it isn't mostly Bangla/English with a short Arabic phrase inside parentheses
+    return NON_ARABIC_WORD_REGEX.findAll(trimmed).count() <= 2
+}
+
+private fun isSourceCitationLine(line: String): Boolean {
+    val t = line.trim()
+    return t.startsWith("📚") ||
+        t.startsWith("সূত্র:") ||
+        t.startsWith("নির্দেশনা সূত্র:") ||
+        t.startsWith("নির্ভরযোগ্য সূত্র:") ||
+        t.startsWith("حوالہ:") ||
+        t.startsWith("Source:")
+}
+
+@Composable
+private fun StructuredAiReplyBody(
+    text: String,
+    onCopyArabic: (String) -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val settings = LocalAppSettings.current
+    val fonts = LocalAppFonts.current
+    val strings = LocalStrings.current
+
+    val bodyStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = settings.bodyFontSizeSp.sp,
+        lineHeight = (settings.bodyFontSizeSp * 1.54f).sp
+    )
+
+    val rawLines = remember(text) {
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        rawLines.forEach { line ->
+            when {
+                isStandaloneArabicLine(line) -> {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.arabicSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = line,
+                                    fontFamily = fonts.arabic,
+                                    fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f).sp,
+                                    lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f) * 1.55f).sp,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                IconButton(
+                                    onClick = { onCopyArabic(line) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = strings.copyBtnLabel,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                isSourceCitationLine(line) -> {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
+                        border = BorderStroke(0.8.dp, colors.secondaryAccent.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            IslamicRichText(
+                                text = line.removePrefix("📚").trim(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    lineHeight = 19.sp
+                                ),
+                                color = colors.titleText,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                STRUCTURED_SECTION_PREFIXES.any { line.startsWith(it) } -> {
+                    val colonIdx = line.indexOf(':')
+                    if (colonIdx in 2..28) {
+                        val headingPart = line.substring(0, colonIdx + 1)
+                        val bodyPart = line.substring(colonIdx + 1).trim()
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = headingPart,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (bodyPart.isNotEmpty()) {
+                                IslamicRichText(
+                                    text = bodyPart,
+                                    style = bodyStyle,
+                                    color = colors.bodyText,
+                                    arabicColor = colors.primaryAccent
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                line.startsWith("•") || line.startsWith("- ") -> {
+                    val contentText = line.removePrefix("•").removePrefix("-").trim()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = "•",
+                            style = bodyStyle.copy(fontWeight = FontWeight.Bold),
+                            color = colors.primaryAccent
+                        )
+                        IslamicRichText(
+                            text = contentText,
+                            style = bodyStyle,
+                            color = colors.bodyText,
+                            arabicColor = colors.primaryAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                NUMBERED_STEP_REGEX.matches(line) -> {
+                    val m = NUMBERED_STEP_REGEX.find(line)!!
+                    val stepMarker = m.groupValues[1]
+                    val stepBody = m.groupValues[2]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                        ) {
+                            Text(
+                                text = stepMarker.trimEnd('.', ')', ' '),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        IslamicRichText(
+                            text = stepBody,
+                            style = bodyStyle,
+                            color = colors.bodyText,
+                            arabicColor = colors.primaryAccent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                else -> {
+                    IslamicRichText(
+                        text = line,
+                        style = bodyStyle,
+                        color = colors.bodyText,
+                        arabicColor = colors.primaryAccent
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AssistantChatBubble(
     message: RuhaniChatMessage,
     recommendedItems: List<RuhaniIlajItem>,
     assignedCountByItemId: Map<String, Int>,
-    isSpeaking: Boolean,
-    onToggleSpeak: () -> Unit,
-    onCopyText: () -> Unit,
+    showQuickFollowUps: Boolean,
+    onSendFollowUp: (String) -> Unit,
+    onCopyText: (String) -> Unit,
     onRetry: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
@@ -682,27 +978,13 @@ private fun AssistantChatBubble(
 
                     if (!message.isStreaming && message.text.isNotBlank()) {
                         IconButton(
-                            onClick = onToggleSpeak,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .testTag("chat_speak_btn_${message.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.Filled.VolumeUp,
-                                contentDescription = "শুনুন",
-                                tint = if (isSpeaking) colors.doneAccent else colors.primaryAccent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onCopyText,
-                            modifier = Modifier.size(34.dp)
+                            onClick = { onCopyText(message.text) }
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,
                                 contentDescription = strings.copyBtnLabel,
                                 tint = colors.mutedText,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -719,7 +1001,7 @@ private fun AssistantChatBubble(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -737,9 +1019,7 @@ private fun AssistantChatBubble(
                             )
                             IconButton(
                                 onClick = onRetry,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .testTag("chat_retry_btn")
+                                modifier = Modifier.testTag("chat_retry_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
@@ -752,7 +1032,7 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Streaming placeholder or response text
+                // Streaming placeholder or structured reply body
                 if (message.isStreaming && message.text.isBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -771,13 +1051,9 @@ private fun AssistantChatBubble(
                         )
                     }
                 } else if (message.text.isNotBlank()) {
-                    IslamicRichText(
+                    StructuredAiReplyBody(
                         text = message.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = settings.bodyFontSizeSp.sp,
-                            lineHeight = (settings.bodyFontSizeSp * 1.54f).sp
-                        ),
-                        color = colors.bodyText
+                        onCopyArabic = onCopyText
                     )
                     if (!message.isStreaming) {
                         val replyQuranRefs = remember(message.id, message.text) {
@@ -835,6 +1111,57 @@ private fun AssistantChatBubble(
                         onOpenCounter = { onOpenCounter(item) },
                         onOpenQuranReference = onOpenQuranReference
                     )
+                }
+            }
+        }
+
+        // Context-Aware 1-Tap Follow-Up Question Chips
+        if (showQuickFollowUps) {
+            val followUps = remember(message.id, message.followUpSuggestions, settings.language) {
+                message.followUpSuggestions.ifEmpty {
+                    when (settings.language) {
+                        AppLanguage.BANGLA -> listOf(
+                            "আরও সংক্ষেপে বলুন",
+                            "কুরআন ও হাদীসের সূত্র দিন",
+                            "বাংলা উচ্চারণসহ লিখুন"
+                        )
+                        AppLanguage.URDU -> listOf(
+                            "مزید مختصر بتائیں",
+                            "قرآن و حدیث کا حوالہ دیں",
+                            "آسان عمل بتائیں"
+                        )
+                        AppLanguage.ENGLISH -> listOf(
+                            "Summarize briefly",
+                            "Give Quran & Hadith sources",
+                            "Include transliteration"
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                followUps.forEachIndexed { idx, prompt ->
+                    Surface(
+                        onClick = { onSendFollowUp(prompt) },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_followup_chip_$idx")
+                    ) {
+                        Text(
+                            text = prompt,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -980,7 +1307,6 @@ private fun ChatRecommendedRemedyCard(
                 )
             }
 
-            // 1-Click Action Row: Add to Waqt + Thumb Counter
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -992,7 +1318,7 @@ private fun ChatRecommendedRemedyCard(
                     color = waqtBtnColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
                     border = BorderStroke(1.dp, waqtBtnColor.copy(alpha = 0.45f)),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("chat_add_waqt_${item.id}")
                 ) {
                     Row(
@@ -1026,7 +1352,7 @@ private fun ChatRecommendedRemedyCard(
                         color = colors.glassSurface,
                         border = BorderStroke(1.dp, colors.glassBorder),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("chat_counter_${item.id}")
                     ) {
                         Row(

@@ -25,8 +25,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -58,7 +55,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.AppLanguage
 import com.example.data.model.ChillaTrackerItem
@@ -70,7 +66,6 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
-import com.example.util.ArabicAudioPlayer
 import kotlin.math.roundToInt
 
 @Composable
@@ -78,9 +73,6 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val lang = LocalAppSettings.current.language
-    val context = LocalContext.current
-    val playingId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { ArabicAudioPlayer.stop() } }
 
     var periodFilter by remember { mutableStateOf("morning") }
     val counts = remember { mutableStateMapOf<String, Int>() }
@@ -147,25 +139,6 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = {
-                                ArabicAudioPlayer.toggleSpeak(
-                                    context = context,
-                                    id = "adhkar_${entry.id}",
-                                    arabicText = entry.arabic,
-                                    fallbackText = entry.titleBn,
-                                    appLanguage = lang,
-                                    onError = onShowMessage
-                                )
-                            },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (playingId == "adhkar_${entry.id}") Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                                contentDescription = "Listen",
-                                tint = colors.primaryAccent
-                            )
-                        }
                         Surface(
                             shape = CircleShape,
                             color = (if (done) colors.doneAccent else colors.primaryAccent).copy(alpha = 0.16f)
@@ -496,9 +469,6 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val lang = LocalAppSettings.current.language
-    val context = LocalContext.current
-    val playingId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { ArabicAudioPlayer.stop() } }
 
     var query by remember { mutableStateOf("") }
     val filtered = remember(query) {
@@ -527,7 +497,6 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
             )
         }
         items(filtered, key = { it.number }) { entry ->
-            val audioKey = "asma_${entry.number}"
             LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(13.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -556,35 +525,13 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
                             color = colors.mutedText
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = entry.arabic,
-                            fontFamily = fonts.arabic,
-                            fontSize = 22.sp,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = {
-                                ArabicAudioPlayer.toggleSpeak(
-                                    context = context,
-                                    id = audioKey,
-                                    arabicText = entry.arabic,
-                                    fallbackText = entry.transliterationBn,
-                                    appLanguage = lang,
-                                    onError = onShowMessage
-                                )
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (playingId == audioKey) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                                contentDescription = "Listen",
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = entry.arabic,
+                        fontFamily = fonts.arabic,
+                        fontSize = 22.sp,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -941,10 +888,6 @@ fun IslamicQuizSubView(
 fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
-    val lang = LocalAppSettings.current.language
-    val context = LocalContext.current
-    val playingId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { ArabicAudioPlayer.stop() } }
 
     var tab by remember { mutableIntStateOf(0) } // 0 = 6 Kalimas, 1 = Namaz, 2 = Janaza, 3 = Safar
 
@@ -974,20 +917,9 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
 
         if (tab == 0) {
             items(IslamicContentBank.SIX_KALIMAS, key = { "kalima_${it.serial}" }) { k ->
-                val audioKey = "kalima_${k.serial}"
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(k.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
-                            IconButton(
-                                onClick = {
-                                    ArabicAudioPlayer.toggleSpeak(context, audioKey, k.arabic, k.titleBn, lang, onShowMessage)
-                                },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(if (playingId == audioKey) Icons.Filled.StopCircle else Icons.Filled.VolumeUp, contentDescription = "Listen", tint = colors.primaryAccent)
-                            }
-                        }
+                        Text(k.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
                         Text(k.arabic, fontFamily = fonts.arabic, fontSize = 22.sp, lineHeight = 36.sp, color = colors.titleText, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                         Text("উচ্চারণ: ${k.pronunciationBn}", style = MaterialTheme.typography.bodySmall, color = colors.primaryAccent)
                         Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)

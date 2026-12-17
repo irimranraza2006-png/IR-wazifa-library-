@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,21 +27,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
@@ -48,34 +49,33 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,15 +85,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import com.example.data.model.AmalProgress
+import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.AppLanguage
 import com.example.data.model.IslamicContentBank
 import com.example.data.model.MoodDuaGroup
@@ -104,6 +105,7 @@ import com.example.i18n.formatDigits
 import com.example.i18n.isFriday
 import com.example.ui.ShajrahUiState
 import com.example.ui.components.BrandLogoSquircle
+import com.example.ui.components.CircularProgressRing
 import com.example.ui.components.IslamicPatternCanvas
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.IslamicShareCardDialog
@@ -113,13 +115,10 @@ import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
-import com.example.util.ArabicAudioPlayer
-import kotlinx.coroutines.delay
-import java.util.Calendar
-
-import com.example.data.model.AmalStreakCalculator
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerTimeCalculator
+import kotlinx.coroutines.delay
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(
@@ -127,7 +126,7 @@ fun HomeScreen(
     onOpenProfile: (String) -> Unit,
     onOpenShajra: () -> Unit,
     onOpenRuhaniIlaj: () -> Unit = {},
-    onOpenRuhaniAiChat: () -> Unit = {},
+    onOpenRuhaniAiChat: (String) -> Unit = {},
     onOpenFreeTasbih: () -> Unit = {},
     onOpenQiblaAndPrayer: () -> Unit = {},
     onOpenStats: () -> Unit = {},
@@ -140,12 +139,10 @@ fun HomeScreen(
     val strings = LocalStrings.current
     val fonts = LocalAppFonts.current
     val language = uiState.settings.language
-    val context = LocalContext.current
 
     var selectedMoodDua by remember { mutableStateOf<MoodDuaGroup?>(null) }
     var moodSharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
-    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { ArabicAudioPlayer.stop() } }
+    var quickAiPrompt by remember { mutableStateOf("") }
 
     var nowCalendar by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
@@ -178,6 +175,54 @@ fun HomeScreen(
     val chapterMap = remember(uiState.quran.chapters) {
         uiState.quran.chapters.associateBy { it.id }
     }
+    val hijriDate = remember(nowCalendar, uiState.settings, uiState.hijriSyncRevision) {
+        HijriDateHelper.fromSettings(uiState.settings, nowCalendar)
+    }
+    val hijriText = remember(hijriDate, language) {
+        hijriDate.formatted(language)
+    }
+    val bdSyncBadge = remember(uiState.settings, language, uiState.hijriSyncRevision) {
+        HijriDateHelper.bangladeshSyncBadge(uiState.settings, language)
+    }
+    val specialDayNote = remember(hijriDate, language) {
+        HijriDateHelper.specialIslamicDayNote(hijriDate, language)
+    }
+
+    val selectedCity = remember(uiState.settings.prayerCityId) {
+        PrayerTimeCalculator.cityById(uiState.settings.prayerCityId)
+    }
+    val lat = uiState.settings.gpsLatitude ?: selectedCity.latitude
+    val lng = uiState.settings.gpsLongitude ?: selectedCity.longitude
+    val prayerTimes = remember(lat, lng, nowCalendar) {
+        PrayerTimeCalculator.calculate(lat, lng, nowCalendar)
+    }
+    val nextWaqt = remember(prayerTimes, nowCalendar) { prayerTimes.nextWaqtInfo(nowCalendar) }
+    val todayKey = remember { AmalStreakCalculator.todayDateKey() }
+    val todayCompleted = remember(dailyProfiles, uiState.progressMap) {
+        dailyProfiles.sumOf { p ->
+            p.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+        }
+    }
+    val todayTotal = remember(dailyProfiles) {
+        dailyProfiles.sumOf { it.trackableAmals.size }.coerceAtLeast(1)
+    }
+    val todayProgressRatio = (todayCompleted.toFloat() / todayTotal.toFloat()).coerceIn(0f, 1f)
+    val streakSummary = remember(uiState.settings.dailyAmalHistory, todayKey, todayCompleted) {
+        val merged = uiState.settings.dailyAmalHistory.toMutableMap().apply {
+            val prev = this[todayKey] ?: 0
+            if (todayCompleted > prev) this[todayKey] = todayCompleted
+        }
+        AmalStreakCalculator.compute(merged, todayKey)
+    }
+    val homeLocationLabel = if (
+        uiState.settings.gpsLatitude != null &&
+        uiState.settings.gpsLongitude != null &&
+        uiState.settings.gpsLocationLabel.isNotBlank()
+    ) {
+        uiState.settings.gpsLocationLabel
+    } else {
+        selectedCity.displayName(language)
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -188,46 +233,95 @@ fun HomeScreen(
                 .widthIn(max = 680.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Minimal single-line top bar: Brand logo + Hijri date + Active Waqt pill
+            // Top Minimal Identity Strip + Active Waqt Pill
             item(key = "minimal_brand_header") {
-                val hijriText = remember(nowCalendar, language) {
-                    HijriDateHelper.fromGregorian(nowCalendar).formatted(language)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .testTag("home_minimal_brand_header"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                            .testTag("home_minimal_brand_header"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                BrandLogoSquircle(
+                                    size = 38.dp,
+                                    modifier = Modifier.testTag("hero_brand_logo")
+                                )
+                                Column {
+                                    Text(
+                                        text = "IR Wazifa Library",
+                                        fontFamily = fonts.english,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.titleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = hijriText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (bdSyncBadge != null) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+                                            ) {
+                                                Text(
+                                                    text = bdSyncBadge,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                                    color = colors.doneAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenQiblaAndPrayer,
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         ) {
-                            BrandLogoSquircle(
-                                size = 32.dp,
-                                modifier = Modifier.testTag("hero_brand_logo")
-                            )
-                            Column {
-                                Text(
-                                    text = "IR Wazifa Library",
-                                    fontFamily = fonts.english,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.titleText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.doneAccent)
                                 )
                                 Text(
-                                    text = hijriText,
+                                    text = activeWaqtText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primaryAccent,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -235,64 +329,187 @@ fun HomeScreen(
                         }
                     }
 
-                    Surface(
-                        onClick = onOpenQiblaAndPrayer,
-                        shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f))
-                    ) {
-                        Text(
-                            text = activeWaqtText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                    if (specialDayNote != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.38f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.secondaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = specialDayNote,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Unified Today's Focus Hub: Next Prayer Time + Streak + 4 Quick Tools
+            // FLAGSHIP ATMOSPHERIC SANCTUARY HERO PANEL: Next Waqt + Progress Ring + Streak + Quick Tools
             item(key = "home_today_focus_hub") {
-                val selectedCity = remember(uiState.settings.prayerCityId) {
-                    PrayerTimeCalculator.cityById(uiState.settings.prayerCityId)
-                }
-                val lat = uiState.settings.gpsLatitude ?: selectedCity.latitude
-                val lng = uiState.settings.gpsLongitude ?: selectedCity.longitude
-                val prayerTimes = remember(lat, lng, nowCalendar) {
-                    PrayerTimeCalculator.calculate(lat, lng, nowCalendar)
-                }
-                val nextWaqt = remember(prayerTimes, nowCalendar) { prayerTimes.nextWaqtInfo(nowCalendar) }
-                val todayKey = remember { AmalStreakCalculator.todayDateKey() }
-                val todayCompleted = remember(dailyProfiles, uiState.progressMap) {
-                    dailyProfiles.sumOf { p ->
-                        p.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
-                    }
-                }
-                val todayTotal = remember(dailyProfiles) {
-                    dailyProfiles.sumOf { it.trackableAmals.size }
-                }
-                val streakSummary = remember(uiState.settings.dailyAmalHistory, todayKey, todayCompleted) {
-                    val merged = uiState.settings.dailyAmalHistory.toMutableMap().apply {
-                        val prev = this[todayKey] ?: 0
-                        if (todayCompleted > prev) this[todayKey] = todayCompleted
-                    }
-                    AmalStreakCalculator.compute(merged, todayKey)
-                }
+                val heroShape = RoundedCornerShape(26.dp)
+                val goldAccent = Color(0xFFF5C451)
+                val cyanGleam = Color(0xFF7DD3FC)
 
-                LiquidGlassCard(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_today_focus_hub"),
-                    cornerRadius = 20.dp,
-                    strongSurface = true,
-                    borderColor = colors.primaryAccent.copy(alpha = 0.34f),
-                    contentPadding = PaddingValues(14.dp)
+                        .shadow(
+                            elevation = if (colors.isDark) 10.dp else 6.dp,
+                            shape = heroShape,
+                            ambientColor = colors.primaryAccent.copy(alpha = 0.25f),
+                            spotColor = colors.primaryAccent.copy(alpha = 0.30f)
+                        )
+                        .clip(heroShape)
+                        .border(
+                            width = 1.2.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    cyanGleam.copy(alpha = 0.55f),
+                                    goldAccent.copy(alpha = 0.35f),
+                                    cyanGleam.copy(alpha = 0.25f)
+                                )
+                            ),
+                            shape = heroShape
+                        )
+                        .testTag("home_today_focus_hub")
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Top info strip: Next Prayer + Streak Pill
+                    // Rich Layered Atmospheric Gradient + Sacred Geometry Canvas
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF071B34),
+                                    Color(0xFF0B3A5E),
+                                    Color(0xFF0369A1)
+                                ),
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, size.height)
+                            )
+                        )
+                        // Subtle top-right golden crescent ambiance
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    goldAccent.copy(alpha = 0.20f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.88f, size.height * 0.16f),
+                                radius = size.width * 0.48f
+                            ),
+                            radius = size.width * 0.48f,
+                            center = Offset(size.width * 0.88f, size.height * 0.16f)
+                        )
+                        // Subtle left cyan glow
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF38BDF8).copy(alpha = 0.18f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.12f, size.height * 0.85f),
+                                radius = size.width * 0.52f
+                            ),
+                            radius = size.width * 0.52f,
+                            center = Offset(size.width * 0.12f, size.height * 0.85f)
+                        )
+                    }
+
+                    IslamicPatternCanvas(
+                        modifier = Modifier.matchParentSize(),
+                        lineColor = Color(0xFFE0F2FE).copy(alpha = 0.08f)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Top Row: Location Chip + Streak Badge
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                onClick = onOpenQiblaAndPrayer,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.13f),
+                                border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LocationOn,
+                                        contentDescription = null,
+                                        tint = goldAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = homeLocationLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFF0F9FF),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Surface(
+                                onClick = onOpenStats,
+                                shape = CircleShape,
+                                color = Color(0xFFE67E22).copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
+                                modifier = Modifier.testTag("home_streak_pill")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LocalFireDepartment,
+                                        contentDescription = "Streak",
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
+                                            AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
+                                            AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFEF3C7),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // Center Row: Next Prayer Countdown + Daily Progress Ring
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -302,148 +519,348 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onOpenQiblaAndPrayer() },
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                val homeLocationLabel = if (
-                                    uiState.settings.gpsLatitude != null &&
-                                    uiState.settings.gpsLongitude != null &&
-                                    uiState.settings.gpsLocationLabel.isNotBlank()
-                                ) {
-                                    uiState.settings.gpsLocationLabel
-                                } else {
-                                    selectedCity.displayName(language)
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocationOn,
-                                        contentDescription = null,
-                                        tint = colors.primaryAccent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = homeLocationLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                                 Text(
                                     text = when (language) {
-                                        AppLanguage.BANGLA -> "পরবর্তী: ${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
-                                        AppLanguage.URDU -> "اگلی نماز: ${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
-                                        AppLanguage.ENGLISH -> "Next: ${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
+                                        AppLanguage.BANGLA -> "পরবর্তী ওয়াক্ত • বাকি ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.URDU -> "اگلی نماز • باقی ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.ENGLISH -> "NEXT PRAYER • IN ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
                                     },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cyanGleam,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "বাকি ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)} • আজকের আমল ${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}"
-                                        AppLanguage.URDU -> "باقی ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)} • آج ${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}"
-                                        AppLanguage.ENGLISH -> "In ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)} • Today ${todayCompleted}/${todayTotal}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText,
+                                    text = "${waqtDisplayName(nextWaqt.waqtId, language)}  ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-
-                            Surface(
-                                onClick = onOpenStats,
-                                shape = CircleShape,
-                                color = Color(0xFFE67E22).copy(alpha = if (colors.isDark) 0.22f else 0.14f),
-                                border = BorderStroke(1.dp, Color(0xFFE67E22).copy(alpha = 0.40f)),
-                                modifier = Modifier.testTag("home_streak_pill")
-                            ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocalFireDepartment,
-                                        contentDescription = "Streak",
-                                        tint = Color(0xFFE67E22),
-                                        modifier = Modifier.size(16.dp)
-                                    )
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
-                                            AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
-                                            AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d"
+                                            AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                            AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
                                         },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color(0xFFE67E22),
-                                        fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFBAE6FD),
+                                        maxLines = 1
                                     )
+                                    Text("•", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                            AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                            AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFDE68A),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            // Animated Circular Progress Ring for Daily Amals
+                            Box(
+                                modifier = Modifier.clickable { onOpenStats() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressRing(
+                                    progress = todayProgressRatio,
+                                    modifier = Modifier.size(72.dp),
+                                    strokeWidth = 6.5.dp,
+                                    trackColor = Color.White.copy(alpha = 0.16f),
+                                    progressColor = cyanGleam,
+                                    secondaryColor = goldAccent
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "আমল"
+                                                AppLanguage.URDU -> "عمل"
+                                                AppLanguage.ENGLISH -> "Done"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = Color(0xFFBAE6FD)
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // 4 Clean Quick Action Tiles
+                        // Subtle translucent divider inside hero card
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+
+                        // 4 Translucent Quick Action Tiles inside the Sanctuary Hero
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            HomeQuickActionTile(
+                            HeroQuickActionTile(
                                 icon = Icons.Filled.Explore,
                                 label = when (language) {
                                     AppLanguage.BANGLA -> "কিবলা ও সময়"
                                     AppLanguage.URDU -> "قبلہ و اوقات"
                                     AppLanguage.ENGLISH -> "Qibla"
                                 },
-                                accent = colors.primaryAccent,
+                                iconTint = cyanGleam,
                                 onClick = onOpenQiblaAndPrayer,
                                 testTag = "home_quick_qibla_btn",
                                 modifier = Modifier.weight(1f)
                             )
-                            HomeQuickActionTile(
+                            HeroQuickActionTile(
                                 icon = Icons.Filled.AutoAwesome,
                                 label = when (language) {
                                     AppLanguage.BANGLA -> "এআই চ্যাট"
                                     AppLanguage.URDU -> "AI چیٹ"
                                     AppLanguage.ENGLISH -> "AI Chat"
                                 },
-                                accent = colors.doneAccent,
-                                onClick = onOpenRuhaniAiChat,
+                                iconTint = goldAccent,
+                                onClick = { onOpenRuhaniAiChat("") },
                                 testTag = "home_quick_ai_btn",
                                 modifier = Modifier.weight(1f)
                             )
-                            HomeQuickActionTile(
+                            HeroQuickActionTile(
                                 icon = Icons.Filled.TouchApp,
                                 label = when (language) {
                                     AppLanguage.BANGLA -> "তাসবীহ"
                                     AppLanguage.URDU -> "تسبیح"
                                     AppLanguage.ENGLISH -> "Tasbih"
                                 },
-                                accent = colors.secondaryAccent,
+                                iconTint = Color(0xFF6EE7B7),
                                 onClick = onOpenFreeTasbih,
                                 testTag = "home_quick_tasbih_btn",
                                 modifier = Modifier.weight(1f)
                             )
-                            HomeQuickActionTile(
+                            HeroQuickActionTile(
                                 icon = Icons.Filled.BarChart,
                                 label = when (language) {
                                     AppLanguage.BANGLA -> "রিপোর্ট"
                                     AppLanguage.URDU -> "رپورٹ"
                                     AppLanguage.ENGLISH -> "Report"
                                 },
-                                accent = Color(0xFFE67E22),
+                                iconTint = Color(0xFFFBBF24),
                                 onClick = onOpenStats,
                                 testTag = "home_quick_stats_btn",
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
+                }
+            }
+
+            // Sleek Compact AI Quick-Ask Bar near the top
+            item(key = "home_ai_quick_ask_bar") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(
+                        1.1.dp,
+                        Brush.linearGradient(
+                            colors = listOf(
+                                colors.primaryAccent.copy(alpha = 0.45f),
+                                colors.secondaryAccent.copy(alpha = 0.30f)
+                            )
+                        )
+                    ),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_ai_quick_ask_bar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = quickAiPrompt,
+                            onValueChange = { quickAiPrompt = it },
+                            placeholder = {
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "রূহানী এআই-কে প্রশ্ন করুন (দোয়া, আমল বা মাসআলা)..."
+                                        AppLanguage.URDU -> "روحانی AI سے کوئی بھی سوال پوچھیں..."
+                                        AppLanguage.ENGLISH -> "Ask Ruhani AI about any dua, amal or fiqh..."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    val q = quickAiPrompt.trim()
+                                    quickAiPrompt = ""
+                                    onOpenRuhaniAiChat(q)
+                                }
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedTextColor = colors.titleText,
+                                unfocusedTextColor = colors.titleText
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_ai_quick_input")
+                        )
+                        IconButton(
+                            onClick = {
+                                val q = quickAiPrompt.trim()
+                                quickAiPrompt = ""
+                                onOpenRuhaniAiChat(q)
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("home_ai_quick_send_btn")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primaryAccent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Ask Ruhani AI",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // WORSHIP-FIRST PRIMARY SECTION: Fajr -> Isha -> Anytime Daily Amals
+            item(key = "section_label") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(18.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryAccent)
+                        )
+                        Text(
+                            text = strings.dailyRoutineHeading,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
+                    ) {
+                        Text(
+                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.doneAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
+            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowProfiles.forEach { profile ->
+                        val isCurrentWaqt = profile.id == currentWaqt
+                        CompactWaqtGridCard(
+                            profile = profile,
+                            progressMap = uiState.progressMap,
+                            language = language,
+                            isActiveWaqt = isCurrentWaqt,
+                            onClick = { onOpenProfile(profile.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowProfiles.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Dedicated Friday Deeds (Juma) Card
+            if (jumaProfile != null) {
+                item(key = "home_juma_card") {
+                    CompactJumaWideCard(
+                        profile = jumaProfile,
+                        progressMap = uiState.progressMap,
+                        language = language,
+                        isActiveWaqt = fridayNow,
+                        onClick = { onOpenProfile(jumaProfile.id) }
+                    )
+                }
+            }
+
+            // Dedicated Shajra-e-Aaliya Qadiriya Card
+            if (uiState.shajraDocument != null) {
+                item(key = "home_shajra_aaliya_card") {
+                    ShajraAaliyaHomeCard(
+                        title = uiState.shajraDocument.title.get(language).ifBlank { strings.shajraCardTitle },
+                        subtitle = uiState.shajraDocument.subtitle.get(language).ifBlank { strings.shajraCardSubtitle },
+                        coupletCount = uiState.shajraDocument.couplets.size,
+                        language = language,
+                        onClick = onOpenShajra
+                    )
                 }
             }
 
@@ -457,7 +874,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_jummah_special_card"),
-                        cornerRadius = 20.dp,
+                        cornerRadius = 22.dp,
                         strongSurface = true,
                         borderColor = colors.doneAccent.copy(alpha = 0.50f),
                         contentPadding = PaddingValues(14.dp)
@@ -485,15 +902,21 @@ fun HomeScreen(
                                     onClick = onOpenSurahKahf,
                                     shape = CircleShape,
                                     color = colors.doneAccent,
-                                    modifier = Modifier.testTag("home_jummah_kahf_btn")
+                                    modifier = Modifier
+                                        .heightIn(min = 42.dp)
+                                        .testTag("home_jummah_kahf_btn")
                                 ) {
-                                    Text(
-                                        text = if (language == AppLanguage.ENGLISH) "Surah Kahf" else "সূরা কাহাফ",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (language == AppLanguage.ENGLISH) "Surah Kahf" else "সূরা কাহাফ",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                             Row(
@@ -536,54 +959,7 @@ fun HomeScreen(
                 }
             }
 
-            // Mood / Feeling-based Quick Dua Chips ("মনের অবস্থা অনুযায়ী দোয়া")
-            item(key = "home_mood_dua_strip") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = when (language) {
-                            AppLanguage.BANGLA -> "অনুভূতি অনুযায়ী তাৎক্ষণিক দোয়া"
-                            AppLanguage.URDU -> "کیفیت کے مطابق فوری دعا"
-                            AppLanguage.ENGLISH -> "Instant Dua by Mood"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.mutedText,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IslamicContentBank.MOOD_DUAS.forEach { mood ->
-                            Surface(
-                                onClick = { selectedMoodDua = mood },
-                                shape = CircleShape,
-                                color = colors.glassSurfaceStrong,
-                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                                modifier = Modifier
-                                    .heightIn(min = 40.dp)
-                                    .testTag("home_mood_${mood.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (language == AppLanguage.ENGLISH) mood.labelEn else mood.labelBn,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Slim 1-line Quick Resume Quran bar when lastRead exists
+            // Slim Quick Resume Quran bar when lastRead exists
             uiState.quran.lastRead?.let { lastRead ->
                 item(key = "home_continue_quran_pill") {
                     val lastChapter = chapterMap[lastRead.surahNumber]
@@ -600,29 +976,29 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_continue_quran_card"),
-                        cornerRadius = 16.dp,
+                        cornerRadius = 18.dp,
                         strongSurface = true,
-                        borderColor = colors.primaryAccent.copy(alpha = 0.28f),
+                        borderColor = colors.primaryAccent.copy(alpha = 0.34f),
                         onClick = { onResumeQuran(lastRead) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PlayArrow,
                                     contentDescription = strings.quranContinueReading,
                                     tint = colors.primaryAccent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -630,7 +1006,7 @@ fun HomeScreen(
                                     text = strings.quranContinueReading,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primaryAccent,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -641,7 +1017,7 @@ fun HomeScreen(
                                 }
                                 IslamicRichText(
                                     text = resumeSubtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.titleText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -650,7 +1026,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = colors.mutedText,
+                                tint = colors.primaryAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -658,118 +1034,149 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "section_label") {
-                Text(
-                    text = strings.dailyRoutineHeading,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.mutedText,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
-
-            // 2-Column Editorial Compact Grid for the 6 Daily Waqt Profiles
-            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowProfiles.forEach { profile ->
-                        val isCurrentWaqt = profile.id == currentWaqt
-                        CompactWaqtGridCard(
-                            profile = profile,
-                            progressMap = uiState.progressMap,
-                            language = language,
-                            isActiveWaqt = isCurrentWaqt,
-                            onClick = { onOpenProfile(profile.id) },
-                            modifier = Modifier.weight(1f)
+            // Secondary: Mood / Feeling-based Quick Dua Chips
+            item(key = "home_mood_dua_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.secondaryAccent)
+                        )
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "অনুভূতি অনুযায়ী তাৎক্ষণিক দোয়া"
+                                AppLanguage.URDU -> "کیفیت کے مطابق فوری دعا"
+                                AppLanguage.ENGLISH -> "Instant Dua by Mood"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    if (rowProfiles.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IslamicContentBank.MOOD_DUAS.forEachIndexed { idx, mood ->
+                            val chipAccent = when (idx % 3) {
+                                0 -> colors.primaryAccent
+                                1 -> colors.secondaryAccent
+                                else -> colors.doneAccent
+                            }
+                            Surface(
+                                onClick = { selectedMoodDua = mood },
+                                shape = CircleShape,
+                                color = chipAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                                border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.34f)),
+                                modifier = Modifier
+                                    .heightIn(min = 42.dp)
+                                    .testTag("home_mood_${mood.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(chipAccent)
+                                    )
+                                    Text(
+                                        text = if (language == AppLanguage.ENGLISH) mood.labelEn else mood.labelBn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // Dedicated Friday Deeds (Juma) Card
-            if (jumaProfile != null) {
-                item(key = "home_juma_card") {
-                    CompactJumaWideCard(
-                        profile = jumaProfile,
-                        progressMap = uiState.progressMap,
-                        language = language,
-                        isActiveWaqt = fridayNow,
-                        onClick = { onOpenProfile(jumaProfile.id) }
-                    )
-                }
-            }
-
-            // Daily "জানার কথা" Wisdom & Hadith Card (replaces duplicate Library banner since Library is now a primary bottom tab)
+            // Secondary: Daily "জানার কথা" Wisdom & Hadith Card with Golden Editorial Accent
             item(key = "home_daily_wisdom_card") {
                 val dayIdx = remember(nowCalendar) {
                     nowCalendar.get(Calendar.DAY_OF_YEAR) % IslamicContentBank.DAILY_WISDOM_CARDS.size
                 }
                 val wisdom = IslamicContentBank.DAILY_WISDOM_CARDS[dayIdx]
+                val warmGold = if (colors.isDark) Color(0xFFF5B041) else Color(0xFFB46917)
                 LiquidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_daily_wisdom_card"),
-                    cornerRadius = 18.dp,
+                    cornerRadius = 20.dp,
                     strongSurface = true,
-                    borderColor = colors.secondaryAccent.copy(alpha = 0.36f),
-                    contentPadding = PaddingValues(14.dp)
+                    borderColor = warmGold.copy(alpha = 0.36f),
+                    contentPadding = PaddingValues(15.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(64.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(warmGold, colors.primaryAccent)
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lightbulb,
-                                contentDescription = null,
-                                tint = colors.secondaryAccent,
-                                modifier = Modifier.size(17.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lightbulb,
+                                    contentDescription = null,
+                                    tint = warmGold,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "${wisdom.badgeBn} • ${wisdom.titleBn}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = warmGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = wisdom.bodyBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.titleText,
+                                lineHeight = 20.sp
                             )
                             Text(
-                                text = "${wisdom.badgeBn} • ${wisdom.titleBn}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.secondaryAccent,
-                                fontWeight = FontWeight.Bold
+                                text = "সূত্র: ${wisdom.sourceBn}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                fontWeight = FontWeight.Medium
                             )
                         }
-                        Text(
-                            text = wisdom.bodyBn,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.titleText,
-                            lineHeight = 20.sp
-                        )
-                        Text(
-                            text = "সূত্র: ${wisdom.sourceBn}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.mutedText
-                        )
                     }
-                }
-            }
-
-            // Dedicated Shajra-e-Aaliya Qadiriya Card
-            if (uiState.shajraDocument != null) {
-                item(key = "home_shajra_aaliya_card") {
-                    ShajraAaliyaHomeCard(
-                        title = uiState.shajraDocument.title.get(language).ifBlank { strings.shajraCardTitle },
-                        subtitle = uiState.shajraDocument.subtitle.get(language).ifBlank { strings.shajraCardSubtitle },
-                        coupletCount = uiState.shajraDocument.couplets.size,
-                        language = language,
-                        onClick = onOpenShajra
-                    )
                 }
             }
         }
     }
 
-    // Mood Dua Dialog with TTS + Share Card
+    // Mood Dua Dialog with Share Card
     selectedMoodDua?.let { mood ->
-        val audioKey = "mood_${mood.id}"
         AlertDialog(
             onDismissRequest = { selectedMoodDua = null },
             title = {
@@ -792,24 +1199,6 @@ fun HomeScreen(
                     Text("অর্থ: ${mood.meaningBn}", style = MaterialTheme.typography.bodySmall)
                     Text("সূত্র: ${mood.reference}", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(
-                            onClick = {
-                                ArabicAudioPlayer.toggleSpeak(
-                                    context = context,
-                                    id = audioKey,
-                                    arabicText = mood.arabic,
-                                    fallbackText = mood.meaningBn,
-                                    appLanguage = language,
-                                    onError = {}
-                                )
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (playingAudioId == audioKey) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                                contentDescription = "Listen",
-                                tint = colors.primaryAccent
-                            )
-                        }
                         IconButton(
                             onClick = {
                                 moodSharePayload = ShareCardPayload(
@@ -840,6 +1229,50 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HeroQuickActionTile(
+    icon: ImageVector,
+    label: String,
+    iconTint: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = modifier
+            .heightIn(min = 58.dp)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFF8FAFC),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun CompactWaqtGridCard(
     profile: ProfileData,
     progressMap: Map<String, AmalProgress>,
@@ -853,20 +1286,58 @@ private fun CompactWaqtGridCard(
 
     val total = profile.trackableAmals.size.coerceAtLeast(1)
     val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
-    val ratio = completed.toFloat() / total.toFloat()
-    val visual = remember(profile.id) { profileVisualSpec(profile.id, colors.isDark) }
+    val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val isAllDone = completed >= total
+    val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
+    val shape = RoundedCornerShape(20.dp)
 
-    LiquidGlassCard(
-        modifier = modifier.testTag("profile_card_${profile.id}"),
-        cornerRadius = 18.dp,
-        strongSurface = isActiveWaqt,
-        borderColor = if (isActiveWaqt) colors.primaryAccent else colors.glassBorder,
-        borderWidth = if (isActiveWaqt) 1.5.dp else 1.dp,
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = tween(120),
+        label = "waqt_card_press"
+    )
+
+    val borderCol = when {
+        isActiveWaqt -> visual.tint
+        isAllDone -> colors.doneAccent.copy(alpha = 0.50f)
+        else -> colors.glassBorder
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .shadow(
+                elevation = if (isActiveWaqt) 6.dp else 2.dp,
+                shape = shape,
+                ambientColor = visual.tint.copy(alpha = 0.22f),
+                spotColor = visual.tint.copy(alpha = 0.26f)
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        visual.tint.copy(alpha = if (colors.isDark) (if (isActiveWaqt) 0.20f else 0.11f) else (if (isActiveWaqt) 0.13f else 0.06f)),
+                        colors.glassSurfaceStrong
+                    )
+                )
+            )
+            .border(BorderStroke(if (isActiveWaqt) 1.6.dp else 1.dp, borderCol), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = visual.tint),
+                onClick = onClick
+            )
+            .testTag("profile_card_${profile.id}")
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 13.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -876,9 +1347,10 @@ private fun CompactWaqtGridCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(visual.tint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(visual.tint.copy(alpha = if (colors.isDark) 0.24f else 0.15f))
+                        .border(0.8.dp, visual.tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -892,28 +1364,49 @@ private fun CompactWaqtGridCard(
                 if (isActiveWaqt) {
                     Surface(
                         shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                        color = visual.tint.copy(alpha = if (colors.isDark) 0.26f else 0.15f),
+                        border = BorderStroke(0.8.dp, visual.tint.copy(alpha = 0.45f))
                     ) {
-                        Text(
-                            text = strings.currentWaqtBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(visual.tint)
+                            )
+                            Text(
+                                text = strings.currentWaqtBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = visual.tint,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 } else {
-                    Text(
-                        text = "${formatDigits(profile.allAmals.size, language)} ${strings.amalsCountSuffix}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText,
-                        maxLines = 1
-                    )
+                    CircularProgressRing(
+                        progress = ratio,
+                        modifier = Modifier.size(32.dp),
+                        strokeWidth = 3.2.dp,
+                        trackColor = visual.tint.copy(alpha = 0.16f),
+                        progressColor = if (isAllDone) colors.doneAccent else visual.tint,
+                        secondaryColor = if (isAllDone) colors.doneAccent else colors.secondaryAccent
+                    ) {
+                        Text(
+                            text = formatDigits(completed, language),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if (isAllDone) colors.doneAccent else colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = profile.title.get(language),
                     style = MaterialTheme.typography.titleMedium,
@@ -925,20 +1418,20 @@ private fun CompactWaqtGridCard(
                 Text(
                     text = "${formatDigits(completed, language)} / ${formatDigits(total, language)} ${strings.completedLabel}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (completed >= total) colors.doneAccent else colors.mutedText,
-                    fontWeight = FontWeight.Medium,
+                    color = if (isAllDone) colors.doneAccent else colors.mutedText,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
 
             LinearProgressIndicator(
-                progress = { ratio.coerceIn(0f, 1f) },
+                progress = { ratio },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(5.5.dp)
                     .clip(CircleShape),
-                color = if (completed >= total) colors.doneAccent else colors.primaryAccent,
-                trackColor = colors.glassBorder.copy(alpha = 0.7f),
+                color = if (isAllDone) colors.doneAccent else visual.tint,
+                trackColor = colors.glassBorder.copy(alpha = 0.65f),
                 strokeCap = StrokeCap.Round
             )
         }
@@ -957,20 +1450,20 @@ private fun CompactJumaWideCard(
     val strings = LocalStrings.current
     val total = profile.trackableAmals.size.coerceAtLeast(1)
     val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
-    val ratio = completed.toFloat() / total.toFloat()
+    val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
 
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_${profile.id}"),
-        cornerRadius = 18.dp,
-        strongSurface = isActiveWaqt,
-        borderColor = if (isActiveWaqt) colors.secondaryAccent else colors.glassBorder,
-        borderWidth = if (isActiveWaqt) 1.5.dp else 1.dp,
+        cornerRadius = 20.dp,
+        strongSurface = true,
+        borderColor = if (isActiveWaqt) colors.secondaryAccent else colors.secondaryAccent.copy(alpha = 0.35f),
+        borderWidth = if (isActiveWaqt) 1.6.dp else 1.dp,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -978,16 +1471,16 @@ private fun CompactJumaWideCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Mosque,
                         contentDescription = null,
                         tint = colors.secondaryAccent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -1011,7 +1504,7 @@ private fun CompactJumaWideCard(
                     Text(
                         text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.primaryAccent,
+                        color = colors.secondaryAccent,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -1022,13 +1515,13 @@ private fun CompactJumaWideCard(
                 }
             }
             LinearProgressIndicator(
-                progress = { ratio.coerceIn(0f, 1f) },
+                progress = { ratio },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(5.5.dp)
                     .clip(CircleShape),
                 color = colors.secondaryAccent,
-                trackColor = colors.glassBorder.copy(alpha = 0.7f),
+                trackColor = colors.glassBorder.copy(alpha = 0.65f),
                 strokeCap = StrokeCap.Round
             )
         }
@@ -1051,7 +1544,7 @@ private fun ShajraAaliyaHomeCard(
         animationSpec = tween(120),
         label = "shajra_card_scale"
     )
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(22.dp)
 
     Box(
         modifier = Modifier
@@ -1060,8 +1553,14 @@ private fun ShajraAaliyaHomeCard(
                 scaleX = scale
                 scaleY = scale
             }
+            .shadow(
+                elevation = 5.dp,
+                shape = shape,
+                ambientColor = Color(0xFF0284C7).copy(alpha = 0.25f),
+                spotColor = Color(0xFF0284C7).copy(alpha = 0.30f)
+            )
             .clip(shape)
-            .border(BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.48f)), shape)
+            .border(BorderStroke(1.1.dp, Color(0xFF38BDF8).copy(alpha = 0.50f)), shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White),
@@ -1200,7 +1699,7 @@ private fun profileVisualSpec(profileId: String, isDark: Boolean): ProfileVisual
         icon = Icons.Filled.Bedtime
     )
     "anytime" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF22D3EE) else Color(0xFF0369A1),
+        tint = if (isDark) Color(0xFF22D3EE) else Color(0xFF0E7490),
         icon = Icons.Filled.AllInclusive
     )
     else -> ProfileVisualSpec(
@@ -1208,49 +1707,3 @@ private fun profileVisualSpec(profileId: String, isDark: Boolean): ProfileVisual
         icon = Icons.Filled.Mosque
     )
 }
-
-@Composable
-private fun HomeQuickActionTile(
-    icon: ImageVector,
-    label: String,
-    accent: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalLiquidGlassColors.current
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-        modifier = modifier
-            .heightIn(min = 64.dp)
-            .testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.titleText,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-

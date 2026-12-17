@@ -411,7 +411,8 @@ fun AuthenticHafeziPageView(
     tapToTranslateEnabled: Boolean,
     onTapVerse: (QuranVerse) -> Unit,
     modifier: Modifier = Modifier,
-    fillViewportHeight: Boolean = false
+    fillViewportHeight: Boolean = false,
+    fontScaleMultiplier: Float = 1f
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -429,9 +430,8 @@ fun AuthenticHafeziPageView(
         buildHafeziPageSlots(pageNumber, verses, chapterMap, isParaStartPage)
     }
 
-    // Honor user's chosen Arabic font size directly (18..38sp) while solving one uniform
-    // page-wide font size so every line has identical weight/thickness with zero clipping.
-    val targetFontSp = settings.arabicFontSizeSp.coerceIn(18f, 38f)
+    // Honor user's chosen Arabic font size * pinch zoom multiplier while solving one uniform page font size
+    val targetFontSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(16f, 44f)
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
@@ -914,8 +914,18 @@ private fun HafeziManuscriptLine(
     val fonts = LocalAppFonts.current
     val textMeasurer = rememberTextMeasurer()
 
-    val allowWrap = remember(tokens, pageFontSp, maxLineWidthPx, fonts.arabic) {
-        measureMushafLineWidthPx(tokens, pageFontSp, fonts.arabic, textMeasurer) > (maxLineWidthPx * 0.97f)
+    val lineWidthPx = remember(tokens, pageFontSp, fonts.arabic) {
+        measureMushafLineWidthPx(tokens, pageFontSp, fonts.arabic, textMeasurer)
+    }
+    val allowWrap = remember(lineWidthPx, maxLineWidthPx) {
+        lineWidthPx > (maxLineWidthPx * 0.97f)
+    }
+    val resolvedTextAlign = remember(isCentered, allowWrap, lineWidthPx, maxLineWidthPx) {
+        when {
+            isCentered || allowWrap -> TextAlign.Center
+            lineWidthPx >= maxLineWidthPx * 0.76f -> TextAlign.Justify
+            else -> TextAlign.Start
+        }
     }
 
     val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.80f)
@@ -1017,7 +1027,7 @@ private fun HafeziManuscriptLine(
                 fontSize = pageFontSp.sp,
                 lineHeight = safeLineHeightSp.sp,
                 color = palette.inkColor,
-                textAlign = if (isCentered || allowWrap) TextAlign.Center else TextAlign.Justify,
+                textAlign = resolvedTextAlign,
                 maxLines = if (allowWrap) 2 else 1,
                 softWrap = allowWrap,
                 modifier = Modifier.fillMaxWidth()
@@ -1025,3 +1035,139 @@ private fun HafeziManuscriptLine(
         }
     }
 }
+
+/**
+ * Clean, distraction-free Continuous Surah flowing Quran canvas (zero page frames or artificial line breaks).
+ */
+@Composable
+fun ContinuousQuranSurahCanvas(
+    surahNumber: Int,
+    chapter: QuranChapter?,
+    verses: List<QuranVerse>,
+    tapToTranslateEnabled: Boolean,
+    onTapVerse: (QuranVerse) -> Unit,
+    fontScaleMultiplier: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val settings = LocalAppSettings.current
+    val fonts = LocalAppFonts.current
+    val palette = rememberHafeziPalette(colors.isDark)
+
+    val fontSizeSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(18f, 46f)
+    val lineHeightSp = fontSizeSp * settings.arabicLineHeightMultiplier.coerceAtLeast(1.85f)
+    val medallionSizeSp = (fontSizeSp * 1.06f).coerceIn(18f, 34f)
+    val startsAtAyahOne = verses.firstOrNull()?.ayahNumber == 1
+    val showBismillah = startsAtAyahOne && chapter != null && chapter.hasBismillahPre && surahNumber != 1 && surahNumber != 9
+
+    val inlineContent = remember(verses, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
+        buildMap<String, InlineTextContent> {
+            verses.forEach { v ->
+                val key = "cont_${v.verseKey}"
+                put(
+                    key,
+                    InlineTextContent(
+                        placeholder = Placeholder(
+                            width = medallionSizeSp.sp,
+                            height = medallionSizeSp.sp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        )
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            QuranAyahMedallion(
+                                numberText = toArabicIndicDigits(v.ayahNumber),
+                                size = (medallionSizeSp * 0.90f).dp,
+                                ringColor = palette.medallionRing,
+                                fillColor = palette.medallionFill,
+                                textColor = palette.medallionRing,
+                                fontFamily = fonts.arabic
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    val paragraphText = remember(verses, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+        buildAnnotatedString {
+            verses.forEachIndexed { idx, v ->
+                val clean = sanitizeQuranicArabicText(v.textIndoPak)
+                if (tapToTranslateEnabled) {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "cont_tap_${v.verseKey}",
+                            styles = TextLinkStyles(
+                                style = SpanStyle(color = palette.inkColor),
+                                pressedStyle = SpanStyle(
+                                    color = palette.accentInk,
+                                    background = palette.medallionFill
+                                )
+                            ),
+                            linkInteractionListener = { onTapVerse(v) }
+                        )
+                    ) {
+                        append(clean)
+                    }
+                } else {
+                    withStyle(SpanStyle(color = palette.inkColor)) {
+                        append(clean)
+                    }
+                }
+                append("\u00A0")
+                appendInlineContent("cont_${v.verseKey}", "۝")
+                if (idx < verses.lastIndex) append(" ")
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("continuous_surah_canvas_$surahNumber"),
+        shape = RoundedCornerShape(18.dp),
+        color = palette.paperBg,
+        border = BorderStroke(1.dp, palette.borderPrimary.copy(alpha = 0.28f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (startsAtAyahOne && chapter != null) {
+                HafeziSurahCartouche(
+                    chapter = chapter,
+                    palette = palette,
+                    height = 54.dp
+                )
+            }
+            if (showBismillah) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = BISMILLAH_HAFEZI,
+                        fontFamily = fonts.arabic,
+                        fontSize = (fontSizeSp * 0.92f).coerceIn(19f, 34f).sp,
+                        color = palette.accentInk,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = paragraphText,
+                    inlineContent = inlineContent,
+                    fontFamily = fonts.arabic,
+                    fontSize = fontSizeSp.sp,
+                    lineHeight = lineHeightSp.sp,
+                    color = palette.inkColor,
+                    textAlign = TextAlign.Justify,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+

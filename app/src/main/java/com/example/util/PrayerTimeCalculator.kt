@@ -221,6 +221,31 @@ object PrayerTimeCalculator {
     }
 
     /**
+     * Computes great-circle distance in kilometers from the user's coordinate to the Holy Kaaba.
+     */
+    fun calculateDistanceToKaabaKm(latitude: Double, longitude: Double): Double {
+        val earthRadiusKm = 6371.0
+        val lat1 = Math.toRadians(latitude)
+        val lat2 = Math.toRadians(KAABA_LAT)
+        val dLat = lat2 - lat1
+        val dLon = Math.toRadians(KAABA_LNG - longitude)
+        val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
+            cos(lat1) * cos(lat2) * sin(dLon / 2.0) * sin(dLon / 2.0)
+        val c = 2.0 * atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
+        return earthRadiusKm * c
+    }
+
+    fun bearingCardinalLabel(bearingDegrees: Double, lang: AppLanguage): String {
+        val deg = ((bearingDegrees % 360.0) + 360.0) % 360.0
+        val idx = (((deg + 22.5) / 45.0).toInt()) % 8
+        return when (lang) {
+            AppLanguage.BANGLA -> listOf("উত্তর", "উত্তর-পূর্ব", "পূর্ব", "দক্ষিণ-পূর্ব", "দক্ষিণ", "দক্ষিণ-পশ্চিম", "পশ্চিম", "উত্তর-পশ্চিম")[idx]
+            AppLanguage.URDU -> listOf("شمال", "شمال مشرق", "مشرق", "جنوب مشرق", "جنوب", "جنوب مغرب", "مغرب", "شمال مغرب")[idx]
+            AppLanguage.ENGLISH -> listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[idx]
+        }
+    }
+
+    /**
      * Calculates prayer times in minutes since local midnight for the given coordinate and date.
      */
     fun calculate(

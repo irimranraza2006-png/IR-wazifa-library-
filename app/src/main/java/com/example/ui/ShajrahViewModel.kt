@@ -28,6 +28,7 @@ import com.example.data.model.QuranSearchResult
 import com.example.data.model.QuranTapTranslationResult
 import com.example.data.model.QuranVerse
 import com.example.data.model.RuhaniAiChatUiState
+import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
 import com.example.data.model.RuhaniChatSourceMode
@@ -111,7 +112,8 @@ data class ShajrahUiState(
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
     val availableUpdate: AppUpdateInfo? = null,
-    val updateDismissedThisSession: Boolean = false
+    val updateDismissedThisSession: Boolean = false,
+    val hijriSyncRevision: Int = 0
 ) {
     val selectedProfile: ProfileData?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
@@ -149,7 +151,8 @@ private data class NavUiState(
     val focusSurahAmalId: String? = null,
     val activeQuranRequest: QuranReaderRequest? = null,
     val availableUpdate: AppUpdateInfo? = null,
-    val updateDismissedThisSession: Boolean = false
+    val updateDismissedThisSession: Boolean = false,
+    val hijriSyncRevision: Int = 0
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
@@ -243,7 +246,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             focusSurahAmalId = nav.focusSurahAmalId,
             activeQuranRequest = nav.activeQuranRequest,
             availableUpdate = nav.availableUpdate,
-            updateDismissedThisSession = nav.updateDismissedThisSession
+            updateDismissedThisSession = nav.updateDismissedThisSession,
+            hijriSyncRevision = nav.hijriSyncRevision
         )
     }.stateIn(
         scope = viewModelScope,
@@ -253,6 +257,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         viewModelScope.launch {
+            com.example.util.HijriDateHelper.ensureLoaded(getApplication())
             repository.loadBuiltInProfiles()
             repository.checkAndApplyDailyAutoReset()
             val initialSettings = repository.settingsFlow.first()
@@ -265,6 +270,21 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             ruhaniRepository.loadCatalog()
             // Silent background sync from GitHub so newly pushed books arrive automatically when online
             runCatching { ruhaniRepository.syncFromOnline() }
+        }
+        // Load persisted Ruhani AI chat history and pre-warm App Check token silently for instant first response
+        viewModelScope.launch {
+            val savedChat = loadPersistedAiChatHistory()
+            if (savedChat.isNotEmpty() && _ruhaniAiChat.value.messages.isEmpty()) {
+                _ruhaniAiChat.value = _ruhaniAiChat.value.copy(messages = savedChat)
+            }
+            runCatching { com.example.AppCheckDiagnostics.preflightAppCheckStatus() }
+        }
+        // Silent background sync of Bangladesh National Moon Sighting Committee Hijri offset
+        viewModelScope.launch {
+            val synced = com.example.util.HijriDateHelper.syncBangladeshMoonCalendar(getApplication())
+            if (synced != null) {
+                navState.value = navState.value.copy(hijriSyncRevision = navState.value.hijriSyncRevision + 1)
+            }
         }
         // Silent background check for app update via GitHub Releases API (zero login, offline-safe)
         viewModelScope.launch {
@@ -361,6 +381,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showRuhaniIlaj = true,
             ruhaniInitialQuery = initialQuery,
             ruhaniStartInAiChat = startInAiChat,
+            activeQuranRequest = null,
             showShajraScreen = false,
             selectedProfileId = null,
             activeCounterAmalId = null,
@@ -381,6 +402,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun setRuhaniAiResponseStyle(style: RuhaniAiResponseStyle) {
+        if (_ruhaniAiChat.value.responseStyle == style) return
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(responseStyle = style)
+    }
+
     fun sendRuhaniAiMessage(rawMessage: String) {
         val text = rawMessage.trim()
         if (text.isEmpty() || _ruhaniAiChat.value.isGenerating) return
@@ -388,6 +414,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val catalog = uiState.value.ruhaniCatalog
         val lang = uiState.value.settings.language
         val priorHistory = _ruhaniAiChat.value.messages
+        val currentStyle = _ruhaniAiChat.value.responseStyle
         val onlineNow = ruhaniAiChatService.isOnlineAiReady()
 
         val userMsg = RuhaniChatMessage(
@@ -420,12 +447,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = offlineReply.text,
                         recommendedItemIds = offlineReply.recommendedIds,
+                        followUpSuggestions = offlineReply.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.OFFLINE_LIBRARY,
                         errorDetail = null
                     )
                 }
                 _ruhaniAiChat.value = _ruhaniAiChat.value.copy(isGenerating = false)
+                persistAiChatHistory(_ruhaniAiChat.value.messages)
                 return@launch
             }
 
@@ -435,11 +464,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     conversationHistory = priorHistory,
                     catalog = catalog,
                     appLanguage = lang,
+                    responseStyle = currentStyle,
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
                             msg.copy(
                                 text = partial.visibleText,
                                 recommendedItemIds = partial.recommendedIds,
+                                followUpSuggestions = partial.followUpSuggestions,
                                 isStreaming = true,
                                 sourceMode = RuhaniChatSourceMode.ONLINE_AI
                             )
@@ -450,6 +481,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = finalUpdate.visibleText,
                         recommendedItemIds = finalUpdate.recommendedIds,
+                        followUpSuggestions = finalUpdate.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ONLINE_AI,
                         errorDetail = null
@@ -469,6 +501,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = if (msg.text.isNotBlank()) msg.text else offlineBackup.text,
                         recommendedItemIds = if (msg.recommendedItemIds.isNotEmpty()) msg.recommendedItemIds else offlineBackup.recommendedIds,
+                        followUpSuggestions = if (msg.followUpSuggestions.isNotEmpty()) msg.followUpSuggestions else offlineBackup.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ERROR_WITH_FALLBACK,
                         errorDetail = errMsg
@@ -479,6 +512,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     isGenerating = false,
                     isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
+                persistAiChatHistory(_ruhaniAiChat.value.messages)
             }
         }
     }
@@ -527,11 +561,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     userNote = userNote,
                     catalog = catalog,
                     appLanguage = lang,
+                    responseStyle = _ruhaniAiChat.value.responseStyle,
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
                             msg.copy(
                                 text = partial.visibleText,
                                 recommendedItemIds = partial.recommendedIds,
+                                followUpSuggestions = partial.followUpSuggestions,
                                 isStreaming = true
                             )
                         }
@@ -541,6 +577,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = result.visibleText,
                         recommendedItemIds = result.recommendedIds,
+                        followUpSuggestions = result.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ONLINE_AI
                     )
@@ -567,6 +604,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     isGenerating = false,
                     isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
+                persistAiChatHistory(_ruhaniAiChat.value.messages)
             }
         }
     }
@@ -603,6 +641,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             messages = updated,
             isGenerating = false
         )
+        viewModelScope.launch { persistAiChatHistory(updated) }
     }
 
     fun clearRuhaniAiChat() {
@@ -611,8 +650,83 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         _ruhaniAiChat.value = RuhaniAiChatUiState(
             messages = emptyList(),
             isGenerating = false,
-            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady(),
+            responseStyle = _ruhaniAiChat.value.responseStyle
         )
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json").delete()
+            }
+        }
+    }
+
+    private suspend fun loadPersistedAiChatHistory(): List<RuhaniChatMessage> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
+            if (!file.exists()) return@runCatching emptyList()
+            val arr = org.json.JSONArray(file.readText(Charsets.UTF_8))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val recArr = o.optJSONArray("recIds")
+                    val recs = buildList {
+                        if (recArr != null) {
+                            for (j in 0 until recArr.length()) {
+                                val r = recArr.optString(j, "")
+                                if (r.isNotBlank()) add(r)
+                            }
+                        }
+                    }
+                    val fupArr = o.optJSONArray("followUps")
+                    val fups = buildList {
+                        if (fupArr != null) {
+                            for (j in 0 until fupArr.length()) {
+                                val r = fupArr.optString(j, "")
+                                if (r.isNotBlank()) add(r)
+                            }
+                        }
+                    }
+                    add(
+                        RuhaniChatMessage(
+                            id = o.optString("id", "m_$i"),
+                            role = if (o.optString("role") == "USER") RuhaniChatRole.USER else RuhaniChatRole.ASSISTANT,
+                            text = o.optString("text", ""),
+                            recommendedItemIds = recs,
+                            followUpSuggestions = fups,
+                            isStreaming = false,
+                            sourceMode = runCatching {
+                                RuhaniChatSourceMode.valueOf(o.optString("sourceMode", "ONLINE_AI"))
+                            }.getOrDefault(RuhaniChatSourceMode.ONLINE_AI),
+                            errorDetail = o.optString("errorDetail", "").takeIf { it.isNotBlank() },
+                            timestampMs = o.optLong("ts", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private suspend fun persistAiChatHistory(messages: List<RuhaniChatMessage>) = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmed = messages.filter { !it.isStreaming && it.text.isNotBlank() }.takeLast(40)
+            val arr = org.json.JSONArray()
+            trimmed.forEach { m ->
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("id", m.id)
+                        put("role", m.role.name)
+                        put("text", m.text)
+                        put("recIds", org.json.JSONArray(m.recommendedItemIds))
+                        put("followUps", org.json.JSONArray(m.followUpSuggestions))
+                        put("sourceMode", m.sourceMode.name)
+                        if (!m.errorDetail.isNullOrBlank()) put("errorDetail", m.errorDetail)
+                        put("ts", m.timestampMs)
+                    }
+                )
+            }
+            java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
+                .writeText(arr.toString(), Charsets.UTF_8)
+        }
     }
 
     fun retryLastRuhaniAiMessage() {
@@ -717,6 +831,21 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun openCounter(amalId: String) {
         navState.value = navState.value.copy(activeCounterAmalId = amalId)
+    }
+
+    fun switchCounterAmal(nextAmal: AmalItem) {
+        val currentSettings = uiState.value.settings
+        navState.value = navState.value.copy(
+            activeCounterAmalId = nextAmal.id,
+            highlightAmalId = nextAmal.id
+        )
+        if (currentSettings.amalSwipeAutoReset) {
+            val target = nextAmal.counterPresets.firstOrNull()?.target
+                ?: nextAmal.countTarget.coerceAtLeast(1)
+            viewModelScope.launch {
+                repository.updateCounter(nextAmal.id, 0, target, autoComplete = false)
+            }
+        }
     }
 
     fun closeCounter() {
@@ -909,9 +1038,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateAmalCounter(amalId: String, count: Int, target: Int, autoComplete: Boolean = true) {
+        val prevCount = uiState.value.progressMap[amalId]?.currentCount ?: 0
+        val settingsSnapshot = uiState.value.settings
         viewModelScope.launch {
             repository.updateCounter(amalId, count, target, autoComplete)
             syncTodayStreakAndWidget()
+            if (autoComplete && settingsSnapshot.amalCompletionAlertEnabled && prevCount < target && count >= target) {
+                val msg = when (settingsSnapshot.language) {
+                    AppLanguage.BANGLA -> "মাশাআল্লাহ! আমলটি সম্পন্ন হয়েছে"
+                    AppLanguage.URDU -> "ماشاء اللہ! عمل مکمل ہو گیا"
+                    AppLanguage.ENGLISH -> "MashaAllah! Amal completed"
+                }
+                _snackbarMessages.tryEmit(msg)
+            }
         }
     }
 
@@ -1370,6 +1509,67 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun toggleJummahChecklistItem(itemId: String) {
         viewModelScope.launch {
             repository.settingsStore.toggleJummahChecklistItem(itemId)
+        }
+    }
+
+    fun setHijriDayOffset(offset: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.setHijriDayOffset(offset)
+            navState.value = navState.value.copy(hijriSyncRevision = navState.value.hijriSyncRevision + 1)
+        }
+    }
+
+    fun setHijriNewDayAtMaghrib(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setHijriNewDayAtMaghrib(enabled)
+            navState.value = navState.value.copy(hijriSyncRevision = navState.value.hijriSyncRevision + 1)
+        }
+    }
+
+    fun setAutoBangladeshMoonSync(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAutoBangladeshMoonSync(enabled)
+            if (enabled) {
+                com.example.util.HijriDateHelper.syncBangladeshMoonCalendar(getApplication())
+            }
+            navState.value = navState.value.copy(hijriSyncRevision = navState.value.hijriSyncRevision + 1)
+        }
+    }
+
+    fun refreshBangladeshMoonSync() {
+        viewModelScope.launch {
+            val status = com.example.util.HijriDateHelper.syncBangladeshMoonCalendar(getApplication())
+            navState.value = navState.value.copy(hijriSyncRevision = navState.value.hijriSyncRevision + 1)
+            val lang = uiState.value.settings.language
+            val msg = if (status != null) {
+                when (lang) {
+                    AppLanguage.BANGLA -> "বাংলাদেশ চাঁদ দেখা কমিটির হিজরি ক্যালেন্ডার আপডেট হয়েছে"
+                    AppLanguage.URDU -> "بنگلہ دیش چاند دیکھنے کی کمیٹی کا ہجری کیلنڈر اپ ڈیٹ ہو گیا"
+                    AppLanguage.ENGLISH -> "Bangladesh Hijri moon calendar synced"
+                }
+            } else {
+                currentStrings().ruhaniSyncOfflineMsg
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
+    fun setAmalSwipeAutoReset(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAmalSwipeAutoReset(enabled)
+        }
+    }
+
+    fun setAmalCompletionAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAmalCompletionAlertEnabled(enabled)
+        }
+    }
+
+    fun reopenOnboarding() {
+        viewModelScope.launch {
+            repository.settingsStore.resetOnboarding()
+            selectTab(MainTab.HOME)
         }
     }
 }

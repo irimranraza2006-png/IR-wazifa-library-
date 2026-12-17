@@ -142,6 +142,7 @@ fun QuranTranslationReaderScreen(
     onToggleBookmark: (QuranBookmark) -> Unit,
     onNavigateTarget: (mode: String, targetId: Int) -> Unit,
     onStepArabicSize: (Float) -> Unit,
+    onAskAiAboutAyah: (String) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -701,9 +702,41 @@ fun QuranTranslationReaderScreen(
 
     // Rich Tafsir Reader Sheet (shown ONLY for Ayahs/Surahs that have Tafsir data)
     activeTafsirRequest?.let { tafsirReq ->
+        val tafsirLang = settings.tafsirLanguage
+        val tafsirAyahs = remember(bundle, tafsirLang) {
+            bundle?.ayahs?.filter { it.tafsir?.resolveForDisplay(tafsirLang) != null }.orEmpty()
+        }
+        val activeIdx = remember(tafsirAyahs, tafsirReq.surahNumber, tafsirReq.ayahNumber) {
+            val ayahNum = tafsirReq.ayahNumber ?: -1
+            tafsirAyahs.indexOfFirst { it.surahNumber == tafsirReq.surahNumber && it.ayahNumber == ayahNum }
+        }
         QuranTafsirModalSheet(
             request = tafsirReq,
             chapter = chapterMap[tafsirReq.surahNumber],
+            canPrevAyah = activeIdx > 0,
+            canNextAyah = activeIdx in 0 until tafsirAyahs.lastIndex,
+            onPrevAyah = {
+                val target = tafsirAyahs.getOrNull(activeIdx - 1) ?: return@QuranTafsirModalSheet
+                activeTafsirRequest = TafsirSheetRequest(
+                    surahNumber = target.surahNumber,
+                    ayahNumber = target.ayahNumber,
+                    arabicAyahText = target.arabic,
+                    ayahEntry = target.tafsir
+                )
+            },
+            onNextAyah = {
+                val target = tafsirAyahs.getOrNull(activeIdx + 1) ?: return@QuranTafsirModalSheet
+                activeTafsirRequest = TafsirSheetRequest(
+                    surahNumber = target.surahNumber,
+                    ayahNumber = target.ayahNumber,
+                    arabicAyahText = target.arabic,
+                    ayahEntry = target.tafsir
+                )
+            },
+            onAskAiAboutAyah = { prompt ->
+                activeTafsirRequest = null
+                onAskAiAboutAyah(prompt)
+            },
             onDismiss = { activeTafsirRequest = null }
         )
     }
