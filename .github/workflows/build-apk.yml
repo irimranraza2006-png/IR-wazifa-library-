@@ -136,22 +136,54 @@ jobs:
         run: |
           set -euo pipefail
           AI_CONFIGURED="false"
+          CONFIG_BRANCH="firebase-config"
+
           if [ -s "app/google-services.json" ]; then
             echo "Using repository app/google-services.json."
             AI_CONFIGURED="true"
-          elif [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
-            AI_CONFIGURED="true"
-          elif [ -n "$GOOGLE_SERVICES_JSON_RAW" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_RAW" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-            AI_CONFIGURED="true"
-          else
-            echo "WARNING: app/google-services.json not found and no GOOGLE_SERVICES_JSON secret configured; Online AI will stay disabled until GOOGLE_SERVICES_JSON secret is added."
+          elif git ls-remote --heads origin "$CONFIG_BRANCH" | grep -q "$CONFIG_BRANCH"; then
+            echo "Found permanent $CONFIG_BRANCH branch on GitHub; checking for Firebase config JSON..."
+            git fetch --depth=1 origin "$CONFIG_BRANCH"
+            for CANDIDATE in "google-services.json" "app/google-services.json" "firebase-config.json"; do
+              if git cat-file -e "FETCH_HEAD:${CANDIDATE}" 2>/dev/null; then
+                git show "FETCH_HEAD:${CANDIDATE}" > app/google-services.json
+                if [ -s "app/google-services.json" ]; then
+                  echo "Restored app/google-services.json permanently from GitHub branch $CONFIG_BRANCH (${CANDIDATE})."
+                  AI_CONFIGURED="true"
+                  break
+                fi
+              fi
+            done
+            if [ ! -s "app/src/main/res/values/firebase_applet_config.xml" ]; then
+              if git cat-file -e "FETCH_HEAD:firebase_applet_config.xml" 2>/dev/null; then
+                mkdir -p app/src/main/res/values
+                git show "FETCH_HEAD:firebase_applet_config.xml" > app/src/main/res/values/firebase_applet_config.xml
+                echo "Restored firebase_applet_config.xml from GitHub branch $CONFIG_BRANCH."
+              elif git cat-file -e "FETCH_HEAD:recaptcha-site-key.txt" 2>/dev/null; then
+                SITE_KEY_FROM_BRANCH=$(git show "FETCH_HEAD:recaptcha-site-key.txt" | tr -d '\r\n ')
+                if [ -n "$SITE_KEY_FROM_BRANCH" ]; then
+                  RECAPTCHA_SITE_KEY_SECRET="$SITE_KEY_FROM_BRANCH"
+                fi
+              fi
+            fi
+          fi
+
+          if [ "$AI_CONFIGURED" != "true" ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+              AI_CONFIGURED="true"
+            elif [ -n "$GOOGLE_SERVICES_JSON_RAW" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_RAW" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+              AI_CONFIGURED="true"
+            else
+              echo "WARNING: app/google-services.json not found on main, $CONFIG_BRANCH branch, or GitHub Secrets; Online AI will stay disabled."
+            fi
           fi
 
           if [ "$AI_CONFIGURED" = "true" ]; then
+            export RECAPTCHA_SITE_KEY_SECRET
             python3 - <<'PY'
           import json, os, sys
           with open("app/google-services.json", "r", encoding="utf-8-sig") as f:

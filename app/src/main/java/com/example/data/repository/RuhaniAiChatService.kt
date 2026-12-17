@@ -193,7 +193,7 @@ class RuhaniAiChatService(private val context: Context) {
             throw e
         } catch (e: Exception) {
             val raw = e.message.orEmpty()
-            if ("app check" in raw.lowercase() || "too many attempts" in raw.lowercase()) {
+            if (isAppCheckOrAuthError(raw)) {
                 throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
             }
             throw e
@@ -285,11 +285,22 @@ class RuhaniAiChatService(private val context: Context) {
             throw e
         } catch (e: Exception) {
             val raw = e.message.orEmpty()
-            if ("app check" in raw.lowercase() || "too many attempts" in raw.lowercase()) {
+            if (isAppCheckOrAuthError(raw)) {
                 throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
             }
             throw e
         }
+    }
+
+    private fun isAppCheckOrAuthError(raw: String): Boolean {
+        val low = raw.lowercase()
+        return "app check" in low ||
+            "appcheck" in low ||
+            "recaptcha" in low ||
+            "attestation" in low ||
+            "too many attempts" in low ||
+            "forbidden" in low ||
+            Regex("\\b403\\b").containsMatchIn(low)
     }
 
     private fun downscaleBitmapForVision(bitmap: Bitmap, maxSide: Int): Bitmap {

@@ -25,7 +25,7 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 // auto-generated an unregistered random UUID on a user's physical phone).
 private const val APPCHECK_META_PREFS = "ir_wazifa_appcheck_meta"
 private const val KEY_HARNESS_TOKEN_VERIFIED = "harness_token_verified"
-private const val KEY_RECAPTCHA_MIGRATED_V3 = "recaptcha_migrated_v3"
+private const val KEY_MIGRATED_VERSION_CODE = "appcheck_migrated_version_code"
 
 // Registered AI Studio debug keystore SHA-256 for com.aistudio.shajrahaliyah.qrzatx
 private const val REGISTERED_SHA256 =
@@ -38,6 +38,14 @@ object AppCheckDiagnostics {
 
     @Volatile
     var lastInitError: String? = null
+        internal set
+
+    @Volatile
+    var configuredInProcess: Boolean = false
+        internal set
+
+    @Volatile
+    var configuredSiteKeyPrefix: String? = null
         internal set
 
     /**
@@ -70,8 +78,17 @@ object AppCheckDiagnostics {
             actualSha.equals(REGISTERED_SHA256, ignoreCase = true) -> " [SHA OK]"
             else -> " [SHA mismatch: ${actualSha.take(23)}...]"
         }
+        val appIdSuffix = runCatching {
+            FirebaseApp.getInstance().options.applicationId.takeLast(8)
+        }.getOrNull()
+        val metaParts = buildList {
+            add("v${BuildConfig.VERSION_NAME}")
+            add(activeProvider)
+            configuredSiteKeyPrefix?.let { add("key=$it") }
+            appIdSuffix?.let { add("app=..$it") }
+        }.joinToString(",")
         val base = lastInitError ?: rawError
-        return "$base ($activeProvider)$shaStatus"
+        return "$base ($metaParts)$shaStatus"
     }
 }
 
@@ -80,6 +97,11 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         // 1. Ensure FirebaseApp is initialized
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context)
+        }
+
+        val debugToken = if (BuildConfig.DEBUG) intent?.getStringExtra(DEBUG_TOKEN_EXTRA) else null
+        if (AppCheckDiagnostics.configuredInProcess && debugToken.isNullOrEmpty()) {
+            return
         }
 
         val persistenceKey = FirebaseApp.getInstance().persistenceKey
@@ -95,8 +117,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
         if (BuildConfig.DEBUG) {
             // 2. Debug: Check if the AI Studio emulator/test harness supplied a debug token
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
-
             if (!debugToken.isNullOrEmpty()) {
                 // CRITICAL: Use synchronous commit() so the secret is written before
                 // DebugAppCheckProviderFactory reads it.
@@ -111,6 +131,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     DebugAppCheckProviderFactory.getInstance()
                 )
                 AppCheckDiagnostics.activeProvider = "debug_harness"
+                AppCheckDiagnostics.configuredInProcess = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             } else if (
                 metaPrefs.getBoolean(KEY_HARNESS_TOKEN_VERIFIED, false) &&
@@ -121,16 +142,18 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     DebugAppCheckProviderFactory.getInstance()
                 )
                 AppCheckDiagnostics.activeProvider = "debug_harness"
+                AppCheckDiagnostics.configuredInProcess = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed with verified harness token.")
             } else {
-                // Real Android phone running standalone APK: clear any stale debug secret/backoff cache
-                // once and install reCAPTCHA Enterprise App Check cleanly WITHOUT spamming token fetches.
+                // Real Android phone running standalone APK: clear any stale debug secret and reset
+                // cached App Check token/backoff store whenever the app upgrades to a new versionCode.
                 if (debugPrefs.contains(DEBUG_SECRET_KEY)) {
                     debugPrefs.edit().remove(DEBUG_SECRET_KEY).commit()
                 }
-                if (!metaPrefs.getBoolean(KEY_RECAPTCHA_MIGRATED_V3, false)) {
+                val lastClearedVc = metaPrefs.getInt(KEY_MIGRATED_VERSION_CODE, -1)
+                if (lastClearedVc != BuildConfig.VERSION_CODE) {
                     tokenStorePrefs.edit().clear().commit()
-                    metaPrefs.edit().putBoolean(KEY_RECAPTCHA_MIGRATED_V3, true).commit()
+                    metaPrefs.edit().putInt(KEY_MIGRATED_VERSION_CODE, BuildConfig.VERSION_CODE).commit()
                 }
                 if (!installRecaptchaProvider(context)) {
                     Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
@@ -139,10 +162,17 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     )
                     AppCheckDiagnostics.activeProvider = "debug_fallback"
                 }
+                AppCheckDiagnostics.configuredInProcess = true
             }
         } else {
             // 3. Release: Look up recaptcha_site_key safely without throwing Resources.NotFoundException
+            val lastClearedVc = metaPrefs.getInt(KEY_MIGRATED_VERSION_CODE, -1)
+            if (lastClearedVc != BuildConfig.VERSION_CODE) {
+                tokenStorePrefs.edit().clear().commit()
+                metaPrefs.edit().putInt(KEY_MIGRATED_VERSION_CODE, BuildConfig.VERSION_CODE).commit()
+            }
             installRecaptchaProvider(context)
+            AppCheckDiagnostics.configuredInProcess = true
         }
     } catch (e: Exception) {
         AppCheckDiagnostics.lastInitError = e.localizedMessage ?: e.javaClass.simpleName
@@ -153,7 +183,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 private fun installRecaptchaProvider(context: Context): Boolean {
     val resId = context.resources.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", context.packageName)
     if (resId != 0) {
-        val siteKey = context.getString(resId)
+        val siteKey = context.getString(resId).trim()
         if (siteKey.isNotBlank()) {
             val appCheck = FirebaseAppCheck.getInstance()
             appCheck.installAppCheckProviderFactory(
@@ -161,6 +191,7 @@ private fun installRecaptchaProvider(context: Context): Boolean {
                 /* isTokenAutoRefreshEnabled = */ true
             )
             AppCheckDiagnostics.activeProvider = "recaptcha"
+            AppCheckDiagnostics.configuredSiteKeyPrefix = siteKey.take(8)
             AppCheckDiagnostics.lastInitError = null
             Log.d(TAG, "RecaptchaAppCheckProviderFactory installed cleanly.")
             return true

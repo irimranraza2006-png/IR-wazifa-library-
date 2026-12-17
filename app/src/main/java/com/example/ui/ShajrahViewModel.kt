@@ -464,7 +464,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val offlineBackup = withContext(Dispatchers.Default) {
                     ruhaniAiChatService.buildOfflineConversationalReply(text, catalog, lang)
                 }
-                val errMsg = e.localizedMessage?.take(220) ?: e.javaClass.simpleName
+                val errMsg = e.localizedMessage?.take(320) ?: e.javaClass.simpleName
                 updateAssistantMessage(assistantId) { msg ->
                     msg.copy(
                         text = if (msg.text.isNotBlank()) msg.text else offlineBackup.text,
@@ -549,7 +549,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 updateAssistantMessage(assistantId) { msg -> msg.copy(isStreaming = false) }
                 throw ce
             } catch (e: Exception) {
-                val errMsg = e.localizedMessage?.take(140) ?: e.javaClass.simpleName
+                val errMsg = e.localizedMessage?.take(320) ?: e.javaClass.simpleName
                 updateAssistantMessage(assistantId) { msg ->
                     msg.copy(
                         text = when (lang) {
