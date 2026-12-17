@@ -194,7 +194,8 @@ class RuhaniAiChatService(private val context: Context) {
         } catch (e: Exception) {
             val raw = e.message.orEmpty()
             if (isAppCheckOrAuthError(raw)) {
-                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
+                val probe = AppCheckDiagnostics.probeAppCheckTokenStatus()
+                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw, probe), e)
             }
             throw e
         }
@@ -286,7 +287,8 @@ class RuhaniAiChatService(private val context: Context) {
         } catch (e: Exception) {
             val raw = e.message.orEmpty()
             if (isAppCheckOrAuthError(raw)) {
-                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw), e)
+                val probe = AppCheckDiagnostics.probeAppCheckTokenStatus()
+                throw IllegalStateException(AppCheckDiagnostics.formatAppCheckFailure(context, raw, probe), e)
             }
             throw e
         }

@@ -61,7 +61,7 @@ enum class FontSlot(val key: String) {
     URDU("urdu");
 
     fun defaultPresetKey(): String = when (this) {
-        ARABIC -> "amiri"
+        ARABIC -> "naskh_nastaleeq_indopak"
         BANGLA -> "hind_siliguri"
         ENGLISH -> "plus_jakarta_sans"
         URDU -> "noto_nastaliq_urdu"
@@ -198,7 +198,7 @@ data class AppSettings(
     val textBoxSizeScale: Float = 1.0f,
     val defaultShowTranslation: Boolean = false,
     val defaultShowVirtue: Boolean = false,
-    val arabicFontKey: String = "amiri",
+    val arabicFontKey: String = "naskh_nastaleeq_indopak",
     val banglaFontKey: String = "hind_siliguri",
     val englishFontKey: String = "plus_jakarta_sans",
     val urduFontKey: String = "noto_nastaliq_urdu",

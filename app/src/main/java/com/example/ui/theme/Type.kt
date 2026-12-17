@@ -26,6 +26,10 @@ data class FontPreset(
 
 object FontCatalog {
     val arabicPresets = listOf(
+        FontPreset("naskh_nastaleeq_indopak", "AlQuran IndoPak", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.naskh_nastaleeq_indopak, R.font.muhammadi_bold),
+        FontPreset("pdms_saleem_quran", "PDMS Saleem Quran", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.pdms_saleem_quran, R.font.pdms_saleem_quran),
+        FontPreset("uthmanic_hafs", "Uthmanic Hafs (Madinah)", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.uthmanic_hafs, R.font.uthmanic_hafs),
+        FontPreset("muhammadi_bold", "Muhammadi Bold", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.muhammadi_bold, R.font.muhammadi_bold),
         FontPreset("amiri", "Amiri", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.amiri, R.font.amiri_bold),
         FontPreset("scheherazade_new", "Scheherazade New", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.scheherazade_new, R.font.scheherazade_new_bold),
         FontPreset("noto_naskh_arabic", "Noto Naskh Arabic", "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ", R.font.noto_naskh_arabic, R.font.noto_naskh_arabic_bold),

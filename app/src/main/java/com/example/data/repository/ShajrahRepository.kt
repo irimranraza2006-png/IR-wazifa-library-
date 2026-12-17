@@ -475,7 +475,7 @@ class ShajrahRepository(
                     textBoxSizeScale = s.optDouble("textBoxSizeScale", 1.0).toFloat().coerceIn(0.80f, 1.35f),
                     defaultShowTranslation = s.optBoolean("defaultShowTranslation", false),
                     defaultShowVirtue = s.optBoolean("defaultShowVirtue", false),
-                    arabicFontKey = s.optString("arabicFontKey", "amiri"),
+                    arabicFontKey = s.optString("arabicFontKey", "naskh_nastaleeq_indopak"),
                     banglaFontKey = s.optString("banglaFontKey", "hind_siliguri"),
                     englishFontKey = s.optString("englishFontKey", "plus_jakarta_sans"),
                     urduFontKey = s.optString("urduFontKey", "noto_nastaliq_urdu"),

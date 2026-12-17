@@ -9,7 +9,10 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
+import kotlin.coroutines.resume
 
 private const val TAG = "AppCheckInit"
 
@@ -71,7 +74,33 @@ object AppCheckDiagnostics {
         }.getOrNull()
     }
 
-    fun formatAppCheckFailure(context: Context, rawError: String): String {
+    suspend fun probeAppCheckTokenStatus(): String {
+        return withTimeoutOrNull(6_000L) {
+            suspendCancellableCoroutine { cont ->
+                runCatching {
+                    FirebaseAppCheck.getInstance().getAppCheckToken(true)
+                        .addOnSuccessListener { result ->
+                            if (cont.isActive) {
+                                cont.resume("tok=OK(${result.token.length})")
+                            }
+                        }
+                        .addOnFailureListener { ex ->
+                            if (cont.isActive) {
+                                val msg = ex.localizedMessage?.take(90) ?: ex.javaClass.simpleName
+                                cont.resume("tokErr=$msg")
+                            }
+                        }
+                }.onFailure { ex ->
+                    if (cont.isActive) {
+                        val msg = ex.localizedMessage?.take(90) ?: ex.javaClass.simpleName
+                        cont.resume("tokEx=$msg")
+                    }
+                }
+            }
+        } ?: "tok=timeout"
+    }
+
+    fun formatAppCheckFailure(context: Context, rawError: String, tokenProbe: String? = null): String {
         val actualSha = getSigningSha256(context)
         val shaStatus = when {
             actualSha == null -> ""
@@ -86,6 +115,7 @@ object AppCheckDiagnostics {
             add(activeProvider)
             configuredSiteKeyPrefix?.let { add("key=$it") }
             appIdSuffix?.let { add("app=..$it") }
+            tokenProbe?.let { add(it) }
         }.joinToString(",")
         val base = lastInitError ?: rawError
         return "$base ($metaParts)$shaStatus"
