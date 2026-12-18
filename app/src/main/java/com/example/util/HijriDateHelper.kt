@@ -178,7 +178,7 @@ object HijriDateHelper {
         val status = cachedBdStatus
         return when (lang) {
             AppLanguage.BANGLA -> if (settings.autoBangladeshMoonSync) {
-                if (status?.isLiveSynced == true) "চাঁদ দেখা কমিটি • সিঙ্কড" else "বাংলাদেশ হিজরি"
+                if (status?.isLiveSynced == true) "চাঁদ দেখা কমিটি" else "বাংলাদেশ হিজরি"
             } else null
             AppLanguage.URDU -> if (settings.autoBangladeshMoonSync) "بنگلہ دیش ہجری" else null
             AppLanguage.ENGLISH -> if (settings.autoBangladeshMoonSync) {
@@ -192,44 +192,44 @@ object HijriDateHelper {
      */
     fun specialIslamicDayNote(hijri: HijriDate, lang: AppLanguage): String? = when {
         hijri.month == 1 && hijri.day == 1 -> when (lang) {
-            AppLanguage.BANGLA -> "শুভ নববর্ষ • মুহাররম মাসের বিশেষ আমল ও তাওবা করুন"
-            AppLanguage.URDU -> "نیا ہجری سال مبارک • محرم الحرام کے اعمال"
-            AppLanguage.ENGLISH -> "Happy Islamic New Year • Reflect & renew intentions"
+            AppLanguage.BANGLA -> "হিজরি নববর্ষ: মুহাররম মাসের বিশেষ আমল ও তাওবা"
+            AppLanguage.URDU -> "نیا ہجری سال مبارک: محرم الحرام کے اعمال"
+            AppLanguage.ENGLISH -> "Islamic New Year: Reflect & renew intentions"
         }
         hijri.month == 1 && (hijri.day == 9 || hijri.day == 10) -> when (lang) {
-            AppLanguage.BANGLA -> "আশুরা (${formatDigits(hijri.day, lang)} মুহাররম) • নফল রোযা ও দোয়ার বিশেষ দিন"
-            AppLanguage.URDU -> "عاشوراء محرم • نفلی روزہ اور دعا کا خاص دن"
-            AppLanguage.ENGLISH -> "Days of Ashura • Recommended Sunnah fast & Dua"
+            AppLanguage.BANGLA -> "আশুরা (${formatDigits(hijri.day, lang)} মুহাররম): নফল রোযা ও দোয়ার বিশেষ দিন"
+            AppLanguage.URDU -> "عاشوراء محرم: نفلی روزہ اور دعا کا خاص دن"
+            AppLanguage.ENGLISH -> "Days of Ashura: Recommended Sunnah fast & Dua"
         }
         hijri.month == 3 && hijri.day in 1..12 -> when (lang) {
-            AppLanguage.BANGLA -> "রবিউল আউয়াল • বেশি বেশি দরূদ ও সালাম পাঠ করুন"
-            AppLanguage.URDU -> "ربیع الاول • کثرت سے درود و سلام پڑھیں"
-            AppLanguage.ENGLISH -> "Rabi' al-Awwal • Send abundant Durood & Salam"
+            AppLanguage.BANGLA -> "রবিউল আউয়াল: বেশি করে দরূদ ও সালাম পাঠ করুন"
+            AppLanguage.URDU -> "ربیع الاول: کثرت سے درود و سلام پڑھیں"
+            AppLanguage.ENGLISH -> "Rabi' al-Awwal: Send abundant Durood & Salam"
         }
         hijri.month == 7 && hijri.day == 27 -> when (lang) {
-            AppLanguage.BANGLA -> "শবে মিরাজ • নফল ইবাদত, দরূদ ও ইস্তিগফার করুন"
-            AppLanguage.URDU -> "شبِ معراج • نفل عبادت و استغفار"
-            AppLanguage.ENGLISH -> "27th Rajab • Night of Mi'raj remembrance & Dua"
+            AppLanguage.BANGLA -> "শবে মিরাজ: নফল ইবাদত, দরূদ ও ইস্তিগফার"
+            AppLanguage.URDU -> "شبِ معراج: نفل عبادت و استغفار"
+            AppLanguage.ENGLISH -> "27th Rajab: Night of Mi'raj remembrance & Dua"
         }
         hijri.month == 8 && hijri.day == 15 -> when (lang) {
-            AppLanguage.BANGLA -> "শবে বরাত (১৫ শাবান) • ইস্তিগফার, দোয়া ও নফল রোযার আমল"
-            AppLanguage.URDU -> "شبِ براءت • دعا، استغفار اور نفلی روزہ"
-            AppLanguage.ENGLISH -> "15th Sha'ban • Night of Forgiveness & Prayer"
+            AppLanguage.BANGLA -> "শবে বরাত (১৫ শাবান): ইস্তিগফার, দোয়া ও নফল রোযা"
+            AppLanguage.URDU -> "شبِ براءت: دعا، استغفار اور نفلی روزہ"
+            AppLanguage.ENGLISH -> "15th Sha'ban: Night of Forgiveness & Prayer"
         }
         hijri.month == 9 -> when (lang) {
-            AppLanguage.BANGLA -> "পবিত্র মাহে রমযান • কুরআন তিলাওয়াত ও তারাবীহ-তাহাজ্জুদ"
-            AppLanguage.URDU -> "ماہِ رمضان المبارک • تلاوتِ قرآن و دعا"
-            AppLanguage.ENGLISH -> "Blessed Ramadan • Increase Quran & night prayers"
+            AppLanguage.BANGLA -> "পবিত্র মাহে রমযান: কুরআন তিলাওয়াত ও তারাবীহ-তাহাজ্জুদ"
+            AppLanguage.URDU -> "ماہِ رمضان المبارک: تلاوتِ قرآن و دعا"
+            AppLanguage.ENGLISH -> "Blessed Ramadan: Increase Quran & night prayers"
         }
         hijri.month == 12 && hijri.day == 9 -> when (lang) {
-            AppLanguage.BANGLA -> "ইয়াওমে আরাফা (৯ জিলহজ) • রোযা ও তাকবীরে তাশরীক"
-            AppLanguage.URDU -> "یومِ عرفہ • نفلی روزہ اور تکبیراتِ تشریق"
-            AppLanguage.ENGLISH -> "Day of Arafah • Fast & abundant Dua"
+            AppLanguage.BANGLA -> "ইয়াওমে আরাফা (৯ জিলহজ): রোযা ও তাকবীরে তাশরীক"
+            AppLanguage.URDU -> "یومِ عرفہ: نفلی روزہ اور تکبیراتِ تشریق"
+            AppLanguage.ENGLISH -> "Day of Arafah: Fast & abundant Dua"
         }
         hijri.day in 13..15 -> when (lang) {
-            AppLanguage.BANGLA -> "আইয়ামে বীয (${formatDigits(hijri.day, lang)} তারিখ) • সুন্নাত রোযার দিন"
-            AppLanguage.URDU -> "ایامِ بیض • مسنون نفلی روزے کا دن"
-            AppLanguage.ENGLISH -> "Ayyam al-Beed (${hijri.day}th) • Recommended Sunnah fast"
+            AppLanguage.BANGLA -> "আইয়ামে বীয (${formatDigits(hijri.day, lang)} তারিখ): সুন্নাত রোযার দিন"
+            AppLanguage.URDU -> "ایامِ بیض: مسنون نفلی روزے کا دن"
+            AppLanguage.ENGLISH -> "Ayyam al-Beed (${hijri.day}th): Recommended Sunnah fast"
         }
         else -> null
     }

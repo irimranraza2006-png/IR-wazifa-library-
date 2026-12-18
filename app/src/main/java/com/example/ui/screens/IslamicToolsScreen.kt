@@ -305,9 +305,9 @@ fun IslamicToolsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.BANGLA -> "আমার সংরক্ষণ (কুরআন • ওযীফা • লাইব্রেরি)"
-                                    AppLanguage.URDU -> "میرے محفوظات (قرآن • وظائف • لائبریری)"
-                                    AppLanguage.ENGLISH -> "My Saved Hub (Quran • Wazifa • Library)"
+                                    AppLanguage.BANGLA -> "আমার সংরক্ষণ (কুরআন, ওযীফা ও লাইব্রেরি)"
+                                    AppLanguage.URDU -> "میرے محفوظات (قرآن، وظائف، لائبریری)"
+                                    AppLanguage.ENGLISH -> "My Saved Hub (Quran, Wazifa, Library)"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.titleText,
@@ -437,9 +437,9 @@ fun IslamicToolsScreen(
                     ) {
                         Text(
                             text = if (lang == AppLanguage.ENGLISH) {
-                                "More Tools & Calculators (Qaza • Zakat • Quiz • PDF)"
+                                "More Tools & Calculators (Qaza, Zakat, Quiz, PDF)"
                             } else {
-                                "আরও টুলস ও হিসাব (কাযা • যাকাত • কুইজ • PDF)"
+                                "আরও টুলস ও হিসাব (কাযা, যাকাত, কুইজ, PDF)"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.titleText,
@@ -467,8 +467,8 @@ fun IslamicToolsScreen(
                             ToolGridCard(
                                 icon = Icons.Filled.Calculate,
                                 accent = Color(0xFF0284C7),
-                                title = if (lang == AppLanguage.ENGLISH) "Qaza • Zakat • Miras" else "কাযা, যাকাত ও মীরাস",
-                                subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total} • Hanafi calc" else "কাযা ${formatDigits(qazaCounts.total, lang)} • হানাফী হিসাব",
+                                title = if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total}, Hanafi calc" else "কাযা ${formatDigits(qazaCounts.total, lang)}, হানাফী হিসাব",
                                 onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
                                 modifier = Modifier
                                     .weight(1f)
@@ -494,7 +494,7 @@ fun IslamicToolsScreen(
                                 icon = Icons.Filled.MenuBook,
                                 accent = colors.secondaryAccent,
                                 title = if (lang == AppLanguage.ENGLISH) "Essential Guides" else "জরুরি দ্বীনি গাইড",
-                                subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Namaz, Janaza" else "৬ কলেমা • নামায • জানাযা • সফর",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Namaz, Janaza" else "৬ কলেমা, নামায, জানাযা ও সফর",
                                 onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
                                 modifier = Modifier
                                     .weight(1f)

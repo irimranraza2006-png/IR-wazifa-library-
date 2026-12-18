@@ -639,12 +639,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val currentMemories = _ruhaniAiChat.value.userMemories
         val activeSid = _ruhaniAiChat.value.activeSessionId
         val userLabel = if (userNote.isNotBlank()) {
-            "📷 [ছবি সংযুক্ত] $userNote"
+            "[ছবি সংযুক্ত] $userNote"
         } else {
             when (lang) {
-                AppLanguage.BANGLA -> "📷 [ছবি সংযুক্ত] এই ছবির আরবি দোয়া/পৃষ্ঠাটি পড়ে উচ্চারণ, অর্থ ও আমল বলে দিন।"
-                AppLanguage.URDU -> "📷 [تصویر منسلک] اس تصویر کی عربی دعا/صفحہ پڑھ کر ترجمہ اور عمل بتائیں۔"
-                AppLanguage.ENGLISH -> "📷 [Photo attached] Read this Arabic dua/page and explain its meaning & usage."
+                AppLanguage.BANGLA -> "[ছবি সংযুক্ত] এই ছবির আরবি দোয়া/পৃষ্ঠাটি পড়ে উচ্চারণ, অর্থ ও আমল বলে দিন।"
+                AppLanguage.URDU -> "[تصویر منسلک] اس تصویر کی عربی دعا/صفحہ پڑھ کر ترجمہ اور عمل بتائیں۔"
+                AppLanguage.ENGLISH -> "[Photo attached] Read this Arabic dua/page and explain its meaning & usage."
             }
         }
         val userMsg = RuhaniChatMessage(
@@ -674,7 +674,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val bitmap = withContext(Dispatchers.IO) {
                     decodeScaledBitmap(imageUri, maxDim = 1024)
-                } ?: error("ছবিটি পড়া যায়নি — অনুগ্রহ করে অন্য একটি স্পষ্ট ছবি বাছাই করুন।")
+                } ?: error("ছবিটি পড়া যায়নি, অনুগ্রহ করে অন্য একটি স্পষ্ট ছবি বাছাই করুন।")
 
                 val result = ruhaniAiChatService.streamOnlineImageReply(
                     bitmap = bitmap,
@@ -1828,7 +1828,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
             if (enabled) {
                 val s = currentStrings()
-                _snackbarMessages.tryEmit("${s.reminderSectionTitle} • ${s.save}")
+                _snackbarMessages.tryEmit("${s.reminderSectionTitle}: ${s.save}")
             }
         }
     }
@@ -1934,7 +1934,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false)
                     _snackbarMessages.tryEmit(
                         when (lang) {
-                            AppLanguage.BANGLA -> "ক্লাউডে সেভ করা যায়নি — ইন্টারনেট যাচাই করুন"
+                            AppLanguage.BANGLA -> "ক্লাউডে সেভ করা যায়নি, ইন্টারনেট যাচাই করুন"
                             AppLanguage.URDU -> "کلاؤڈ بیک اپ ناکام رہا"
                             AppLanguage.ENGLISH -> "Could not upload cloud backup"
                         }
@@ -2042,7 +2042,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val lang = uiState.value.settings.language
             _snackbarMessages.tryEmit(
                 if (enabled) {
-                    if (lang == AppLanguage.ENGLISH) "Elder-Friendly Mode enabled (Large Text)" else "মুরব্বী মোড চালু হয়েছে — অক্ষর বড় ও স্পষ্ট করা হয়েছে"
+                    if (lang == AppLanguage.ENGLISH) "Elder-Friendly Mode enabled (Large Text)" else "মুরব্বী মোড চালু হয়েছে, অক্ষর বড় ও স্পষ্ট করা হয়েছে"
                 } else {
                     if (lang == AppLanguage.ENGLISH) "Standard text size restored" else "সাধারণ ফন্ট সাইজ ফিরে এসেছে"
                 }

@@ -80,7 +80,7 @@ object AppCheckDiagnostics {
 
     suspend fun preflightAppCheckStatus(): String {
         firstTokenOutcome?.let { existing ->
-            if (!existing.contains("Too many attempts", ignoreCase = true)) {
+            if (existing.startsWith("tok=OK")) {
                 return existing
             }
         }
@@ -117,7 +117,7 @@ object AppCheckDiagnostics {
 
     suspend fun probeAppCheckTokenStatus(): String {
         firstTokenOutcome?.let { first ->
-            if (!first.startsWith("tok=OK") && !first.contains("Too many attempts", ignoreCase = true)) {
+            if (first.startsWith("tok=OK")) {
                 return first
             }
         }
@@ -127,7 +127,9 @@ object AppCheckDiagnostics {
                     FirebaseAppCheck.getInstance().getAppCheckToken(true)
                         .addOnSuccessListener { result ->
                             if (cont.isActive) {
-                                cont.resume("tok=OK(${result.token.length})")
+                                val ok = "tok=OK(${result.token.length})"
+                                firstTokenOutcome = ok
+                                cont.resume(ok)
                             }
                         }
                         .addOnFailureListener { ex ->
@@ -148,6 +150,19 @@ object AppCheckDiagnostics {
                 }
             }
         } ?: "tok=timeout"
+    }
+
+    fun formatExceptionCauseChain(e: Throwable): String {
+        return generateSequence(e) { it.cause }
+            .take(4)
+            .mapNotNull { t ->
+                val name = t.javaClass.simpleName
+                val msg = t.localizedMessage?.replace("\n", " ")?.trim().orEmpty()
+                if (msg.isNotBlank()) "$name: $msg" else name
+            }
+            .distinct()
+            .joinToString(" -> ")
+            .take(240)
     }
 
     fun formatAppCheckFailure(context: Context, rawError: String, tokenProbe: String? = null): String {

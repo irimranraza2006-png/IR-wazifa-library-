@@ -2,8 +2,10 @@ package com.example.ui.components
 
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -51,8 +53,15 @@ private val QURAN_ALT_SPACE_REGEX = Regex("""[\u00A0\u2002\u2003]""")
 private val SPACE_BEFORE_ARABIC_MARK_REGEX = Regex("""\s+([\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED])""")
 private val EMPTY_BRACKET_REGEX = Regex("""\(\s*\)|\[\s*]|\{\s*\}""")
 
-private val STRAY_SYMBOLS_REGEX = Regex("""[{}«»﴿﴾*#]+""")
+private val STRAY_SYMBOLS_REGEX = Regex("""[{}«»﴿﴾*#●▪▫►▸★☆✦❖]+""")
 private val REPEATED_DASHES_REGEX = Regex("""\s*[-_]{3,}\s*""")
+private val DUPLICATE_DANDA_REGEX = Regex("""।{2,}""")
+private val DUPLICATE_COMMA_REGEX = Regex(""",{2,}""")
+private val DUPLICATE_COLON_REGEX = Regex(""":{2,}""")
+private val DOUBLE_DOT_REGEX = Regex("""(?<!\.)\.{2}(?!\.)""")
+private val SPACE_BEFORE_PUNCT_REGEX = Regex("""\s+([,।?!:;])""")
+private val INLINE_BULLET_DOT_REGEX = Regex("""\s*[•]+\s*""")
+private val LINE_LEAD_DASH_REGEX = Regex("""(?m)^\s*[-–—]\s+""")
 private val EXTRA_PAREN_SPACE_OPEN = Regex("""\(\s+""")
 private val EXTRA_PAREN_SPACE_CLOSE = Regex("""\s+\)""")
 private val REFERENCE_PAREN_REGEX = Regex("""\(\s*(সূত্র|حوالہ|Ref|Source)\s*[:：]\s*([^)]+)\)""", RegexOption.IGNORE_CASE)
@@ -88,8 +97,8 @@ fun sanitizeQuranicArabicText(text: String): String {
 }
 
 /**
- * Cleans stray brackets, braces, decorative symbols, and awkward whitespace from localized prose
- * while cleanly unwrapping parenthesized source references.
+ * Cleans stray brackets, braces, decorative symbols, duplicate punctuation, and awkward whitespace
+ * from localized prose while cleanly unwrapping parenthesized source references.
  */
 fun cleanDisplayProse(text: String): String {
     if (text.isEmpty()) return ""
@@ -107,6 +116,14 @@ fun cleanDisplayProse(text: String): String {
             val ref = mr.groupValues[2].trim()
             "\n$label: $ref"
         }
+        .replace(LINE_LEAD_DASH_REGEX, "- ")
+        .replace(Regex("(?m)^\\s*[•]+\\s*"), "- ")
+        .replace(INLINE_BULLET_DOT_REGEX, ", ")
+        .replace(DUPLICATE_DANDA_REGEX, "।")
+        .replace(DUPLICATE_COMMA_REGEX, ",")
+        .replace(DUPLICATE_COLON_REGEX, ":")
+        .replace(DOUBLE_DOT_REGEX, ".")
+        .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
         .replace(MULTI_SPACE_REGEX, " ")
         .replace(LINE_EDGE_SPACE_REGEX, "\n")
         .replace(MULTI_NEWLINE_REGEX, "\n\n")
@@ -127,25 +144,23 @@ data class StructuredProseLine(
 fun parseStructuredProseLines(rawText: String): List<StructuredProseLine> {
     if (rawText.isBlank()) return emptyList()
     structuredProseCache.get(rawText)?.let { return it }
-    val cleaned = cleanDisplayProse(rawText)
+    val preExpanded = rawText.replace(INLINE_NUMBER_SPLIT_REGEX, "\n")
+    val cleaned = cleanDisplayProse(preExpanded)
     if (cleaned.isBlank()) return emptyList()
-    val expanded = cleaned.replace(INLINE_NUMBER_SPLIT_REGEX, "\n")
-    val parsed = expanded.split('\n')
+    val parsed = cleaned.split('\n')
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .map { line ->
             val isRef = line.startsWith("সূত্র:") ||
-                line.startsWith("সূত্র :") ||
                 line.startsWith("حوالہ:") ||
                 line.startsWith("Ref:") ||
                 line.startsWith("Source:")
             val isBullet = !isRef && (
-                line.startsWith("•") ||
-                    line.startsWith("- ") ||
+                line.startsWith("- ") ||
                     BULLET_NUM_PREFIX_REGEX.matches(line)
                 )
-            val normalizedText = if (line.startsWith("•") || line.startsWith("- ")) {
-                line.removePrefix("•").removePrefix("-").trim()
+            val normalizedText = if (line.startsWith("- ")) {
+                line.removePrefix("-").trim()
             } else {
                 line
             }
@@ -298,13 +313,17 @@ fun StructuredProseView(
                 }
                 line.isBulletPoint -> {
                     androidx.compose.foundation.layout.Row(
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = "•",
-                            style = bodyStyle.copy(fontWeight = FontWeight.Bold),
-                            color = accentColor
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .size(5.dp)
+                                .background(
+                                    color = accentColor.copy(alpha = 0.85f),
+                                    shape = androidx.compose.foundation.shape.CircleShape
+                                )
                         )
                         IslamicRichText(
                             text = line.text,
@@ -616,7 +635,7 @@ fun formatSurahLabelWithoutTransliteration(
         AppLanguage.ENGLISH -> {
             val meaning = chapter.meaningEn.trim()
             if (meaning.isNotBlank()) {
-                "$surahPrefix $formattedNumber • $meaning"
+                "$surahPrefix $formattedNumber: $meaning"
             } else {
                 "$surahPrefix $formattedNumber"
             }

@@ -128,7 +128,20 @@ fun AssignRuhaniToWaqtSheet(
     // Build suggested default targets map (profileId -> sectionId)
     val suggestedMap = remember(items, profiles) {
         val map = linkedMapOf<String, String>()
-        val sourceTargets = singleItem.suggestedTargets
+        val explicitJuma = (listOf(singleItem.title, singleItem.body, singleItem.source) + singleItem.keywords)
+            .any { txt ->
+                txt.contains("জুমা") ||
+                    txt.contains("জুমুআ") ||
+                    txt.contains("জুম্মা") ||
+                    txt.contains("শুক্র") ||
+                    txt.contains("juma", ignoreCase = true) ||
+                    txt.contains("jummah", ignoreCase = true) ||
+                    txt.contains("friday", ignoreCase = true)
+            }
+        val sourceTargets = singleItem.suggestedTargets.let { targets ->
+            if (explicitJuma || targets.all { it.profileId == "juma" }) targets
+            else targets.filter { it.profileId != "juma" }
+        }
         sourceTargets.forEach { ref ->
             val profile = profiles.firstOrNull { it.id == ref.profileId }
             val validSec = profile?.sections?.firstOrNull { it.id == ref.sectionId }?.id
@@ -279,7 +292,7 @@ fun AssignRuhaniToWaqtSheet(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = items.take(3).joinToString(" • ") { it.title } +
+                                text = items.take(3).joinToString(", ") { it.title } +
                                     if (items.size > 3) " ..." else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText,

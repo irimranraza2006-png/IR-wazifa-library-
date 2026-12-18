@@ -42,6 +42,9 @@ data class RuhaniIlajItem(
     val suggestedTargets: List<RuhaniTargetRef>,
     val keywords: List<String>
 ) {
+    val isActionableAmal: Boolean
+        get() = arabic.isNotBlank() || countTarget > 1
+
     private val normalizedArabic: String by lazy { stripArabicDiacritics(arabic) }
     private val normalizedBody: String by lazy { stripArabicDiacritics(body) }
 

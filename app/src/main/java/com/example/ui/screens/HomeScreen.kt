@@ -238,6 +238,7 @@ fun HomeScreen(
 
     LaunchedEffect(
         todayHijriPlan.stamp,
+        todayHijriPlan.isSpecialOccasion,
         uiState.settings.lastShownHijriPopupStamp,
         uiState.settings.hijriAmalReminderEnabled,
         uiState.ruhaniCatalog.totalItemCount,
@@ -246,6 +247,7 @@ fun HomeScreen(
     ) {
         if (!uiState.isLoading &&
             uiState.settings.hijriAmalReminderEnabled &&
+            todayHijriPlan.isSpecialOccasion &&
             uiState.ruhaniCatalog.totalItemCount > 0 &&
             todayHijriPlan.recommendedItems.isNotEmpty() &&
             !hijriPopupDismissedLocally &&
@@ -438,7 +440,86 @@ fun HomeScreen(
                 }
             }
 
-            // FLAGSHIP ATMOSPHERIC SANCTUARY HERO PANEL: Next Waqt + Progress Ring + Streak + Quick Tools
+            // WORSHIP-FIRST PRIMARY SECTION AT THE VERY TOP: Fajr -> Isha -> Anytime Daily Amals + Juma
+            item(key = "section_label") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(18.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryAccent)
+                        )
+                        Text(
+                            text = strings.dailyRoutineHeading,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
+                    ) {
+                        Text(
+                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.doneAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
+            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowProfiles.forEach { profile ->
+                        val isCurrentWaqt = profile.id == currentWaqt
+                        CompactWaqtGridCard(
+                            profile = profile,
+                            progressMap = uiState.progressMap,
+                            language = language,
+                            isActiveWaqt = isCurrentWaqt,
+                            onClick = { onOpenProfile(profile.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowProfiles.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Dedicated Friday Deeds (Juma) Card
+            if (jumaProfile != null) {
+                item(key = "home_juma_card") {
+                    CompactJumaWideCard(
+                        profile = jumaProfile,
+                        progressMap = uiState.progressMap,
+                        language = language,
+                        isActiveWaqt = fridayNow,
+                        onClick = { onOpenProfile(jumaProfile.id) }
+                    )
+                }
+            }
+
+            // SANCTUARY HERO PANEL: Next Waqt + Progress Ring + Streak + Quick Tools
             item(key = "home_today_focus_hub") {
                 val heroShape = RoundedCornerShape(26.dp)
                 val goldAccent = Color(0xFFF5C451)
@@ -467,7 +548,6 @@ fun HomeScreen(
                         )
                         .testTag("home_today_focus_hub")
                 ) {
-                    // Rich Layered Atmospheric Gradient + Sacred Geometry Canvas
                     Canvas(modifier = Modifier.matchParentSize()) {
                         drawRect(
                             brush = Brush.linearGradient(
@@ -480,7 +560,6 @@ fun HomeScreen(
                                 end = Offset(size.width, size.height)
                             )
                         )
-                        // Subtle top-right golden crescent ambiance
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
@@ -493,7 +572,6 @@ fun HomeScreen(
                             radius = size.width * 0.48f,
                             center = Offset(size.width * 0.88f, size.height * 0.16f)
                         )
-                        // Subtle left cyan glow
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
@@ -519,7 +597,6 @@ fun HomeScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Top Row: Location Chip + Streak Badge
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -588,7 +665,6 @@ fun HomeScreen(
                             }
                         }
 
-                        // Center Row: Next Prayer Countdown + Daily Progress Ring
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -602,9 +678,9 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = when (language) {
-                                        AppLanguage.BANGLA -> "পরবর্তী ওয়াক্ত • বাকি ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
-                                        AppLanguage.URDU -> "اگلی نماز • باقی ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
-                                        AppLanguage.ENGLISH -> "NEXT PRAYER • IN ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.BANGLA -> "পরবর্তী ওয়াক্ত: বাকি ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.URDU -> "اگلی نماز: باقی ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.ENGLISH -> "NEXT PRAYER IN ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cyanGleam,
@@ -621,7 +697,7 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
@@ -634,7 +710,6 @@ fun HomeScreen(
                                         color = Color(0xFFBAE6FD),
                                         maxLines = 1
                                     )
-                                    Text("•", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
                                     Text(
                                         text = when (language) {
                                             AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
@@ -650,7 +725,6 @@ fun HomeScreen(
 
                             Spacer(modifier = Modifier.width(10.dp))
 
-                            // Animated Circular Progress Ring for Daily Amals
                             Box(
                                 modifier = Modifier.clickable { onOpenStats() },
                                 contentAlignment = Alignment.Center
@@ -684,10 +758,8 @@ fun HomeScreen(
                             }
                         }
 
-                        // Subtle translucent divider inside hero card
                         HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
 
-                        // 4 Translucent Quick Action Tiles inside the Sanctuary Hero
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -745,7 +817,7 @@ fun HomeScreen(
                 }
             }
 
-            // Sleek Compact AI Quick-Ask Bar near the top
+            // Sleek Compact AI Quick-Ask Bar
             item(key = "home_ai_quick_ask_bar") {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -877,9 +949,9 @@ fun HomeScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.BANGLA -> "এই মুহূর্তের আমল • $activeWaqtText"
-                                            AppLanguage.URDU -> "اس وقت کے اعمال • $activeWaqtText"
-                                            AppLanguage.ENGLISH -> "Right Now • $activeWaqtText"
+                                            AppLanguage.BANGLA -> "এই মুহূর্তের আমল: $activeWaqtText"
+                                            AppLanguage.URDU -> "اس وقت کے اعمال: $activeWaqtText"
+                                            AppLanguage.ENGLISH -> "Right Now: $activeWaqtText"
                                         },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
@@ -1065,9 +1137,9 @@ fun HomeScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.BANGLA -> "মাসিক বিশেষ আমল • $monthTitle"
-                                            AppLanguage.URDU -> "ماہانہ خصوصی اعمال • $monthTitle"
-                                            AppLanguage.ENGLISH -> "Seasonal Worship • $monthTitle"
+                                            AppLanguage.BANGLA -> "মাসিক বিশেষ আমল: $monthTitle"
+                                            AppLanguage.URDU -> "ماہانہ خصوصی اعمال: $monthTitle"
+                                            AppLanguage.ENGLISH -> "Seasonal Worship: $monthTitle"
                                         },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
@@ -1091,9 +1163,9 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.BANGLA -> "সেহরি শেষ ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)} • তারাবীহ, কদর ও যাকাত"
-                                            AppLanguage.URDU -> "سحری ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)} • Tarawih & Zakat"
+                                            AppLanguage.BANGLA -> "সেহরি শেষ ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}, ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}, তারাবীহ ও যাকাত"
+                                            AppLanguage.URDU -> "سحری ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}، افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}, Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}, Tarawih & Zakat"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
@@ -1174,7 +1246,7 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = when (language) {
-                                                AppLanguage.BANGLA -> "AI মাসের রুটিন"
+                                                AppLanguage.BANGLA -> "এআই মাসের রুটিন"
                                                 AppLanguage.URDU -> "AI ماہانہ معمول"
                                                 AppLanguage.ENGLISH -> "AI Month Routine"
                                             },
@@ -1192,7 +1264,7 @@ fun HomeScreen(
                 }
             }
 
-            // Today & Tomorrow Hijri Date Book Amals Card (auto-matched from bundled Drive books)
+            // Today & Tomorrow Hijri Date Book Amals Card (opens cleanly in Books instead of 1-tap Waqt add)
             if (todayHijriPlan.recommendedItems.isNotEmpty()) {
                 item(key = "home_hijri_book_amals_card") {
                     val activePlan = if (showHijriTomorrowTab) tomorrowHijriPlan else todayHijriPlan
@@ -1202,8 +1274,8 @@ fun HomeScreen(
                         language = language,
                         onSelectDay = { showHijriTomorrowTab = it },
                         onOpenPopup = { showHijriPopupDialog = true },
-                        onAddToWaqt = { item ->
-                            onAddRuhaniItemToWaqt(item, activePlan.suggestedWaqtId)
+                        onOpenItem = { item ->
+                            onOpenRuhaniSearch(item.title)
                         },
                         onOpenShareCard = { plan ->
                             val firstItem = plan.recommendedItems.firstOrNull()
@@ -1225,85 +1297,6 @@ fun HomeScreen(
                         onOpenInBooks = {
                             onOpenRuhaniSearch(activePlan.hijriDate.monthName(AppLanguage.BANGLA))
                         }
-                    )
-                }
-            }
-
-            // WORSHIP-FIRST PRIMARY SECTION: Fajr -> Isha -> Anytime Daily Amals
-            item(key = "section_label") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(4.dp)
-                                .height(18.dp)
-                                .clip(CircleShape)
-                                .background(colors.primaryAccent)
-                        )
-                        Text(
-                            text = strings.dailyRoutineHeading,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
-                    ) {
-                        Text(
-                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.doneAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
-            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowProfiles.forEach { profile ->
-                        val isCurrentWaqt = profile.id == currentWaqt
-                        CompactWaqtGridCard(
-                            profile = profile,
-                            progressMap = uiState.progressMap,
-                            language = language,
-                            isActiveWaqt = isCurrentWaqt,
-                            onClick = { onOpenProfile(profile.id) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (rowProfiles.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            // Dedicated Friday Deeds (Juma) Card
-            if (jumaProfile != null) {
-                item(key = "home_juma_card") {
-                    CompactJumaWideCard(
-                        profile = jumaProfile,
-                        progressMap = uiState.progressMap,
-                        language = language,
-                        isActiveWaqt = fridayNow,
-                        onClick = { onOpenProfile(jumaProfile.id) }
                     )
                 }
             }
@@ -1468,9 +1461,9 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val resumeSubtitle = if (lastRead.withTranslation && lastRead.pageNumber <= 0) {
-                                    "$title • ${strings.quranTranslationModeTag} • ${strings.ayahLabel} ${formatDigits(lastRead.ayahNumber, language)}"
+                                    "$title (${strings.quranTranslationModeTag}, ${strings.ayahLabel} ${formatDigits(lastRead.ayahNumber, language)})"
                                 } else {
-                                    "$title • ${strings.quranPagePrefix} ${formatDigits(lastRead.pageNumber, language)}"
+                                    "$title (${strings.quranPagePrefix} ${formatDigits(lastRead.pageNumber, language)})"
                                 }
                                 IslamicRichText(
                                     text = resumeSubtitle,
@@ -1607,7 +1600,7 @@ fun HomeScreen(
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Text(
-                                    text = "${wisdom.badgeBn} • ${wisdom.titleBn}",
+                                    text = "${wisdom.badgeBn}: ${wisdom.titleBn}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = warmGold,
                                     fontWeight = FontWeight.Bold
@@ -1672,7 +1665,7 @@ fun HomeScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedMoodDua = null }) { Text("আমীন • বন্ধ করুন") }
+                TextButton(onClick = { selectedMoodDua = null }) { Text("আমীন, বন্ধ করুন") }
             }
         )
     }
@@ -1689,8 +1682,9 @@ fun HomeScreen(
             showTomorrow = showHijriTomorrowTab,
             language = language,
             onSelectDay = { showHijriTomorrowTab = it },
-            onAddToWaqt = { item ->
-                onAddRuhaniItemToWaqt(item, popupPlan.suggestedWaqtId)
+            onOpenItem = { item ->
+                dismissPopup()
+                onOpenRuhaniSearch(item.title)
             },
             onSharePlan = { plan ->
                 val firstItem = plan.recommendedItems.firstOrNull()
@@ -1733,7 +1727,7 @@ private fun HijriDateBookAmalsCard(
     language: AppLanguage,
     onSelectDay: (Boolean) -> Unit,
     onOpenPopup: () -> Unit,
-    onAddToWaqt: (RuhaniIlajItem) -> Unit,
+    onOpenItem: (RuhaniIlajItem) -> Unit,
     onOpenShareCard: (HijriDateAmalPlan) -> Unit,
     onOpenInBooks: () -> Unit
 ) {
@@ -1861,18 +1855,21 @@ private fun HijriDateBookAmalsCard(
                 color = colors.bodyText
             )
 
-            // Top 2 matched book amals with 1-tap Add to Waqt
+            // Top 2 matched book amals — tapping opens the item in Books
             plan.recommendedItems.take(2).forEach { item ->
                 Surface(
+                    onClick = { onOpenItem(item) },
                     shape = RoundedCornerShape(14.dp),
                     color = colors.glassSurfaceStrong,
                     border = BorderStroke(0.9.dp, colors.glassBorder),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1893,32 +1890,12 @@ private fun HijriDateBookAmalsCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            onClick = { onAddToWaqt(item) },
-                            shape = CircleShape,
-                            color = colors.primaryAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AddCircleOutline,
-                                    contentDescription = "Add to Waqt",
-                                    tint = colors.primaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${waqtDisplayName(plan.suggestedWaqtId, language)}+",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open in Books",
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -1934,9 +1911,9 @@ private fun HijriDateBookAmalsCard(
                 ) {
                     Text(
                         text = when (language) {
-                            AppLanguage.BANGLA -> "বইয়ে আরও আমল দেখুন →"
-                            AppLanguage.URDU -> "کتابوں میں مزید اعمال دیکھیں →"
-                            AppLanguage.ENGLISH -> "Explore in Books →"
+                            AppLanguage.BANGLA -> "বইয়ে আরও আমল দেখুন"
+                            AppLanguage.URDU -> "کتابوں میں مزید اعمال دیکھیں"
+                            AppLanguage.ENGLISH -> "Explore in Books"
                         },
                         fontWeight = FontWeight.Bold
                     )
@@ -1964,7 +1941,7 @@ private fun HijriDateAmalPopupDialog(
     showTomorrow: Boolean,
     language: AppLanguage,
     onSelectDay: (Boolean) -> Unit,
-    onAddToWaqt: (RuhaniIlajItem) -> Unit,
+    onOpenItem: (RuhaniIlajItem) -> Unit,
     onSharePlan: (HijriDateAmalPlan) -> Unit,
     onOpenInBooks: () -> Unit,
     onDismiss: () -> Unit
@@ -2054,10 +2031,13 @@ private fun HijriDateAmalPopupDialog(
 
                 plan.recommendedItems.take(3).forEach { item ->
                     Surface(
+                        onClick = { onOpenItem(item) },
                         shape = RoundedCornerShape(12.dp),
                         color = colors.glassSurface,
                         border = BorderStroke(0.9.dp, colors.glassBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -2094,15 +2074,12 @@ private fun HijriDateAmalPopupDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(
-                                    onClick = { onAddToWaqt(item) },
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text(
-                                        text = "+ ${waqtDisplayName(plan.suggestedWaqtId, language)}",
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                Text(
+                                    text = if (language == AppLanguage.ENGLISH) "Read" else "পড়ুন",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -2566,7 +2543,7 @@ private fun ShajraAaliyaHomeCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${formatDigits(coupletCount, language)} • ${strings.shajraReadBtn}",
+                        text = "${formatDigits(coupletCount, language)} ${strings.shajraReadBtn}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFF0F9FF),
                         fontWeight = FontWeight.Bold

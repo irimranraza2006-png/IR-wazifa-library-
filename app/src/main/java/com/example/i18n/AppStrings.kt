@@ -531,7 +531,7 @@ class Strings(
         isEnglish -> "Not Available"
         else -> "পাওয়া যায়নি"
     }
-    val quranTafsirNotAvailableBadge: String = "$quranTafsirTitle • $quranNotAvailableBadge"
+    val quranTafsirNotAvailableBadge: String = "$quranTafsirTitle ($quranNotAvailableBadge)"
 
     // Ruhani Ilaj & Multi-Waqt Assignment
     val ruhaniTitle: String = when {
@@ -540,14 +540,14 @@ class Strings(
         else -> "রূহানী চিকিৎসা ও ওযীফা"
     }
     val ruhaniSubtitle: String = when {
-        isUrdu -> "بیماری یا مسئلہ لکھ کر مستند دعائیں، اسمائے حسنیٰ اور نبوی علاج تلاش کریں"
-        isEnglish -> "Search symptoms & problems for authentic Asma-ul-Husna Wazaif & Prophetic remedies"
-        else -> "রোগ বা সমস্যা লিখে মুহূর্তেই রূহানী দোয়া, ওযীফা ও ভেষজ চিকিৎসা খুঁজুন"
+        isUrdu -> "دعائیں، اسمائے حسنیٰ اور نبوی علاج تلاش کریں"
+        isEnglish -> "Authentic duas, Asma-ul-Husna wazaif & remedies"
+        else -> "রোগ ও সমস্যার রূহানী দোয়া, ওযীফা ও চিকিৎসা"
     }
     val ruhaniSearchPlaceholder: String = when {
-        isUrdu -> "مسئلہ لکھیں: سر درد، قرض، دشمن، بیماری، اولاد، پریشانی..."
-        isEnglish -> "Search problem: headache, debt, illness, enemy, rizq..."
-        else -> "সমস্যা লিখুন: মাথা ব্যথা, ঋণ, রোগ, শত্রু, রিজিক, সন্তান..."
+        isUrdu -> "مسئلہ لکھیں: سر درد، قرض، بیماری، رزق..."
+        isEnglish -> "Search: headache, debt, illness, rizq..."
+        else -> "খুঁজুন: মাথা ব্যথা, ঋণ, রোগ, রিজিক..."
     }
     val ruhaniAllTab: String = when {
         isUrdu -> "سب"
@@ -597,7 +597,7 @@ class Strings(
     val ruhaniAddToWaqtBtn: String = when {
         isUrdu -> "وقت میں شامل کریں"
         isEnglish -> "Add to Waqt"
-        else -> "ওয়াক্তে যুক্ত করুন"
+        else -> "ওয়াক্তে যুক্ত"
     }
     val ruhaniAddedBadgePrefix: String = when {
         isUrdu -> "شامل ہے"
@@ -616,13 +616,13 @@ class Strings(
     }
     val ruhaniAssignSheetTitle: String = when {
         isUrdu -> "نماز کے اوقات میں شامل کریں"
-        isEnglish -> "Add to Prayer Waqt(s)"
-        else -> "ওয়াক্ত বা সময়ে যুক্ত করুন"
+        isEnglish -> "Add to Prayer Waqt"
+        else -> "ওয়াক্তে যুক্ত করুন"
     }
     val ruhaniAssignSheetSubtitle: String = when {
-        isUrdu -> "ایک یا کئی اوقات منتخب کریں — ایک کلک میں ترتیب وار شامل ہو جائے گا"
-        isEnglish -> "Select one or multiple Waqts — adds in clean serial order with 1 click"
-        else -> "এক বা একাধিক ওয়াক্ত বেছে নিন — এক ক্লিকে সিরিয়াল অনুযায়ী যুক্ত হয়ে যাবে"
+        isUrdu -> "مطلوبہ اوقات منتخب کر کے شامل کریں"
+        isEnglish -> "Choose one or more Waqts to save in order"
+        else -> "প্রয়োজনীয় ওয়াক্ত নির্বাচন করে ক্রমানুসারে যুক্ত করুন"
     }
     val ruhaniPresetSuggested: String = when {
         isUrdu -> "تجویز کردہ وقت"
@@ -645,14 +645,14 @@ class Strings(
         else -> "সব ওয়াক্ত"
     }
     val ruhaniConfirmOneClickBtn: String = when {
-        isUrdu -> "ایک کلک میں شامل کریں"
-        isEnglish -> "Add with 1 Click"
-        else -> "এক ক্লিকে যুক্ত করুন"
+        isUrdu -> "شامل کریں"
+        isEnglish -> "Save to Waqt"
+        else -> "যুক্ত করুন"
     }
     val ruhaniAssignedSuccessMsg: String = when {
         isUrdu -> "منتخب اوقات میں ترتیب وار شامل ہو گیا"
-        isEnglish -> "Added to selected Waqt(s) in serial order"
-        else -> "নির্বাচিত ওয়াক্তগুলোতে সিরিয়াল অনুযায়ী যুক্ত হয়েছে"
+        isEnglish -> "Added to selected Waqt(s)"
+        else -> "নির্বাচিত ওয়াক্তে যুক্ত হয়েছে"
     }
     val ruhaniRemovedFromWaqtsMsg: String = when {
         isUrdu -> "اوقات سے ہٹا دیا گیا"
@@ -665,9 +665,9 @@ class Strings(
         else -> "অনলাইন থেকে নতুন আমল সিঙ্ক করুন"
     }
     val ruhaniSyncUpToDateMsg: String = when {
-        isUrdu -> "روحانی علاج لائبریری تازہ ترین ہے (آف لائن دستیاب)"
-        isEnglish -> "Ruhani Ilaj library is up to date (available offline)"
-        else -> "রূহানী চিকিৎসা লাইব্রেরি হালনাগাদ রয়েছে (অফলাইনে প্রস্তুত)"
+        isUrdu -> "روحانی علاج لائبریری تازہ ترین ہے"
+        isEnglish -> "Ruhani Ilaj library is up to date"
+        else -> "রূহানী চিকিৎসা লাইব্রেরি হালনাগাদ রয়েছে"
     }
     val ruhaniSyncNewAddedPrefix: String = when {
         isUrdu -> "نئے وظائف شامل ہو گئے:"
@@ -675,13 +675,13 @@ class Strings(
         else -> "নতুন আমল সিঙ্ক হয়েছে:"
     }
     val ruhaniSyncOfflineMsg: String = when {
-        isUrdu -> "انٹرنیٹ دستیاب نہیں — آف لائن لائبریری استعمال ہو رہی ہے"
-        isEnglish -> "Offline — using built-in Ruhani Ilaj library"
-        else -> "ইন্টারনেট সংযোগ নেই — সম্পূর্ণ অফলাইন লাইব্রেরি চালু আছে"
+        isUrdu -> "انٹرنیٹ دستیاب نہیں، آف لائن لائبریری فعال ہے"
+        isEnglish -> "Offline library ready"
+        else -> "ইন্টারনেট নেই, অফলাইন লাইব্রেরি চালু আছে"
     }
     val ruhaniDuroodPearlsTitle: String = when {
         isUrdu -> "درود شریف کے فضائل و احادیث"
-        isEnglish -> "Virtues of Durood Sharif & Intro"
+        isEnglish -> "Virtues of Durood & Intro"
         else -> "দরূদে পাকের ফযিলত ও ভূমিকা"
     }
     val ruhaniOpenLibraryBtn: String = when {
@@ -716,8 +716,8 @@ class Strings(
     }
     val ruhaniModeLibrary: String = when {
         isUrdu -> "کتابیں و تلاش"
-        isEnglish -> "Books & Search"
-        else -> "বই ও লাইব্রেরি"
+        isEnglish -> "Books"
+        else -> "কিতাবসমূহ"
     }
     val ruhaniAiOnlineBadge: String = when {
         isUrdu -> "آن لائن AI"
@@ -730,19 +730,19 @@ class Strings(
         else -> "অফলাইন সহায়ক"
     }
     val ruhaniAiWelcomeTitle: String = when {
-        isUrdu -> "السلام علیکم! اپنا مسئلہ بیان کریں"
-        isEnglish -> "Assalamu Alaikum! Ask Your Ruhani AI Helper"
-        else -> "আসসালামু আলাইকুম! আপনার সমস্যা বলুন"
+        isUrdu -> "السلام علیکم! اپنا سوال پوچھیں"
+        isEnglish -> "Assalamu Alaikum! How can I help?"
+        else -> "আসসালামু আলাইকুম! কী জানতে চান?"
     }
     val ruhaniAiWelcomeSubtitle: String = when {
-        isUrdu -> "بیماری، پریشانی یا نماز، وضو، غسل، جنازہ اور مسائل سے متعلق سوال لکھیں — میں کتابوں سے مستند جواب دوں گا۔"
-        isEnglish -> "Ask about symptoms, wazaif, or Hanafi masail (Wudu, Ghusl, Namaz, Janaza, Jumma, Eid) — I search all bundled books."
-        else -> "রোগ, পেরেশানি কিংবা নামায, অযু, গোসল, জানাযা ও যেকোনো মাসআলার কথা লিখুন — আমি সবগুলো কিতাব থেকে সঠিক আমল ও সমাধান খুঁজে দেব।"
+        isUrdu -> "دعا، وظیفہ، روزمرہ معمول یا نماز و مسائل کے مستند جواب کتابوں سے حاصل کریں۔"
+        isEnglish -> "Ask about duas, wazaif, daily routines, or Hanafi masail from bundled books."
+        else -> "দোয়া, ওযীফা, মাসআলা বা দৈনিক রুটিন নিয়ে প্রশ্ন করুন।"
     }
     val ruhaniAiInputPlaceholder: String = when {
-        isUrdu -> "اپنا مسئلہ یا سوال لکھیں..."
-        isEnglish -> "Describe your symptom or ask a question..."
-        else -> "আপনার সমস্যা বা প্রশ্ন লিখুন..."
+        isUrdu -> "اپنا سوال یا مسئلہ لکھیں..."
+        isEnglish -> "Ask a question..."
+        else -> "আপনার প্রশ্ন লিখুন..."
     }
     val ruhaniAiNewChatDesc: String = when {
         isUrdu -> "نئی چیٹ"
@@ -750,14 +750,14 @@ class Strings(
         else -> "নতুন চ্যাট"
     }
     val ruhaniAiThinkingText: String = when {
-        isUrdu -> "کتابوں سے مستند عمل تلاش کیا جا رہا ہے..."
-        isEnglish -> "Searching authentic books & preparing answer..."
-        else -> "বইগুলো থেকে উপযুক্ত আমল খুঁজে উত্তর তৈরি হচ্ছে..."
+        isUrdu -> "کتابوں سے مستند جواب تلاش کیا جا رہا ہے..."
+        isEnglish -> "Searching books & preparing answer..."
+        else -> "কিতাব থেকে তথ্য যাচাই করে উত্তর তৈরি হচ্ছে..."
     }
     val ruhaniAiRecommendedLabel: String = when {
         isUrdu -> "کتاب سے تجویز کردہ اعمال"
-        isEnglish -> "Recommended Remedies from Books"
-        else -> "বই থেকে প্রস্তাবিত আমলসমূহ"
+        isEnglish -> "Recommended from Books"
+        else -> "কিতাব থেকে প্রস্তাবিত আমল"
     }
     val ruhaniAiOpenChatShortcut: String = when {
         isUrdu -> "AI چیٹ"
@@ -767,7 +767,7 @@ class Strings(
     val ruhaniAiErrorPrefix: String = when {
         isUrdu -> "آن لائن AI سے رابطہ نہیں ہو سکا"
         isEnglish -> "Online AI could not connect"
-        else -> "অনলাইন এআই-এর সাথে সংযোগ ব্যর্থ হয়েছে"
+        else -> "অনলাইন এআই সংযোগ ব্যর্থ হয়েছে"
     }
     val ruhaniReadInQuranPrefix: String = when {
         isUrdu -> "قرآن میں پڑھیں:"
@@ -785,29 +785,29 @@ class Strings(
         else -> "কুরআন ও হাদীসের ৮০টি দোয়া"
     }
     val ruhaniBookshelfHeading: String = when {
-        isUrdu -> "تمام کتب (الگ الگ پڑھیں)"
-        isEnglish -> "All Books (Read Separately)"
-        else -> "সকল কিতাব (আলাদা আলাদা পড়ুন)"
+        isUrdu -> "تمام کتب"
+        isEnglish -> "All Books"
+        else -> "সকল কিতাব"
     }
     val ruhaniBookshelfSubtitle: String = when {
-        isUrdu -> "ہر کتاب مکمل طور پر الگ ہے — کسی بھی کتاب پر ٹیپ کر کے پڑھیں"
-        isEnglish -> "Each book is completely separate — tap any book to read it cleanly"
-        else -> "প্রতিটি কিতাব সম্পূর্ণ আলাদা — যেকোনো একটি কিতাব খুলে নিরিবিলি পড়ুন"
+        isUrdu -> "کسی بھی کتاب کو کھول کر علیحدہ مطالعہ کریں"
+        isEnglish -> "Open any book to read cleanly"
+        else -> "পছন্দের কিতাব খুলে নিরিবিলি পড়ুন"
     }
     val ruhaniAiHeroTitle: String = when {
-        isUrdu -> "روحانی AI مددگار — تمام کتب سے تلاش کریں"
-        isEnglish -> "Ruhani AI Helper — Search All Books Together"
-        else -> "রূহানী এআই সহায়ক — সবগুলো কিতাব থেকে খুঁজুন"
+        isUrdu -> "روحانی AI مددگار"
+        isEnglish -> "Ruhani AI Helper"
+        else -> "রূহানী এআই সহায়ক"
     }
     val ruhaniAiHeroSubtitle: String = when {
-        isUrdu -> "بیماری، دعا یا نماز کے مسائل پوچھیں — AI تمام کتب کی تصدیق کر کے درست جواب دے گا"
-        isEnglish -> "Ask any symptom, dua, or prayer rule — AI cross-checks all books for verified answers"
-        else -> "যেকোনো রোগ, দোয়া বা নামায-মাসআলা জিজ্ঞেস করুন — সবগুলো কিতাব যাচাই করে নির্ভুল উত্তর দেবে"
+        isUrdu -> "تمام کتب سے دعا، وظیفہ اور مسائل کے مستند جواب حاصل کریں"
+        isEnglish -> "Verified answers on duas, routines & fiqh across all books"
+        else -> "সব কিতাব যাচাই করে দোয়া, আমল ও মাসআলার উত্তর পান"
     }
     val ruhaniOpenBookLabel: String = when {
-        isUrdu -> "کتاب کھولیں"
-        isEnglish -> "Open Book"
-        else -> "বই খুলুন"
+        isUrdu -> "کھولیں"
+        isEnglish -> "Open"
+        else -> "খুলুন"
     }
     val ruhaniAllBooksBackLabel: String = when {
         isUrdu -> "تمام کتب"
@@ -816,23 +816,23 @@ class Strings(
     }
     val ruhaniBookSearchPlaceholder: String = when {
         isUrdu -> "اس کتاب میں تلاش کریں..."
-        isEnglish -> "Search inside this book..."
-        else -> "এই কিতাবের ভেতরে খুঁজুন..."
+        isEnglish -> "Search in this book..."
+        else -> "এই কিতাবে খুঁজুন..."
     }
     val waqtDuplicateDialogTitle: String = when {
         isUrdu -> "یہ عمل پہلے سے موجود ہے"
-        isEnglish -> "Amal Already Exists in Waqt"
+        isEnglish -> "Amal Already Exists"
         else -> "আমলটি আগে থেকেই যুক্ত রয়েছে"
     }
     val waqtDuplicateDialogBodyPrefix: String = when {
-        isUrdu -> "تصدیق سے معلوم ہوا کہ یہ عمل پہلے ہی درج ذیل وقت میں شامل ہے:"
-        isEnglish -> "Verified in your saved list — this amal is already added to:"
-        else -> "প্রকৃত তালিকা যাচাই করে দেখা গেছে, এই আমলটি আগে থেকেই নিচের ওয়াক্তে যুক্ত আছে:"
+        isUrdu -> "یہ عمل پہلے ہی درج ذیل وقت میں شامل ہے:"
+        isEnglish -> "This amal is already saved in:"
+        else -> "এই আমলটি আগে থেকেই নিচের ওয়াক্তে যুক্ত আছে:"
     }
     val waqtDuplicateAlreadyHereBadge: String = when {
-        isUrdu -> "اس وقت میں پہلے سے موجود"
-        isEnglish -> "Already in this Waqt"
-        else -> "এই ওয়াক্তে আগে থেকেই যুক্ত আছে"
+        isUrdu -> "پہلے سے موجود"
+        isEnglish -> "Already Added"
+        else -> "আগে থেকেই যুক্ত"
     }
     val waqtDuplicateSkipAndAddBtn: String = when {
         isUrdu -> "باقی نئے اوقات میں شامل کریں"
@@ -864,19 +864,19 @@ object AppStrings {
         navHome = "হোম",
         navSearchSaved = "খুঁজুন ও প্রিয়",
         navSettings = "সেটিংস",
-        greetingFajr = "আসসালামু আলাইকুম • শুভ সকাল",
-        greetingZuhr = "আসসালামু আলাইকুম • শুভ দুপুর",
-        greetingAsr = "আসসালামু আলাইকুম • শুভ বিকাল",
-        greetingMaghrib = "আসসালামু আলাইকুম • শুভ সন্ধ্যা",
-        greetingIsha = "আসসালামু আলাইকুম • শুভ রাত্রি",
-        activeWaqtFajr = "এখন ফজরের ওয়াক্ত",
-        activeWaqtZuhr = "এখন যোহরের ওয়াক্ত",
-        activeWaqtAsr = "এখন আসরের ওয়াক্ত",
-        activeWaqtMaghrib = "এখন মাগরিবের ওয়াক্ত",
-        activeWaqtIsha = "এখন এশার ওয়াক্ত",
-        activeWaqtJuma = "আজ পবিত্র জুমার দিন",
+        greetingFajr = "আসসালামু আলাইকুম, শুভ সকাল",
+        greetingZuhr = "আসসালামু আলাইকুম, শুভ দুপুর",
+        greetingAsr = "আসসালামু আলাইকুম, শুভ বিকাল",
+        greetingMaghrib = "আসসালামু আলাইকুম, শুভ সন্ধ্যা",
+        greetingIsha = "আসসালামু আলাইকুম, শুভ রাত্রি",
+        activeWaqtFajr = "ফজরের ওয়াক্ত",
+        activeWaqtZuhr = "যোহরের ওয়াক্ত",
+        activeWaqtAsr = "আসরের ওয়াক্ত",
+        activeWaqtMaghrib = "মাগরিবের ওয়াক্ত",
+        activeWaqtIsha = "এশার ওয়াক্ত",
+        activeWaqtJuma = "পবিত্র জুমুআ",
         todayCompletedPrefix = "আজ সম্পন্ন",
-        dailyRoutineHeading = "দৈনন্দিন আমল ও অজিফার প্রোফাইল",
+        dailyRoutineHeading = "দৈনিক আমল ও ওয়াক্ত",
         currentWaqtBadge = "চলমান ওয়াক্ত",
         amalsCountSuffix = "টি আমল",
         completedLabel = "সম্পন্ন",
@@ -990,21 +990,21 @@ object AppStrings {
         aboutDescription = "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া জিয়াঈয়া আত্তারিয়া-এর পূর্ণাঙ্গ ৩ ভাষার দৈনন্দিন অজিফা, সূরা ও স্মার্ট তাসবিহ লাইব্রেরি।",
         keepAwakeToggle = "পড়ার সময় স্ক্রিন চালু রাখুন",
         keepAwakeHint = "বড় সূরা বা দীর্ঘ তাসবিহ পাঠের সময় ফোনের স্ক্রিন বন্ধ হবে না",
-        fullScreenCounterBtn = "চোখ বন্ধ করে গুনুন (ফুল-স্ক্রিন)",
-        fullScreenCounterHint = "স্ক্রিনের যেকোনো জায়গায় ট্যাপ করুন • পূর্ণ হলে লম্বা ভাইব্রেশন হবে",
+        fullScreenCounterBtn = "ফুল-স্ক্রিন কাউন্টার",
+        fullScreenCounterHint = "গণনা করতে ট্যাপ করুন, পূর্ণ হলে দীর্ঘ ভাইব্রেশন হবে",
         exitFullScreenCounter = "সাধারণ মোডে ফিরুন",
         expandSurahBtn = "এখানেই সব আয়াত দেখুন",
         collapseSurahBtn = "আয়াত লুকান",
-        focusTapToToggleBars = "কন্ট্রোল লুকাতে বা দেখাতে যেকোনো জায়গায় ট্যাপ করুন",
+        focusTapToToggleBars = "কন্ট্রোল লুকাতে বা দেখাতে ট্যাপ করুন",
         hideBarsDesc = "কন্ট্রোল বার লুকান",
         showBarsDesc = "কন্ট্রোল বার দেখান",
         navQuran = "কুরআন",
         quranTitle = "আল-কুরআনুল কারীম",
-        quranSubtitle = "বাংলাদেশি ১৫-লাইন হাফিজি স্টাইল • ৩০ পারা",
+        quranSubtitle = "১৫-লাইন হাফিজি মুসহাফ (৩০ পারা)",
         quranTabPara = "পারা (১–৩০)",
         quranTabSurah = "সূরা (১–১১৪)",
         quranTabTranslation = "তরজমা সহ পড়ুন",
-        quranContinueReading = "যেখান থেকে ছেড়েছিলেন (পুনরায় পড়ুন)",
+        quranContinueReading = "যেখান থেকে ছেড়েছিলেন",
         quranNoLastRead = "এখনো কোনো পাতা পড়া শুরু করেননি",
         quranSavedBookmarks = "কুরআন বুকমার্ক",
         quranParaPrefix = "পারা",
@@ -1013,28 +1013,28 @@ object AppStrings {
         quranMadani = "মাদানী",
         quranComingSoonBadge = "শীঘ্রই আসছে",
         quranComingSoonTitle = "কানযুল ঈমান — তরজমা সহ কুরআন",
-        quranComingSoonBody = "১ম থেকে ৩০তম পারা — সম্পূর্ণ ১১৪ সূরা (মোট ৬,২৩৬ আয়াত) আরবি, বাংলা, উর্দু ও ইংরেজি কানযুল ঈমান অনুবাদ এবং বাংলা ও উর্দু শানে নুযুলসহ ১০০% অফলাইনে সম্পূর্ণ যুক্ত রয়েছে।",
+        quranComingSoonBody = "সম্পূর্ণ ৩০ পারা ও ১১৪ সূরা কানযুল ঈমান অনুবাদ এবং শানে নুযুলসহ ১০০% অফলাইনে যুক্ত রয়েছে।",
         quranSyncTranslationsBtn = "নতুন অনুবাদ চেক করুন",
-        quranSyncDoneZero = "এখনো নতুন কোনো পারার অনুবাদ যুক্ত হয়নি",
-        quranSyncDoneCount = "টি পারার অনুবাদ সফলভাবে সিঙ্ক হয়েছে",
+        quranSyncDoneZero = "নতুন কোনো অনুবাদ যুক্ত হয়নি",
+        quranSyncDoneCount = "টি পারার অনুবাদ সিঙ্ক হয়েছে",
         quranBookmarkSavedMsg = "কুরআন বুকমার্ক সংরক্ষিত হয়েছে",
         quranBookmarkRemovedMsg = "কুরআন বুকমার্ক সরানো হয়েছে",
         quranMushafMode = "১৫-লাইন মুসহাফ",
         quranAyahMode = "আয়াত ও অনুবাদ",
-        quranTranslationNotReady = "এই পারার অনুবাদ শীঘ্রই আসছে (Coming Soon)।",
+        quranTranslationNotReady = "এই পারার অনুবাদ শীঘ্রই আসছে।",
         settingsCustomAmalTitle = "নিজস্ব আমল যুক্ত ও পরিচালনা",
-        settingsCustomAmalSub = "একসাথে এক বা একাধিক ওয়াক্তে নতুন আমল যোগ করুন",
-        addMultiCategoryAmalBtn = "+ নতুন আমল যুক্ত করুন",
+        settingsCustomAmalSub = "এক বা একাধিক ওয়াক্তে নতুন আমল যোগ করুন",
+        addMultiCategoryAmalBtn = "নতুন আমল যুক্ত করুন",
         selectProfilesLabel = "কোন কোন ওয়াক্তে যুক্ত হবে নির্বাচন করুন",
         selectAllFivePrayers = "৫ ওয়াক্ত একসাথে",
         selectCategoryForProfile = "বিভাগ নির্বাচন",
         selectAtLeastOneProfileError = "অন্তত একটি ওয়াক্ত নির্বাচন করুন",
-        customAmalSavedCountMsg = "নির্বাচিত ওয়াক্তগুলোতে আমল যুক্ত হয়েছে",
+        customAmalSavedCountMsg = "নির্বাচিত ওয়াক্তে আমল যুক্ত হয়েছে",
         noCustomAmalsYet = "এখনো কোনো নিজস্ব আমল যুক্ত করা হয়নি",
         simpleFontTitle = "অ্যাপ ও কুরআন ফন্ট",
         simpleFontSub = "ডিফল্ট ফন্ট ব্যবহার করুন অথবা নিজস্ব .ttf/.otf ফন্ট আপলোড করুন",
         defaultSystemFontLabel = "ডিফল্ট অ্যাপ ফন্ট",
-        uploadNewFontBtn = "+ নতুন ফন্ট আপলোড (.ttf / .otf)",
+        uploadNewFontBtn = "নতুন ফন্ট আপলোড (.ttf / .otf)",
         deleteFontDesc = "ফন্ট মুছুন",
         updateAvailableTitle = "নতুন ভার্সন এসেছে!",
         updateVersionBadgePrefix = "ভার্সন",
@@ -1043,16 +1043,16 @@ object AppStrings {
         checkUpdatesBtn = "অ্যাপ আপডেট চেক করুন",
         alreadyUpToDateMsg = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন",
         kanzulImanBadge = "কানযুল ঈমান",
-        kanzulImanSubtitle = "আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللَّهِ عَلَيْهِ • বঙ্গানুবাদ: মাওলানা মুহাম্মদ আবদুল মান্নান",
+        kanzulImanSubtitle = "আ'লা হযরত ইমাম আহমদ রেযা খান (রহ.), বঙ্গানুবাদ: মাওলানা আবদুল মান্নান",
         quranByParaTab = "পারা হিসেবে",
         quranBySurahTab = "সূরা হিসেবে",
         quranAvailableBadge = "উপলব্ধ",
         quranComingSoonFull = "শীঘ্রই আসছে",
-        quranComingSoonDialogBody = "এই অংশের কানযুল ঈমান অনুবাদ শীঘ্রই যুক্ত করা হবে। নতুন পারা যোগ হলেই তা স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।",
+        quranComingSoonDialogBody = "এই অংশের কানযুল ঈমান অনুবাদ শীঘ্রই যুক্ত করা হবে।",
         quranShanENuzulTitle = "শানে নুযুল",
         quranSurahShanENuzulTitle = "সূরার শানে নুযুল",
         quranReadTafsirBtn = "তাফসীর পড়ুন",
-        quranTafsirComingSoonTitle = "তাফসীর • শীঘ্রই আসছে",
+        quranTafsirComingSoonTitle = "তাফসীর (শীঘ্রই আসছে)",
         quranTafsirComingSoonBody = "বাংলা তাফসীরে সিরাতুল জিনানের পরবর্তী পারাগুলো শীঘ্রই যুক্ত করা হবে ইনশাআল্লাহ।",
         quranPartialSurahNote = "এই সূরার উপলব্ধ পারাসমূহের অংশ যুক্ত হয়েছে। বাকি আয়াতসমূহ পরবর্তী পারাগুলোতে শীঘ্রই যুক্ত হবে।",
         tapToTranslateToggle = "মূল কোরআনে আয়াতে ট্যাপ করে অনুবাদ দেখুন",
@@ -1101,19 +1101,19 @@ object AppStrings {
         navHome = "ہوم",
         navSearchSaved = "تلاش و محفوظ",
         navSettings = "ترتیبات",
-        greetingFajr = "السلام علیکم • صبح بخیر",
-        greetingZuhr = "السلام علیکم • دوپہر بخیر",
-        greetingAsr = "السلام علیکم • سہ پہر بخیر",
-        greetingMaghrib = "السلام علیکم • شام بخیر",
-        greetingIsha = "السلام علیکم • شب بخیر",
-        activeWaqtFajr = "اس وقت فجر کا وقت ہے",
-        activeWaqtZuhr = "اس وقت ظہر کا وقت ہے",
-        activeWaqtAsr = "اس وقت عصر کا وقت ہے",
-        activeWaqtMaghrib = "اس وقت مغرب کا وقت ہے",
-        activeWaqtIsha = "اس وقت عشاء کا وقت ہے",
-        activeWaqtJuma = "آج جمعۃ المبارک کا دن ہے",
+        greetingFajr = "السلام علیکم، صبح بخیر",
+        greetingZuhr = "السلام علیکم، دوپہر بخیر",
+        greetingAsr = "السلام علیکم، سہ پہر بخیر",
+        greetingMaghrib = "السلام علیکم، شام بخیر",
+        greetingIsha = "السلام علیکم، شب بخیر",
+        activeWaqtFajr = "فجر کا وقت",
+        activeWaqtZuhr = "ظہر کا وقت",
+        activeWaqtAsr = "عصر کا وقت",
+        activeWaqtMaghrib = "مغرب کا وقت",
+        activeWaqtIsha = "عشاء کا وقت",
+        activeWaqtJuma = "جمعۃ المبارک",
         todayCompletedPrefix = "آج مکمل",
-        dailyRoutineHeading = "روزمرہ اوراد و وظائف کے اوقات",
+        dailyRoutineHeading = "روزمرہ اوراد و اوقات",
         currentWaqtBadge = "موجودہ وقت",
         amalsCountSuffix = "اوراد",
         completedLabel = "مکمل",
@@ -1227,21 +1227,21 @@ object AppStrings {
         aboutDescription = "شجرہ عالیہ قادریہ رضویہ ضیائیہ عطاریہ کے مکمل سہ لسانی روزمرہ اوراد، قرآنی سورتیں اور سمارٹ تسبیح لائبریری۔",
         keepAwakeToggle = "پڑھتے وقت اسکرین آن رکھیں",
         keepAwakeHint = "طویل سورتوں یا تسبیح کے دوران موبائل کی اسکرین بند نہیں ہو گی",
-        fullScreenCounterBtn = "آنکھیں بند کر کے گنیں (فل اسکرین)",
-        fullScreenCounterHint = "اسکرین پر کہیں بھی ٹیپ کریں • مکمل ہونے پر لمبی وائبریشن ہو گی",
+        fullScreenCounterBtn = "فل اسکرین کاؤنٹر",
+        fullScreenCounterHint = "گننے کے لیے ٹیپ کریں، مکمل ہونے پر لمبی وائبریشن ہو گی",
         exitFullScreenCounter = "عام موڈ پر واپس جائیں",
         expandSurahBtn = "یہیں تمام آیات دیکھیں",
         collapseSurahBtn = "آیات چھپائیں",
-        focusTapToToggleBars = "بٹن چھپانے یا دکھانے کے لیے کہیں بھی ٹیپ کریں",
+        focusTapToToggleBars = "بٹن چھپانے یا دکھانے کے لیے ٹیپ کریں",
         hideBarsDesc = "کنٹرول بار چھپائیں",
         showBarsDesc = "کنٹرول بار دکھائیں",
         navQuran = "قرآن",
         quranTitle = "القرآن الکریم",
-        quranSubtitle = "15 سطری حفاظی مصحف • مکمل 30 پارے",
+        quranSubtitle = "15 سطری حفاظی مصحف (30 پارے)",
         quranTabPara = "پارہ (1–30)",
         quranTabSurah = "سورۃ (1–114)",
         quranTabTranslation = "ترجمہ کے ساتھ پڑھیں",
-        quranContinueReading = "جہاں سے چھوڑا تھا (جاری رکھیں)",
+        quranContinueReading = "جہاں سے چھوڑا تھا",
         quranNoLastRead = "ابھی تلاوت شروع نہیں کی گئی",
         quranSavedBookmarks = "قرآن بک مارکس",
         quranParaPrefix = "پارہ",
@@ -1250,18 +1250,18 @@ object AppStrings {
         quranMadani = "مدنی",
         quranComingSoonBadge = "جلد آ رہا ہے",
         quranComingSoonTitle = "کنز الایمان — ترجمہ کے ساتھ قرآن",
-        quranComingSoonBody = "پہلا تا تیسواں پارہ — مکمل 114 سورتیں (کل 6,236 آیات) عربی، بنگلہ، اردو اور انگریزی کنز الایمان ترجمہ اور اردو و بنگلہ شانِ نزول کے ساتھ 100% آف لائن مکمل موجود ہیں۔",
+        quranComingSoonBody = "مکمل 30 پارے اور 114 سورتیں کنز الایمان ترجمہ اور شانِ نزول کے ساتھ 100% آف لائن دستیاب ہیں۔",
         quranSyncTranslationsBtn = "نئے تراجم چیک کریں",
-        quranSyncDoneZero = "ابھی کوئی نیا پارہ ترجمہ دستیاب نہیں",
-        quranSyncDoneCount = "پاروں کے تراجم کامیابی سے محفوظ ہو گئے",
+        quranSyncDoneZero = "ابھی کوئی نیا ترجمہ دستیاب نہیں",
+        quranSyncDoneCount = "پاروں کے تراجم محفوظ ہو گئے",
         quranBookmarkSavedMsg = "قرآن بک مارک محفوظ ہو گیا",
         quranBookmarkRemovedMsg = "قرآن بک مارک ہٹا دیا گیا",
         quranMushafMode = "15 سطری مصحف",
         quranAyahMode = "آیات و ترجمہ",
-        quranTranslationNotReady = "اس پارے کا ترجمہ جلد آ رہا ہے (Coming Soon)۔",
+        quranTranslationNotReady = "اس پارے کا ترجمہ جلد آ رہا ہے۔",
         settingsCustomAmalTitle = "ذاتی وظیفہ شامل کریں",
-        settingsCustomAmalSub = "ایک ہی جگہ سے ایک یا پانچوں اوقات میں وظیفہ شامل کریں",
-        addMultiCategoryAmalBtn = "+ نیا وظیفہ شامل کریں",
+        settingsCustomAmalSub = "ایک یا پانچوں اوقات میں وظیفہ شامل کریں",
+        addMultiCategoryAmalBtn = "نیا وظیفہ شامل کریں",
         selectProfilesLabel = "مطلوبہ اوقات منتخب کریں",
         selectAllFivePrayers = "پانچوں نمازیں",
         selectCategoryForProfile = "حصہ منتخب کریں",
@@ -1269,9 +1269,9 @@ object AppStrings {
         customAmalSavedCountMsg = "منتخب اوقات میں وظیفہ شامل ہو گیا",
         noCustomAmalsYet = "ابھی کوئی ذاتی وظیفہ شامل نہیں کیا گیا",
         simpleFontTitle = "ایپ اور قرآن فونٹ",
-        simpleFontSub = "ڈیفالٹ فونٹ استعمال کریں یا اپنا .ttf/.otf فونٹ اپ لوڈ کریں",
+        simpleFontSub = "ڈیفالٹ فونٹ یا اپنا .ttf/.otf فونٹ اپ لوڈ کریں",
         defaultSystemFontLabel = "ڈیفالٹ ایپ فونٹ",
-        uploadNewFontBtn = "+ نیا فونٹ اپ لوڈ کریں (.ttf / .otf)",
+        uploadNewFontBtn = "نیا فونٹ اپ لوڈ کریں (.ttf / .otf)",
         deleteFontDesc = "فونٹ حذف کریں",
         updateAvailableTitle = "نیا ورژن دستیاب ہے!",
         updateVersionBadgePrefix = "ورژن",
@@ -1280,16 +1280,16 @@ object AppStrings {
         checkUpdatesBtn = "ایپ اپڈیٹ چیک کریں",
         alreadyUpToDateMsg = "آپ تازہ ترین ورژن استعمال کر رہے ہیں",
         kanzulImanBadge = "کنز الایمان",
-        kanzulImanSubtitle = "اعلیٰ حضرت امام احمد رضا خان رحمۃ اللہ علیہ • شانِ نزول: خزائن العرفان",
+        kanzulImanSubtitle = "امام احمد رضا خان رحمۃ اللہ علیہ، خزائن العرفان",
         quranByParaTab = "پارہ کے حساب سے",
         quranBySurahTab = "سورۃ کے حساب سے",
         quranAvailableBadge = "دستیاب",
         quranComingSoonFull = "جلد آ رہا ہے",
-        quranComingSoonDialogBody = "اس حصے کا کنز الایمان ترجمہ جلد شامل کیا جائے گا۔ نیا پارہ شامل ہوتے ہی خودکار طور پر کھل جائے گا۔",
+        quranComingSoonDialogBody = "اس حصے کا کنز الایمان ترجمہ جلد شامل کیا جائے گا۔",
         quranShanENuzulTitle = "شانِ نزول",
         quranSurahShanENuzulTitle = "سورۃ کا شانِ نزول",
         quranReadTafsirBtn = "تفسیر پڑھیں",
-        quranTafsirComingSoonTitle = "تفسیر • جلد آ رہا ہے",
+        quranTafsirComingSoonTitle = "تفسیر (جلد آ رہا ہے)",
         quranTafsirComingSoonBody = "تفسیر صراط الجنان کے مزید حصے ان شاء اللہ جلد شامل کیے جائیں گے۔",
         quranPartialSurahNote = "اس سورۃ کا دستیاب پاروں کا حصہ ابھی موجود ہے۔ باقی آیات اگلے پاروں میں جلد آ رہی ہیں۔",
         tapToTranslateToggle = "اصل قرآن میں آیت پر ٹیپ کر کے ترجمہ دیکھیں",
@@ -1338,19 +1338,19 @@ object AppStrings {
         navHome = "Home",
         navSearchSaved = "Search & Saved",
         navSettings = "Settings",
-        greetingFajr = "Assalamu Alaikum • Blessed Morning",
-        greetingZuhr = "Assalamu Alaikum • Good Afternoon",
-        greetingAsr = "Assalamu Alaikum • Serene Afternoon",
-        greetingMaghrib = "Assalamu Alaikum • Peaceful Evening",
-        greetingIsha = "Assalamu Alaikum • Blessed Night",
-        activeWaqtFajr = "Current Waqt: Fajr",
-        activeWaqtZuhr = "Current Waqt: Zuhr",
-        activeWaqtAsr = "Current Waqt: Asr",
-        activeWaqtMaghrib = "Current Waqt: Maghrib",
-        activeWaqtIsha = "Current Waqt: Isha",
-        activeWaqtJuma = "Blessed Juma (Friday)",
+        greetingFajr = "Assalamu Alaikum, Good Morning",
+        greetingZuhr = "Assalamu Alaikum, Good Afternoon",
+        greetingAsr = "Assalamu Alaikum, Good Afternoon",
+        greetingMaghrib = "Assalamu Alaikum, Good Evening",
+        greetingIsha = "Assalamu Alaikum, Blessed Night",
+        activeWaqtFajr = "Fajr Waqt",
+        activeWaqtZuhr = "Zuhr Waqt",
+        activeWaqtAsr = "Asr Waqt",
+        activeWaqtMaghrib = "Maghrib Waqt",
+        activeWaqtIsha = "Isha Waqt",
+        activeWaqtJuma = "Blessed Jumu'ah",
         todayCompletedPrefix = "Completed Today",
-        dailyRoutineHeading = "Daily Awrad & Wazaaif Profiles",
+        dailyRoutineHeading = "Daily Waqt & Awrad",
         currentWaqtBadge = "Active Waqt",
         amalsCountSuffix = "Amals",
         completedLabel = "Completed",
@@ -1464,21 +1464,21 @@ object AppStrings {
         aboutDescription = "Complete trilingual offline daily Awrad, Quranic Surahs, and Smart Tasbih library of Shajrah-e-Aliyah Qadiriyyah Razawiyyah Ziyaiyyah Attariyyah.",
         keepAwakeToggle = "Keep Screen Awake",
         keepAwakeHint = "Prevent screen sleep while reading long Surahs or counting Tasbih",
-        fullScreenCounterBtn = "Eyes-Closed Full-Screen Mode",
-        fullScreenCounterHint = "Tap anywhere on screen to count • Long vibration on completion",
+        fullScreenCounterBtn = "Full-Screen Counter",
+        fullScreenCounterHint = "Tap the circle to count, long vibration on completion",
         exitFullScreenCounter = "Exit Full-Screen",
-        expandSurahBtn = "Show All Ayahs Inline",
-        collapseSurahBtn = "Collapse Ayahs",
-        focusTapToToggleBars = "Tap reading area to hide or show controls",
+        expandSurahBtn = "Show All Ayahs",
+        collapseSurahBtn = "Hide Ayahs",
+        focusTapToToggleBars = "Tap reading area to toggle controls",
         hideBarsDesc = "Hide reading controls",
         showBarsDesc = "Show reading controls",
         navQuran = "Quran",
         quranTitle = "Al-Quran Al-Kareem",
-        quranSubtitle = "15-Line Indo-Pak Hafizi Style • 30 Juz",
+        quranSubtitle = "15-Line Hafizi Mushaf (30 Juz)",
         quranTabPara = "Para (1–30)",
         quranTabSurah = "Surah (1–114)",
         quranTabTranslation = "Read with Translation",
-        quranContinueReading = "Continue Where You Left Off",
+        quranContinueReading = "Continue Reading",
         quranNoLastRead = "No reading history yet",
         quranSavedBookmarks = "Quran Bookmarks",
         quranParaPrefix = "Para",
@@ -1487,9 +1487,9 @@ object AppStrings {
         quranMadani = "Madani",
         quranComingSoonBadge = "Coming Soon",
         quranComingSoonTitle = "Kanz-ul-Iman — Quran with Translation",
-        quranComingSoonBody = "Paras 1–30 — all 114 Surahs (6,236 ayahs) with Arabic, Bangla, Urdu & English Kanz-ul-Iman translations and Bangla & Urdu Shan-e-Nuzul are bundled 100% offline.",
+        quranComingSoonBody = "All 30 Paras and 114 Surahs with Kanz-ul-Iman translations and Shan-e-Nuzul bundled offline.",
         quranSyncTranslationsBtn = "Check New Translations",
-        quranSyncDoneZero = "No new Para translations published yet",
+        quranSyncDoneZero = "All translations up to date",
         quranSyncDoneCount = "Para translation(s) synced offline",
         quranBookmarkSavedMsg = "Quran bookmark saved",
         quranBookmarkRemovedMsg = "Quran bookmark removed",
@@ -1497,8 +1497,8 @@ object AppStrings {
         quranAyahMode = "Ayah & Translation",
         quranTranslationNotReady = "Translation for this Para is Coming Soon.",
         settingsCustomAmalTitle = "Add & Manage Custom Amals",
-        settingsCustomAmalSub = "Add one Amal to single or multiple prayer times at once",
-        addMultiCategoryAmalBtn = "+ Add Custom Amal",
+        settingsCustomAmalSub = "Add one Amal to selected prayer Waqts",
+        addMultiCategoryAmalBtn = "Add Custom Amal",
         selectProfilesLabel = "Select Prayer Profiles",
         selectAllFivePrayers = "All 5 Prayers",
         selectCategoryForProfile = "Category",
@@ -1506,9 +1506,9 @@ object AppStrings {
         customAmalSavedCountMsg = "Custom Amal added to selected profiles",
         noCustomAmalsYet = "No custom Amals added yet",
         simpleFontTitle = "App & Quran Font",
-        simpleFontSub = "Use default font or upload & switch your own .ttf/.otf fonts",
+        simpleFontSub = "Choose built-in or custom .ttf/.otf fonts",
         defaultSystemFontLabel = "Default App Font",
-        uploadNewFontBtn = "+ Upload Custom Font (.ttf / .otf)",
+        uploadNewFontBtn = "Upload Custom Font (.ttf / .otf)",
         deleteFontDesc = "Delete font",
         updateAvailableTitle = "New Update Available!",
         updateVersionBadgePrefix = "Version",
@@ -1517,16 +1517,16 @@ object AppStrings {
         checkUpdatesBtn = "Check for Updates",
         alreadyUpToDateMsg = "You are on the latest version",
         kanzulImanBadge = "Kanz-ul-Iman",
-        kanzulImanSubtitle = "Imam Ahmad Raza Khan رَحْمَةُ اللَّهِ عَلَيْهِ • English: Mufti Abdun Nabi Hamidi",
+        kanzulImanSubtitle = "Imam Ahmad Raza Khan (RA), English: Mufti Abdun Nabi Hamidi",
         quranByParaTab = "By Para",
         quranBySurahTab = "By Surah",
         quranAvailableBadge = "Available",
         quranComingSoonFull = "Coming Soon",
-        quranComingSoonDialogBody = "Kanz-ul-Iman translation for this section is Coming Soon. New Paras unlock automatically once added.",
+        quranComingSoonDialogBody = "Kanz-ul-Iman translation for this section is coming soon.",
         quranShanENuzulTitle = "Shan-e-Nuzul",
         quranSurahShanENuzulTitle = "Shan-e-Nuzul (Surah)",
         quranReadTafsirBtn = "Read Tafsir",
-        quranTafsirComingSoonTitle = "Tafsir — Coming Soon",
+        quranTafsirComingSoonTitle = "Tafsir (Coming Soon)",
         quranTafsirComingSoonBody = "Detailed Tafsir based on Khazain-ul-Irfan will be added soon, InshaAllah.",
         quranPartialSurahNote = "Currently synced verses of this Surah are available above. Remaining verses in later Paras are Coming Soon.",
         tapToTranslateToggle = "Tap Ayah in Main Quran for Translation",
