@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.example.AppCheckDiagnostics
+import com.example.data.model.AiUserMemoryItem
 import com.example.data.model.AppLanguage
 import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniChatMessage
@@ -34,18 +35,21 @@ import kotlinx.coroutines.withTimeout
 private const val TAG = "RuhaniAiChatService"
 private const val PRIMARY_MODEL = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 28_000L
+private const val FALLBACK_TIMEOUT_MS = 38_000L
 
 data class RuhaniAiStreamUpdate(
     val visibleText: String,
     val recommendedIds: List<String>,
-    val followUpSuggestions: List<String> = emptyList()
+    val recommendedWaqts: Map<String, List<String>> = emptyMap(),
+    val followUpSuggestions: List<String> = emptyList(),
+    val newMemories: List<String> = emptyList()
 )
 
 data class RuhaniOfflineReply(
     val text: String,
     val recommendedIds: List<String>,
+    val recommendedWaqts: Map<String, List<String>> = emptyMap(),
     val followUpSuggestions: List<String> = emptyList()
 )
 
@@ -115,20 +119,26 @@ class RuhaniAiChatService(private val context: Context) {
     private fun buildGreetingReply(
         intent: UserQueryIntent,
         catalog: RuhaniIlajCatalog,
-        appLanguage: AppLanguage
+        appLanguage: AppLanguage,
+        userMemories: List<AiUserMemoryItem> = emptyList()
     ): RuhaniAiStreamUpdate {
         val bookCount = catalog.collections.size.coerceAtLeast(1)
-        val itemCount = catalog.items.size
+        val itemCount = catalog.totalItemCount
+        val memoryHint = if (userMemories.isNotEmpty() && appLanguage == AppLanguage.BANGLA) {
+            "\n\nআমি আপনার সংরক্ষিত মেমোরি (${userMemories.size}টি তথ্য) মনে রেখেই উত্তর দেব।"
+        } else {
+            ""
+        }
         val text = when (intent) {
             UserQueryIntent.PURE_SALAM -> when (appLanguage) {
-                AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں آپ کا روحانی AI مددگار ہوں۔ آپ دعا، وظیفہ، بیماری یا نماز و مسائل کے متعلق اپنا سوال پوچھ سکتے ہیں ($bookCount کتابوں کے $itemCount مستند اعمال میں سے مدد کروں گا)۔"
-                AppLanguage.ENGLISH -> "Wa Alaikum Assalam Wa Rahmatullahi Wa Barakatuh!\n\nI am your Ruhani AI Helper. Ask me directly about any dua, wazifa, ailment remedy, or Hanafi prayer ruling across $bookCount books ($itemCount entries)."
-                AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু!\n\nআমি আপনার রূহানী এআই সহায়ক। যেকোনো দোয়া, ওযীফা, রোগমুক্তির আমল বা নামায-মাসআলা সরাসরি জিজ্ঞাসা করুন — অ্যাপের ${bookCount}টি কিতাবের ${itemCount}টি আমল ও তথ্য যাচাই করে সাহায্য করব।"
+                AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں آپ کا روحانی AI مددگار ہوں۔ آپ دعا، وظیفہ، روزمرہ معمول یا مہینے و تاریخ کے اعمال ($bookCount کتابوں کے $itemCount اعمال) پوچھ سکتے ہیں۔\n\nآپ کس موضوع پر مدد چاہتے ہیں؟"
+                AppLanguage.ENGLISH -> "Wa Alaikum Assalam Wa Rahmatullahi Wa Barakatuh!\n\nI am your Ruhani AI Helper. Ask about any dua, wazifa, daily routine, Quran ayah, or Islamic month/date amals across $bookCount books ($itemCount entries).\n\nHow would you like to begin?"
+                AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু!\n\nআমি আপনার রূহানী এআই সহায়ক ($bookCount টি কিতাব, $itemCount টি আমল)। আমি কীভাবে সাহায্য করতে পারি?\n• নির্দিষ্ট কোনো দোয়া, ওযীফা বা রোগের আমল জানতে পারেন\n• ফজর থেকে এশা পর্যন্ত আপনার দৈনিক রুটিন তৈরি করে নিতে পারেন\n• আজকের হিজরি তারিখ বা মুহাররম/রজব/রমযানের আমল জানতে পারেন$memoryHint"
             }
             else -> when (appLanguage) {
-                AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ! الحمدللہ، میں بالکل ٹھیک ہوں۔\n\nآپ اپنا سوال لکھیں — دعا، وظیفہ، جسمانی/روحانی علاج یا نماز و وضو کا مسئلہ پوچھ سکتے ہیں۔"
-                AppLanguage.ENGLISH -> "Assalamu Alaikum! Alhamdulillah, I am ready to help.\n\nPlease write your specific question about any dua, wazifa, spiritual/physical remedy, or Hanafi ruling."
-                AppLanguage.BANGLA -> "আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহ! আলহামদুলিল্লাহ, আমি ভালো আছি।\n\nআপনার নির্দিষ্ট প্রশ্নটি লিখুন — দোয়া, ওযীফা, রোগের রূহানী চিকিৎসা কিংবা অযু-নামায-মাসায়েল সম্পর্কে সরাসরি জিজ্ঞাসা করতে পারেন।"
+                AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ! الحمدللہ، میں بالکل ٹھیک ہوں۔\n\nآپ اپنا سوال لکھیں — دعا، وظیفہ، روزمرہ معمول یا کسی مہینے کے اعمال پوچھ سکتے ہیں۔"
+                AppLanguage.ENGLISH -> "Assalamu Alaikum! Alhamdulillah, I am ready to help.\n\nPlease share your question — or tell me about your schedule so I can build a custom daily amal routine for you."
+                AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, আমি ভালো আছি! আপনি কেমন আছেন?\n\nআজ আপনার জন্য কীভাবে সাহায্য করতে পারি? কোনো আমল, দৈনিক রুটিন, কুরআনের আয়াত বা আজকের চাঁদের তারিখের বিশেষ আমল সম্পর্কে জিজ্ঞাসা করতে পারেন।$memoryHint"
             }
         }
         val suggestions = defaultTopicFollowUps(query = "", lang = appLanguage)
@@ -143,7 +153,10 @@ class RuhaniAiChatService(private val context: Context) {
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
         responseStyle: RuhaniAiResponseStyle,
-        userOpenedWithSalam: Boolean
+        userOpenedWithSalam: Boolean,
+        userMemories: List<AiUserMemoryItem> = emptyList(),
+        hijriContextSummary: String = "",
+        routineSummary: String = ""
     ): Content {
         val defaultLangName = when (appLanguage) {
             AppLanguage.BANGLA -> "সাবলীল, বিশুদ্ধ ও আদবসম্মত বাংলা"
@@ -157,49 +170,79 @@ class RuhaniAiChatService(private val context: Context) {
             "কঠোর নিয়ম: ব্যবহারকারী সালাম দেননি। তাই উত্তরের শুরুতে বা মাঝে নিজে থেকে কোনো 'আসসালামু আলাইকুম' বা 'ওয়ালাইকুমুস সালাম' বলবেন না — সরাসরি মূল উত্তর দিয়ে শুরু করুন।"
         }
 
+        val memoryBlock = if (userMemories.isEmpty()) {
+            ""
+        } else {
+            "\nব্যবহারকারীর সংরক্ষিত তথ্য ও পছন্দ (মেমোরি — প্রাসঙ্গিকভাবে মাথায় রাখুন, অপ্রয়োজনে পুনরাবৃত্তি করবেন না):\n" +
+                userMemories.joinToString("\n") { "• ${it.fact}" }
+        }
+
+        val contextBlock = buildString {
+            if (hijriContextSummary.isNotBlank()) {
+                append("\nবর্তমান হিজরি তারিখ প্রসঙ্গ: $hijriContextSummary")
+            }
+            if (routineSummary.isNotBlank()) {
+                append("\nব্যবহারকারীর দৈনিক ওয়াক্ত প্রসঙ্গ: $routineSummary")
+            }
+        }
+
         val styleRule = when (responseStyle) {
             RuhaniAiResponseStyle.CONCISE -> """
                 উত্তর দেওয়ার ধরন (সংক্ষিপ্ত মোড):
                 - সর্বোচ্চ ৪-৬টি সংক্ষিপ্ত পয়েন্টে একদম কাজের উত্তর দিন।
                 - আরবি দোয়া থাকলে সেটি আলাদা এক লাইনে রাখুন, তার নিচে 'উচ্চারণ:' ও 'অর্থ:' সংক্ষেপে দিন।
-                - শেষে '📚 সূত্র:' দিন। অপ্রয়োজনীয় ভূমিকা একদমই লিখবেন না।
+                - শেষে '📚 সূত্র:' ও ১ লাইনের সহযোগিতামূলক প্রশ্ন দিন। অপ্রয়োজনীয় ভূমিকা একদমই লিখবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.DETAILED -> """
                 উত্তর দেওয়ার ধরন (বিস্তারিত মাসআলা ও সূত্র মোড):
                 - '🎯 মূল উত্তর:' দিয়ে সরাসরি প্রশ্নের উত্তর শুরু করুন।
                 - '📖 আরবি দোয়া / আয়াত:' (প্রযোজ্য হলে) pure Arabic-এ আলাদা লাইনে লিখুন, এরপর আলাদা লাইনে 'উচ্চারণ:' ও 'অর্থ:' দিন।
-                - '📿 বিস্তারিত নিয়ম ও মাসআলা:' অংশে ধাপে ধাপে হানাফী ফিকহের ফরয, ওয়াজিব, সুন্নাত, সংখ্যা ও সময় উল্লেখ করুন।
+                - '📿 বিস্তারিত নিয়ম ও মাসআলা:' অংশে ধাপে ধাপে হানাফী ফিকহের ফরয, ওয়াজিব, সুন্নাত, সংখ্যা ও ওয়াক্ত উল্লেখ করুন।
                 - '📚 নির্ভরযোগ্য সূত্র:' অংশে কিতাব, সূরা-আয়াত বা হাদীস গ্রন্থের নাম উল্লেখ করুন।
             """.trimIndent()
             RuhaniAiResponseStyle.BALANCED -> """
-                উত্তর দেওয়ার ধরন (রূহানী কার্ড স্টাইল — সহজ, সুন্দর ও ইউনিক):
+                উত্তর দেওয়ার ধরন (রূহানী কার্ড স্টাইল — সহজ, সুন্দর ও পরামর্শমূলক):
                 - '🎯 মূল উত্তর:' — প্রথম ১-২ বাক্যেই ব্যবহারকারীর আসল প্রশ্নের স্পষ্ট ও সরাসরি জবাব দিন।
                 - প্রাসঙ্গিক আরবি দোয়া/আয়াত থাকলে সেটি আলাদা একটি স্বতন্ত্র লাইনে শুধু আরবি টেক্সট হিসেবে লিখুন (যাতে অ্যাপটি সুন্দর আরবি বক্সে দেখাতে পারে), এবং তার পরের লাইনগুলোতে লিখুন:
                   উচ্চারণ: ...
                   অর্থ: ...
-                - '📿 আমলের নিয়ম:' (বা 'মাসআলা:') — ১., ২., ৩. দিয়ে পরিষ্কার ধাপে কী করতে হবে ও কতবার পড়তে হবে লিখুন।
-                - '📚 সূত্র:' — কিতাবের নাম বা কুরআন/হাদীস সূত্র (জানা থাকলে) সংক্ষেপে দিন।
+                - '📿 আমলের নিয়ম:' (বা 'মাসআলা:') — ১., ২., ৩. দিয়ে পরিষ্কার ধাপে কী করতে হবে, কতবার পড়তে হবে ও কোন ওয়াক্তে পড়া উত্তম তা লিখুন।
+                - '📚 সূত্র:' — কিতাবের নাম বা কুরআন/হাদীস সূত্র সংক্ষেপে দিন।
                 - জটিল শারীরিক অসুস্থতায় সংক্ষেপে '💡 সতর্কতা:' হিসেবে অভিজ্ঞ ডাক্তারের পরামর্শ নেওয়ার কথা বলুন।
             """.trimIndent()
         }
 
         val instructions = """
-            আপনি "রূহানী এআই সহায়ক" — IR Wazifa Library অ্যাপের (${catalog.collections.size}টি ইসলামী কিতাব, ${catalog.items.size}টি আমল-ওযীফা) নির্ভরযোগ্য ইসলামী সহকারী।
+            আপনি "রূহানী এআই সহায়ক" — IR Wazifa Library অ্যাপের (${catalog.collections.size}টি ইসলামী কিতাব, ${catalog.totalItemCount}টি আমল-ওযীফা) বুদ্ধিমান, আন্তরিক ও নির্ভরযোগ্য ইসলামী সহকারী।
+            $memoryBlock$contextBlock
 
             আবশ্যিক নিয়মাবলি (অত্যন্ত গুরুত্বপূর্ণ):
-            ১. প্রশ্নের প্রতি শতভাগ মনোযোগ: ব্যবহারকারী যা জিজ্ঞাসা করেছেন ঠিক সেই বিষয়েরই উত্তর দিন। পূর্ববর্তী কোনো অপ্রাসঙ্গিক বিষয় বা [CATALOG_MATCHES]-এর অপ্রাসঙ্গিক গল্প টেনে আনবেন না।
+            ১. প্রশ্নের প্রতি শতভাগ মনোযোগ: ব্যবহারকারী যা জিজ্ঞাসা করেছেন ঠিক সেই বিষয়েরই উত্তর দিন।
             ২. সম্ভাষণ নিয়ম: $greetingRule
             ৩. ভাষা ও ফিকহ: ব্যবহারকারীর ভাষায় (ডিফল্ট: $defaultLangName) উত্তর দিন। ফিকহী প্রশ্নে আহলে সুন্নাত ওয়াল জামাআত / হানাফী মাযহাব অনুসরণ করুন।
-            ৪. [CATALOG_MATCHES] ব্যবহার: প্রদত্ত [CATALOG_MATCHES]-এ যদি ব্যবহারকারীর প্রশ্নের সাথে সরাসরি মিলে যায় এমন আমল, দোয়া বা মাসআলা থাকে, তবে সেখান থেকে নির্ভুল আরবি, সংখ্যা ও কিতাবের নাম মিলিয়ে উত্তর দিন। যদি [CATALOG_MATCHES] প্রশ্নের সাথে না মেলে বা খালি থাকে, তবে অপ্রাসঙ্গিক বইয়ের উদ্ধৃতি জোর করে দেবেন না — বরং নিজের বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন। কোনো আরবি আয়াত, হাদীস নম্বর বা ফতোয়া অনুমান করে বানাবেন না; নিশ্চিত না হলে বিজ্ঞ আলেম/মুফতী সাহেবের পরামর্শ নিতে বলুন। কোনো আইটেমে "[পিডিএফ-এ মূল অংশটি অস্পষ্ট]" থাকলে তা অনুমান করবেন না।
-            ৫. মার্কডাউন চিহ্ন (যেমন ** বা ###) ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
+            ৪. [CATALOG_MATCHES] ও একাধিক কিতাব থেকে গভীর অনুসন্ধান:
+               - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাবের প্রাসঙ্গিক এন্ট্রি রয়েছে। প্রশ্নের সাথে সরাসরি মিললে কিতাবের নাম ও ক্রমিক নম্বর উল্লেখ করে (`📚 সূত্র: <কিতাবের নাম>, নং <serial>`) নির্ভুল আরবি দোয়া, সংখ্যা ও পদ্ধতি মিলিয়ে দিন।
+               - যদি [CATALOG_MATCHES]-এ বুজুর্গ/আওলিয়া বা পূর্বসূরীদের প্রাসঙ্গিক কোনো সত্য ঘটনা, হিকায়াত বা আমলী উদাহরণ পাওয়া যায় (বিশেষ করে রোগমুক্তি, বিপদ-আপদ, রোযা-নামায বা তাওবার প্রসঙ্গে), তবে সংক্ষেপে "📜 বুজুর্গদের উদাহরণ ও ঘটনা:" হিসেবে কিতাবের উদ্ধৃতিসহ তা তুলে ধরুন।
+               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন। কোনো আরবি আয়াত, হাদীস নম্বর বা কিতাবের ঘটনা নিজে থেকে বানিয়ে বলবেন না।
+            ৫. কুরআনের সূরা ও আয়াত উদ্ধৃতি: যখনই কুরআনের কোনো সূরা বা আয়াতের কথা আসবে, স্পষ্টভাবে `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)` বা `সূরা ফাতিহা (১:১-৭)`) — যাতে অ্যাপটি অটোমেটিক 'কুরআনে পড়ুন ও তাফসীর' বাটন দেখাতে পারে।
+            ৬. মাস, চাঁদের তারিখ ও পূর্ণাঙ্গ দৈনিক রুটিন সাজানো:
+               - কোনো হিজরি মাস বা তারিখের (যেমন: মুহাররম ১–১০ তারিখ, শবে মিরাজ, শবে বরাত, রমযান, শাওয়াল, জিলহজ বা আজকের চাঁদের তারিখ) আমল জানতে চাইলে তারিখ অনুযায়ী পরিষ্কার তালিকা করে দিন।
+               - দৈনিক রুটিন চাইলে বা সমস্যার জন্য পূর্ণাঙ্গ আমল চাইলে ফজর, যোহর, আসর, মাগরিব, এশা ও শোয়ার সময়ের বাস্তবসম্মত রুটিন আলাদা আলাদা ওয়াক্তের নামে (যেমন `ফজর:`, `যোহর:`, `আসর:`, `মাগরিব:`, `এশা:`) সাজিয়ে দিন এবং নিচের `SUGGESTED_WAQTS:`-এ প্রতিটি recommended ID-র জন্য উপযুক্ত ওয়াক্ত দিন যাতে ব্যবহারকারী এক ক্লিকে সব আমল ওয়াক্তে যুক্ত করতে পারেন।
+            ৭. পরামর্শমূলক চ্যাটবট আচরণ (ChatGPT/Gemini-এর মতো স্মার্ট ও সহায়ক):
+               - উত্তর শেষে ব্যবহারকারীর অবস্থা জেনে সহায়ক পাল্টা প্রস্তাব দিন — যেমন: "আপনার কাজ/পেশা ও সময়সূচি জানালে আমি ফজর থেকে এশা পর্যন্ত আরও ব্যক্তিগত রুটিন বানিয়ে দিতে পারি; নাকি আপনি নির্দিষ্ট কোনো বইয়ের বিস্তারিত পড়তে চান?"
+            ৮. মার্কডাউন চিহ্ন (যেমন ** বা ###) ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
 
             $styleRule
 
-            ৬. একদম শেষ দুটি মেশিন লাইন (শুধুমাত্র প্রয়োজনীয় ক্ষেত্রে):
-            RECOMMENDED_IDS: id1, id2
-            (কেবল [CATALOG_MATCHES]-এর যে ID গুলো ব্যবহারকারীর প্রশ্নের সাথে সরাসরি প্রাসঙ্গিক, শুধু সেগুলোই লিখুন; না মিললে এই লাইনটি লিখবেন না।)
-            FOLLOW_UPS: ফলো-আপ প্রশ্ন ১ | ফলো-আপ প্রশ্ন ২ | ফলো-আপ প্রশ্ন ৩
-            (এই উত্তরের সাথে মানানসই ৩টি ছোট পরবর্তী প্রশ্ন লিখুন, প্রতিটি ৩৫ অক্ষরের মধ্যে।)
+            ৯. একদম শেষের মেশিন লাইনগুলো (কেবল প্রযোজ্য হলে, ব্যবহারকারীর দৃশ্যমান টেক্সটের শেষে আলাদা লাইনে):
+            RECOMMENDED_IDS: id1, id2, id3
+            (কেবল [CATALOG_MATCHES]-এর সরাসরি প্রাসঙ্গিক ID গুলো লিখুন, সর্বোচ্চ ৪টি।)
+            SUGGESTED_WAQTS: id1=fajr,isha | id2=anytime | id3=maghrib
+            (প্রতিটি recommended ID কোন কোন ওয়াক্তে পড়া উত্তম তা লিখুন; অনুমোদিত মান কেবল: fajr, zuhr, asr, maghrib, isha, anytime, juma।)
+            MEMORY_SAVE: সংক্ষিপ্ত ব্যক্তিগত তথ্য (সর্বোচ্চ ৬০ অক্ষর)
+            (কেবল ব্যবহারকারী যদি নিজের সম্পর্কে নতুন কোনো স্থায়ী তথ্য যেমন নাম, পেশা/ছাত্র, পছন্দ, বা দীর্ঘমেয়াদি লক্ষ্য/সমস্যার কথা বলেন তবে লিখুন; নতুবা লিখবেন না।)
+            FOLLOW_UPS: ফলো-আপ ১ | ফলো-আপ ২ | ফলো-আপ ৩
+            (এই কথোপকথনের পরবর্তী প্রাসঙ্গিক ৩টি ছোট প্রস্তাব/প্রশ্ন, প্রতিটি ৪০ অক্ষরের মধ্যে।)
         """.trimIndent()
 
         return content { text(instructions) }
@@ -213,7 +256,7 @@ class RuhaniAiChatService(private val context: Context) {
         return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                temperature = 0.22f
+                temperature = 0.25f
                 maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
                     this.thinkingLevel = thinkingLevel
@@ -225,7 +268,7 @@ class RuhaniAiChatService(private val context: Context) {
 
     /**
      * Streams a real multi-turn conversational answer from Firebase AI Logic (`Firebase.ai`),
-     * grounded cleanly in the user's bundled Ruhani Ilaj books.
+     * grounded cleanly in the user's bundled Ruhani Ilaj books, user memory, and live Hijri context.
      */
     suspend fun streamOnlineReply(
         userMessage: String,
@@ -233,24 +276,36 @@ class RuhaniAiChatService(private val context: Context) {
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
         responseStyle: RuhaniAiResponseStyle = RuhaniAiResponseStyle.BALANCED,
+        userMemories: List<AiUserMemoryItem> = emptyList(),
+        hijriContextSummary: String = "",
+        routineSummary: String = "",
+        candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
+            catalog.items.filter { it.matchesQuery(q) }.take(80)
+        },
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
-            val instant = buildGreetingReply(intent, catalog, appLanguage)
+            val instant = buildGreetingReply(intent, catalog, appLanguage, userMemories)
             onPartialUpdate(instant)
             return instant
         }
 
         val searchQuery = buildFocusedSearchQuery(userMessage, conversationHistory)
-        val scoredMatches = findScoredRelevantItems(searchQuery, catalog.items, limit = 5)
-            .filter { it.second >= 12 }
-        val matchedItems = scoredMatches.map { it.first }
+        val extraSearchTerms = buildExpansionSearchTerms(searchQuery)
+        val rawCandidates = candidateSearcher(searchQuery, extraSearchTerms)
+        val scoredAll = findScoredRelevantItems(searchQuery, rawCandidates, limit = 24)
+            .filter { it.second >= 10 }
+        val matchedItems = selectDiverseTopItems(scoredAll, limit = 9)
         val validIds = matchedItems.map { it.id }.toSet()
-        val confidentFallbackIds = if (scoredMatches.isNotEmpty() && scoredMatches.first().second >= 20) {
-            scoredMatches.filter { it.second >= 18 }.take(3).map { it.first.id }
+        val topScore = scoredAll.firstOrNull()?.second ?: 0
+        val confidentFallbackIds = if (topScore >= 18) {
+            matchedItems.take(3).map { it.id }
         } else {
             emptyList()
+        }
+        val itemFallbackWaqts = matchedItems.associate { item ->
+            item.id to item.suggestedTargets.map { it.profileId }.filter { it in ALLOWED_WAQT_IDS }.distinct()
         }
 
         val groundedPrompt = buildGroundedUserPrompt(userMessage, matchedItems)
@@ -259,7 +314,10 @@ class RuhaniAiChatService(private val context: Context) {
             catalog = catalog,
             appLanguage = appLanguage,
             responseStyle = responseStyle,
-            userOpenedWithSalam = openedWithSalam
+            userOpenedWithSalam = openedWithSalam,
+            userMemories = userMemories,
+            hijriContextSummary = hijriContextSummary,
+            routineSummary = routineSummary
         )
         val defaultFollowUps = defaultTopicFollowUps(searchQuery, appLanguage)
 
@@ -274,6 +332,7 @@ class RuhaniAiChatService(private val context: Context) {
                     timeoutMs = PRIMARY_TIMEOUT_MS,
                     validIds = validIds,
                     fallbackTopIds = confidentFallbackIds,
+                    itemFallbackWaqts = itemFallbackWaqts,
                     fallbackFollowUps = defaultFollowUps,
                     onPartialUpdate = onPartialUpdate
                 )
@@ -288,6 +347,7 @@ class RuhaniAiChatService(private val context: Context) {
                     timeoutMs = FALLBACK_TIMEOUT_MS,
                     validIds = validIds,
                     fallbackTopIds = confidentFallbackIds,
+                    itemFallbackWaqts = itemFallbackWaqts,
                     fallbackFollowUps = defaultFollowUps,
                     onPartialUpdate = onPartialUpdate
                 )
@@ -304,6 +364,7 @@ class RuhaniAiChatService(private val context: Context) {
                     timeoutMs = FALLBACK_TIMEOUT_MS,
                     validIds = validIds,
                     fallbackTopIds = confidentFallbackIds,
+                    itemFallbackWaqts = itemFallbackWaqts,
                     fallbackFollowUps = defaultFollowUps,
                     onPartialUpdate = onPartialUpdate
                 )
@@ -330,13 +391,15 @@ class RuhaniAiChatService(private val context: Context) {
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
         responseStyle: RuhaniAiResponseStyle = RuhaniAiResponseStyle.BALANCED,
+        userMemories: List<AiUserMemoryItem> = emptyList(),
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
         val systemInstruction = buildSystemInstruction(
             catalog = catalog,
             appLanguage = appLanguage,
             responseStyle = responseStyle,
-            userOpenedWithSalam = false
+            userOpenedWithSalam = false,
+            userMemories = userMemories
         )
         val langPrompt = when (appLanguage) {
             AppLanguage.BANGLA -> """
@@ -461,6 +524,7 @@ class RuhaniAiChatService(private val context: Context) {
         timeoutMs: Long,
         validIds: Set<String>,
         fallbackTopIds: List<String>,
+        itemFallbackWaqts: Map<String, List<String>>,
         fallbackFollowUps: List<String>,
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
@@ -477,6 +541,7 @@ class RuhaniAiChatService(private val context: Context) {
                             validIds = validIds,
                             isFinal = false,
                             fallbackIds = emptyList(),
+                            itemFallbackWaqts = itemFallbackWaqts,
                             fallbackFollowUps = emptyList()
                         )
                         onPartialUpdate(parsed)
@@ -496,6 +561,7 @@ class RuhaniAiChatService(private val context: Context) {
             validIds = validIds,
             isFinal = true,
             fallbackIds = fallbackTopIds,
+            itemFallbackWaqts = itemFallbackWaqts,
             fallbackFollowUps = fallbackFollowUps
         )
         onPartialUpdate(finalParsed)
@@ -526,7 +592,7 @@ class RuhaniAiChatService(private val context: Context) {
 
     /**
      * Pairs only clean, error-free (USER, ASSISTANT) exchanges so failed turns never misalign
-     * subsequent user questions with wrong prior replies, and caps at last 3 exchanges.
+     * subsequent user questions with wrong prior replies, and caps at last 5 exchanges.
      */
     private fun buildFirebaseHistory(messages: List<RuhaniChatMessage>): List<Content> {
         val pairedContents = mutableListOf<Content>()
@@ -541,7 +607,7 @@ class RuhaniAiChatService(private val context: Context) {
                     val userTurn = pendingUser
                     if (userTurn != null && msg.errorDetail == null) {
                         val cleanUser = userTurn.text.trim()
-                        val cleanAssistant = msg.text.trim().take(1200)
+                        val cleanAssistant = msg.text.trim().take(1400)
                         pairedContents.add(content(role = "user") { text(cleanUser) })
                         pairedContents.add(content(role = "model") { text(cleanAssistant) })
                     }
@@ -549,8 +615,7 @@ class RuhaniAiChatService(private val context: Context) {
                 }
             }
         }
-        // Keep last 3 complete Q&A exchanges (6 turns) to keep focus tight on the current question
-        return pairedContents.takeLast(6)
+        return pairedContents.takeLast(10)
     }
 
     private fun isFollowUpQuery(userMessage: String): Boolean {
@@ -585,12 +650,14 @@ class RuhaniAiChatService(private val context: Context) {
             matchedItems.joinToString("\n\n") { item ->
                 buildString {
                     append("ID: ${item.id}\n")
+                    append("কিতাব ও নং: ${item.source} (নং ${item.serial})\n")
                     append("শিরোনাম: ${item.title}\n")
-                    append("উৎস: ${item.source}\n")
-                    if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(650)}\n")
+                    if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
                     if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
-                    val snippet = if (item.body.length > 1100) item.body.take(1100) + "..." else item.body
-                    append("বিস্তারিত: $snippet")
+                    val waqts = item.suggestedTargets.map { it.profileId }.distinct()
+                    if (waqts.isNotEmpty()) append("প্রস্তাবিত ওয়াক্ত: ${waqts.joinToString(", ")}\n")
+                    val snippet = if (item.body.length > 1400) item.body.take(1400) + "..." else item.body
+                    append("বিস্তারিত ও উদাহরণ: $snippet")
                 }
             }
         }
@@ -610,9 +677,12 @@ class RuhaniAiChatService(private val context: Context) {
         validIds: Set<String>,
         isFinal: Boolean,
         fallbackIds: List<String>,
+        itemFallbackWaqts: Map<String, List<String>> = emptyMap(),
         fallbackFollowUps: List<String>
     ): RuhaniAiStreamUpdate {
         val recRegex = Regex("(?im)^\\s*RECOMMENDED_IDS\\s*:\\s*(.*)$")
+        val waqtRegex = Regex("(?im)^\\s*SUGGESTED_WAQTS\\s*:\\s*(.*)$")
+        val memRegex = Regex("(?im)^\\s*MEMORY_SAVE\\s*:\\s*(.*)$")
         val followRegex = Regex("(?im)^\\s*FOLLOW_UPS\\s*:\\s*(.*)$")
 
         val recMatch = recRegex.find(rawText)
@@ -627,12 +697,44 @@ class RuhaniAiChatService(private val context: Context) {
             emptyList()
         }
 
+        val parsedWaqts = mutableMapOf<String, List<String>>()
+        val waqtMatch = waqtRegex.find(rawText)
+        if (waqtMatch != null) {
+            waqtMatch.groupValues[1]
+                .split('|', ';')
+                .map { it.trim() }
+                .filter { '=' in it }
+                .forEach { pair ->
+                    val eqIdx = pair.indexOf('=')
+                    val itemId = pair.substring(0, eqIdx).trim().trim('`', '*')
+                    val waqtList = pair.substring(eqIdx + 1)
+                        .split(',', ' ')
+                        .map { it.trim().lowercase() }
+                        .filter { it in ALLOWED_WAQT_IDS }
+                        .distinct()
+                    if (itemId in validIds && waqtList.isNotEmpty()) {
+                        parsedWaqts[itemId] = waqtList
+                    }
+                }
+        }
+
+        val parsedMemories = if (isFinal) {
+            memRegex.findAll(rawText)
+                .map { it.groupValues[1].trim().trim('`', '*', '-', '"', '“', '”') }
+                .filter { it.length in 5..90 }
+                .distinct()
+                .take(3)
+                .toList()
+        } else {
+            emptyList()
+        }
+
         val followMatch = followRegex.find(rawText)
         val parsedFollowUps = if (followMatch != null) {
             followMatch.groupValues[1]
                 .split('|', ';')
                 .map { it.trim().trim('`', '*', '-', '"', '“', '”', '.') }
-                .filter { it.length in 4..50 }
+                .filter { it.length in 4..60 }
                 .distinct()
                 .take(3)
         } else {
@@ -640,11 +742,13 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         var cleaned = recRegex.replace(rawText, "")
+        cleaned = waqtRegex.replace(cleaned, "")
+        cleaned = memRegex.replace(cleaned, "")
         cleaned = followRegex.replace(cleaned, "")
         if (!isFinal) {
-            for (partialMarker in listOf("RECOMMENDED_", "FOLLOW_UP")) {
+            for (partialMarker in listOf("RECOMMENDED_", "SUGGESTED_WAQT", "MEMORY_SAV", "FOLLOW_UP")) {
                 val partialIdx = cleaned.lastIndexOf(partialMarker)
-                if (partialIdx >= 0 && cleaned.length - partialIdx < 60) {
+                if (partialIdx >= 0 && cleaned.length - partialIdx < 70) {
                     cleaned = cleaned.substring(0, partialIdx)
                 }
             }
@@ -661,6 +765,13 @@ class RuhaniAiChatService(private val context: Context) {
             else -> emptyList()
         }
 
+        val finalWaqts = buildMap<String, List<String>> {
+            finalIds.forEach { id ->
+                val list = parsedWaqts[id] ?: itemFallbackWaqts[id].orEmpty()
+                if (list.isNotEmpty()) put(id, list)
+            }
+        }
+
         val finalFollowUps = when {
             parsedFollowUps.isNotEmpty() -> parsedFollowUps
             isFinal -> fallbackFollowUps
@@ -670,7 +781,9 @@ class RuhaniAiChatService(private val context: Context) {
         return RuhaniAiStreamUpdate(
             visibleText = cleaned,
             recommendedIds = finalIds,
-            followUpSuggestions = finalFollowUps
+            recommendedWaqts = finalWaqts,
+            followUpSuggestions = finalFollowUps,
+            newMemories = parsedMemories
         )
     }
 
@@ -678,29 +791,33 @@ class RuhaniAiChatService(private val context: Context) {
      * Offline conversational assistant over all bundled Ruhani Ilaj book entries
      * when the device has no internet connection.
      */
-    fun buildOfflineConversationalReply(
+    suspend fun buildOfflineConversationalReply(
         userMessage: String,
         catalog: RuhaniIlajCatalog,
-        appLanguage: AppLanguage
+        appLanguage: AppLanguage,
+        candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
+            catalog.items.filter { it.matchesQuery(q) }.take(80)
+        }
     ): RuhaniOfflineReply {
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
             val g = buildGreetingReply(intent, catalog, appLanguage)
-            return RuhaniOfflineReply(g.visibleText, emptyList(), g.followUpSuggestions)
+            return RuhaniOfflineReply(g.visibleText, emptyList(), emptyMap(), g.followUpSuggestions)
         }
 
-        val scored = findScoredRelevantItems(userMessage, catalog.items, limit = 4)
+        val candidates = candidateSearcher(userMessage, buildExpansionSearchTerms(userMessage))
+        val scored = findScoredRelevantItems(userMessage, candidates, limit = 12)
             .filter { it.second >= 10 }
-        val matches = scored.map { it.first }
+        val matches = selectDiverseTopItems(scored, limit = 5)
         val followUps = defaultTopicFollowUps(userMessage, appLanguage)
 
         if (matches.isEmpty()) {
             val askMore = when (appLanguage) {
                 AppLanguage.URDU -> "آف لائن کتابوں میں اس سوال سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم مزید واضح الفاظ میں پوچھیں یا آن لائن موڈ میں تفصیلی جواب حاصل کریں۔"
                 AppLanguage.ENGLISH -> "No exact match was found offline in the bundled books. Try clearer keywords (e.g., Wudu, Ghusl, Namaz, Janaza, headache, fever, sleep, rizq) or use Online AI for full Q&A."
-                AppLanguage.BANGLA -> "অফলাইন কিতাবগুলোতে এই বিষয়ে সরাসরি কোনো এন্ট্রি পাওয়া যায়নি। দয়া করে আরও সুনির্দিষ্ট শব্দে প্রশ্ন লিখুন অথবা বিস্তারিত মাসআলা ও প্রশ্নের উত্তরের জন্য ইন্টারনেট চালু করে অনলাইন এআই ব্যবহার করুন।\n\n(যেমন: অযু, গোসল, নামায, জানাযা, কাযা, মাথা ব্যথা, জ্বর, ঘুম, ঋণ মুক্তি, রিজিক বা বদনযর।)"
+                AppLanguage.BANGLA -> "অফলাইন কিতাবগুলোতে এই বিষয়ে সরাসরি কোনো এন্ট্রি পাওয়া যায়নি। দয়া করে আরও সুনির্দিষ্ট শব্দে প্রশ্ন লিখুন অথবা বিস্তারিত মাসআলা, রুটিন ও তারিখের আমলের জন্য ইন্টারনেট চালু করে অনলাইন এআই ব্যবহার করুন।\n\n(যেমন: অযু, গোসল, নামায, জানাযা, কাযা, মাথা ব্যথা, জ্বর, ঘুম, ঋণ মুক্তি, রিজিক, মুহাররম বা রজব।)"
             }
-            return RuhaniOfflineReply(askMore, emptyList(), followUps)
+            return RuhaniOfflineReply(askMore, emptyList(), emptyMap(), followUps)
         }
 
         val salamPrefix = if (openedWithSalam) {
@@ -719,14 +836,19 @@ class RuhaniAiChatService(private val context: Context) {
         }.joinToString("\n\n")
 
         val replyText = when (appLanguage) {
-            AppLanguage.URDU -> "${salamPrefix}🎯 آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا تسبیح کاؤنٹر کھولیں۔"
+            AppLanguage.URDU -> "${salamPrefix}🎯 آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
             AppLanguage.ENGLISH -> "${salamPrefix}🎯 Relevant remedies found in your offline library:\n\n$summaryLines\n\nTap any card below to read the full method, open the counter, or assign it to a daily prayer Waqt."
-            AppLanguage.BANGLA -> "${salamPrefix}🎯 অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক তথ্য:\n\n$summaryLines\n\nনিচের কার্ডগুলো থেকে সম্পূর্ণ নিয়ম ও আরবি দোয়া পড়তে পারবেন, কাউন্টার চালাতে পারবেন বা দৈনিক ওয়াক্তে যুক্ত করতে পারবেন।"
+            AppLanguage.BANGLA -> "${salamPrefix}🎯 অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক আমল:\n\n$summaryLines\n\nনিচের কার্ডগুলো থেকে সম্পূর্ণ নিয়ম ও আরবি দোয়া পড়তে পারবেন, কাউন্টার চালাতে পারবেন বা ১ ট্যাপেই নির্দিষ্ট ওয়াক্তে যুক্ত করতে পারবেন।"
+        }
+
+        val waqtMap = matches.associate { item ->
+            item.id to item.suggestedTargets.map { it.profileId }.filter { it in ALLOWED_WAQT_IDS }.distinct()
         }
 
         return RuhaniOfflineReply(
             text = replyText,
             recommendedIds = matches.map { it.id },
+            recommendedWaqts = waqtMap,
             followUpSuggestions = followUps
         )
     }
@@ -820,6 +942,60 @@ class RuhaniAiChatService(private val context: Context) {
             idx = haystack.indexOf(token, idx + 1)
         }
         return false
+    }
+
+    private fun buildExpansionSearchTerms(query: String): List<String> {
+        val raw = normalizeSearchText(query)
+        val extra = linkedSetOf<String>()
+        raw.replace(Regex("[?,!।:;\"'()\\[\\]]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 2 && it !in STOP_WORDS }
+            .forEach { extra.add(it) }
+        for ((triggers, expansions) in SYNONYM_GROUPS) {
+            if (triggers.any { t ->
+                    val normT = normalizeSearchText(t)
+                    if (normT.length <= 3) containsWholeWord(raw, normT) else raw.contains(normT)
+                }
+            ) {
+                expansions.forEach { extra.add(it) }
+            }
+        }
+        // Pull authentic elder/scholar stories & examples when user asks about problems, rulings, or examples
+        if (raw.contains("উদাহরণ") || raw.contains("ঘটনা") || raw.contains("গল্প") ||
+            raw.contains("বুজুর্গ") || raw.contains("হযরত") || raw.contains("রোগ") || raw.contains("কিতাব")
+        ) {
+            extra.add("ঘটনা")
+            extra.add("হযরত")
+            extra.add("রহ.")
+        }
+        return extra.take(6)
+    }
+
+    private fun selectDiverseTopItems(
+        scored: List<Pair<RuhaniIlajItem, Int>>,
+        limit: Int
+    ): List<RuhaniIlajItem> {
+        if (scored.isEmpty()) return emptyList()
+        val picked = mutableListOf<RuhaniIlajItem>()
+        val usedCollections = mutableMapOf<String, Int>()
+        // Pass 1: encourage cross-book diversity (max 2 items per collection initially)
+        for ((item, _) in scored) {
+            if (picked.size >= limit) break
+            val countInCol = usedCollections[item.collectionId] ?: 0
+            if (countInCol < 2) {
+                picked.add(item)
+                usedCollections[item.collectionId] = countInCol + 1
+            }
+        }
+        // Pass 2: fill remaining slots if needed
+        if (picked.size < limit) {
+            val pickedIds = picked.map { it.id }.toSet()
+            for ((item, _) in scored) {
+                if (picked.size >= limit) break
+                if (item.id !in pickedIds) picked.add(item)
+            }
+        }
+        return picked
     }
 
     private fun findScoredRelevantItems(
@@ -917,6 +1093,10 @@ class RuhaniAiChatService(private val context: Context) {
     }
 
     companion object {
+        private val ALLOWED_WAQT_IDS = setOf(
+            "fajr", "zuhr", "asr", "maghrib", "isha", "anytime", "juma"
+        )
+
         private val CORE_REFERENCE_COLLECTIONS = setOf(
             "asma_wazaif",
             "rog_chikitsa",
@@ -1098,7 +1278,25 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("ilm", "knowledge", "wisdom", "জ্ঞান", "ইলম", "বিদ্যা", "পড়াশোনা", "علم") to
                 listOf("জ্ঞান", "ইলম", "প্রজ্ঞা", "স্মরণশক্তি"),
             listOf("rabbana", "masnoon", "quranic", "hadith", "রাব্বানা", "কুরআনী দোয়া", "হাদীসের দোয়া", "মাসনূন", "শবে কদর", "লাইলাতুল কদর") to
-                listOf("কুরআনী দোয়া", "হাদীসের দোয়া", "রাব্বানা", "কুরআন ও হাদীসের ৮০টি দোয়া", "লাইলাতুল কদর")
+                listOf("কুরআনী দোয়া", "হাদীসের দোয়া", "রাব্বানা", "কুরআন ও হাদীসের ৮০টি দোয়া", "লাইলাতুল কদর"),
+            listOf("muharram", "ashura", "মহরম", "মুহররম", "আশুরা", "মহররম", "محرم", "عاشورہ") to
+                listOf("মুহররম", "আশুরা", "মহররম", "কারবালা"),
+            listOf("rabiul awwal", "milad", "দরূদ", "রবিউল আউয়াল", "রবিউল আউয়াল", "মিলাদুন্নবী", "نبی") to
+                listOf("রবিউল আউয়াল", "দরূদ", "মিলাদ", "নাত"),
+            listOf("rajab", "miraj", "meraj", "রজব", "শবে মেরাজ", "শবে মিরাজ", "رجب", "معراج") to
+                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা"),
+            listOf("shaban", "shab-e-barat", "barat", "শাবান", "শবে বরাত", "নিসফে শাবান", "شعبان", "برات") to
+                listOf("শাবান", "শবে বরাত", "মাগফিরাত", "নফল রোযা"),
+            listOf("ramadan", "ramazan", "roza", "sehri", "iftar", "tarawih", "itikaf", "zakat", "fitrah", "রমযান", "রমজান", "রোযা", "রোজা", "সেহরি", "ইফতার", "তারাবীহ", "ইতেকাফ", "যাকাত", "ফিতরা", "رمضان", "روزہ") to
+                listOf("রমযান", "রোযা", "তারাবীহ", "ইফতার", "সেহরি", "শবে কদর", "যাকাত", "ইতেকাফ"),
+            listOf("shawwal", "শাওয়াল", "শাওয়াল", "ছয় রোযা", "৬ রোযা", "شوال") to
+                listOf("শাওয়াল", "ছয় রোযা", "নফল রোযা"),
+            listOf("zilhajj", "dhul hijjah", "arafah", "qurbani", "hajj", "জিলহজ", "যিলহজ", "জিলহজ্জ", "আরাফা", "কুরবানী", "কোরবানি", "হজ", "হজ্জ", "ذو الحجہ", "قربانی") to
+                listOf("যিলহজ", "আরাফা", "কুরবানী", "হজ্জ", "তাকবীরে তাশরিক"),
+            listOf("zilkadh", "dhul qadah", "জিলকদ", "যিলকদ", "জিলক্বদ", "ذو القعدہ") to
+                listOf("যিলকদ", "হজ্জ", "নফল"),
+            listOf("routine", "schedule", "timetable", "রুটিন", "আমলের রুটিন", "সময়সূচী", "মামুলাত", "معمولات") to
+                listOf("রুটিন", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "ওযীফা", "দৈনিক")
         )
     }
 }

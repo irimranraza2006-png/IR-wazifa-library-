@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid is string &&
+             data.uid == userId &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('lastBackupAtMs' in data) || (data.lastBackupAtMs is int && data.lastBackupAtMs >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudBackup(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.schemaVersion is int &&
+             data.schemaVersion >= 1 &&
+             data.schemaVersion <= 100 &&
+             data.payload is map &&
+             data.bookmarkCount is int &&
+             data.bookmarkCount >= 0 &&
+             data.bookmarkCount <= 100000 &&
+             data.noteCount is int &&
+             data.noteCount >= 0 &&
+             data.noteCount <= 100000 &&
+             data.chillaCount is int &&
+             data.chillaCount >= 0 &&
+             data.chillaCount <= 100000 &&
+             data.duaCount is int &&
+             data.duaCount >= 0 &&
+             data.duaCount <= 100000 &&
+             data.customAmalCount is int &&
+             data.customAmalCount >= 0 &&
+             data.customAmalCount <= 100000 &&
+             (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 120)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['uid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'displayName', 'email', 'lastBackupAtMs', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly(['uid', 'displayName', 'email', 'lastBackupAtMs', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'lastBackupAtMs', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(backupId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(backupId) &&
+                         incoming().keys().hasAll(['userId', 'schemaVersion', 'payload', 'bookmarkCount', 'noteCount', 'chillaCount', 'duaCount', 'customAmalCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'schemaVersion', 'payload', 'bookmarkCount', 'noteCount', 'chillaCount', 'duaCount', 'customAmalCount', 'deviceLabel', 'createdAt', 'updatedAt']) &&
+                         isValidCloudBackup(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(backupId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['userId', 'schemaVersion', 'payload', 'bookmarkCount', 'noteCount', 'chillaCount', 'duaCount', 'customAmalCount', 'deviceLabel', 'createdAt', 'updatedAt']) &&
+                         isValidCloudBackup(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'payload', 'bookmarkCount', 'noteCount', 'chillaCount', 'duaCount', 'customAmalCount', 'deviceLabel', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(backupId);
+      }
+    }
+  }
+}

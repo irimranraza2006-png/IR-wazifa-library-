@@ -143,6 +143,7 @@ fun QuranTranslationReaderScreen(
     onNavigateTarget: (mode: String, targetId: Int) -> Unit,
     onStepArabicSize: (Float) -> Unit,
     onAskAiAboutAyah: (String) -> Unit = {},
+    onSaveSocialHandle: (String) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -158,7 +159,15 @@ fun QuranTranslationReaderScreen(
     var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
 
+    val context = LocalContext.current
     val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
+    LaunchedEffect(audioState.errorMessage) {
+        val err = audioState.errorMessage
+        if (!err.isNullOrBlank()) {
+            android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_SHORT).show()
+            QuranAudioPlayer.clearError()
+        }
+    }
     DisposableEffect(Unit) {
         onDispose { QuranAudioPlayer.stop() }
     }
@@ -370,9 +379,27 @@ fun QuranTranslationReaderScreen(
                     items(listRows, key = { it.stableKey }) { row ->
                         when (row) {
                             is TranslationListRow.SurahIntro -> {
+                                val bismKey = "${row.meta.surahNumber}:0"
+                                val isBismPlaying = audioState.activeKey == bismKey && audioState.isPlaying
+                                val isBismPreparing = audioState.activeKey == bismKey && audioState.isPreparing
                                 SurahTranslationIntroCard(
                                     meta = row.meta,
                                     chapter = row.chapter,
+                                    isPlayingBismillah = isBismPlaying,
+                                    isPreparingBismillah = isBismPreparing,
+                                    onToggleBismillahAudio = if (row.meta.surahNumber == 1) {
+                                        {
+                                            QuranAudioPlayer.togglePlayAyah(
+                                                context = context,
+                                                surahId = 1,
+                                                ayahNumber = 0,
+                                                qariId = settings.selectedQariId,
+                                                useStandardHafsNumbering = false
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     onReadSurahTafsirIntro = {
                                         row.meta.tafsirIntro?.let { intro ->
                                             activeTafsirRequest = TafsirSheetRequest(
@@ -399,9 +426,11 @@ fun QuranTranslationReaderScreen(
                                     isPreparingAudio = isThisPreparing,
                                     onToggleAudio = {
                                         QuranAudioPlayer.togglePlayAyah(
+                                            context = context,
                                             surahId = row.ayah.surahNumber,
                                             ayahNumber = row.ayah.ayahNumber,
-                                            qariId = settings.selectedQariId
+                                            qariId = settings.selectedQariId,
+                                            useStandardHafsNumbering = false
                                         )
                                     },
                                     onShareGraphicCard = { payload -> shareCardPayload = payload },
@@ -561,7 +590,7 @@ fun QuranTranslationReaderScreen(
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_reader_back_btn")
                     ) {
                         Icon(
@@ -592,6 +621,7 @@ fun QuranTranslationReaderScreen(
                             if (audioState.repeatTarget > 1) colors.doneAccent else colors.glassBorder
                         ),
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .padding(end = 2.dp)
                             .testTag("quran_hifz_repeat_btn")
                     ) {
@@ -618,7 +648,7 @@ fun QuranTranslationReaderScreen(
                     IconButton(
                         onClick = { onStepArabicSize(-2f) },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_font_dec_btn")
                     ) {
                         Icon(
@@ -632,7 +662,7 @@ fun QuranTranslationReaderScreen(
                     IconButton(
                         onClick = { onStepArabicSize(2f) },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_font_inc_btn")
                     ) {
                         Icon(
@@ -646,7 +676,7 @@ fun QuranTranslationReaderScreen(
                     IconButton(
                         onClick = { controlsHidden = true },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_hide_bars_btn")
                     ) {
                         Icon(
@@ -694,7 +724,8 @@ fun QuranTranslationReaderScreen(
         shareCardPayload?.let { payload ->
             IslamicShareCardDialog(
                 payload = payload,
-                onDismiss = { shareCardPayload = null }
+                onDismiss = { shareCardPayload = null },
+                onSaveSocialHandle = onSaveSocialHandle
             )
         }
         Spacer(modifier = Modifier.navigationBarsPadding())
@@ -713,6 +744,7 @@ fun QuranTranslationReaderScreen(
         QuranTafsirModalSheet(
             request = tafsirReq,
             chapter = chapterMap[tafsirReq.surahNumber],
+            useStandardHafsNumbering = false,
             canPrevAyah = activeIdx > 0,
             canNextAyah = activeIdx in 0 until tafsirAyahs.lastIndex,
             onPrevAyah = {
@@ -746,6 +778,9 @@ fun QuranTranslationReaderScreen(
 private fun SurahTranslationIntroCard(
     meta: QuranTranslationSurahMeta,
     chapter: QuranChapter?,
+    isPlayingBismillah: Boolean = false,
+    isPreparingBismillah: Boolean = false,
+    onToggleBismillahAudio: (() -> Unit)? = null,
     onReadSurahTafsirIntro: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -913,6 +948,51 @@ private fun SurahTranslationIntroCard(
                             )
                         }
                     }
+                    if (onToggleBismillahAudio != null) {
+                        Surface(
+                            onClick = onToggleBismillahAudio,
+                            shape = CircleShape,
+                            color = if (isPlayingBismillah) colors.doneAccent.copy(alpha = 0.20f) else colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isPlayingBismillah) colors.doneAccent else colors.primaryAccent.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quran_tr_bismillah_audio_btn_${meta.surahNumber}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isPreparingBismillah) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isPlayingBismillah) Icons.Filled.StopCircle else Icons.Filled.PlayArrow,
+                                        contentDescription = "Play Bismillah",
+                                        tint = if (isPlayingBismillah) colors.doneAccent else colors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> if (isPlayingBismillah) "থামান (১:১)" else "বিসমিল্লাহ শুনুন (আয়াত ১)"
+                                        AppLanguage.URDU -> if (isPlayingBismillah) "روکیں" else "بسم اللہ سنیں"
+                                        AppLanguage.ENGLISH -> if (isPlayingBismillah) "Stop" else "Listen Bismillah"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPlayingBismillah) colors.doneAccent else colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1041,7 +1121,7 @@ private fun TranslatedAyahCard(
                     IconButton(
                         onClick = onToggleAudio,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_audio_btn_${ayah.key}")
                     ) {
                         if (isPreparingAudio) {
@@ -1062,7 +1142,7 @@ private fun TranslatedAyahCard(
                     IconButton(
                         onClick = onToggleBookmark,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("quran_tr_bookmark_btn_${ayah.key}")
                     ) {
                         Icon(

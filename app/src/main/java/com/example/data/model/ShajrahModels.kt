@@ -248,9 +248,10 @@ data class AppSettings(
     val dailyAmalHistory: Map<String, Int> = emptyMap(),
     val ruhaniBookmarks: Set<String> = emptySet(),
     val ruhaniNotes: Map<String, String> = emptyMap(),
+    val ruhaniBookLastRead: Map<String, String> = emptyMap(),
     val onboardingCompleted: Boolean = false,
     val elderFriendlyMode: Boolean = false,
-    val volumeButtonTasbih: Boolean = true,
+    val volumeButtonTasbih: Boolean = false,
     val safarModeEnabled: Boolean = false,
     val chillaItems: List<ChillaTrackerItem> = emptyList(),
     val personalDuas: List<PersonalDuaItem> = emptyList(),
@@ -263,7 +264,11 @@ data class AppSettings(
     val hijriNewDayAtMaghrib: Boolean = true,
     val autoBangladeshMoonSync: Boolean = true,
     val amalSwipeAutoReset: Boolean = true,
-    val amalCompletionAlertEnabled: Boolean = true
+    val amalCompletionAlertEnabled: Boolean = true,
+    val socialMediaHandle: String = "",
+    val hijriAmalReminderEnabled: Boolean = true,
+    val lastShownHijriPopupStamp: String = "",
+    val lastCloudSyncAtMs: Long = 0L
 ) {
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }

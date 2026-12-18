@@ -43,17 +43,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.material.icons.filled.AutoMode
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import com.example.util.TasbihVolumeBus
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -187,18 +183,6 @@ fun FreeTasbihSheet(
         onUpdateState(next, curTarget, curIdx)
     }
 
-    DisposableEffect(settings.volumeButtonTasbih) {
-        TasbihVolumeBus.setEnabled(settings.volumeButtonTasbih)
-        TasbihVolumeBus.setCounterActive(true)
-        onDispose { TasbihVolumeBus.setCounterActive(false) }
-    }
-
-    LaunchedEffect(Unit) {
-        TasbihVolumeBus.incrementEvents.collect {
-            performIncrement()
-        }
-    }
-
     BackHandler(onBack = onDismiss)
 
     ModalBottomSheet(
@@ -289,38 +273,6 @@ fun FreeTasbihSheet(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
-                }
-
-                if (settings.volumeButtonTasbih) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(0.9.dp, colors.doneAccent.copy(alpha = 0.35f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VolumeUp,
-                                contentDescription = null,
-                                tint = colors.doneAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "ভলিউম বাটন চালু"
-                                    AppLanguage.URDU -> "والیوم بٹن فعال"
-                                    AppLanguage.ENGLISH -> "Vol Key On"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.doneAccent,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
                 }
             }
 

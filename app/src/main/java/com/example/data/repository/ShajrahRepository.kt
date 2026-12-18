@@ -14,10 +14,13 @@ import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
 import com.example.data.model.ArabicBlock
 import com.example.data.model.CardDensity
+import com.example.data.model.ChillaTrackerItem
 import com.example.data.model.CounterPreset
 import com.example.data.model.DailyResetMode
 import com.example.data.model.LocalizedText
+import com.example.data.model.PersonalDuaItem
 import com.example.data.model.ProfileData
+import com.example.data.model.QazaNamazCounts
 import com.example.data.model.QuranReadingMode
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.ShajraCouplet
@@ -415,6 +418,8 @@ class ShajrahRepository(
                 put("freeTasbihCount", settings.freeTasbihCount)
                 put("freeTasbihTarget", settings.freeTasbihTarget)
                 put("freeTasbihDhikrIndex", settings.freeTasbihDhikrIndex)
+                put("socialMediaHandle", settings.socialMediaHandle)
+                put("hijriAmalReminderEnabled", settings.hijriAmalReminderEnabled)
             })
             if (quranState != null) {
                 put("quranState", quranState)
@@ -446,6 +451,52 @@ class ShajrahRepository(
             })
             put("bookmarks", JSONArray().apply {
                 bookmarks.forEach { b -> put(b.amalId) }
+            })
+            put("ruhaniBookmarks", JSONArray().apply {
+                settings.ruhaniBookmarks.forEach { put(it) }
+            })
+            put("ruhaniNotes", JSONObject().apply {
+                settings.ruhaniNotes.forEach { (k, v) -> put(k, v) }
+            })
+            put("ruhaniBookLastRead", JSONObject().apply {
+                settings.ruhaniBookLastRead.forEach { (k, v) -> put(k, v) }
+            })
+            put("dailyAmalHistory", JSONObject().apply {
+                settings.dailyAmalHistory.forEach { (k, v) -> put(k, v) }
+            })
+            put("jummahChecklistDone", JSONArray().apply {
+                settings.jummahChecklistDone.forEach { put(it) }
+            })
+            put("qazaCounts", JSONObject().apply {
+                put("fajr", settings.qazaCounts.fajr)
+                put("zuhr", settings.qazaCounts.zuhr)
+                put("asr", settings.qazaCounts.asr)
+                put("maghrib", settings.qazaCounts.maghrib)
+                put("isha", settings.qazaCounts.isha)
+                put("witr", settings.qazaCounts.witr)
+            })
+            put("chillaItems", JSONArray().apply {
+                settings.chillaItems.forEach { item ->
+                    put(JSONObject().apply {
+                        put("id", item.id)
+                        put("title", item.title)
+                        put("days", item.totalDays)
+                        put("count", item.targetCountPerDay)
+                        put("note", item.note)
+                        put("dates", JSONArray().apply { item.completedDates.forEach { put(it) } })
+                    })
+                }
+            })
+            put("personalDuas", JSONArray().apply {
+                settings.personalDuas.forEach { d ->
+                    put(JSONObject().apply {
+                        put("id", d.id)
+                        put("title", d.title)
+                        put("forWhom", d.forWhom)
+                        put("note", d.note)
+                        put("prayed", d.prayedToday)
+                    })
+                }
             })
         }
         root.toString(2)
@@ -505,7 +556,9 @@ class ShajrahRepository(
                     jumaReminderMinute = s.optInt("jumaReminderMinute", 0).coerceIn(0, 59),
                     freeTasbihCount = s.optInt("freeTasbihCount", 0).coerceAtLeast(0),
                     freeTasbihTarget = s.optInt("freeTasbihTarget", 33).coerceAtLeast(0),
-                    freeTasbihDhikrIndex = s.optInt("freeTasbihDhikrIndex", 0).coerceAtLeast(0)
+                    freeTasbihDhikrIndex = s.optInt("freeTasbihDhikrIndex", 0).coerceAtLeast(0),
+                    socialMediaHandle = s.optString("socialMediaHandle", ""),
+                    hijriAmalReminderEnabled = s.optBoolean("hijriAmalReminderEnabled", true)
                 )
                 settingsStore.applyRestoredSettings(restored)
                 restoredSettings = restored
@@ -555,6 +608,114 @@ class ShajrahRepository(
                     dao.upsertBookmark(BookmarkEntity(amalId = arr.getString(i)))
                 }
             }
+            val rBookmarks = if (root.has("ruhaniBookmarks")) {
+                val arr = root.getJSONArray("ruhaniBookmarks")
+                buildSet<String> {
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optString(i, "")
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            } else null
+            val rNotes = if (root.has("ruhaniNotes")) {
+                val obj = root.getJSONObject("ruhaniNotes")
+                buildMap<String, String> {
+                    obj.keys().forEach { k ->
+                        val v = obj.optString(k, "")
+                        if (v.isNotBlank()) put(k, v)
+                    }
+                }
+            } else null
+            val rLastRead = if (root.has("ruhaniBookLastRead")) {
+                val obj = root.getJSONObject("ruhaniBookLastRead")
+                buildMap<String, String> {
+                    obj.keys().forEach { k ->
+                        val v = obj.optString(k, "")
+                        if (v.isNotBlank()) put(k, v)
+                    }
+                }
+            } else null
+            val rHistory = if (root.has("dailyAmalHistory")) {
+                val obj = root.getJSONObject("dailyAmalHistory")
+                buildMap<String, Int> {
+                    obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
+                }
+            } else null
+            val rJummah = if (root.has("jummahChecklistDone")) {
+                val arr = root.getJSONArray("jummahChecklistDone")
+                buildSet<String> {
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optString(i, "")
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            } else null
+            val rQaza = if (root.has("qazaCounts")) {
+                val q = root.getJSONObject("qazaCounts")
+                QazaNamazCounts(
+                    fajr = q.optInt("fajr", 0).coerceAtLeast(0),
+                    zuhr = q.optInt("zuhr", 0).coerceAtLeast(0),
+                    asr = q.optInt("asr", 0).coerceAtLeast(0),
+                    maghrib = q.optInt("maghrib", 0).coerceAtLeast(0),
+                    isha = q.optInt("isha", 0).coerceAtLeast(0),
+                    witr = q.optInt("witr", 0).coerceAtLeast(0)
+                )
+            } else null
+            val rChillas = if (root.has("chillaItems")) {
+                val arr = root.getJSONArray("chillaItems")
+                buildList<ChillaTrackerItem> {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val datesArr = o.optJSONArray("dates")
+                        val dates = buildSet<String> {
+                            if (datesArr != null) {
+                                for (j in 0 until datesArr.length()) {
+                                    val d = datesArr.optString(j, "")
+                                    if (d.isNotBlank()) add(d)
+                                }
+                            }
+                        }
+                        add(
+                            ChillaTrackerItem(
+                                id = o.optString("id", "chilla_$i"),
+                                title = o.optString("title", ""),
+                                totalDays = o.optInt("days", 40),
+                                completedDates = dates,
+                                targetCountPerDay = o.optInt("count", 1),
+                                note = o.optString("note", "")
+                            )
+                        )
+                    }
+                }
+            } else null
+            val rDuas = if (root.has("personalDuas")) {
+                val arr = root.getJSONArray("personalDuas")
+                buildList<PersonalDuaItem> {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        add(
+                            PersonalDuaItem(
+                                id = o.optString("id", "dua_$i"),
+                                title = o.optString("title", ""),
+                                forWhom = o.optString("forWhom", ""),
+                                note = o.optString("note", ""),
+                                prayedToday = o.optBoolean("prayed", false)
+                            )
+                        )
+                    }
+                }
+            } else null
+
+            settingsStore.applyRestoredExtendedState(
+                ruhaniBookmarks = rBookmarks,
+                ruhaniNotes = rNotes,
+                ruhaniBookLastRead = rLastRead,
+                dailyAmalHistory = rHistory,
+                jummahChecklistDone = rJummah,
+                qazaCounts = rQaza,
+                chillaItems = rChillas,
+                personalDuas = rDuas
+            )
             restoredSettings
         }
     }

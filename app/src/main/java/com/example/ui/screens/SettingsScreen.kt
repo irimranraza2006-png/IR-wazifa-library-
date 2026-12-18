@@ -34,26 +34,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -134,11 +140,15 @@ import com.example.R
 import com.example.data.model.CardDensity
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.IslamicContentBank
+import com.example.ui.CloudSyncUiState
 import com.example.ui.components.CascadingLocationPicker
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
 import com.example.util.WazifaPdfExporter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -183,12 +193,14 @@ fun SettingsScreen(
     onSetHaptic: (Boolean) -> Unit,
     onSetKeepScreenAwake: (Boolean) -> Unit,
     onSetElderFriendlyMode: (Boolean) -> Unit = {},
-    onSetVolumeButtonTasbih: (Boolean) -> Unit = {},
     onSetResetMode: (DailyResetMode) -> Unit,
     onSetWaqtReminder: (waqtId: String, enabled: Boolean, hour: Int, minute: Int) -> Unit = { _, _, _, _ -> },
     onResetTodayProgress: () -> Unit,
-    onExportBackup: (Uri) -> Unit,
-    onImportBackup: (Uri) -> Unit,
+    cloudSyncState: CloudSyncUiState = CloudSyncUiState(),
+    onSignInGoogleCloud: (android.content.Context) -> Unit = {},
+    onSignOutGoogleCloud: () -> Unit = {},
+    onSyncNowToCloud: () -> Unit = {},
+    onRestoreFromCloud: () -> Unit = {},
     onCheckUpdates: () -> Unit,
     onSelectPrayerCity: (PrayerCity) -> Unit = {},
     onUpdateGpsLocation: (Double, Double, String) -> Unit = { _, _, _ -> },
@@ -198,6 +210,7 @@ fun SettingsScreen(
     onRefreshBangladeshMoonSync: () -> Unit = {},
     onSetAmalSwipeAutoReset: (Boolean) -> Unit = {},
     onSetAmalCompletionAlertEnabled: (Boolean) -> Unit = {},
+    onSetHijriAmalReminderEnabled: (Boolean) -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -208,6 +221,7 @@ fun SettingsScreen(
 
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showCloudRestoreConfirm by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
     var showAdvancedDisplay by remember { mutableStateOf(false) }
@@ -254,18 +268,6 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) onImportUploadedFontForSlot(activeFontSlot, uri)
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) onExportBackup(uri)
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) onImportBackup(uri)
     }
 
     val profileNameMap = remember(profiles, lang) {
@@ -1299,13 +1301,6 @@ fun SettingsScreen(
                     testTag = "settings_reminders_accordion"
                 ) {
                     CompactSwitchRow(
-                        title = if (lang == AppLanguage.ENGLISH) "Volume-Button Tasbih" else "ভলিউম বাটন তাসবীহ কাউন্টার",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Count Tasbih eyes-closed using Volume Up/Down keys" else "তাসবীহ খোলা অবস্থায় ভলিউম বাটন টিপে চোখ বন্ধ করে গণনা করুন",
-                        checked = settings.volumeButtonTasbih,
-                        onCheckedChange = onSetVolumeButtonTasbih,
-                        switchTag = "settings_volume_tasbih_switch"
-                    )
-                    CompactSwitchRow(
                         title = strings.hapticToggle,
                         checked = settings.hapticEnabled,
                         onCheckedChange = onSetHaptic
@@ -1478,6 +1473,30 @@ fun SettingsScreen(
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold
                     )
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "চাঁদের তারিখের আমল নোটিফিকেশন"
+                            AppLanguage.URDU -> "چاند کی تاریخ کے اعمال نوٹیفکیشن"
+                            AppLanguage.ENGLISH -> "Hijri Date Book Amals Alert"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "আজ ও আগামীকালের চাঁদের তারিখ অনুযায়ী বইয়ের বিশেষ আমলের দৈনিক সতর্কবার্তা"
+                            AppLanguage.URDU -> "آج اور کل کی ہجری تاریخ کے کتابی اعمال کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Daily morning & evening reminders for today and tomorrow's Hijri amals"
+                        },
+                        checked = settings.hijriAmalReminderEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun {
+                                    onSetHijriAmalReminderEnabled(true)
+                                }
+                            } else {
+                                onSetHijriAmalReminderEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_hijri_amal_reminder_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
                     reminders.forEachIndexed { idx, item ->
                         if (idx > 0) {
                             HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
@@ -1518,11 +1537,24 @@ fun SettingsScreen(
                 }
             }
 
-            // Category 5: ব্যাকআপ, PDF রুটিন ও অ্যাপ আপডেট
+            // Category 5: ক্লাউড সিঙ্ক (ঐচ্ছিক), PDF রুটিন ও অ্যাপ আপডেট
             item(key = "section_data_sync_updates") {
+                val signedInUser = cloudSyncState.user
                 CompactAccordionCard(
-                    title = strings.settingsBackupAndUpdatesTitle,
-                    subtitle = strings.settingsBackupAndUpdatesSub,
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "Google ক্লাউড সিঙ্ক, PDF ও আপডেট"
+                        AppLanguage.URDU -> "Google کلاؤڈ سنک، PDF اور اپ ڈیٹس"
+                        AppLanguage.ENGLISH -> "Google Cloud Sync, PDF & Updates"
+                    },
+                    subtitle = if (signedInUser != null) {
+                        signedInUser.email.ifBlank { signedInUser.displayName }
+                    } else {
+                        when (lang) {
+                            AppLanguage.BANGLA -> "ঐচ্ছিক • অফলাইনেও সম্পূর্ণ কার্যকর"
+                            AppLanguage.URDU -> "اختیاری • آف لائن بھی مکمل فعال"
+                            AppLanguage.ENGLISH -> "Optional • Works 100% offline too"
+                        }
+                    },
                     icon = Icons.Filled.SettingsBackupRestore,
                     expanded = expandedSection == "data",
                     onToggle = {
@@ -1530,53 +1562,247 @@ fun SettingsScreen(
                     },
                     testTag = "settings_data_accordion"
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Optional Google Sign-In & Cloud Backup Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (signedInUser != null) colors.doneAccent.copy(alpha = 0.45f)
+                            else colors.primaryAccent.copy(alpha = 0.30f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_cloud_sync_card")
                     ) {
-                        GlassPillButton(
-                            onClick = { exportLauncher.launch("ir_wazifa_backup.json") },
+                        Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("export_backup_btn"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.FileDownload,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.exportBackupBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.titleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        GlassPillButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("import_backup_btn"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CloudDownload,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.importBackupBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.titleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = (if (signedInUser != null) colors.doneAccent else colors.primaryAccent)
+                                        .copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (signedInUser != null) Icons.Filled.CloudDone else Icons.Filled.CloudSync,
+                                            contentDescription = null,
+                                            tint = if (signedInUser != null) colors.doneAccent else colors.primaryAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "Google অ্যাকাউন্ট ক্লাউড সিঙ্ক (ঐচ্ছিক)"
+                                            AppLanguage.URDU -> "Google اکاؤنٹ کلاؤڈ سنک (اختیاری)"
+                                            AppLanguage.ENGLISH -> "Google Account Cloud Sync (Optional)"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = when {
+                                            signedInUser != null -> signedInUser.email.ifBlank { signedInUser.displayName }
+                                            lang == AppLanguage.BANGLA -> "লগইন ছাড়াই অ্যাপ চলবে; চাইলে সাইন-ইন করে আমল, বুকমার্ক, নোট ও চিল্লা সংরক্ষণ করুন।"
+                                            lang == AppLanguage.URDU -> "لاگ ان کے بغیر بھی ایپ چلے گی؛ چاہیں تو سائن ان کر کے اعمال اور بُک مارکس محفوظ کریں۔"
+                                            else -> "No login required; sign in only if you want bookmarks, notes, chillas & progress synced."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                                if (cloudSyncState.isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.primaryAccent
+                                    )
+                                }
+                            }
+
+                            if (signedInUser == null) {
+                                Button(
+                                    onClick = { onSignInGoogleCloud(context) },
+                                    enabled = !cloudSyncState.isBusy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_google_signin_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "Google দিয়ে সাইন-ইন করুন"
+                                            AppLanguage.URDU -> "Google کے ساتھ سائن ان کریں"
+                                            AppLanguage.ENGLISH -> "Sign in with Google"
+                                        },
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else {
+                                val remoteMeta = cloudSyncState.remoteMeta
+                                val syncTimestamp = remember(remoteMeta?.updatedAtMs, settings.lastCloudSyncAtMs) {
+                                    val ts = maxOf(remoteMeta?.updatedAtMs ?: 0L, settings.lastCloudSyncAtMs)
+                                    if (ts > 0L) {
+                                        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(ts))
+                                    } else {
+                                        null
+                                    }
+                                }
+                                if (syncTimestamp != null || remoteMeta != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.08f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            if (syncTimestamp != null) {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "সর্বশেষ ক্লাউড সিঙ্ক: $syncTimestamp"
+                                                        AppLanguage.URDU -> "آخری کلاؤڈ سنک: $syncTimestamp"
+                                                        AppLanguage.ENGLISH -> "Last synced: $syncTimestamp"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.primaryAccent,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            if (remoteMeta != null) {
+                                                val totalSaved = remoteMeta.bookmarkCount + remoteMeta.noteCount + remoteMeta.chillaCount + remoteMeta.duaCount + remoteMeta.customAmalCount
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "ক্লাউডে সংরক্ষিত: ${formatDigits(totalSaved, lang)}টি আইটেম • ${remoteMeta.deviceLabel}"
+                                                        AppLanguage.URDU -> "کلاؤڈ میں محفوظ: ${formatDigits(totalSaved, lang)} آئٹمز"
+                                                        AppLanguage.ENGLISH -> "Cloud items: $totalSaved • ${remoteMeta.deviceLabel}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onSyncNowToCloud,
+                                        enabled = !cloudSyncState.isBusy,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_cloud_sync_up_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudUpload,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "ক্লাউডে সেভ"
+                                                AppLanguage.URDU -> "کلاؤڈ پر محفوظ"
+                                                AppLanguage.ENGLISH -> "Save to Cloud"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { showCloudRestoreConfirm = true },
+                                        enabled = !cloudSyncState.isBusy && remoteMeta != null,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_cloud_restore_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CloudDownload,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "ক্লাউড থেকে আনুন"
+                                                AppLanguage.URDU -> "کلاؤڈ سے بحال"
+                                                AppLanguage.ENGLISH -> "Restore"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                TextButton(
+                                    onClick = onSignOutGoogleCloud,
+                                    enabled = !cloudSyncState.isBusy,
+                                    modifier = Modifier
+                                        .align(Alignment.End)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_google_signout_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = null,
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "সাইন আউট"
+                                            AppLanguage.URDU -> "سائن آؤٹ"
+                                            AppLanguage.ENGLISH -> "Sign Out"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.mutedText
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1874,6 +2100,54 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    if (showCloudRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCloudRestoreConfirm = false },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.BANGLA -> "ক্লাউড থেকে তথ্য পুনরুদ্ধার করবেন?"
+                        AppLanguage.URDU -> "کلاؤڈ سے ڈیٹا بحال کریں؟"
+                        AppLanguage.ENGLISH -> "Restore from Google Cloud?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    when (lang) {
+                        AppLanguage.BANGLA -> "আপনার Google অ্যাকাউন্টে সংরক্ষিত বুকমার্ক, নোট, চিল্লা, ব্যক্তিগত দোয়া, কাস্টম আমল ও কুরআনের অগ্রগতি এই ডিভাইসে প্রয়োগ করা হবে।"
+                        AppLanguage.URDU -> "آپ کے Google اکاؤنٹ میں محفوظ بُک مارکس، نوٹس، چلہ اور ذاتی دعائیں اس ڈیوائس پر بحال ہو جائیں گی۔"
+                        AppLanguage.ENGLISH -> "Saved bookmarks, notes, chillas, personal duas, custom amals, and Quran progress from your Google backup will be applied to this device."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCloudRestoreConfirm = false
+                        onRestoreFromCloud()
+                    },
+                    modifier = Modifier.testTag("settings_cloud_restore_confirm_btn")
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "পুনরুদ্ধার করুন"
+                            AppLanguage.URDU -> "بحال کریں"
+                            AppLanguage.ENGLISH -> "Restore"
+                        },
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloudRestoreConfirm = false }) {
                     Text(strings.cancel)
                 }
             }

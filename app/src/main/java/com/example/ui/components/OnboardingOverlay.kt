@@ -441,9 +441,9 @@ fun OnboardingOverlay(
                                 )
                                 Text(
                                     text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "$activeLocationLabel-এর হানাফী ওয়াক্ত অনুযায়ী ফজর, যোহর, আসর, মাগরিব ও এশার আমল মনে করিয়ে দেবে।"
-                                        AppLanguage.URDU -> "$activeLocationLabel کے حنفی اوقات کے مطابق پانچوں نمازوں اور وظائف کی یاد دہانی۔"
-                                        AppLanguage.ENGLISH -> "Reminds you of Fajr, Zuhr, Asr, Maghrib & Isha based on $activeLocationLabel."
+                                        AppLanguage.BANGLA -> "$activeLocationLabel-এর হানাফী ওয়াক্ত অনুযায়ী ফজর, যোহর, আসর, মাগরিব ও এশা এবং চাঁদের বিশেষ তারিখের আমল মনে করিয়ে দেবে।"
+                                        AppLanguage.URDU -> "$activeLocationLabel کے حنفی اوقات کے مطابق پانچوں نمازوں، وظائف اور خاص ہجری ایام کی یاد دہانی۔"
+                                        AppLanguage.ENGLISH -> "Reminds you of Fajr, Zuhr, Asr, Maghrib, Isha & special Hijri date amals based on $activeLocationLabel."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,

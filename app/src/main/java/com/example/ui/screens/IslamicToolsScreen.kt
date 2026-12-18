@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Quiz
@@ -46,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,7 +95,7 @@ fun IslamicToolsScreen(
     dailyBookmarkIds: Set<String>,
     quranBookmarks: List<QuranBookmark>,
     quranChapters: List<QuranChapter>,
-    ruhaniItems: List<RuhaniIlajItem>,
+    onLoadRuhaniItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem> = { emptyList() },
     ruhaniBookmarks: Set<String>,
     ruhaniNotes: Map<String, String>,
     chillaItems: List<ChillaTrackerItem>,
@@ -121,6 +125,7 @@ fun IslamicToolsScreen(
     val context = LocalContext.current
 
     var activeSubView by remember { mutableStateOf(IslamicToolSubView.NONE) }
+    var showMoreTools by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSubView != IslamicToolSubView.NONE) {
         activeSubView = IslamicToolSubView.NONE
@@ -166,7 +171,7 @@ fun IslamicToolsScreen(
                     dailyBookmarkIds = dailyBookmarkIds,
                     quranBookmarks = quranBookmarks,
                     quranChapters = quranChapters,
-                    ruhaniItems = ruhaniItems,
+                    onLoadRuhaniItemsByIds = onLoadRuhaniItemsByIds,
                     ruhaniBookmarks = ruhaniBookmarks,
                     ruhaniNotes = ruhaniNotes,
                     onOpenQuranBookmark = onOpenQuranBookmark,
@@ -400,121 +405,125 @@ fun IslamicToolsScreen(
                             .testTag("tool_asmaul_husna_card")
                     )
                     ToolGridCard(
-                        icon = Icons.Filled.Calculate,
-                        accent = Color(0xFF0284C7),
-                        title = if (lang == AppLanguage.ENGLISH) "Qaza • Zakat • Miras" else "কাযা, যাকাত ও মীরাস",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total} • Hanafi calc" else "কাযা ${formatDigits(qazaCounts.total, lang)} • হানাফী হিসাব",
-                        onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tool_calculators_card")
-                    )
-                }
-            }
-
-            item(key = "tools_grid_row_4") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ToolGridCard(
-                        icon = Icons.Filled.Quiz,
-                        accent = Color(0xFF059669),
-                        title = if (lang == AppLanguage.ENGLISH) "Daily Mas'ala Quiz" else "দৈনিক মাসআলা কুইজ",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Best score: $quizBestScore/10" else "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/১০",
-                        onClick = { activeSubView = IslamicToolSubView.QUIZ },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tool_quiz_card")
-                    )
-                    ToolGridCard(
-                        icon = Icons.Filled.MenuBook,
-                        accent = colors.secondaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Essential Guides" else "জরুরি দ্বীনি গাইড",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Namaz, Janaza" else "৬ কলেমা • নামায • জানাযা • সফর",
-                        onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tool_guides_card")
-                    )
-                }
-            }
-
-            // Bottom quick action bar: Amal Streak Report + PDF Export
-            item(key = "tools_bottom_actions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tool_amal_stats_card"),
-                        cornerRadius = 16.dp,
+                        icon = Icons.Filled.Insights,
+                        accent = colors.doneAccent,
+                        title = if (lang == AppLanguage.ENGLISH) "Amal Streak" else "আমল স্ট্রিক ও রিপোর্ট",
+                        subtitle = if (lang == AppLanguage.ENGLISH) "Daily consistency stats" else "দৈনিক আমলের ধারাবাহিকতা",
                         onClick = onOpenAmalStats,
-                        contentPadding = PaddingValues(12.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tool_amal_stats_card")
+                    )
+                }
+            }
+
+            item(key = "tools_more_toggle") {
+                Surface(
+                    onClick = { showMoreTools = !showMoreTools },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("tools_more_toggle_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Text(
+                            text = if (lang == AppLanguage.ENGLISH) {
+                                "More Tools & Calculators (Qaza • Zakat • Quiz • PDF)"
+                            } else {
+                                "আরও টুলস ও হিসাব (কাযা • যাকাত • কুইজ • PDF)"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (showMoreTools) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = colors.primaryAccent
+                        )
+                    }
+                }
+            }
+
+            item(key = "tools_more_collapsible") {
+                AnimatedVisibility(visible = showMoreTools) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Insights,
-                                contentDescription = null,
-                                tint = colors.doneAccent,
-                                modifier = Modifier.size(20.dp)
+                            ToolGridCard(
+                                icon = Icons.Filled.Calculate,
+                                accent = Color(0xFF0284C7),
+                                title = if (lang == AppLanguage.ENGLISH) "Qaza • Zakat • Miras" else "কাযা, যাকাত ও মীরাস",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total} • Hanafi calc" else "কাযা ${formatDigits(qazaCounts.total, lang)} • হানাফী হিসাব",
+                                onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_calculators_card")
                             )
-                            Text(
-                                text = if (lang == AppLanguage.ENGLISH) "Amal Streak" else "আমল স্ট্রিক",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            ToolGridCard(
+                                icon = Icons.Filled.Quiz,
+                                accent = Color(0xFF059669),
+                                title = if (lang == AppLanguage.ENGLISH) "Daily Mas'ala Quiz" else "দৈনিক মাসআলা কুইজ",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "Best score: $quizBestScore/10" else "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/১০",
+                                onClick = { activeSubView = IslamicToolSubView.QUIZ },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_quiz_card")
                             )
                         }
-                    }
 
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tool_pdf_export_card"),
-                        cornerRadius = 16.dp,
-                        onClick = {
-                            val ok = WazifaPdfExporter.exportAndShareRoutinePdf(
-                                context = context,
-                                profiles = profiles,
-                                chillas = chillaItems,
-                                personalDuas = personalDuas,
-                                language = lang
-                            )
-                            onShowMessage(
-                                if (ok) {
-                                    if (lang == AppLanguage.ENGLISH) "Routine PDF ready to share" else "আপনার ওযীফা রুটিন PDF তৈরি হয়েছে"
-                                } else {
-                                    if (lang == AppLanguage.ENGLISH) "Could not export PDF" else "PDF তৈরি করা যায়নি"
-                                }
-                            )
-                        },
-                        contentPadding = PaddingValues(12.dp)
-                    ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.PictureAsPdf,
-                                contentDescription = null,
-                                tint = Color(0xFFD9383A),
-                                modifier = Modifier.size(20.dp)
+                            ToolGridCard(
+                                icon = Icons.Filled.MenuBook,
+                                accent = colors.secondaryAccent,
+                                title = if (lang == AppLanguage.ENGLISH) "Essential Guides" else "জরুরি দ্বীনি গাইড",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Namaz, Janaza" else "৬ কলেমা • নামায • জানাযা • সফর",
+                                onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_guides_card")
                             )
-                            Text(
-                                text = if (lang == AppLanguage.ENGLISH) "Routine PDF" else "রুটিন PDF",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            ToolGridCard(
+                                icon = Icons.Filled.PictureAsPdf,
+                                accent = Color(0xFFD9383A),
+                                title = if (lang == AppLanguage.ENGLISH) "Routine PDF" else "রুটিন PDF এক্সপোর্ট",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "Share daily wazifa PDF" else "দৈনিক ওযীফা শেয়ার করুন",
+                                onClick = {
+                                    val ok = WazifaPdfExporter.exportAndShareRoutinePdf(
+                                        context = context,
+                                        profiles = profiles,
+                                        chillas = chillaItems,
+                                        personalDuas = personalDuas,
+                                        language = lang
+                                    )
+                                    onShowMessage(
+                                        if (ok) {
+                                            if (lang == AppLanguage.ENGLISH) "Routine PDF ready to share" else "আপনার ওযীফা রুটিন PDF তৈরি হয়েছে"
+                                        } else {
+                                            if (lang == AppLanguage.ENGLISH) "Could not export PDF" else "PDF তৈরি করা যায়নি"
+                                        }
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tool_pdf_export_card")
                             )
                         }
                     }
@@ -599,7 +608,7 @@ private fun UnifiedSavedHubSubView(
     dailyBookmarkIds: Set<String>,
     quranBookmarks: List<QuranBookmark>,
     quranChapters: List<QuranChapter>,
-    ruhaniItems: List<RuhaniIlajItem>,
+    onLoadRuhaniItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem>,
     ruhaniBookmarks: Set<String>,
     ruhaniNotes: Map<String, String>,
     onOpenQuranBookmark: (QuranBookmark) -> Unit,
@@ -622,8 +631,13 @@ private fun UnifiedSavedHubSubView(
             }
         }
     }
-    val savedLibrary = remember(ruhaniItems, ruhaniBookmarks, ruhaniNotes) {
-        ruhaniItems.filter { it.id in ruhaniBookmarks || it.id in ruhaniNotes }
+    val savedLibrary by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        ruhaniBookmarks,
+        ruhaniNotes
+    ) {
+        val ids = (ruhaniBookmarks + ruhaniNotes.keys).distinct()
+        value = if (ids.isEmpty()) emptyList() else onLoadRuhaniItemsByIds(ids)
     }
 
     LazyColumn(

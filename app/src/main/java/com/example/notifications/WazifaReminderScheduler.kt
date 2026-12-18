@@ -14,7 +14,11 @@ import com.example.R
 import com.example.data.local.SettingsStore
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.data.repository.RuhaniIlajRepository
 import com.example.i18n.AppStrings
+import com.example.i18n.Strings
+import com.example.util.HijriDateAmalEngine
+import com.example.util.HijriDateHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -48,11 +52,24 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val appContext = context.applicationContext
-                    val language = runCatching {
-                        SettingsStore(appContext).settingsFlow.first().language
-                    }.getOrDefault(AppLanguage.BANGLA)
+                    val settings = runCatching {
+                        SettingsStore(appContext).settingsFlow.first()
+                    }.getOrDefault(AppSettings())
 
-                    showReminderNotification(appContext, waqtId, language)
+                    if (waqtId == WazifaReminderScheduler.WAQT_HIJRI_TODAY ||
+                        waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW
+                    ) {
+                        if (settings.hijriAmalReminderEnabled) {
+                            showHijriAmalNotification(
+                                context = appContext,
+                                settings = settings,
+                                isTomorrow = waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW
+                            )
+                        }
+                    } else {
+                        showReminderNotification(appContext, waqtId, settings.language)
+                    }
+
                     WazifaReminderScheduler.scheduleWaqtAlarm(
                         context = appContext,
                         waqtId = waqtId,
@@ -66,6 +83,67 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    private suspend fun showHijriAmalNotification(
+        context: Context,
+        settings: AppSettings,
+        isTomorrow: Boolean
+    ) {
+        HijriDateHelper.ensureLoaded(context)
+        val ruhaniRepo = RuhaniIlajRepository(context)
+        runCatching { ruhaniRepo.loadCatalog() }
+        val catalog = ruhaniRepo.catalogFlow.value
+        val lang = settings.language
+        val cal = Calendar.getInstance().apply {
+            if (isTomorrow) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val targetHijri = HijriDateHelper.fromSettings(settings, cal)
+        val (prefixes, keywords) = HijriDateAmalEngine.queryHintsForMonth(targetHijri.month)
+        val candidates = ruhaniRepo.getItemsForHijriMonth(prefixes, keywords, limit = 60)
+        val plan = HijriDateAmalEngine.buildPlanForCalendar(
+            settings = settings,
+            catalog = catalog,
+            language = lang,
+            calendar = cal,
+            isTomorrow = isTomorrow,
+            candidateItems = candidates
+        )
+
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val strings = AppStrings.forLanguage(lang)
+        ensureChannel(notificationManager, strings)
+
+        val notificationId = if (isTomorrow) 2008 else 2007
+        val title = plan.headline
+        val body = plan.notificationBody(lang)
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(plan.summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            notificationManager.notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked by user
+        }
+    }
+
     private fun showReminderNotification(
         context: Context,
         waqtId: String,
@@ -74,17 +152,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val strings = AppStrings.forLanguage(language)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                WazifaReminderScheduler.CHANNEL_ID,
-                strings.reminderNotificationChannelName,
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = strings.reminderNotificationChannelDesc
-            }
-            notificationManager.createNotificationChannel(channel)
-        }
+        ensureChannel(notificationManager, strings)
 
         val (title, body, notificationId) = when (waqtId) {
             "zuhr" -> Triple(strings.reminderZuhrTitle, strings.reminderZuhrNotifBody, 2004)
@@ -121,6 +189,19 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             // Permission revoked by user
         }
     }
+
+    private fun ensureChannel(notificationManager: NotificationManager, strings: Strings) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                WazifaReminderScheduler.CHANNEL_ID,
+                strings.reminderNotificationChannelName,
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = strings.reminderNotificationChannelDesc
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
 }
 
 object WazifaReminderScheduler {
@@ -129,6 +210,8 @@ object WazifaReminderScheduler {
     const val EXTRA_WAQT_ID = "extra_waqt_id"
     const val EXTRA_HOUR = "extra_hour"
     const val EXTRA_MINUTE = "extra_minute"
+    const val WAQT_HIJRI_TODAY = "hijri_today"
+    const val WAQT_HIJRI_TOMORROW = "hijri_tomorrow"
 
     fun syncAllReminders(context: Context, settings: AppSettings) {
         updateSingleReminder(
@@ -172,6 +255,21 @@ object WazifaReminderScheduler {
             enabled = settings.jumaReminderEnabled,
             hour = settings.jumaReminderHour,
             minute = settings.jumaReminderMinute
+        )
+        // Daily Hijri Today (07:30) and Tomorrow Preview (18:45) book-amal reminders
+        updateSingleReminder(
+            context = context,
+            waqtId = WAQT_HIJRI_TODAY,
+            enabled = settings.hijriAmalReminderEnabled,
+            hour = 7,
+            minute = 30
+        )
+        updateSingleReminder(
+            context = context,
+            waqtId = WAQT_HIJRI_TOMORROW,
+            enabled = settings.hijriAmalReminderEnabled,
+            hour = 18,
+            minute = 45
         )
     }
 
@@ -249,6 +347,8 @@ object WazifaReminderScheduler {
             "zuhr" -> 1004
             "asr" -> 1005
             "juma" -> 1006
+            WAQT_HIJRI_TODAY -> 1007
+            WAQT_HIJRI_TOMORROW -> 1008
             else -> 1001
         }
         val intent = Intent(context, WazifaReminderReceiver::class.java).apply {

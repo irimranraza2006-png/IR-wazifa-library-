@@ -47,7 +47,9 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.filled.TouchApp
@@ -70,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -93,6 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
@@ -108,6 +112,7 @@ import com.example.ui.components.AuthenticHafeziPageView
 import com.example.ui.components.ContinuousQuranSurahCanvas
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
+import com.example.util.QuranAudioPlayer
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.copyTextToClipboard
@@ -880,6 +885,15 @@ fun QuranReaderScreen(
                     .padding(horizontal = 18.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val sheetContext = LocalContext.current
+                val sheetAudioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
+                val sheetAudioKey = "${activeVerse.surahNumber}:${activeVerse.ayahNumber}"
+                val isSheetPlaying = sheetAudioState.activeKey == sheetAudioKey && sheetAudioState.isPlaying
+                val isSheetPreparing = sheetAudioState.activeKey == sheetAudioKey && sheetAudioState.isPreparing
+                DisposableEffect(Unit) {
+                    onDispose { QuranAudioPlayer.stop() }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -898,17 +912,51 @@ fun QuranReaderScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = strings.kanzulImanBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                QuranAudioPlayer.togglePlayAyah(
+                                    context = sheetContext,
+                                    surahId = activeVerse.surahNumber,
+                                    ayahNumber = activeVerse.ayahNumber,
+                                    qariId = settings.selectedQariId,
+                                    useStandardHafsNumbering = true
+                                )
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("sheet_play_ayah_btn")
+                        ) {
+                            if (isSheetPreparing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = colors.primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isSheetPlaying) Icons.Filled.StopCircle else Icons.Filled.PlayArrow,
+                                    contentDescription = "Listen Ayah",
+                                    tint = if (isSheetPlaying) colors.doneAccent else colors.primaryAccent,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                        ) {
+                            Text(
+                                text = strings.kanzulImanBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1230,6 +1278,7 @@ fun QuranReaderScreen(
         QuranTafsirModalSheet(
             request = tafsirReq,
             chapter = chapterMap[tafsirReq.surahNumber],
+            useStandardHafsNumbering = true,
             canPrevAyah = canPrev,
             canNextAyah = canNext,
             onPrevAyah = { navigateRelativeAyah(-1) },

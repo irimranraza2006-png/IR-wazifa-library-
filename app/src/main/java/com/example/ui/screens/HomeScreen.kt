@@ -70,6 +70,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,13 +94,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.AppLanguage
+import com.example.data.model.AppSettings
 import com.example.data.model.IslamicContentBank
 import com.example.data.model.MoodDuaGroup
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranLastRead
+import com.example.data.model.RuhaniIlajCatalog
 import com.example.i18n.detectCurrentWaqt
 import com.example.i18n.formatDigits
 import com.example.i18n.isFriday
@@ -115,6 +119,12 @@ import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import com.example.data.model.RuhaniIlajItem
+import com.example.util.HijriDateAmalEngine
+import com.example.util.HijriDateAmalPlan
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerTimeCalculator
 import kotlinx.coroutines.delay
@@ -132,7 +142,16 @@ fun HomeScreen(
     onOpenStats: () -> Unit = {},
     onOpenSurahKahf: () -> Unit = {},
     onToggleJummahChecklistItem: (String) -> Unit = {},
+    onToggleAmalCompleted: (AmalItem) -> Unit = {},
     onResumeQuran: (QuranLastRead) -> Unit = {},
+    onOpenRuhaniSearch: (String) -> Unit = {},
+    onAddRuhaniItemToWaqt: (RuhaniIlajItem, String) -> Unit = { _, _ -> },
+    onSaveSocialHandle: (String) -> Unit = {},
+    onMarkHijriPopupShown: (String) -> Unit = {},
+    onLoadHijriPlans: suspend (AppSettings, RuhaniIlajCatalog) -> Pair<HijriDateAmalPlan, HijriDateAmalPlan> = { s, c ->
+        HijriDateAmalEngine.forTodayAndTomorrow(settings = s, catalog = c, candidateItems = emptyList())
+    },
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -143,6 +162,9 @@ fun HomeScreen(
     var selectedMoodDua by remember { mutableStateOf<MoodDuaGroup?>(null) }
     var moodSharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var quickAiPrompt by remember { mutableStateOf("") }
+    var showHijriTomorrowTab by remember { mutableStateOf(false) }
+    var showHijriPopupDialog by remember { mutableStateOf(false) }
+    var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
 
     var nowCalendar by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
@@ -187,6 +209,51 @@ fun HomeScreen(
     val specialDayNote = remember(hijriDate, language) {
         HijriDateHelper.specialIslamicDayNote(hijriDate, language)
     }
+    val fallbackHijriPlans = remember(
+        nowCalendar,
+        uiState.settings,
+        uiState.hijriSyncRevision,
+        language
+    ) {
+        HijriDateAmalEngine.forTodayAndTomorrow(
+            settings = uiState.settings,
+            catalog = uiState.ruhaniCatalog,
+            language = language,
+            nowCalendar = nowCalendar,
+            candidateItems = emptyList()
+        )
+    }
+    val loadedHijriPlans by produceState<Pair<HijriDateAmalPlan, HijriDateAmalPlan>?>(
+        initialValue = null,
+        uiState.settings,
+        uiState.hijriSyncRevision,
+        uiState.ruhaniCatalog.totalItemCount,
+        language
+    ) {
+        if (uiState.ruhaniCatalog.totalItemCount > 0) {
+            value = onLoadHijriPlans(uiState.settings, uiState.ruhaniCatalog)
+        }
+    }
+    val (todayHijriPlan, tomorrowHijriPlan) = loadedHijriPlans ?: fallbackHijriPlans
+
+    LaunchedEffect(
+        todayHijriPlan.stamp,
+        uiState.settings.lastShownHijriPopupStamp,
+        uiState.settings.hijriAmalReminderEnabled,
+        uiState.ruhaniCatalog.totalItemCount,
+        todayHijriPlan.recommendedItems.size,
+        uiState.isLoading
+    ) {
+        if (!uiState.isLoading &&
+            uiState.settings.hijriAmalReminderEnabled &&
+            uiState.ruhaniCatalog.totalItemCount > 0 &&
+            todayHijriPlan.recommendedItems.isNotEmpty() &&
+            !hijriPopupDismissedLocally &&
+            uiState.settings.lastShownHijriPopupStamp != todayHijriPlan.stamp
+        ) {
+            showHijriPopupDialog = true
+        }
+    }
 
     val selectedCity = remember(uiState.settings.prayerCityId) {
         PrayerTimeCalculator.cityById(uiState.settings.prayerCityId)
@@ -222,6 +289,18 @@ fun HomeScreen(
         uiState.settings.gpsLocationLabel
     } else {
         selectedCity.displayName(language)
+    }
+    val focusProfile = remember(uiState.profiles, currentWaqt, fridayNow) {
+        val targetId = if (fridayNow && currentWaqt == "zuhr") "juma" else currentWaqt
+        uiState.profiles.firstOrNull { it.id == targetId }
+            ?: uiState.profiles.firstOrNull { it.id == currentWaqt }
+    }
+    val seasonalMonthGuide = remember(hijriDate.month) {
+        if (hijriDate.month in setOf(1, 7, 8, 9, 10, 12)) {
+            HijriDateAmalEngine.guideForMonth(hijriDate.month)
+        } else {
+            null
+        }
     }
 
     Box(
@@ -772,6 +851,384 @@ fun HomeScreen(
                 }
             }
 
+            // Current Waqt Focus Card ("এই মুহূর্তের আমল") with 1-tap toggle for next remaining amals
+            if (focusProfile != null) {
+                item(key = "home_current_waqt_focus_card") {
+                    val remainingAmals = remember(focusProfile, uiState.progressMap) {
+                        focusProfile.trackableAmals
+                            .filter { uiState.progressMap[it.id]?.completed != true }
+                            .take(3)
+                    }
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_current_waqt_focus_card"),
+                        cornerRadius = 22.dp,
+                        strongSurface = true,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.40f),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "এই মুহূর্তের আমল • $activeWaqtText"
+                                            AppLanguage.URDU -> "اس وقت کے اعمال • $activeWaqtText"
+                                            AppLanguage.ENGLISH -> "Right Now • $activeWaqtText"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = focusProfile.title.get(language),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    onClick = { onOpenProfile(focusProfile.id) },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.40f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_waqt_focus_open_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "সব দেখুন"
+                                                AppLanguage.URDU -> "سب دیکھیں"
+                                                AppLanguage.ENGLISH -> "View All"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (remainingAmals.isEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = colors.doneAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "আলহামদুলিল্লাহ! এই ওয়াক্তের সব আমল সম্পন্ন হয়েছে"
+                                                AppLanguage.URDU -> "الحمدللہ! اس وقت کے تمام اعمال مکمل ہو گئے"
+                                                AppLanguage.ENGLISH -> "Alhamdulillah! All amals for this waqt are done"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.doneAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    remainingAmals.forEach { amal ->
+                                        Surface(
+                                            onClick = { onToggleAmalCompleted(amal) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = colors.glassSurface,
+                                            border = BorderStroke(1.dp, colors.glassBorder),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("home_waqt_focus_toggle_${amal.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.RadioButtonUnchecked,
+                                                    contentDescription = "Mark complete",
+                                                    tint = colors.primaryAccent,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Text(
+                                                    text = amal.title.get(language),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.titleText,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (amal.countTarget > 1) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.10f)
+                                                    ) {
+                                                        Text(
+                                                            text = "${formatDigits(amal.countTarget, language)}×",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = colors.primaryAccent,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Seasonal Smart Banner for blessed Hijri months (Muharram, Rajab, Shaban, Ramadan, Shawwal, Zilhajj)
+            if (seasonalMonthGuide != null) {
+                item(key = "home_seasonal_month_banner") {
+                    val monthGuide = seasonalMonthGuide
+                    val monthTitle = when (language) {
+                        AppLanguage.BANGLA -> monthGuide.titleBn
+                        AppLanguage.URDU -> monthGuide.titleUr
+                        AppLanguage.ENGLISH -> monthGuide.titleEn
+                    }
+                    val monthNote = when (language) {
+                        AppLanguage.BANGLA -> monthGuide.noteBn
+                        AppLanguage.URDU -> monthGuide.noteUr
+                        AppLanguage.ENGLISH -> monthGuide.noteEn
+                    }
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_seasonal_month_banner"),
+                        cornerRadius = 22.dp,
+                        strongSurface = true,
+                        borderColor = colors.secondaryAccent.copy(alpha = 0.48f),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = colors.secondaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "মাসিক বিশেষ আমল • $monthTitle"
+                                            AppLanguage.URDU -> "ماہانہ خصوصی اعمال • $monthTitle"
+                                            AppLanguage.ENGLISH -> "Seasonal Worship • $monthTitle"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = monthNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (hijriDate.month == 9) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "সেহরি শেষ ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)} • তারাবীহ, কদর ও যাকাত"
+                                            AppLanguage.URDU -> "سحری ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)} • Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)} • Tarawih & Zakat"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    onClick = { onOpenRuhaniSearch(monthGuide.titleBn) },
+                                    shape = CircleShape,
+                                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                                    border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_seasonal_books_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                            contentDescription = null,
+                                            tint = colors.secondaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "এই মাসের কিতাব"
+                                                AppLanguage.URDU -> "اس ماہ کی کتب"
+                                                AppLanguage.ENGLISH -> "Monthly Books"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.secondaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        val prompt = when (language) {
+                                            AppLanguage.BANGLA -> "${monthGuide.titleBn} মাসের পূর্ণাঙ্গ তারিখভিত্তিক আমল, দোয়া ও দৈনিক রুটিন সাজিয়ে দিন"
+                                            AppLanguage.URDU -> "${monthGuide.titleUr} کے ماہانہ اعمال اور یومیہ معمول بتائیں"
+                                            AppLanguage.ENGLISH -> "Give me a complete date-by-date amal guide and daily routine for ${monthGuide.titleEn}"
+                                        }
+                                        onOpenRuhaniAiChat(prompt)
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_seasonal_ai_routine_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "AI মাসের রুটিন"
+                                                AppLanguage.URDU -> "AI ماہانہ معمول"
+                                                AppLanguage.ENGLISH -> "AI Month Routine"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Today & Tomorrow Hijri Date Book Amals Card (auto-matched from bundled Drive books)
+            if (todayHijriPlan.recommendedItems.isNotEmpty()) {
+                item(key = "home_hijri_book_amals_card") {
+                    val activePlan = if (showHijriTomorrowTab) tomorrowHijriPlan else todayHijriPlan
+                    HijriDateBookAmalsCard(
+                        plan = activePlan,
+                        showTomorrow = showHijriTomorrowTab,
+                        language = language,
+                        onSelectDay = { showHijriTomorrowTab = it },
+                        onOpenPopup = { showHijriPopupDialog = true },
+                        onAddToWaqt = { item ->
+                            onAddRuhaniItemToWaqt(item, activePlan.suggestedWaqtId)
+                        },
+                        onOpenShareCard = { plan ->
+                            val firstItem = plan.recommendedItems.firstOrNull()
+                            moodSharePayload = ShareCardPayload(
+                                title = plan.headline,
+                                arabic = firstItem?.arabic.orEmpty(),
+                                body = buildString {
+                                    append(plan.summary)
+                                    val bullets = plan.recommendedItems.take(3).mapIndexed { i, item ->
+                                        "${formatDigits(i + 1, language)}. ${item.title}"
+                                    }
+                                    if (bullets.isNotEmpty()) {
+                                        append("\n\n").append(bullets.joinToString("\n"))
+                                    }
+                                },
+                                source = plan.sourceBooksLabel.ifBlank { firstItem?.source ?: "IR Wazifa Library" }
+                            )
+                        },
+                        onOpenInBooks = {
+                            onOpenRuhaniSearch(activePlan.hijriDate.monthName(AppLanguage.BANGLA))
+                        }
+                    )
+                }
+            }
+
             // WORSHIP-FIRST PRIMARY SECTION: Fajr -> Isha -> Anytime Daily Amals
             item(key = "section_label") {
                 Row(
@@ -1220,12 +1677,460 @@ fun HomeScreen(
         )
     }
 
+    if (showHijriPopupDialog) {
+        val popupPlan = if (showHijriTomorrowTab) tomorrowHijriPlan else todayHijriPlan
+        val dismissPopup = {
+            hijriPopupDismissedLocally = true
+            showHijriPopupDialog = false
+            onMarkHijriPopupShown(todayHijriPlan.stamp)
+        }
+        HijriDateAmalPopupDialog(
+            plan = popupPlan,
+            showTomorrow = showHijriTomorrowTab,
+            language = language,
+            onSelectDay = { showHijriTomorrowTab = it },
+            onAddToWaqt = { item ->
+                onAddRuhaniItemToWaqt(item, popupPlan.suggestedWaqtId)
+            },
+            onSharePlan = { plan ->
+                val firstItem = plan.recommendedItems.firstOrNull()
+                moodSharePayload = ShareCardPayload(
+                    title = plan.headline,
+                    arabic = firstItem?.arabic.orEmpty(),
+                    body = buildString {
+                        append(plan.summary)
+                        val bullets = plan.recommendedItems.take(3).mapIndexed { i, item ->
+                            "${formatDigits(i + 1, language)}. ${item.title}"
+                        }
+                        if (bullets.isNotEmpty()) append("\n\n").append(bullets.joinToString("\n"))
+                    },
+                    source = plan.sourceBooksLabel.ifBlank { firstItem?.source ?: "IR Wazifa Library" }
+                )
+                dismissPopup()
+            },
+            onOpenInBooks = {
+                dismissPopup()
+                onOpenRuhaniSearch(popupPlan.hijriDate.monthName(AppLanguage.BANGLA))
+            },
+            onDismiss = dismissPopup
+        )
+    }
+
     moodSharePayload?.let { payload ->
         IslamicShareCardDialog(
             payload = payload,
-            onDismiss = { moodSharePayload = null }
+            onDismiss = { moodSharePayload = null },
+            onShowMessage = onShowMessage,
+            onSaveSocialHandle = onSaveSocialHandle
         )
     }
+}
+
+@Composable
+private fun HijriDateBookAmalsCard(
+    plan: HijriDateAmalPlan,
+    showTomorrow: Boolean,
+    language: AppLanguage,
+    onSelectDay: (Boolean) -> Unit,
+    onOpenPopup: () -> Unit,
+    onAddToWaqt: (RuhaniIlajItem) -> Unit,
+    onOpenShareCard: (HijriDateAmalPlan) -> Unit,
+    onOpenInBooks: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_hijri_book_amals_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        tint = colors.secondaryAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Column {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "চাঁদের তারিখের আমল (${plan.formattedDate})"
+                                AppLanguage.URDU -> "چاند کی تاریخ کے اعمال (${plan.formattedDate})"
+                                AppLanguage.ENGLISH -> "Lunar Date Amals (${plan.formattedDate})"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (plan.sourceBooksLabel.isNotBlank()) {
+                            Text(
+                                text = plan.sourceBooksLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = { onOpenShareCard(plan) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("hijri_card_share_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "Share Hijri Amal Card",
+                        tint = colors.primaryAccent
+                    )
+                }
+            }
+
+            // Today / Tomorrow Selector Pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = { onSelectDay(false) },
+                    shape = CircleShape,
+                    color = if (!showTomorrow) colors.primaryAccent else colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, if (!showTomorrow) colors.primaryAccent else colors.glassBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "আজকের আমল"
+                                AppLanguage.URDU -> "آج کے اعمال"
+                                AppLanguage.ENGLISH -> "Today"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (!showTomorrow) Color.White else colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { onSelectDay(true) },
+                    shape = CircleShape,
+                    color = if (showTomorrow) colors.secondaryAccent else colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, if (showTomorrow) colors.secondaryAccent else colors.glassBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "আগামীকালের প্রস্তুতি"
+                                AppLanguage.URDU -> "کل کے اعمال"
+                                AppLanguage.ENGLISH -> "Tomorrow"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showTomorrow) Color.White else colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = plan.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.bodyText
+            )
+
+            // Top 2 matched book amals with 1-tap Add to Waqt
+            plan.recommendedItems.take(2).forEach { item ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(0.9.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.source.ifBlank { plan.sourceBooksLabel },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { onAddToWaqt(item) },
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AddCircleOutline,
+                                    contentDescription = "Add to Waqt",
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${waqtDisplayName(plan.suggestedWaqtId, language)}+",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onOpenInBooks,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = when (language) {
+                            AppLanguage.BANGLA -> "বইয়ে আরও আমল দেখুন →"
+                            AppLanguage.URDU -> "کتابوں میں مزید اعمال دیکھیں →"
+                            AppLanguage.ENGLISH -> "Explore in Books →"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                TextButton(
+                    onClick = onOpenPopup,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = when (language) {
+                            AppLanguage.BANGLA -> "পূর্ণ তালিকা"
+                            AppLanguage.URDU -> "مکمل فہرست"
+                            AppLanguage.ENGLISH -> "Full View"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HijriDateAmalPopupDialog(
+    plan: HijriDateAmalPlan,
+    showTomorrow: Boolean,
+    language: AppLanguage,
+    onSelectDay: (Boolean) -> Unit,
+    onAddToWaqt: (RuhaniIlajItem) -> Unit,
+    onSharePlan: (HijriDateAmalPlan) -> Unit,
+    onOpenInBooks: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val fonts = LocalAppFonts.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.glassSurfaceStrong,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = colors.secondaryAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = plan.headline,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = colors.mutedText)
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { onSelectDay(false) },
+                        shape = CircleShape,
+                        color = if (!showTomorrow) colors.primaryAccent else colors.glassSurface,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.ENGLISH) "Today" else "আজ",
+                            color = if (!showTomorrow) Color.White else colors.titleText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { onSelectDay(true) },
+                        shape = CircleShape,
+                        color = if (showTomorrow) colors.secondaryAccent else colors.glassSurface,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.ENGLISH) "Tomorrow" else "আগামীকাল",
+                            color = if (showTomorrow) Color.White else colors.titleText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = plan.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.bodyText
+                )
+
+                plan.recommendedItems.take(3).forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(0.9.dp, colors.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (item.arabic.isNotBlank()) {
+                                Text(
+                                    text = item.arabic.take(120),
+                                    fontFamily = fonts.arabic,
+                                    fontSize = 17.sp,
+                                    color = colors.primaryAccent,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = item.source.ifBlank { plan.sourceBooksLabel },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onAddToWaqt(item) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        text = "+ ${waqtDisplayName(plan.suggestedWaqtId, language)}",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(
+                    onClick = { onSharePlan(plan) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (language == AppLanguage.ENGLISH) "Share Card" else "কার্ড শেয়ার")
+                }
+                TextButton(
+                    onClick = onOpenInBooks,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = if (language == AppLanguage.ENGLISH) "Read Books" else "বইয়ে দেখুন",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Composable

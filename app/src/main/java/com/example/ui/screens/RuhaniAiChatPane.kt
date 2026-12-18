@@ -22,6 +22,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -48,37 +51,55 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,13 +116,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AiUserMemoryItem
 import com.example.data.model.AppLanguage
 import com.example.data.model.QuranReference
+import kotlinx.coroutines.delay
 import com.example.data.model.QuranReferenceExtractor
 import com.example.data.model.RuhaniAiChatUiState
 import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
+import com.example.data.model.RuhaniChatSessionSummary
 import com.example.data.model.RuhaniChatSourceMode
 import com.example.data.model.RuhaniIlajItem
 import com.example.i18n.formatDigits
@@ -112,31 +136,35 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.util.ArabicAudioPlayer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private fun starterPromptsFor(lang: AppLanguage): List<String> = when (lang) {
     AppLanguage.URDU -> listOf(
+        "آج کی ہجری تاریخ کے مطابق خاص اعمال کون سے ہیں؟",
+        "فجر سے عشاء تک میرا روزانہ کا روحانی معمول ترتیب دیں",
+        "محرم الحرام کی ۱ سے ۱۰ تاریخ کے اعمال ترتیب سے بتائیں",
         "مجھے شدید سر درد ہے، کوئی مستند روحانی عمل بتائیں",
         "وضو اور نماز کا مسنون حنفی طریقہ بتائیں",
-        "جنازے کی نماز کا طریقہ اور بالغ میت کی دعا کیا ہے؟",
-        "رات کو نیند نہیں آتی اور برے خواب آتے ہیں",
-        "رزق میں برکت اور قرض سے نجات کا وظیفہ کیا ہے؟",
-        "جمعہ اور عید کی نماز کے اہم مسائل و سنتیں"
+        "رزق میں برکت اور قرض سے نجات کا وظیفہ کیا ہے؟"
     )
     AppLanguage.ENGLISH -> listOf(
+        "What special amals are recommended for today's Hijri date?",
+        "Create a daily Fazr-to-Isha spiritual routine for my schedule",
+        "Organize the recommended amals for 1st–10th Muharram",
         "I have a severe headache, what Ruhani amal can I recite?",
         "Explain the complete Hanafi method of Wudu and Namaz",
-        "How do I pray Namaz-e-Janaza and what dua is recited?",
-        "I struggle to sleep at night and get bad dreams",
-        "What wazifa helps with rizq barakah and paying off debt?",
-        "How to make up missed prayers (Qaza-e-Umri) and Musafir Qasr?"
+        "What wazifa helps with rizq barakah and paying off debt?"
     )
     AppLanguage.BANGLA -> listOf(
-        "হানাফী মতে অযু ও নামাযের সঠিক নিয়ম কী?",
+        "আজকের চাঁদের তারিখ ও চলতি মাসের বিশেষ আমলগুলো কী কী?",
+        "আমার জন্য ফজর থেকে এশা পর্যন্ত দৈনিক আমলের একটি রুটিন সাজিয়ে দিন",
+        "মুহাররম মাসের ১ থেকে ১০ তারিখের আমল তারিখ অনুযায়ী সাজিয়ে দিন",
         "আমার প্রচণ্ড মাথা ব্যথা করছে, কোনো রূহানী আমল আছে?",
-        "জানাযার নামাযের নিয়ম ও প্রাপ্তবয়স্কের দোয়া বলুন",
-        "কাযায়ে ওমরী বা ছুটে যাওয়া নামাযের কাযা কীভাবে পড়ব?",
-        "ঋণ মুক্তি ও রিজিকে বরকতের ওযীফা বলুন",
-        "মুসাফিরের নামায (কসর) ও জুমার দিনের বিশেষ আমল"
+        "ঋণ মুক্তি ও রিজিকে বরকতের ওযীফা ও দোয়া বলুন",
+        "হানাফী মতে অযু ও নামাযের সঠিক নিয়ম ও মাসআলা কী?"
     )
 }
 
@@ -158,6 +186,37 @@ private fun responseStyleLabel(style: RuhaniAiResponseStyle, lang: AppLanguage):
     }
 }
 
+private fun waqtQuickLabel(waqtId: String, lang: AppLanguage): String = when (lang) {
+    AppLanguage.URDU -> when (waqtId) {
+        "fajr" -> "فجر میں شامل"
+        "zuhr" -> "ظہر میں شامل"
+        "asr" -> "عصر میں شامل"
+        "maghrib" -> "مغرب میں شامل"
+        "isha" -> "عشاء میں شامل"
+        "juma" -> "جمعہ میں شامل"
+        else -> "ہر وقت میں شامل"
+    }
+    AppLanguage.ENGLISH -> when (waqtId) {
+        "fajr" -> "Add to Fajr"
+        "zuhr" -> "Add to Zuhr"
+        "asr" -> "Add to Asr"
+        "maghrib" -> "Add to Maghrib"
+        "isha" -> "Add to Isha"
+        "juma" -> "Add to Jumu'ah"
+        else -> "Add Anytime"
+    }
+    AppLanguage.BANGLA -> when (waqtId) {
+        "fajr" -> "ফজরে যুক্ত"
+        "zuhr" -> "যোহরে যুক্ত"
+        "asr" -> "আসরে যুক্ত"
+        "maghrib" -> "মাগরিবে যুক্ত"
+        "isha" -> "এশায় যুক্ত"
+        "juma" -> "জুমুআয় যুক্ত"
+        else -> "সর্বক্ষণ যুক্ত"
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RuhaniAiChatPane(
     chatState: RuhaniAiChatUiState,
@@ -169,8 +228,18 @@ fun RuhaniAiChatPane(
     onStopGenerating: () -> Unit,
     onRetryLast: () -> Unit,
     onSelectResponseStyle: (RuhaniAiResponseStyle) -> Unit = {},
+    onStartNewChat: () -> Unit = {},
+    onSwitchSession: (String) -> Unit = {},
+    onRenameSession: (String, String) -> Unit = { _, _ -> },
+    onDeleteSession: (String) -> Unit = {},
+    onAddMemory: (String) -> Unit = {},
+    onDeleteMemory: (String) -> Unit = {},
+    onClearMemories: () -> Unit = {},
+    onQuickAddToSpecificWaqt: (RuhaniIlajItem, String) -> Unit = { _, _ -> },
+    onApplyBatchRoutine: (List<RuhaniIlajItem>, Map<String, List<String>>) -> Unit = { _, _ -> },
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
+    onOpenBookItem: (RuhaniIlajItem) -> Unit = {},
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
     bottomNavClearance: Dp = 0.dp,
@@ -183,7 +252,18 @@ fun RuhaniAiChatPane(
     val context = LocalContext.current
 
     var draftInput by rememberSaveable { mutableStateOf("") }
+    var autoSpeakReplies by rememberSaveable { mutableStateOf(false) }
+    var liveConversationMode by rememberSaveable { mutableStateOf(false) }
+    var lastAutoSpokenMsgId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previousPlayingAudioId by remember { mutableStateOf<String?>(null) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showMemorySheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
+
+    DisposableEffect(Unit) {
+        onDispose { ArabicAudioPlayer.stop() }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -247,16 +327,81 @@ fun RuhaniAiChatPane(
         }
     }
 
+    val latestCompletedAssistant = chatState.messages.lastOrNull {
+        it.role == RuhaniChatRole.ASSISTANT && !it.isStreaming && it.text.isNotBlank()
+    }
+    LaunchedEffect(latestCompletedAssistant?.id, chatState.isGenerating, autoSpeakReplies) {
+        val target = latestCompletedAssistant
+        if (autoSpeakReplies &&
+            !chatState.isGenerating &&
+            target != null &&
+            target.id != lastAutoSpokenMsgId
+        ) {
+            lastAutoSpokenMsgId = target.id
+            ArabicAudioPlayer.toggleSpeakMultilingual(
+                context = context,
+                id = "chat_${target.id}",
+                rawText = target.text,
+                appLanguage = lang,
+                onError = onShowMessage
+            )
+        }
+    }
+
+    LaunchedEffect(playingAudioId, liveConversationMode, chatState.isGenerating) {
+        val expectedId = lastAutoSpokenMsgId?.let { "chat_$it" }
+        val finishedAutoReply = liveConversationMode &&
+            !chatState.isGenerating &&
+            expectedId != null &&
+            previousPlayingAudioId == expectedId &&
+            playingAudioId == null
+        previousPlayingAudioId = playingAudioId
+        if (finishedAutoReply) {
+            delay(380L)
+            if (liveConversationMode && !chatState.isGenerating) {
+                launchVoiceQuestion()
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .testTag("ruhani_ai_chat_pane")
     ) {
-        // Response Style Selector Strip
-        ResponseStyleBar(
+        // AI Workspace Controls: Style Chips + Voice Mode + Live Conversation Mode + New Chat / History / Memory
+        AiWorkspaceControlBar(
             selectedStyle = chatState.responseStyle,
+            sessionsCount = chatState.sessions.count { it.messageCount > 0 },
+            memoriesCount = chatState.userMemories.size,
+            hasActiveMessages = chatState.messages.isNotEmpty(),
+            autoSpeakReplies = autoSpeakReplies,
+            liveConversationMode = liveConversationMode,
             lang = lang,
-            onSelectStyle = onSelectResponseStyle
+            onToggleAutoSpeak = {
+                val next = !autoSpeakReplies
+                autoSpeakReplies = next
+                if (!next) {
+                    liveConversationMode = false
+                    ArabicAudioPlayer.stop()
+                }
+            },
+            onToggleLiveConversation = {
+                val next = !liveConversationMode
+                liveConversationMode = next
+                if (next) {
+                    autoSpeakReplies = true
+                    if (!chatState.isGenerating && playingAudioId == null) {
+                        launchVoiceQuestion()
+                    }
+                } else {
+                    ArabicAudioPlayer.stop()
+                }
+            },
+            onSelectStyle = onSelectResponseStyle,
+            onNewChat = onStartNewChat,
+            onOpenHistory = { showHistorySheet = true },
+            onOpenMemory = { showMemorySheet = true }
         )
 
         // Message Thread or Empty Welcome State
@@ -278,9 +423,7 @@ fun RuhaniAiChatPane(
                     )
                 }
             } else {
-                val lastCompletedAssistantId = chatState.messages.lastOrNull {
-                    it.role == RuhaniChatRole.ASSISTANT && !it.isStreaming && it.text.isNotBlank()
-                }?.id
+                val lastCompletedAssistantId = latestCompletedAssistant?.id
 
                 items(chatState.messages, key = { it.id }) { msg ->
                     if (msg.role == RuhaniChatRole.USER) {
@@ -289,20 +432,36 @@ fun RuhaniAiChatPane(
                         val recommendedItems = remember(msg.recommendedItemIds, itemById) {
                             msg.recommendedItemIds.mapNotNull { itemById[it] }
                         }
+                        val audioKey = "chat_${msg.id}"
                         AssistantChatBubble(
                             message = msg,
                             recommendedItems = recommendedItems,
                             assignedCountByItemId = assignedCountByItemId,
+                            isPlayingAudio = playingAudioId == audioKey,
                             showQuickFollowUps = !chatState.isGenerating && msg.id == lastCompletedAssistantId,
                             onSendFollowUp = onSendMessage,
+                            onToggleSpeak = {
+                                ArabicAudioPlayer.toggleSpeakMultilingual(
+                                    context = context,
+                                    id = audioKey,
+                                    rawText = msg.text,
+                                    appLanguage = lang,
+                                    onError = onShowMessage
+                                )
+                            },
                             onCopyText = { copied ->
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, copied))
                                 onShowMessage(strings.copiedToClipboardMsg)
                             },
                             onRetry = onRetryLast,
+                            onQuickAddToSpecificWaqt = onQuickAddToSpecificWaqt,
+                            onApplyBatchRoutine = {
+                                onApplyBatchRoutine(recommendedItems, msg.recommendedWaqts)
+                            },
                             onAddToWaqt = onAddToWaqt,
                             onOpenCounter = onOpenCounter,
+                            onOpenBookItem = onOpenBookItem,
                             onOpenQuranReference = onOpenQuranReference
                         )
                     }
@@ -471,49 +630,695 @@ fun RuhaniAiChatPane(
             }
         }
     }
+
+    if (showHistorySheet) {
+        AiChatHistorySheet(
+            sessions = chatState.sessions,
+            activeSessionId = chatState.activeSessionId,
+            lang = lang,
+            onNewChat = {
+                onStartNewChat()
+                showHistorySheet = false
+            },
+            onSelectSession = { sid ->
+                onSwitchSession(sid)
+                showHistorySheet = false
+            },
+            onRenameSession = onRenameSession,
+            onDeleteSession = onDeleteSession,
+            onDismiss = { showHistorySheet = false }
+        )
+    }
+
+    if (showMemorySheet) {
+        AiUserMemorySheet(
+            memories = chatState.userMemories,
+            lang = lang,
+            onAddMemory = onAddMemory,
+            onDeleteMemory = onDeleteMemory,
+            onClearAll = onClearMemories,
+            onDismiss = { showMemorySheet = false }
+        )
+    }
 }
 
 @Composable
-private fun ResponseStyleBar(
+private fun AiWorkspaceControlBar(
     selectedStyle: RuhaniAiResponseStyle,
+    sessionsCount: Int,
+    memoriesCount: Int,
+    hasActiveMessages: Boolean,
+    autoSpeakReplies: Boolean,
+    liveConversationMode: Boolean,
     lang: AppLanguage,
-    onSelectStyle: (RuhaniAiResponseStyle) -> Unit
+    onToggleAutoSpeak: () -> Unit,
+    onToggleLiveConversation: () -> Unit,
+    onSelectStyle: (RuhaniAiResponseStyle) -> Unit,
+    onNewChat: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenMemory: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        RuhaniAiResponseStyle.entries.forEach { style ->
-            val selected = style == selectedStyle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Surface(
-                onClick = { onSelectStyle(style) },
+                onClick = onToggleLiveConversation,
                 shape = CircleShape,
-                color = if (selected) {
-                    colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.14f)
+                color = if (liveConversationMode) {
+                    colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
                 } else {
                     colors.glassSurface
                 },
                 border = BorderStroke(
                     1.dp,
-                    if (selected) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                    if (liveConversationMode) colors.secondaryAccent.copy(alpha = 0.70f) else colors.glassBorder
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("ai_style_${style.name.lowercase()}")
+                    .testTag("ai_live_voice_mode_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        tint = if (liveConversationMode) colors.secondaryAccent else colors.mutedText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> if (liveConversationMode) "কথোপকথন: চালু" else "কথোপকথন মোড"
+                            AppLanguage.URDU -> if (liveConversationMode) "لائیو گفتگو: آن" else "گفتگو موڈ"
+                            AppLanguage.ENGLISH -> if (liveConversationMode) "Talk Mode: ON" else "Talk Mode"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (liveConversationMode) colors.secondaryAccent else colors.titleText,
+                        fontWeight = if (liveConversationMode) FontWeight.Bold else FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onToggleAutoSpeak,
+                shape = CircleShape,
+                color = if (autoSpeakReplies) {
+                    colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                } else {
+                    colors.glassSurface
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (autoSpeakReplies) colors.primaryAccent.copy(alpha = 0.65f) else colors.glassBorder
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("ai_voice_mode_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RecordVoiceOver,
+                        contentDescription = null,
+                        tint = if (autoSpeakReplies) colors.primaryAccent else colors.mutedText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> if (autoSpeakReplies) "ভয়েস উত্তর: চালু" else "ভয়েস উত্তর"
+                            AppLanguage.URDU -> if (autoSpeakReplies) "وائس جواب: آن" else "وائس جواب"
+                            AppLanguage.ENGLISH -> if (autoSpeakReplies) "Voice Reply: ON" else "Voice Reply"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (autoSpeakReplies) colors.primaryAccent else colors.titleText,
+                        fontWeight = if (autoSpeakReplies) FontWeight.Bold else FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (hasActiveMessages) {
+                Surface(
+                    onClick = onNewChat,
+                    shape = CircleShape,
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("ai_new_session_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddComment,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "নতুন চ্যাট"
+                                AppLanguage.URDU -> "نئی چیٹ"
+                                AppLanguage.ENGLISH -> "New Chat"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = onOpenHistory,
+                shape = CircleShape,
+                color = colors.glassSurface,
+                border = BorderStroke(1.dp, colors.glassBorder),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("ai_history_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.History,
+                        contentDescription = null,
+                        tint = colors.secondaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "ইতিহাস (${formatDigits(sessionsCount, lang)})"
+                            AppLanguage.URDU -> "ہسٹری (${formatDigits(sessionsCount, lang)})"
+                            AppLanguage.ENGLISH -> "History ($sessionsCount)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenMemory,
+                shape = CircleShape,
+                color = if (memoriesCount > 0) {
+                    colors.doneAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f)
+                } else {
+                    colors.glassSurface
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (memoriesCount > 0) colors.doneAccent.copy(alpha = 0.40f) else colors.glassBorder
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("ai_memory_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Psychology,
+                        contentDescription = null,
+                        tint = if (memoriesCount > 0) colors.doneAccent else colors.primaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "মেমোরি (${formatDigits(memoriesCount, lang)})"
+                            AppLanguage.URDU -> "میموری (${formatDigits(memoriesCount, lang)})"
+                            AppLanguage.ENGLISH -> "Memory ($memoriesCount)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (memoriesCount > 0) colors.doneAccent else colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            RuhaniAiResponseStyle.entries.forEach { style ->
+                val selected = style == selectedStyle
+                Surface(
+                    onClick = { onSelectStyle(style) },
+                    shape = CircleShape,
+                    color = if (selected) {
+                        colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.14f)
+                    } else {
+                        colors.glassSurface
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("ai_style_${style.name.lowercase()}")
+                ) {
+                    Text(
+                        text = responseStyleLabel(style, lang),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) colors.primaryAccent else colors.mutedText,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AiChatHistorySheet(
+    sessions: List<RuhaniChatSessionSummary>,
+    activeSessionId: String,
+    lang: AppLanguage,
+    onNewChat: () -> Unit,
+    onSelectSession: (String) -> Unit,
+    onRenameSession: (String, String) -> Unit,
+    onDeleteSession: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editingSession by remember { mutableStateOf<RuhaniChatSessionSummary?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = responseStyleLabel(style, lang),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) colors.primaryAccent else colors.mutedText,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "সংরক্ষিত চ্যাট ইতিহাস"
+                        AppLanguage.URDU -> "محفوظ چیٹ ہسٹری"
+                        AppLanguage.ENGLISH -> "Saved Chat History"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
                 )
+                Surface(
+                    onClick = onNewChat,
+                    shape = CircleShape,
+                    color = colors.primaryAccent,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "নতুন চ্যাট"
+                                AppLanguage.URDU -> "نئی چیٹ"
+                                AppLanguage.ENGLISH -> "New"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
+
+            val visibleSessions = sessions.filter { it.messageCount > 0 || it.id == activeSessionId }
+            if (visibleSessions.isEmpty()) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "এখনো কোনো পুরাতন চ্যাট নেই।"
+                        AppLanguage.URDU -> "ابھی کوئی پرانی چیٹ محفوظ نہیں ہے۔"
+                        AppLanguage.ENGLISH -> "No saved chats yet."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(visibleSessions, key = { it.id }) { session ->
+                        val isActive = session.id == activeSessionId
+                        Surface(
+                            onClick = { onSelectSession(session.id) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isActive) {
+                                colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.10f)
+                            } else {
+                                colors.glassSurfaceStrong
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isActive) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = session.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (session.preview.isNotBlank()) {
+                                        Text(
+                                            text = session.preview,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "${formatDigits(session.messageCount, lang)} মেসেজ • ${dateFmt.format(Date(session.updatedAtMs))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.secondaryAccent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingSession = session
+                                        renameInput = session.title
+                                    },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = "Rename",
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteSession(session.id) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+
+    editingSession?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingSession = null },
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "চ্যাটের নাম পরিবর্তন করুন"
+                        AppLanguage.URDU -> "چیٹ کا نام تبدیل کریں"
+                        AppLanguage.ENGLISH -> "Rename Chat"
+                    }
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameSession(target.id, renameInput)
+                        editingSession = null
+                    }
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "সংরক্ষণ"
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSession = null }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "বাতিল"
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                        }
+                    )
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AiUserMemorySheet(
+    memories: List<AiUserMemoryItem>,
+    lang: AppLanguage,
+    onAddMemory: (String) -> Unit,
+    onDeleteMemory: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var newFact by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "এআই ব্যক্তিগত মেমোরি"
+                            AppLanguage.URDU -> "AI ذاتی میموری"
+                            AppLanguage.ENGLISH -> "AI Personal Memory"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "এখানে সংরক্ষিত তথ্য এআই মনে রেখে আপনার রুটিন ও আমল সাজাবে।"
+                            AppLanguage.URDU -> "یہ معلومات یاد رکھ کر AI آپ کے مطابق جواب دے گا۔"
+                            AppLanguage.ENGLISH -> "AI remembers these facts across chats to personalize your guidance."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
+                if (memories.isNotEmpty()) {
+                    TextButton(onClick = onClearAll) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "সব মুছুন"
+                                AppLanguage.URDU -> "سب صاف کریں"
+                                AppLanguage.ENGLISH -> "Clear All"
+                            },
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = newFact,
+                    onValueChange = { newFact = it },
+                    placeholder = {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "যেমন: আমি শিক্ষার্থী / সকালে অফিসে যাই / উচ্চারণসহ চাই..."
+                                AppLanguage.URDU -> "مثلاً: میں طالب علم ہوں..."
+                                AppLanguage.ENGLISH -> "e.g., I work 9-5 / include Bangla transliteration..."
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    onClick = {
+                        if (newFact.trim().length >= 3) {
+                            onAddMemory(newFact)
+                            newFact = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryAccent,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "যোগ করুন"
+                                AppLanguage.URDU -> "شامل"
+                                AppLanguage.ENGLISH -> "Add"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (memories.isEmpty()) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "এখনো কোনো মেমোরি যোগ করা হয়নি। আপনি চ্যাটে নিজের সম্পর্কে কিছু বললে অথবা উপরে লিখে যোগ করলে এআই তা মনে রাখবে।"
+                        AppLanguage.URDU -> "ابھی کوئی میموری محفوظ نہیں ہے۔"
+                        AppLanguage.ENGLISH -> "No memories saved yet. Tell AI about your routine or add a note above."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    items(memories, key = { it.id }) { mem ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.glassSurfaceStrong,
+                            border = BorderStroke(0.9.dp, colors.glassBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Psychology,
+                                    contentDescription = null,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = mem.fact,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.titleText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onDeleteMemory(mem.id) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete memory",
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
@@ -895,17 +1700,23 @@ private fun AssistantChatBubble(
     message: RuhaniChatMessage,
     recommendedItems: List<RuhaniIlajItem>,
     assignedCountByItemId: Map<String, Int>,
+    isPlayingAudio: Boolean,
     showQuickFollowUps: Boolean,
     onSendFollowUp: (String) -> Unit,
+    onToggleSpeak: () -> Unit,
     onCopyText: (String) -> Unit,
     onRetry: () -> Unit,
+    onQuickAddToSpecificWaqt: (RuhaniIlajItem, String) -> Unit,
+    onApplyBatchRoutine: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
+    onOpenBookItem: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
+    val lang = settings.language
 
     Column(
         modifier = Modifier
@@ -924,7 +1735,7 @@ private fun AssistantChatBubble(
             contentPadding = PaddingValues(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Header strip: Assistant label + mode chip + Copy
+                // Header strip: Assistant label + mode chip + Listen + Copy
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -977,6 +1788,65 @@ private fun AssistantChatBubble(
                     Spacer(modifier = Modifier.weight(1f))
 
                     if (!message.isStreaming && message.text.isNotBlank()) {
+                        Surface(
+                            onClick = onToggleSpeak,
+                            shape = CircleShape,
+                            color = if (isPlayingAudio) {
+                                colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.15f)
+                            } else {
+                                colors.glassSurface
+                            },
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (isPlayingAudio) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("chat_tts_${message.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlayingAudio) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = if (isPlayingAudio) {
+                                        when (lang) {
+                                            AppLanguage.BANGLA -> "অডিও থামান"
+                                            AppLanguage.URDU -> "آڈیو روکیں"
+                                            AppLanguage.ENGLISH -> "Stop audio"
+                                        }
+                                    } else {
+                                        when (lang) {
+                                            AppLanguage.BANGLA -> "উত্তরটি শুনুন"
+                                            AppLanguage.URDU -> "جواب سنیں"
+                                            AppLanguage.ENGLISH -> "Listen to reply"
+                                        }
+                                    },
+                                    tint = if (isPlayingAudio) colors.primaryAccent else colors.secondaryAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (isPlayingAudio) {
+                                        when (lang) {
+                                            AppLanguage.BANGLA -> "থামান"
+                                            AppLanguage.URDU -> "روکیں"
+                                            AppLanguage.ENGLISH -> "Stop"
+                                        }
+                                    } else {
+                                        when (lang) {
+                                            AppLanguage.BANGLA -> "শুনুন"
+                                            AppLanguage.URDU -> "سنیں"
+                                            AppLanguage.ENGLISH -> "Listen"
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPlayingAudio) colors.primaryAccent else colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { onCopyText(message.text) }
                         ) {
@@ -1060,10 +1930,32 @@ private fun AssistantChatBubble(
                             QuranReferenceExtractor.extractReferences(message.text)
                         }
                         if (replyQuranRefs.isNotEmpty()) {
-                            QuranDeepLinkRow(
-                                references = replyQuranRefs,
-                                onOpenQuranReference = onOpenQuranReference
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.07f),
+                                border = BorderStroke(0.9.dp, colors.secondaryAccent.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "📖 সরাসরি কুরআন ও তাফসীরে পড়ুন:"
+                                            AppLanguage.URDU -> "📖 قرآن و تفسیر میں براہِ راست پڑھیں:"
+                                            AppLanguage.ENGLISH -> "📖 Open & Read directly in Quran / Tafsir:"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.secondaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    QuranDeepLinkRow(
+                                        references = replyQuranRefs,
+                                        onOpenQuranReference = onOpenQuranReference
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1103,12 +1995,57 @@ private fun AssistantChatBubble(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+                if (recommendedItems.size >= 2) {
+                    Surface(
+                        onClick = onApplyBatchRoutine,
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.48f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_batch_routine_${message.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlaylistAddCheck,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "এই রুটিনের সব আমল (${formatDigits(recommendedItems.size, lang)}টি) এক ক্লিকে ওয়াক্তে যুক্ত করুন"
+                                    AppLanguage.URDU -> "اس روٹین کے تمام اعمال (${recommendedItems.size}) ایک کلک میں شامل کریں"
+                                    AppLanguage.ENGLISH -> "Add all ${recommendedItems.size} routine amals to daily Waqts"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
                 recommendedItems.forEach { item ->
+                    val suggestedWaqts = remember(message.id, item.id, message.recommendedWaqts) {
+                        (message.recommendedWaqts[item.id]
+                            ?: item.suggestedTargets.map { it.profileId })
+                            .distinct()
+                            .take(3)
+                    }
                     ChatRecommendedRemedyCard(
                         item = item,
+                        suggestedWaqtIds = suggestedWaqts,
                         assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
+                        onQuickAddToSpecificWaqt = { waqtId -> onQuickAddToSpecificWaqt(item, waqtId) },
                         onAddToWaqt = { onAddToWaqt(item) },
                         onOpenCounter = { onOpenCounter(item) },
+                        onOpenBook = { onOpenBookItem(item) },
                         onOpenQuranReference = onOpenQuranReference
                     )
                 }
@@ -1168,12 +2105,16 @@ private fun AssistantChatBubble(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatRecommendedRemedyCard(
     item: RuhaniIlajItem,
+    suggestedWaqtIds: List<String>,
     assignedWaqtCount: Int,
+    onQuickAddToSpecificWaqt: (String) -> Unit,
     onAddToWaqt: () -> Unit,
     onOpenCounter: () -> Unit,
+    onOpenBook: () -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -1218,7 +2159,7 @@ private fun ChatRecommendedRemedyCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = item.source,
+                        text = "${item.source} • নং ${formatDigits(item.serial, lang)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText,
                         maxLines = 1,
@@ -1307,11 +2248,75 @@ private fun ChatRecommendedRemedyCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                suggestedWaqtIds.forEach { waqtId ->
+                    Surface(
+                        onClick = { onQuickAddToSpecificWaqt(waqtId) },
+                        shape = CircleShape,
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_quick_waqt_${item.id}_$waqtId")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = waqtQuickLabel(waqtId, lang),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.secondaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenBook,
+                    shape = CircleShape,
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_open_book_${item.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "কিতাব খুলুন"
+                                AppLanguage.URDU -> "کتاب کھولیں"
+                                AppLanguage.ENGLISH -> "Open Book"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
                 Surface(
                     onClick = onAddToWaqt,
                     shape = CircleShape,

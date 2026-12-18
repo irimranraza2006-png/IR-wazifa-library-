@@ -26,11 +26,13 @@ import com.example.data.model.QuranReaderRequest
 import com.example.data.model.QuranReadingMode
 import com.example.data.model.QuranSearchResult
 import com.example.data.model.QuranTapTranslationResult
+import com.example.data.model.AiUserMemoryItem
 import com.example.data.model.QuranVerse
 import com.example.data.model.RuhaniAiChatUiState
 import com.example.data.model.RuhaniAiResponseStyle
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
+import com.example.data.model.RuhaniChatSessionSummary
 import com.example.data.model.RuhaniChatSourceMode
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
@@ -59,12 +61,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.QazaNamazCounts
+import com.example.data.repository.CloudBackupCounts
+import com.example.data.repository.CloudBackupMeta
+import com.example.data.repository.CloudSyncRepository
+import com.example.data.repository.CloudUserSummary
 import com.example.util.DailyPrayerTimes
 import com.example.util.PrayerTimeCalculator
+import org.json.JSONObject
 import java.util.Calendar
 
 enum class MainTab {
@@ -74,6 +82,12 @@ enum class MainTab {
     TOOLS,
     SETTINGS
 }
+
+data class CloudSyncUiState(
+    val user: CloudUserSummary? = null,
+    val isBusy: Boolean = false,
+    val remoteMeta: CloudBackupMeta? = null
+)
 
 data class QuranUiState(
     val chapters: List<QuranChapter> = emptyList(),
@@ -164,11 +178,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val quranRepository = QuranRepository(application)
     private val ruhaniRepository = RuhaniIlajRepository(application)
     private val ruhaniAiChatService = RuhaniAiChatService(application)
+    private val cloudSyncRepository = CloudSyncRepository(application)
 
     private val _ruhaniAiChat = MutableStateFlow(
         RuhaniAiChatUiState(isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady())
     )
     val ruhaniAiChatState: StateFlow<RuhaniAiChatUiState> = _ruhaniAiChat.asStateFlow()
+    private val _cloudSyncState = MutableStateFlow(CloudSyncUiState())
+    val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
     private var aiChatJob: Job? = null
 
     private val navState = MutableStateFlow(NavUiState())
@@ -271,12 +288,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             // Silent background sync from GitHub so newly pushed books arrive automatically when online
             runCatching { ruhaniRepository.syncFromOnline() }
         }
-        // Load persisted Ruhani AI chat history and pre-warm App Check token silently for instant first response
+        // Load persisted multi-session AI chat store + user memories and pre-warm App Check token
         viewModelScope.launch {
-            val savedChat = loadPersistedAiChatHistory()
-            if (savedChat.isNotEmpty() && _ruhaniAiChat.value.messages.isEmpty()) {
-                _ruhaniAiChat.value = _ruhaniAiChat.value.copy(messages = savedChat)
-            }
+            initializeAiChatAndMemories()
             runCatching { com.example.AppCheckDiagnostics.preflightAppCheckStatus() }
         }
         // Silent background sync of Bangladesh National Moon Sighting Committee Hijri offset
@@ -291,6 +305,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
                 navState.value = navState.value.copy(availableUpdate = update)
+            }
+        }
+        // Observe optional Firebase Google account state; zero network calls when signed out
+        viewModelScope.launch {
+            cloudSyncRepository.observeCurrentUser().collect { user ->
+                _cloudSyncState.value = _cloudSyncState.value.copy(
+                    user = user,
+                    remoteMeta = if (user == null) null else _cloudSyncState.value.remoteMeta
+                )
+                if (user != null) {
+                    cloudSyncRepository.fetchCloudBackupMeta().onSuccess { meta ->
+                        _cloudSyncState.value = _cloudSyncState.value.copy(remoteMeta = meta)
+                    }
+                }
             }
         }
     }
@@ -407,6 +435,61 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(responseStyle = style)
     }
 
+    private data class StoredChatSession(
+        val id: String,
+        val title: String,
+        val updatedAtMs: Long,
+        val messages: List<RuhaniChatMessage>
+    )
+
+    private val aiSessionsById = linkedMapOf<String, StoredChatSession>()
+    private val aiSessionTitles = mutableMapOf<String, String>()
+
+    private fun buildAiSessionSummaries(): List<RuhaniChatSessionSummary> {
+        return aiSessionsById.values
+            .filter { it.messages.isNotEmpty() || it.id == _ruhaniAiChat.value.activeSessionId }
+            .sortedByDescending { it.updatedAtMs }
+            .map { session ->
+                val firstUser = session.messages.firstOrNull { it.role == RuhaniChatRole.USER }?.text?.trim().orEmpty()
+                val lastMsg = session.messages.lastOrNull { it.text.isNotBlank() }?.text?.trim().orEmpty()
+                val displayTitle = session.title.ifBlank {
+                    firstUser.lineSequence().firstOrNull()?.take(36)?.ifBlank { "নতুন কথোপকথন" } ?: "নতুন কথোপকথন"
+                }
+                RuhaniChatSessionSummary(
+                    id = session.id,
+                    title = displayTitle,
+                    preview = lastMsg.replace('\n', ' ').take(72),
+                    messageCount = session.messages.size,
+                    updatedAtMs = session.updatedAtMs
+                )
+            }
+    }
+
+    private fun buildHijriAndRoutineContext(): Pair<String, String> {
+        val currentSettings = uiState.value.settings
+        val lang = currentSettings.language
+        val todayCal = Calendar.getInstance()
+        val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val todayHijri = com.example.util.HijriDateHelper.fromSettings(currentSettings, todayCal)
+        val tomorrowHijri = com.example.util.HijriDateHelper.fromSettings(currentSettings, tomorrowCal)
+        val todayNote = com.example.util.HijriDateHelper.specialIslamicDayNote(todayHijri, lang).orEmpty()
+        val tomorrowNote = com.example.util.HijriDateHelper.specialIslamicDayNote(tomorrowHijri, lang).orEmpty()
+        val hijriSummary = buildString {
+            append("আজ: ${todayHijri.formatted(lang)}")
+            if (todayNote.isNotBlank()) append(" ($todayNote)")
+            append("; আগামীকাল: ${tomorrowHijri.formatted(lang)}")
+            if (tomorrowNote.isNotBlank()) append(" ($tomorrowNote)")
+        }
+
+        val routineSummary = uiState.value.profiles
+            .filter { it.id in listOf("fajr", "zuhr", "asr", "maghrib", "isha", "juma", "anytime") }
+            .joinToString("; ") { p ->
+                val doneCount = p.allAmals.count { uiState.value.progressMap[it.id]?.completed == true }
+                "${p.id}=${p.allAmals.size}টি (আজ সম্পন্ন: $doneCount)"
+            }
+        return hijriSummary to routineSummary
+    }
+
     fun sendRuhaniAiMessage(rawMessage: String) {
         val text = rawMessage.trim()
         if (text.isEmpty() || _ruhaniAiChat.value.isGenerating) return
@@ -415,7 +498,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val lang = uiState.value.settings.language
         val priorHistory = _ruhaniAiChat.value.messages
         val currentStyle = _ruhaniAiChat.value.responseStyle
+        val currentMemories = _ruhaniAiChat.value.userMemories
         val onlineNow = ruhaniAiChatService.isOnlineAiReady()
+        val activeSid = _ruhaniAiChat.value.activeSessionId
+        val (hijriSummary, routineSummary) = buildHijriAndRoutineContext()
 
         val userMsg = RuhaniChatMessage(
             id = "u_${UUID.randomUUID()}",
@@ -431,8 +517,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             sourceMode = if (onlineNow) RuhaniChatSourceMode.ONLINE_AI else RuhaniChatSourceMode.OFFLINE_LIBRARY
         )
 
+        val updatedMessages = priorHistory + userMsg + assistantPlaceholder
+        syncActiveSessionInMemory(activeSid, updatedMessages)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
-            messages = priorHistory + userMsg + assistantPlaceholder,
+            messages = updatedMessages,
+            sessions = buildAiSessionSummaries(),
             isGenerating = true,
             isOnlineAvailable = onlineNow
         )
@@ -440,21 +529,30 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         aiChatJob?.cancel()
         aiChatJob = viewModelScope.launch {
             if (!onlineNow) {
-                val offlineReply = withContext(Dispatchers.Default) {
-                    ruhaniAiChatService.buildOfflineConversationalReply(text, catalog, lang)
+                val offlineReply = withContext(Dispatchers.IO) {
+                    ruhaniAiChatService.buildOfflineConversationalReply(
+                        userMessage = text,
+                        catalog = catalog,
+                        appLanguage = lang,
+                        candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
+                    )
                 }
                 updateAssistantMessage(assistantId) { msg ->
                     msg.copy(
                         text = offlineReply.text,
                         recommendedItemIds = offlineReply.recommendedIds,
+                        recommendedWaqts = offlineReply.recommendedWaqts,
                         followUpSuggestions = offlineReply.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.OFFLINE_LIBRARY,
                         errorDetail = null
                     )
                 }
-                _ruhaniAiChat.value = _ruhaniAiChat.value.copy(isGenerating = false)
-                persistAiChatHistory(_ruhaniAiChat.value.messages)
+                _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+                    isGenerating = false,
+                    sessions = buildAiSessionSummaries()
+                )
+                persistAiChatSessions()
                 return@launch
             }
 
@@ -465,11 +563,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     catalog = catalog,
                     appLanguage = lang,
                     responseStyle = currentStyle,
+                    userMemories = currentMemories,
+                    hijriContextSummary = hijriSummary,
+                    routineSummary = routineSummary,
+                    candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) },
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
                             msg.copy(
                                 text = partial.visibleText,
                                 recommendedItemIds = partial.recommendedIds,
+                                recommendedWaqts = partial.recommendedWaqts,
                                 followUpSuggestions = partial.followUpSuggestions,
                                 isStreaming = true,
                                 sourceMode = RuhaniChatSourceMode.ONLINE_AI
@@ -481,11 +584,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = finalUpdate.visibleText,
                         recommendedItemIds = finalUpdate.recommendedIds,
+                        recommendedWaqts = finalUpdate.recommendedWaqts,
                         followUpSuggestions = finalUpdate.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ONLINE_AI,
                         errorDetail = null
                     )
+                }
+                if (finalUpdate.newMemories.isNotEmpty()) {
+                    mergeDiscoveredMemories(finalUpdate.newMemories)
                 }
             } catch (ce: CancellationException) {
                 updateAssistantMessage(assistantId) { msg ->
@@ -493,14 +600,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
                 throw ce
             } catch (e: Exception) {
-                val offlineBackup = withContext(Dispatchers.Default) {
-                    ruhaniAiChatService.buildOfflineConversationalReply(text, catalog, lang)
+                val offlineBackup = withContext(Dispatchers.IO) {
+                    ruhaniAiChatService.buildOfflineConversationalReply(
+                        userMessage = text,
+                        catalog = catalog,
+                        appLanguage = lang,
+                        candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
+                    )
                 }
                 val errMsg = e.localizedMessage?.take(440) ?: e.javaClass.simpleName
                 updateAssistantMessage(assistantId) { msg ->
                     msg.copy(
                         text = if (msg.text.isNotBlank()) msg.text else offlineBackup.text,
                         recommendedItemIds = if (msg.recommendedItemIds.isNotEmpty()) msg.recommendedItemIds else offlineBackup.recommendedIds,
+                        recommendedWaqts = if (msg.recommendedWaqts.isNotEmpty()) msg.recommendedWaqts else offlineBackup.recommendedWaqts,
                         followUpSuggestions = if (msg.followUpSuggestions.isNotEmpty()) msg.followUpSuggestions else offlineBackup.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ERROR_WITH_FALLBACK,
@@ -508,11 +621,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             } finally {
+                syncActiveSessionInMemory(activeSid, _ruhaniAiChat.value.messages)
                 _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
                     isGenerating = false,
+                    sessions = buildAiSessionSummaries(),
                     isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
-                persistAiChatHistory(_ruhaniAiChat.value.messages)
+                persistAiChatSessions()
             }
         }
     }
@@ -521,6 +636,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (_ruhaniAiChat.value.isGenerating) return
         val catalog = uiState.value.ruhaniCatalog
         val lang = uiState.value.settings.language
+        val currentMemories = _ruhaniAiChat.value.userMemories
+        val activeSid = _ruhaniAiChat.value.activeSessionId
         val userLabel = if (userNote.isNotBlank()) {
             "📷 [ছবি সংযুক্ত] $userNote"
         } else {
@@ -543,8 +660,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             isStreaming = true,
             sourceMode = RuhaniChatSourceMode.ONLINE_AI
         )
+        val updatedMessages = _ruhaniAiChat.value.messages + userMsg + placeholder
+        syncActiveSessionInMemory(activeSid, updatedMessages)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
-            messages = _ruhaniAiChat.value.messages + userMsg + placeholder,
+            messages = updatedMessages,
+            sessions = buildAiSessionSummaries(),
             isGenerating = true,
             isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
         )
@@ -562,11 +682,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     catalog = catalog,
                     appLanguage = lang,
                     responseStyle = _ruhaniAiChat.value.responseStyle,
+                    userMemories = currentMemories,
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
                             msg.copy(
                                 text = partial.visibleText,
                                 recommendedItemIds = partial.recommendedIds,
+                                recommendedWaqts = partial.recommendedWaqts,
                                 followUpSuggestions = partial.followUpSuggestions,
                                 isStreaming = true
                             )
@@ -577,10 +699,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     msg.copy(
                         text = result.visibleText,
                         recommendedItemIds = result.recommendedIds,
+                        recommendedWaqts = result.recommendedWaqts,
                         followUpSuggestions = result.followUpSuggestions,
                         isStreaming = false,
                         sourceMode = RuhaniChatSourceMode.ONLINE_AI
                     )
+                }
+                if (result.newMemories.isNotEmpty()) {
+                    mergeDiscoveredMemories(result.newMemories)
                 }
             } catch (ce: CancellationException) {
                 updateAssistantMessage(assistantId) { msg -> msg.copy(isStreaming = false) }
@@ -600,11 +726,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             } finally {
+                syncActiveSessionInMemory(activeSid, _ruhaniAiChat.value.messages)
                 _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
                     isGenerating = false,
+                    sessions = buildAiSessionSummaries(),
                     isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                 )
-                persistAiChatHistory(_ruhaniAiChat.value.messages)
+                persistAiChatSessions()
             }
         }
     }
@@ -637,94 +765,365 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val updated = _ruhaniAiChat.value.messages.map {
             if (it.isStreaming) it.copy(isStreaming = false) else it
         }
+        syncActiveSessionInMemory(_ruhaniAiChat.value.activeSessionId, updated)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
             messages = updated,
+            sessions = buildAiSessionSummaries(),
             isGenerating = false
         )
-        viewModelScope.launch { persistAiChatHistory(updated) }
+        viewModelScope.launch { persistAiChatSessions() }
     }
 
     fun clearRuhaniAiChat() {
+        startNewAiChatSession()
+    }
+
+    fun startNewAiChatSession() {
         aiChatJob?.cancel()
         aiChatJob = null
-        _ruhaniAiChat.value = RuhaniAiChatUiState(
-            messages = emptyList(),
-            isGenerating = false,
-            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady(),
-            responseStyle = _ruhaniAiChat.value.responseStyle
+        val currentSid = _ruhaniAiChat.value.activeSessionId
+        syncActiveSessionInMemory(currentSid, _ruhaniAiChat.value.messages)
+
+        // Reuse an empty active session if already empty
+        if (_ruhaniAiChat.value.messages.isEmpty()) return
+
+        val newId = "chat_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}"
+        val emptySession = StoredChatSession(
+            id = newId,
+            title = "",
+            updatedAtMs = System.currentTimeMillis(),
+            messages = emptyList()
         )
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json").delete()
+        aiSessionsById[newId] = emptySession
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            activeSessionId = newId,
+            messages = emptyList(),
+            sessions = buildAiSessionSummaries(),
+            isGenerating = false,
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+        )
+        viewModelScope.launch { persistAiChatSessions() }
+    }
+
+    fun switchAiChatSession(sessionId: String) {
+        if (sessionId == _ruhaniAiChat.value.activeSessionId) return
+        aiChatJob?.cancel()
+        aiChatJob = null
+        syncActiveSessionInMemory(_ruhaniAiChat.value.activeSessionId, _ruhaniAiChat.value.messages)
+        val target = aiSessionsById[sessionId] ?: return
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            activeSessionId = target.id,
+            messages = target.messages,
+            sessions = buildAiSessionSummaries(),
+            isGenerating = false,
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+        )
+        viewModelScope.launch { persistAiChatSessions() }
+    }
+
+    fun renameAiChatSession(sessionId: String, newTitle: String) {
+        val clean = newTitle.trim().take(48)
+        if (clean.isEmpty()) return
+        val existing = aiSessionsById[sessionId] ?: return
+        aiSessionTitles[sessionId] = clean
+        aiSessionsById[sessionId] = existing.copy(title = clean)
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(sessions = buildAiSessionSummaries())
+        viewModelScope.launch { persistAiChatSessions() }
+    }
+
+    fun deleteAiChatSession(sessionId: String) {
+        if (sessionId == _ruhaniAiChat.value.activeSessionId) {
+            aiChatJob?.cancel()
+            aiChatJob = null
+        }
+        aiSessionsById.remove(sessionId)
+        aiSessionTitles.remove(sessionId)
+        if (aiSessionsById.isEmpty()) {
+            val freshId = "chat_${System.currentTimeMillis()}"
+            aiSessionsById[freshId] = StoredChatSession(freshId, "", System.currentTimeMillis(), emptyList())
+        }
+        val nextActive = if (sessionId == _ruhaniAiChat.value.activeSessionId) {
+            aiSessionsById.values.sortedByDescending { it.updatedAtMs }.first()
+        } else {
+            aiSessionsById[_ruhaniAiChat.value.activeSessionId] ?: aiSessionsById.values.first()
+        }
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            activeSessionId = nextActive.id,
+            messages = nextActive.messages,
+            sessions = buildAiSessionSummaries(),
+            isGenerating = false
+        )
+        viewModelScope.launch { persistAiChatSessions() }
+    }
+
+    fun addAiUserMemory(rawFact: String) {
+        val fact = rawFact.trim().take(120)
+        if (fact.length < 3) return
+        val existing = _ruhaniAiChat.value.userMemories
+        if (existing.any { it.fact.equals(fact, ignoreCase = true) }) return
+        val updated = (listOf(AiUserMemoryItem(id = "mem_${UUID.randomUUID().toString().take(8)}", fact = fact)) + existing).take(30)
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(userMemories = updated)
+        viewModelScope.launch { persistAiMemories(updated) }
+        _snackbarMessages.tryEmit("মেমোরিতে সংরক্ষিত হয়েছে")
+    }
+
+    fun deleteAiUserMemory(memoryId: String) {
+        val updated = _ruhaniAiChat.value.userMemories.filterNot { it.id == memoryId }
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(userMemories = updated)
+        viewModelScope.launch { persistAiMemories(updated) }
+    }
+
+    fun clearAiUserMemories() {
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(userMemories = emptyList())
+        viewModelScope.launch { persistAiMemories(emptyList()) }
+    }
+
+    private fun mergeDiscoveredMemories(facts: List<String>) {
+        var current = _ruhaniAiChat.value.userMemories
+        var changed = false
+        facts.forEach { raw ->
+            val clean = raw.trim().take(110)
+            if (clean.length >= 4 && current.none { it.fact.equals(clean, ignoreCase = true) }) {
+                current = (listOf(AiUserMemoryItem(id = "mem_${UUID.randomUUID().toString().take(8)}", fact = clean)) + current).take(30)
+                changed = true
             }
+        }
+        if (changed) {
+            _ruhaniAiChat.value = _ruhaniAiChat.value.copy(userMemories = current)
+            viewModelScope.launch { persistAiMemories(current) }
         }
     }
 
-    private suspend fun loadPersistedAiChatHistory(): List<RuhaniChatMessage> = withContext(Dispatchers.IO) {
+    private fun syncActiveSessionInMemory(sessionId: String, messages: List<RuhaniChatMessage>) {
+        val existing = aiSessionsById[sessionId]
+        val customTitle = aiSessionTitles[sessionId] ?: existing?.title.orEmpty()
+        val lastTs = messages.lastOrNull()?.timestampMs ?: existing?.updatedAtMs ?: System.currentTimeMillis()
+        aiSessionsById[sessionId] = StoredChatSession(
+            id = sessionId,
+            title = customTitle,
+            updatedAtMs = lastTs,
+            messages = messages
+        )
+    }
+
+    private suspend fun initializeAiChatAndMemories() {
+        val (loadedSessions, activeId) = loadPersistedAiSessions()
+        val loadedMemories = loadPersistedAiMemories()
+        aiSessionsById.clear()
+        loadedSessions.forEach { s ->
+            aiSessionsById[s.id] = s
+            if (s.title.isNotBlank()) aiSessionTitles[s.id] = s.title
+        }
+        if (aiSessionsById.isEmpty()) {
+            val initId = "chat_${System.currentTimeMillis()}"
+            aiSessionsById[initId] = StoredChatSession(initId, "", System.currentTimeMillis(), emptyList())
+        }
+        val activeSession = aiSessionsById[activeId]
+            ?: aiSessionsById.values.sortedByDescending { it.updatedAtMs }.first()
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            activeSessionId = activeSession.id,
+            messages = if (_ruhaniAiChat.value.messages.isEmpty()) activeSession.messages else _ruhaniAiChat.value.messages,
+            sessions = buildAiSessionSummaries(),
+            userMemories = loadedMemories
+        )
+    }
+
+    private suspend fun loadPersistedAiSessions(): Pair<List<StoredChatSession>, String> = withContext(Dispatchers.IO) {
         runCatching {
-            val file = java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
+            val filesDir = getApplication<Application>().filesDir
+            val v2File = java.io.File(filesDir, "ruhani_ai_sessions_v2.json")
+            if (v2File.exists()) {
+                val root = org.json.JSONObject(v2File.readText(Charsets.UTF_8))
+                val activeId = root.optString("activeSessionId", "")
+                val arr = root.optJSONArray("sessions") ?: org.json.JSONArray()
+                val sessions = buildList {
+                    for (i in 0 until arr.length()) {
+                        val sObj = arr.getJSONObject(i)
+                        val msgs = decodeMessagesJson(sObj.optJSONArray("messages") ?: org.json.JSONArray())
+                        add(
+                            StoredChatSession(
+                                id = sObj.optString("id", "chat_$i"),
+                                title = sObj.optString("title", ""),
+                                updatedAtMs = sObj.optLong("updatedAtMs", System.currentTimeMillis()),
+                                messages = msgs
+                            )
+                        )
+                    }
+                }
+                return@runCatching sessions to activeId
+            }
+
+            // Migrate legacy flat chat history once
+            val legacyFile = java.io.File(filesDir, "ruhani_ai_chat_history.json")
+            if (legacyFile.exists()) {
+                val arr = org.json.JSONArray(legacyFile.readText(Charsets.UTF_8))
+                val msgs = decodeMessagesJson(arr)
+                val migratedId = "chat_migrated"
+                val session = StoredChatSession(
+                    id = migratedId,
+                    title = "",
+                    updatedAtMs = msgs.lastOrNull()?.timestampMs ?: System.currentTimeMillis(),
+                    messages = msgs
+                )
+                return@runCatching listOf(session) to migratedId
+            }
+            emptyList<StoredChatSession>() to ""
+        }.getOrDefault(emptyList<StoredChatSession>() to "")
+    }
+
+    private fun decodeMessagesJson(arr: org.json.JSONArray): List<RuhaniChatMessage> = buildList {
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val recArr = o.optJSONArray("recIds")
+            val recs = buildList {
+                if (recArr != null) {
+                    for (j in 0 until recArr.length()) {
+                        val r = recArr.optString(j, "")
+                        if (r.isNotBlank()) add(r)
+                    }
+                }
+            }
+            val fupArr = o.optJSONArray("followUps")
+            val fups = buildList {
+                if (fupArr != null) {
+                    for (j in 0 until fupArr.length()) {
+                        val r = fupArr.optString(j, "")
+                        if (r.isNotBlank()) add(r)
+                    }
+                }
+            }
+            val waqtsObj = o.optJSONObject("recWaqts")
+            val waqtsMap = buildMap<String, List<String>> {
+                if (waqtsObj != null) {
+                    val keys = waqtsObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val wArr = waqtsObj.optJSONArray(k) ?: continue
+                        val list = buildList {
+                            for (wj in 0 until wArr.length()) {
+                                val w = wArr.optString(wj, "")
+                                if (w.isNotBlank()) add(w)
+                            }
+                        }
+                        if (list.isNotEmpty()) put(k, list)
+                    }
+                }
+            }
+            add(
+                RuhaniChatMessage(
+                    id = o.optString("id", "m_$i"),
+                    role = if (o.optString("role") == "USER") RuhaniChatRole.USER else RuhaniChatRole.ASSISTANT,
+                    text = o.optString("text", ""),
+                    recommendedItemIds = recs,
+                    recommendedWaqts = waqtsMap,
+                    followUpSuggestions = fups,
+                    isStreaming = false,
+                    sourceMode = runCatching {
+                        RuhaniChatSourceMode.valueOf(o.optString("sourceMode", "ONLINE_AI"))
+                    }.getOrDefault(RuhaniChatSourceMode.ONLINE_AI),
+                    errorDetail = o.optString("errorDetail", "").takeIf { it.isNotBlank() },
+                    timestampMs = o.optLong("ts", System.currentTimeMillis())
+                )
+            )
+        }
+    }
+
+    private suspend fun persistAiChatSessions() = withContext(Dispatchers.IO) {
+        runCatching {
+            val activeId = _ruhaniAiChat.value.activeSessionId
+            val sessionsToSave = aiSessionsById.values
+                .filter { it.messages.isNotEmpty() || it.id == activeId }
+                .sortedByDescending { it.updatedAtMs }
+                .take(25)
+            val root = org.json.JSONObject().apply {
+                put("activeSessionId", activeId)
+                put(
+                    "sessions",
+                    org.json.JSONArray().apply {
+                        sessionsToSave.forEach { session ->
+                            val trimmedMsgs = session.messages.filter { !it.isStreaming && it.text.isNotBlank() }.takeLast(40)
+                            put(
+                                org.json.JSONObject().apply {
+                                    put("id", session.id)
+                                    put("title", session.title)
+                                    put("updatedAtMs", session.updatedAtMs)
+                                    put(
+                                        "messages",
+                                        org.json.JSONArray().apply {
+                                            trimmedMsgs.forEach { m ->
+                                                put(
+                                                    org.json.JSONObject().apply {
+                                                        put("id", m.id)
+                                                        put("role", m.role.name)
+                                                        put("text", m.text)
+                                                        put("recIds", org.json.JSONArray(m.recommendedItemIds))
+                                                        if (m.recommendedWaqts.isNotEmpty()) {
+                                                            put(
+                                                                "recWaqts",
+                                                                org.json.JSONObject().apply {
+                                                                    m.recommendedWaqts.forEach { (k, v) ->
+                                                                        put(k, org.json.JSONArray(v))
+                                                                    }
+                                                                }
+                                                            )
+                                                        }
+                                                        put("followUps", org.json.JSONArray(m.followUpSuggestions))
+                                                        put("sourceMode", m.sourceMode.name)
+                                                        if (!m.errorDetail.isNullOrBlank()) put("errorDetail", m.errorDetail)
+                                                        put("ts", m.timestampMs)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+            java.io.File(getApplication<Application>().filesDir, "ruhani_ai_sessions_v2.json")
+                .writeText(root.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private suspend fun loadPersistedAiMemories(): List<AiUserMemoryItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = java.io.File(getApplication<Application>().filesDir, "ruhani_ai_memories.json")
             if (!file.exists()) return@runCatching emptyList()
             val arr = org.json.JSONArray(file.readText(Charsets.UTF_8))
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    val recArr = o.optJSONArray("recIds")
-                    val recs = buildList {
-                        if (recArr != null) {
-                            for (j in 0 until recArr.length()) {
-                                val r = recArr.optString(j, "")
-                                if (r.isNotBlank()) add(r)
-                            }
-                        }
-                    }
-                    val fupArr = o.optJSONArray("followUps")
-                    val fups = buildList {
-                        if (fupArr != null) {
-                            for (j in 0 until fupArr.length()) {
-                                val r = fupArr.optString(j, "")
-                                if (r.isNotBlank()) add(r)
-                            }
-                        }
-                    }
-                    add(
-                        RuhaniChatMessage(
-                            id = o.optString("id", "m_$i"),
-                            role = if (o.optString("role") == "USER") RuhaniChatRole.USER else RuhaniChatRole.ASSISTANT,
-                            text = o.optString("text", ""),
-                            recommendedItemIds = recs,
-                            followUpSuggestions = fups,
-                            isStreaming = false,
-                            sourceMode = runCatching {
-                                RuhaniChatSourceMode.valueOf(o.optString("sourceMode", "ONLINE_AI"))
-                            }.getOrDefault(RuhaniChatSourceMode.ONLINE_AI),
-                            errorDetail = o.optString("errorDetail", "").takeIf { it.isNotBlank() },
-                            timestampMs = o.optLong("ts", System.currentTimeMillis())
+                    val fact = o.optString("fact", "").trim()
+                    if (fact.isNotBlank()) {
+                        add(
+                            AiUserMemoryItem(
+                                id = o.optString("id", "mem_$i"),
+                                fact = fact,
+                                updatedAtMs = o.optLong("ts", System.currentTimeMillis())
+                            )
                         )
-                    )
+                    }
                 }
             }
         }.getOrDefault(emptyList())
     }
 
-    private suspend fun persistAiChatHistory(messages: List<RuhaniChatMessage>) = withContext(Dispatchers.IO) {
+    private suspend fun persistAiMemories(memories: List<AiUserMemoryItem>) = withContext(Dispatchers.IO) {
         runCatching {
-            val trimmed = messages.filter { !it.isStreaming && it.text.isNotBlank() }.takeLast(40)
-            val arr = org.json.JSONArray()
-            trimmed.forEach { m ->
-                arr.put(
-                    org.json.JSONObject().apply {
-                        put("id", m.id)
-                        put("role", m.role.name)
-                        put("text", m.text)
-                        put("recIds", org.json.JSONArray(m.recommendedItemIds))
-                        put("followUps", org.json.JSONArray(m.followUpSuggestions))
-                        put("sourceMode", m.sourceMode.name)
-                        if (!m.errorDetail.isNullOrBlank()) put("errorDetail", m.errorDetail)
-                        put("ts", m.timestampMs)
-                    }
-                )
+            val arr = org.json.JSONArray().apply {
+                memories.forEach { m ->
+                    put(
+                        org.json.JSONObject().apply {
+                            put("id", m.id)
+                            put("fact", m.fact)
+                            put("ts", m.updatedAtMs)
+                        }
+                    )
+                }
             }
-            java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
+            java.io.File(getApplication<Application>().filesDir, "ruhani_ai_memories.json")
                 .writeText(arr.toString(), Charsets.UTF_8)
         }
     }
@@ -750,7 +1149,43 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (idx < 0) return
         val mutable = current.toMutableList()
         mutable[idx] = transform(mutable[idx])
+        syncActiveSessionInMemory(_ruhaniAiChat.value.activeSessionId, mutable)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(messages = mutable)
+    }
+
+    fun assignSingleRuhaniItemToWaqt(item: RuhaniIlajItem, waqtId: String) {
+        viewModelScope.launch {
+            val profiles = uiState.value.profiles
+            val profile = profiles.firstOrNull { it.id == waqtId } ?: return@launch
+            val defaultSections = mapOf(
+                "fajr" to "fajr_s2",
+                "zuhr" to "zuhr_s1",
+                "asr" to "asr_s1",
+                "maghrib" to "maghrib_s2",
+                "isha" to "isha_s1"
+            )
+            val suggestedSec = item.suggestedTargets.firstOrNull { it.profileId == waqtId }?.sectionId
+            val targetSec = profile.sections.firstOrNull { it.id == suggestedSec }?.id
+                ?: profile.sections.firstOrNull { it.id == defaultSections[waqtId] }?.id
+                ?: profile.sections.firstOrNull()?.id
+                ?: return@launch
+
+            val prefix = "ruhani_${item.id}_"
+            val existingTargets = uiState.value.customAmals
+                .filter { it.id.startsWith(prefix) }
+                .map { it.profileId to it.sectionId }
+            val mergedTargets = (existingTargets + (waqtId to targetSec)).distinct()
+            repository.syncRuhaniItemToTargets(item, mergedTargets, item.countTarget)
+
+            val lang = uiState.value.settings.language
+            val waqtTitle = profile.title.get(lang)
+            val msg = when (lang) {
+                AppLanguage.BANGLA -> "$waqtTitle-এ আমলটি যুক্ত হয়েছে"
+                AppLanguage.URDU -> "$waqtTitle میں شامل کر دیا گیا"
+                AppLanguage.ENGLISH -> "Added to $waqtTitle"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
     }
 
     fun syncRuhaniIlajOnline() {
@@ -802,6 +1237,86 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    fun applyAiRoutineToWaqts(
+        items: List<RuhaniIlajItem>,
+        recommendedWaqts: Map<String, List<String>>
+    ) {
+        viewModelScope.launch {
+            val profiles = uiState.value.profiles
+            val defaultSections = mapOf(
+                "fajr" to "fajr_s2",
+                "zuhr" to "zuhr_s1",
+                "asr" to "asr_s1",
+                "maghrib" to "maghrib_s2",
+                "isha" to "isha_s1"
+            )
+            var addedCount = 0
+            items.forEach { item ->
+                val waqts = recommendedWaqts[item.id].orEmpty()
+                    .ifEmpty { item.suggestedTargets.map { it.profileId }.distinct() }
+                    .ifEmpty { listOf("anytime") }
+                val targets = waqts.mapNotNull { waqtId ->
+                    val profile = profiles.firstOrNull { it.id == waqtId } ?: return@mapNotNull null
+                    val suggestedSec = item.suggestedTargets.firstOrNull { it.profileId == waqtId }?.sectionId
+                    val secId = profile.sections.firstOrNull { it.id == suggestedSec }?.id
+                        ?: profile.sections.firstOrNull { it.id == defaultSections[waqtId] }?.id
+                        ?: profile.sections.firstOrNull()?.id
+                        ?: return@mapNotNull null
+                    waqtId to secId
+                }
+                if (targets.isNotEmpty()) {
+                    val existing = uiState.value.customAmals
+                        .filter { it.id.startsWith("ruhani_${item.id}_") }
+                        .map { it.profileId to it.sectionId }
+                    repository.syncRuhaniItemToTargets(item, (existing + targets).distinct(), item.countTarget)
+                    addedCount++
+                }
+            }
+            if (addedCount > 0) {
+                val lang = uiState.value.settings.language
+                val msg = when (lang) {
+                    AppLanguage.BANGLA -> "${formatDigits(addedCount, lang)}টি আমল আপনার রুটিন অনুযায়ী ওয়াক্তে যুক্ত হয়েছে"
+                    AppLanguage.URDU -> "$addedCount اعمال آپ کے یومیہ اوقات میں شامل کر دیے گئے"
+                    AppLanguage.ENGLISH -> "Added $addedCount amals to your daily Waqt routine"
+                }
+                _snackbarMessages.tryEmit(msg)
+            }
+        }
+    }
+
+    suspend fun loadRuhaniBookItems(collectionId: String): List<RuhaniIlajItem> =
+        ruhaniRepository.getItemsForBook(collectionId)
+
+    suspend fun searchRuhaniItems(query: String, limit: Int = 80): List<RuhaniIlajItem> =
+        ruhaniRepository.searchItems(query, limit)
+
+    suspend fun loadRuhaniItemsByIds(ids: List<String>): List<RuhaniIlajItem> =
+        ruhaniRepository.getItemsByIds(ids)
+
+    suspend fun countRuhaniMatches(query: String): Int =
+        ruhaniRepository.countMatches(query)
+
+    suspend fun loadHijriDateAmalPlans(
+        settings: AppSettings,
+        catalog: RuhaniIlajCatalog
+    ): Pair<com.example.util.HijriDateAmalPlan, com.example.util.HijriDateAmalPlan> =
+        withContext(Dispatchers.IO) {
+            val todayCal = Calendar.getInstance()
+            val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+            val todayHijri = com.example.util.HijriDateHelper.fromSettings(settings, todayCal)
+            val tomorrowHijri = com.example.util.HijriDateHelper.fromSettings(settings, tomorrowCal)
+            val (tPrefixes, tKeywords) = com.example.util.HijriDateAmalEngine.queryHintsForMonth(todayHijri.month)
+            val (nPrefixes, nKeywords) = com.example.util.HijriDateAmalEngine.queryHintsForMonth(tomorrowHijri.month)
+            val mergedPrefixes = (tPrefixes + nPrefixes).distinct()
+            val mergedKeywords = (tKeywords + nKeywords).distinct()
+            val candidates = ruhaniRepository.getItemsForHijriMonth(mergedPrefixes, mergedKeywords, limit = 65)
+            com.example.util.HijriDateAmalEngine.forTodayAndTomorrow(
+                settings = settings,
+                catalog = catalog,
+                candidateItems = candidates
+            )
+        }
 
     fun openQuickRuhaniCounter(item: RuhaniIlajItem) {
         val tempAmal = item.toTemporaryCounterAmal()
@@ -1087,6 +1602,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun updateGpsLocation(lat: Double, lng: Double, label: String) {
         viewModelScope.launch {
             repository.settingsStore.updateGpsLocation(lat, lng, label)
+            syncTodayStreakAndWidget()
+        }
+    }
+
+    fun saveRuhaniBookLastRead(collectionId: String, itemId: String) {
+        if (collectionId.isBlank() || itemId.isBlank()) return
+        viewModelScope.launch {
+            repository.settingsStore.updateRuhaniBookLastRead(collectionId, itemId)
         }
     }
 
@@ -1317,33 +1840,121 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun exportBackupToUri(uri: Uri) {
+    fun signInWithGoogleCloud(uiContext: Context) {
+        if (_cloudSyncState.value.isBusy) return
         viewModelScope.launch {
-            val s = currentStrings()
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val quranState = quranRepository.exportUserStateJson()
-                    val json = repository.exportBackupJson(quranState)
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("Cannot open output stream")
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = true)
+            val result = cloudSyncRepository.signInWithGoogle(uiContext)
+            val lang = uiState.value.settings.language
+            result.fold(
+                onSuccess = { user ->
+                    val meta = cloudSyncRepository.fetchCloudBackupMeta().getOrNull()
+                    _cloudSyncState.value = _cloudSyncState.value.copy(
+                        user = user,
+                        isBusy = false,
+                        remoteMeta = meta
+                    )
+                    _snackbarMessages.tryEmit(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "Google অ্যাকাউন্ট যুক্ত হয়েছে: ${user.email.ifBlank { user.displayName }}"
+                            AppLanguage.URDU -> "Google اکاؤنٹ منسلک ہو گیا: ${user.email.ifBlank { user.displayName }}"
+                            AppLanguage.ENGLISH -> "Signed in as ${user.email.ifBlank { user.displayName }}"
+                        }
+                    )
+                },
+                onFailure = { err ->
+                    _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false)
+                    val cancelled = err is androidx.credentials.exceptions.GetCredentialCancellationException
+                    if (!cancelled) {
+                        _snackbarMessages.tryEmit(
+                            when (lang) {
+                                AppLanguage.BANGLA -> "Google সাইন-ইন সম্পন্ন হয়নি (${err.localizedMessage ?: "পুনরায় চেষ্টা করুন"})"
+                                AppLanguage.URDU -> "Google سائن ان مکمل نہیں ہو سکا"
+                                AppLanguage.ENGLISH -> "Google Sign-In failed: ${err.localizedMessage ?: "Please try again"}"
+                            }
+                        )
+                    }
                 }
-            }
-            _snackbarMessages.tryEmit(if (result.isSuccess) s.backupExportSuccess else s.backupError)
+            )
         }
     }
 
-    fun importBackupFromUri(uri: Uri) {
+    fun signOutGoogleCloud() {
         viewModelScope.launch {
-            val s = currentStrings()
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = true)
+            cloudSyncRepository.signOut()
+            _cloudSyncState.value = CloudSyncUiState()
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.BANGLA -> "Google অ্যাকাউন্ট থেকে সাইন আউট সম্পন্ন হয়েছে"
+                    AppLanguage.URDU -> "Google اکاؤنٹ سے سائن آؤٹ ہو گیا"
+                    AppLanguage.ENGLISH -> "Signed out of Google Cloud Sync"
+                }
+            )
+        }
+    }
+
+    fun syncNowToCloud() {
+        if (_cloudSyncState.value.isBusy) return
+        viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = true)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.bufferedReader(Charsets.UTF_8)
-                        ?.use { it.readText() }
-                        ?: error("Cannot read backup file")
+                    val quranState = quranRepository.exportUserStateJson()
+                    val jsonStr = repository.exportBackupJson(quranState)
+                    val rootJson = JSONObject(jsonStr)
+                    val settings = repository.settingsStore.currentSettings()
+                    val customCount = repository.customAmalsFlow.first().size
+                    val counts = CloudBackupCounts(
+                        bookmarkCount = settings.ruhaniBookmarks.size + uiState.value.bookmarkIds.size + uiState.value.quran.bookmarks.size,
+                        noteCount = settings.ruhaniNotes.size,
+                        chillaCount = settings.chillaItems.size,
+                        duaCount = settings.personalDuas.size,
+                        customAmalCount = customCount
+                    )
+                    cloudSyncRepository.uploadCloudBackup(rootJson, counts).getOrThrow()
+                }
+            }
+            result.fold(
+                onSuccess = { syncedAtMs ->
+                    repository.settingsStore.updateLastCloudSyncMs(syncedAtMs)
+                    val meta = cloudSyncRepository.fetchCloudBackupMeta().getOrNull()
+                    _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false, remoteMeta = meta)
+                    _snackbarMessages.tryEmit(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "সব আমল, বুকমার্ক ও নোট ক্লাউডে সেভ হয়েছে"
+                            AppLanguage.URDU -> "تمام اعمال، بُک مارکس اور نوٹس کلاؤڈ پر محفوظ ہو گئے"
+                            AppLanguage.ENGLISH -> "Cloud backup saved successfully"
+                        }
+                    )
+                },
+                onFailure = {
+                    _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false)
+                    _snackbarMessages.tryEmit(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "ক্লাউডে সেভ করা যায়নি — ইন্টারনেট যাচাই করুন"
+                            AppLanguage.URDU -> "کلاؤڈ بیک اپ ناکام رہا"
+                            AppLanguage.ENGLISH -> "Could not upload cloud backup"
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    fun restoreFromCloud() {
+        if (_cloudSyncState.value.isBusy) return
+        viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = true)
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val backupJson = cloudSyncRepository.downloadCloudBackup().getOrThrow()
+                        ?: error("No cloud backup found")
                     val restoredSettings = repository.importBackupJson(
-                        rawJson = raw,
+                        rawJson = backupJson.toString(),
                         onRestoreQuranState = { quranObj ->
                             quranRepository.importUserStateJson(quranObj)
                         }
@@ -1351,9 +1962,26 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     if (restoredSettings != null) {
                         WazifaReminderScheduler.syncAllReminders(getApplication(), restoredSettings)
                     }
+                    syncTodayStreakAndWidget()
+                    repository.settingsStore.updateLastCloudSyncMs(System.currentTimeMillis())
                 }
             }
-            _snackbarMessages.tryEmit(if (result.isSuccess) s.backupImportSuccess else s.backupError)
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false)
+            _snackbarMessages.tryEmit(
+                if (result.isSuccess) {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "Google ক্লাউড থেকে সব আমল ও বুকমার্ক পুনরুদ্ধার হয়েছে"
+                        AppLanguage.URDU -> "کلاؤڈ سے تمام اعمال بحال ہو گئے"
+                        AppLanguage.ENGLISH -> "Restored amals & bookmarks from Google Cloud"
+                    }
+                } else {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "ক্লাউড রিস্টোর ব্যর্থ হয়েছে বা কোনো ব্যাকআপ পাওয়া যায়নি"
+                        AppLanguage.URDU -> "کلاؤڈ سے بحالی ناکام رہی"
+                        AppLanguage.ENGLISH -> "Cloud restore failed or no backup found"
+                    }
+                }
+            )
         }
     }
 
@@ -1419,12 +2047,6 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     if (lang == AppLanguage.ENGLISH) "Standard text size restored" else "সাধারণ ফন্ট সাইজ ফিরে এসেছে"
                 }
             )
-        }
-    }
-
-    fun setVolumeButtonTasbih(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.settingsStore.setVolumeButtonTasbih(enabled)
         }
     }
 
@@ -1563,6 +2185,26 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun setAmalCompletionAlertEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.settingsStore.setAmalCompletionAlertEnabled(enabled)
+        }
+    }
+
+    fun setSocialMediaHandle(handle: String) {
+        viewModelScope.launch {
+            repository.settingsStore.updateSocialMediaHandle(handle)
+        }
+    }
+
+    fun setHijriAmalReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setHijriAmalReminderEnabled(enabled)
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+        }
+    }
+
+    fun markHijriPopupShown(stamp: String) {
+        viewModelScope.launch {
+            repository.settingsStore.markHijriPopupShown(stamp)
         }
     }
 

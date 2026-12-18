@@ -87,7 +87,6 @@ import com.example.ui.components.OnboardingOverlay
 import com.example.ui.screens.AmalStatsScreen
 import com.example.ui.screens.IslamicToolsScreen
 import com.example.ui.screens.QiblaAndPrayerScreen
-import com.example.util.TasbihVolumeBus
 
 private sealed interface ScreenDestination {
     data object Loading : ScreenDestination
@@ -108,6 +107,7 @@ fun ShajrahApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
 
@@ -119,27 +119,6 @@ fun ShajrahApp(
     LaunchedEffect(openTasbihOnStart) {
         if (openTasbihOnStart) {
             viewModel.openFreeTasbih()
-        }
-    }
-
-    val counterActive = uiState.showFreeTasbih || uiState.activeCounterAmalId != null
-    DisposableEffect(uiState.settings.volumeButtonTasbih, counterActive) {
-        TasbihVolumeBus.setEnabled(uiState.settings.volumeButtonTasbih)
-        TasbihVolumeBus.setCounterActive(counterActive)
-        onDispose { TasbihVolumeBus.setCounterActive(false) }
-    }
-
-    LaunchedEffect(uiState.activeCounterAmalId, uiState.showFreeTasbih) {
-        val activeId = uiState.activeCounterAmalId
-        if (activeId != null && !uiState.showFreeTasbih) {
-            TasbihVolumeBus.incrementEvents.collect {
-                val latest = viewModel.uiState.value
-                val amal = latest.activeCounterAmal
-                val prog = latest.progressMap[activeId]
-                val current = prog?.currentCount ?: 0
-                val target = (prog?.targetCount ?: amal?.countTarget ?: 33).coerceAtLeast(1)
-                viewModel.updateAmalCounter(activeId, current + 1, target)
-            }
         }
     }
 
@@ -250,6 +229,7 @@ fun ShajrahApp(
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                     },
+                                    onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                     onClose = viewModel::closeQuranReader
                                 )
                             } else {
@@ -299,6 +279,7 @@ fun ShajrahApp(
                                 customAmals = uiState.customAmals,
                                 ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
                                 ruhaniNotes = uiState.settings.ruhaniNotes,
+                                bookLastReadMap = uiState.settings.ruhaniBookLastRead,
                                 isSyncingOnline = uiState.isSyncingRuhani,
                                 initialQuery = uiState.ruhaniInitialQuery,
                                 initialAiChatMode = uiState.ruhaniStartInAiChat,
@@ -307,18 +288,33 @@ fun ShajrahApp(
                                 onSendAiImageMessage = viewModel::sendRuhaniAiImageMessage,
                                 onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
                                 onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
-                                onClearAiChat = viewModel::clearRuhaniAiChat,
+                                onClearAiChat = viewModel::startNewAiChatSession,
                                 onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
+                                onSwitchAiSession = viewModel::switchAiChatSession,
+                                onRenameAiSession = viewModel::renameAiChatSession,
+                                onDeleteAiSession = viewModel::deleteAiChatSession,
+                                onAddAiMemory = viewModel::addAiUserMemory,
+                                onDeleteAiMemory = viewModel::deleteAiUserMemory,
+                                onClearAiMemories = viewModel::clearAiUserMemories,
+                                onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
+                                onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
+                                onLoadBookItems = viewModel::loadRuhaniBookItems,
+                                onSearchItems = viewModel::searchRuhaniItems,
+                                onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
                                 onSyncOnline = viewModel::syncRuhaniIlajOnline,
                                 onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                 onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
                                 onToggleRuhaniBookmark = viewModel::toggleRuhaniBookmark,
                                 onSaveRuhaniNote = viewModel::saveRuhaniNote,
+                                onSaveBookLastRead = viewModel::saveRuhaniBookLastRead,
+                                onStepArabicSize = viewModel::stepArabicFontSize,
+                                onSetBodySize = viewModel::setBodyFontSize,
                                 onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
                                 onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
                                 onOpenQuranReference = { ref ->
-                                    viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart)
+                                    viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
                                 },
+                                onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                 onShowMessage = viewModel::showMessage,
                                 onClose = viewModel::closeRuhaniIlaj
                             )
@@ -353,7 +349,7 @@ fun ShajrahApp(
                             BackHandler(onBack = viewModel::closeGlobalSearch)
                             SearchAndBookmarksScreen(
                                 profiles = uiState.profiles,
-                                ruhaniItems = uiState.ruhaniCatalog.items,
+                                onSearchRuhaniItems = { q -> viewModel.searchRuhaniItems(q, limit = 12) },
                                 wazifaBookmarkIds = uiState.bookmarkIds,
                                 quranBookmarks = uiState.quran.bookmarks,
                                 quranChapters = uiState.quran.chapters,
@@ -418,7 +414,14 @@ fun ShajrahApp(
                                         onOpenStats = viewModel::openStatsScreen,
                                         onOpenSurahKahf = viewModel::openSurahKahf,
                                         onToggleJummahChecklistItem = viewModel::toggleJummahChecklistItem,
-                                        onResumeQuran = viewModel::openQuranLastRead
+                                        onToggleAmalCompleted = viewModel::toggleAmalCompleted,
+                                        onResumeQuran = viewModel::openQuranLastRead,
+                                        onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
+                                        onAddRuhaniItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
+                                        onSaveSocialHandle = viewModel::setSocialMediaHandle,
+                                        onMarkHijriPopupShown = viewModel::markHijriPopupShown,
+                                        onLoadHijriPlans = viewModel::loadHijriDateAmalPlans,
+                                        onShowMessage = viewModel::showMessage
                                     )
                                 }
 
@@ -429,6 +432,7 @@ fun ShajrahApp(
                                         customAmals = uiState.customAmals,
                                         ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
                                         ruhaniNotes = uiState.settings.ruhaniNotes,
+                                        bookLastReadMap = uiState.settings.ruhaniBookLastRead,
                                         isSyncingOnline = uiState.isSyncingRuhani,
                                         initialQuery = "",
                                         initialAiChatMode = false,
@@ -438,18 +442,33 @@ fun ShajrahApp(
                                         onSendAiImageMessage = viewModel::sendRuhaniAiImageMessage,
                                         onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
                                         onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
-                                        onClearAiChat = viewModel::clearRuhaniAiChat,
+                                        onClearAiChat = viewModel::startNewAiChatSession,
                                         onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
+                                        onSwitchAiSession = viewModel::switchAiChatSession,
+                                        onRenameAiSession = viewModel::renameAiChatSession,
+                                        onDeleteAiSession = viewModel::deleteAiChatSession,
+                                        onAddAiMemory = viewModel::addAiUserMemory,
+                                        onDeleteAiMemory = viewModel::deleteAiUserMemory,
+                                        onClearAiMemories = viewModel::clearAiUserMemories,
+                                        onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
+                                        onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
+                                        onLoadBookItems = viewModel::loadRuhaniBookItems,
+                                        onSearchItems = viewModel::searchRuhaniItems,
+                                        onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
                                         onSyncOnline = viewModel::syncRuhaniIlajOnline,
                                         onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                         onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
                                         onToggleRuhaniBookmark = viewModel::toggleRuhaniBookmark,
                                         onSaveRuhaniNote = viewModel::saveRuhaniNote,
+                                        onSaveBookLastRead = viewModel::saveRuhaniBookLastRead,
+                                        onStepArabicSize = viewModel::stepArabicFontSize,
+                                        onSetBodySize = viewModel::setBodyFontSize,
                                         onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
                                         onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
                                         onOpenQuranReference = { ref ->
-                                            viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart)
+                                            viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
                                         },
+                                        onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                         onShowMessage = viewModel::showMessage,
                                         onClose = { viewModel.selectTab(MainTab.HOME) }
                                     )
@@ -475,7 +494,7 @@ fun ShajrahApp(
                                         dailyBookmarkIds = uiState.bookmarkIds,
                                         quranBookmarks = uiState.quran.bookmarks,
                                         quranChapters = uiState.quran.chapters,
-                                        ruhaniItems = uiState.ruhaniCatalog.items,
+                                        onLoadRuhaniItemsByIds = viewModel::loadRuhaniItemsByIds,
                                         ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
                                         ruhaniNotes = uiState.settings.ruhaniNotes,
                                         chillaItems = uiState.settings.chillaItems,
@@ -536,12 +555,14 @@ fun ShajrahApp(
                                         onSetHaptic = viewModel::setHapticEnabled,
                                         onSetKeepScreenAwake = viewModel::setKeepScreenAwake,
                                         onSetElderFriendlyMode = viewModel::setElderFriendlyMode,
-                                        onSetVolumeButtonTasbih = viewModel::setVolumeButtonTasbih,
                                         onSetResetMode = viewModel::setDailyResetMode,
                                         onSetWaqtReminder = viewModel::setWaqtReminder,
                                         onResetTodayProgress = viewModel::resetTodayProgress,
-                                        onExportBackup = viewModel::exportBackupToUri,
-                                        onImportBackup = viewModel::importBackupFromUri,
+                                        cloudSyncState = cloudSyncState,
+                                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+                                        onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+                                        onSyncNowToCloud = viewModel::syncNowToCloud,
+                                        onRestoreFromCloud = viewModel::restoreFromCloud,
                                         onCheckUpdates = viewModel::checkForUpdatesManually,
                                         onSelectPrayerCity = viewModel::selectPrayerCity,
                                         onUpdateGpsLocation = viewModel::updateGpsLocation,
@@ -551,6 +572,7 @@ fun ShajrahApp(
                                         onRefreshBangladeshMoonSync = viewModel::refreshBangladeshMoonSync,
                                         onSetAmalSwipeAutoReset = viewModel::setAmalSwipeAutoReset,
                                         onSetAmalCompletionAlertEnabled = viewModel::setAmalCompletionAlertEnabled,
+                                        onSetHijriAmalReminderEnabled = viewModel::setHijriAmalReminderEnabled,
                                         onReopenOnboarding = viewModel::reopenOnboarding
                                     )
                                 }

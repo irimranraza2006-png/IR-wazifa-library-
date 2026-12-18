@@ -29,7 +29,11 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +68,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.util.ArabicAudioPlayer
+import com.example.util.QuranAudioPlayer
 import com.example.data.model.AppLanguage
 import com.example.data.model.QuranChapter
 import com.example.data.model.QuranSurahTafsirIntro
@@ -157,6 +165,7 @@ private fun parseTafsirBlocks(rawText: String): List<ParsedTafsirBlock> {
 fun QuranTafsirModalSheet(
     request: TafsirSheetRequest,
     chapter: QuranChapter?,
+    useStandardHafsNumbering: Boolean = true,
     onPrevAyah: (() -> Unit)? = null,
     onNextAyah: (() -> Unit)? = null,
     canPrevAyah: Boolean = false,
@@ -168,6 +177,12 @@ fun QuranTafsirModalSheet(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
+    val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
+    val ttsPlayingId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
+
+    DisposableEffect(Unit) {
+        onDispose { ArabicAudioPlayer.stop() }
+    }
 
     val hasBangla = remember(request) {
         (request.ayahEntry?.resolveForDisplay(AppLanguage.BANGLA) != null) ||
@@ -352,6 +367,129 @@ fun QuranTafsirModalSheet(
                     append(sourceLabel)
                     append("]\n")
                     append(rawTafsirText.trim())
+                }
+            }
+
+            // Audio & Ask-AI row inside Tafsir modal
+            val targetAyahNum = request.ayahNumber
+            val audioKey = targetAyahNum?.let { "${request.surahNumber}:$it" }
+            val isAyahPlaying = audioKey != null && audioState.activeKey == audioKey && audioState.isPlaying
+            val isAyahPreparing = audioKey != null && audioState.activeKey == audioKey && audioState.isPreparing
+            val tafsirTtsId = "tafsir_${request.surahNumber}_${request.ayahNumber ?: 0}"
+            val isTafsirSpeaking = ttsPlayingId == tafsirTtsId
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (targetAyahNum != null && targetAyahNum > 0) {
+                    Surface(
+                        onClick = {
+                            ArabicAudioPlayer.stop()
+                            QuranAudioPlayer.togglePlayAyah(
+                                context = context,
+                                surahId = request.surahNumber,
+                                ayahNumber = targetAyahNum,
+                                qariId = settings.selectedQariId,
+                                useStandardHafsNumbering = useStandardHafsNumbering
+                            )
+                        },
+                        shape = CircleShape,
+                        color = if (isAyahPlaying) colors.doneAccent.copy(alpha = 0.22f) else colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isAyahPlaying) colors.doneAccent else colors.primaryAccent.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tafsir_play_ayah_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (isAyahPreparing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = colors.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isAyahPlaying) Icons.Filled.StopCircle else Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = if (isAyahPlaying) colors.doneAccent else colors.primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.BANGLA -> if (isAyahPlaying) " থামান" else " আয়াত শুনুন"
+                                    AppLanguage.URDU -> if (isAyahPlaying) " روکیں" else " تلاوت سنیں"
+                                    AppLanguage.ENGLISH -> if (isAyahPlaying) " Stop" else " Listen Ayah"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isAyahPlaying) colors.doneAccent else colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        QuranAudioPlayer.stop()
+                        ArabicAudioPlayer.toggleSpeak(
+                            context = context,
+                            id = tafsirTtsId,
+                            arabicText = "",
+                            fallbackText = rawTafsirText,
+                            appLanguage = tafsirLang,
+                            onError = { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    },
+                    shape = CircleShape,
+                    color = if (isTafsirSpeaking) colors.secondaryAccent.copy(alpha = 0.22f) else colors.glassSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isTafsirSpeaking) colors.secondaryAccent else colors.glassBorder
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("tafsir_tts_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isTafsirSpeaking) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = if (isTafsirSpeaking) colors.secondaryAccent else colors.titleText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = when (settings.language) {
+                                AppLanguage.BANGLA -> if (isTafsirSpeaking) " থামান" else " তাফসীর শুনুন"
+                                AppLanguage.URDU -> if (isTafsirSpeaking) " روکیں" else " تفسیر سنیں"
+                                AppLanguage.ENGLISH -> if (isTafsirSpeaking) " Stop" else " Read Tafsir"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isTafsirSpeaking) colors.secondaryAccent else colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

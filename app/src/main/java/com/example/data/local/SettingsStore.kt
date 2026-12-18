@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguage
@@ -124,6 +125,11 @@ class SettingsStore(private val context: Context) {
         val AUTO_BD_MOON_SYNC = booleanPreferencesKey("auto_bd_moon_sync")
         val AMAL_SWIPE_AUTO_RESET = booleanPreferencesKey("amal_swipe_auto_reset")
         val AMAL_COMPLETION_ALERT = booleanPreferencesKey("amal_completion_alert")
+        val SOCIAL_MEDIA_HANDLE = stringPreferencesKey("social_media_handle")
+        val HIJRI_AMAL_REMINDER_ENABLED = booleanPreferencesKey("hijri_amal_reminder_enabled")
+        val LAST_SHOWN_HIJRI_POPUP_STAMP = stringPreferencesKey("last_shown_hijri_popup_stamp")
+        val RUHANI_BOOK_LAST_READ_JSON = stringPreferencesKey("ruhani_book_last_read_json")
+        val LAST_CLOUD_SYNC_MS = longPreferencesKey("last_cloud_sync_ms")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -213,9 +219,10 @@ class SettingsStore(private val context: Context) {
             dailyAmalHistory = parseStringIntMap(prefs[Keys.DAILY_AMAL_HISTORY_JSON]),
             ruhaniBookmarks = parseStringSet(prefs[Keys.RUHANI_BOOKMARKS_JSON]),
             ruhaniNotes = parseStringStringMap(prefs[Keys.RUHANI_NOTES_JSON]),
+            ruhaniBookLastRead = parseStringStringMap(prefs[Keys.RUHANI_BOOK_LAST_READ_JSON]),
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             elderFriendlyMode = prefs[Keys.ELDER_FRIENDLY_MODE] ?: false,
-            volumeButtonTasbih = prefs[Keys.VOLUME_BUTTON_TASBIH] ?: true,
+            volumeButtonTasbih = false,
             safarModeEnabled = prefs[Keys.SAFAR_MODE_ENABLED] ?: false,
             chillaItems = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]),
             personalDuas = parsePersonalDuas(prefs[Keys.PERSONAL_DUAS_JSON]),
@@ -228,7 +235,11 @@ class SettingsStore(private val context: Context) {
             hijriNewDayAtMaghrib = prefs[Keys.HIJRI_NEW_DAY_AT_MAGHRIB] ?: true,
             autoBangladeshMoonSync = prefs[Keys.AUTO_BD_MOON_SYNC] ?: true,
             amalSwipeAutoReset = prefs[Keys.AMAL_SWIPE_AUTO_RESET] ?: true,
-            amalCompletionAlertEnabled = prefs[Keys.AMAL_COMPLETION_ALERT] ?: true
+            amalCompletionAlertEnabled = prefs[Keys.AMAL_COMPLETION_ALERT] ?: true,
+            socialMediaHandle = prefs[Keys.SOCIAL_MEDIA_HANDLE] ?: "",
+            hijriAmalReminderEnabled = prefs[Keys.HIJRI_AMAL_REMINDER_ENABLED] ?: true,
+            lastShownHijriPopupStamp = prefs[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] ?: "",
+            lastCloudSyncAtMs = (prefs[Keys.LAST_CLOUD_SYNC_MS] ?: 0L).coerceAtLeast(0L)
         )
     }
 
@@ -530,6 +541,11 @@ class SettingsStore(private val context: Context) {
             it[Keys.FREE_TASBIH_COUNT] = settings.freeTasbihCount.coerceAtLeast(0)
             it[Keys.FREE_TASBIH_TARGET] = settings.freeTasbihTarget.coerceAtLeast(0)
             it[Keys.FREE_TASBIH_DHIKR_INDEX] = settings.freeTasbihDhikrIndex.coerceAtLeast(0)
+            it[Keys.SOCIAL_MEDIA_HANDLE] = settings.socialMediaHandle.trim().take(48)
+            it[Keys.HIJRI_AMAL_REMINDER_ENABLED] = settings.hijriAmalReminderEnabled
+            if (settings.lastShownHijriPopupStamp.isNotBlank()) {
+                it[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] = settings.lastShownHijriPopupStamp
+            }
             if (!settings.arabicFontKey.startsWith(UPLOADED_PREFIX) && settings.arabicFontKey != "custom") {
                 it[Keys.ARABIC_FONT_KEY] = settings.arabicFontKey
             }
@@ -603,6 +619,52 @@ class SettingsStore(private val context: Context) {
             val cleaned = note.trim()
             if (cleaned.isEmpty()) map.remove(itemId) else map[itemId] = cleaned
             prefs[Keys.RUHANI_NOTES_JSON] = serializeStringStringMap(map)
+        }
+    }
+
+    suspend fun updateRuhaniBookLastRead(collectionId: String, itemId: String) {
+        if (collectionId.isBlank() || itemId.isBlank()) return
+        context.shajrahDataStore.edit { prefs ->
+            val map = parseStringStringMap(prefs[Keys.RUHANI_BOOK_LAST_READ_JSON]).toMutableMap()
+            map[collectionId] = itemId
+            prefs[Keys.RUHANI_BOOK_LAST_READ_JSON] = serializeStringStringMap(map)
+        }
+    }
+
+    suspend fun updateLastCloudSyncMs(timestampMs: Long) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.LAST_CLOUD_SYNC_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun applyRestoredExtendedState(
+        ruhaniBookmarks: Set<String>?,
+        ruhaniNotes: Map<String, String>?,
+        ruhaniBookLastRead: Map<String, String>?,
+        dailyAmalHistory: Map<String, Int>?,
+        jummahChecklistDone: Set<String>?,
+        qazaCounts: QazaNamazCounts?,
+        chillaItems: List<ChillaTrackerItem>?,
+        personalDuas: List<PersonalDuaItem>?
+    ) {
+        context.shajrahDataStore.edit { prefs ->
+            ruhaniBookmarks?.let { prefs[Keys.RUHANI_BOOKMARKS_JSON] = serializeStringSet(it) }
+            ruhaniNotes?.let { prefs[Keys.RUHANI_NOTES_JSON] = serializeStringStringMap(it) }
+            ruhaniBookLastRead?.let { prefs[Keys.RUHANI_BOOK_LAST_READ_JSON] = serializeStringStringMap(it) }
+            dailyAmalHistory?.let { prefs[Keys.DAILY_AMAL_HISTORY_JSON] = serializeStringIntMap(it) }
+            jummahChecklistDone?.let { prefs[Keys.JUMMAH_CHECKLIST_JSON] = serializeStringSet(it) }
+            qazaCounts?.let { counts ->
+                prefs[Keys.QAZA_COUNTS_JSON] = JSONObject().apply {
+                    put("fajr", counts.fajr.coerceAtLeast(0))
+                    put("zuhr", counts.zuhr.coerceAtLeast(0))
+                    put("asr", counts.asr.coerceAtLeast(0))
+                    put("maghrib", counts.maghrib.coerceAtLeast(0))
+                    put("isha", counts.isha.coerceAtLeast(0))
+                    put("witr", counts.witr.coerceAtLeast(0))
+                }.toString()
+            }
+            chillaItems?.let { prefs[Keys.CHILLA_ITEMS_JSON] = serializeChillaItems(it) }
+            personalDuas?.let { prefs[Keys.PERSONAL_DUAS_JSON] = serializePersonalDuas(it) }
         }
     }
 
@@ -803,6 +865,19 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAmalCompletionAlertEnabled(enabled: Boolean) {
         context.shajrahDataStore.edit { it[Keys.AMAL_COMPLETION_ALERT] = enabled }
+    }
+
+    suspend fun updateSocialMediaHandle(handle: String) {
+        val cleaned = handle.trim().take(48)
+        context.shajrahDataStore.edit { it[Keys.SOCIAL_MEDIA_HANDLE] = cleaned }
+    }
+
+    suspend fun setHijriAmalReminderEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.HIJRI_AMAL_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun markHijriPopupShown(stamp: String) {
+        context.shajrahDataStore.edit { it[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] = stamp }
     }
 
     suspend fun resetOnboarding() {

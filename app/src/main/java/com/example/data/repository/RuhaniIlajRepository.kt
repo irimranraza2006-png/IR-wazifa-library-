@@ -1,6 +1,13 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
+import androidx.room.withTransaction
+import com.example.data.local.RuhaniCollectionEntity
+import com.example.data.local.RuhaniItemEntity
+import com.example.data.local.RuhaniLibraryDatabase
+import com.example.data.local.RuhaniMetaEntity
 import com.example.data.model.RuhaniCategory
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajCatalog
@@ -11,8 +18,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import org.json.JSONArray
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -23,154 +33,507 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json"
+        private const val DB_BATCH_SIZE = 400
     }
 
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
+    private val db = RuhaniLibraryDatabase.getInstance(context)
+    private val dao = db.libraryDao()
+
     private val _catalogFlow = MutableStateFlow(RuhaniIlajCatalog())
     val catalogFlow: StateFlow<RuhaniIlajCatalog> = _catalogFlow.asStateFlow()
 
     suspend fun loadCatalog() = withContext(Dispatchers.IO) {
-        if (_catalogFlow.value.items.isNotEmpty()) return@withContext
-        val bundled = runCatching {
-            val raw = context.assets.open(ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            parseCatalog(JSONObject(raw), isFromOnline = false)
-        }.getOrDefault(RuhaniIlajCatalog())
+        if (_catalogFlow.value.collections.isNotEmpty() && _catalogFlow.value.totalItemCount > 0) {
+            return@withContext
+        }
 
-        val synced = if (syncedFile.exists()) {
+        val bundledHeader = runCatching {
+            context.assets.open(ASSET_PATH).use { peekCatalogHeader(it) }
+        }.getOrDefault(CatalogHeader())
+
+        val syncedHeader = if (syncedFile.exists()) {
             runCatching {
-                val raw = syncedFile.readText(Charsets.UTF_8)
-                parseCatalog(JSONObject(raw), isFromOnline = true)
+                syncedFile.inputStream().use { peekCatalogHeader(it) }
             }.getOrNull()
         } else {
             null
         }
 
-        // Prefer synced file only when it has a newer version or more items than the bundled APK asset
-        val chosen = if (
-            synced != null &&
-            synced.items.isNotEmpty() &&
-            (synced.version > bundled.version ||
-                (synced.version == bundled.version && synced.items.size > bundled.items.size))
-        ) {
-            synced
-        } else {
-            bundled
+        val useSyncedSource = syncedHeader != null &&
+            (syncedHeader.version > bundledHeader.version ||
+                (syncedHeader.version == bundledHeader.version && syncedHeader.collectionCount > bundledHeader.collectionCount))
+
+        val targetVersion = if (useSyncedSource) syncedHeader!!.version else bundledHeader.version
+        val targetCollectionCount = if (useSyncedSource) syncedHeader!!.collectionCount else bundledHeader.collectionCount
+
+        val existingMeta = runCatching { dao.getMeta() }.getOrNull()
+        val existingCols = if (existingMeta != null) runCatching { dao.getAllCollections() }.getOrDefault(emptyList()) else emptyList()
+
+        val alreadyIndexedUpToDate = existingMeta != null &&
+            existingMeta.totalItems > 0 &&
+            existingCols.size >= targetCollectionCount &&
+            (existingMeta.version > targetVersion ||
+                (existingMeta.version == targetVersion && existingCols.size >= targetCollectionCount))
+
+        if (alreadyIndexedUpToDate) {
+            _catalogFlow.value = RuhaniIlajCatalog(
+                version = existingMeta!!.version,
+                updatedAt = existingMeta.updatedAt,
+                collections = existingCols.map { it.toDomain() },
+                items = emptyList(),
+                totalItemCount = existingMeta.totalItems,
+                isFromOnlineSync = existingMeta.isFromOnlineSync
+            )
+            return@withContext
         }
-        _catalogFlow.value = chosen
+
+        // Stream directly into Room SQLite in small batches without retaining 24,000+ item bodies in RAM
+        val indexedMeta = if (useSyncedSource) {
+            runCatching {
+                syncedFile.inputStream().use { indexStreamIntoDb(it, isFromOnline = true) }
+            }.getOrNull()
+        } else {
+            null
+        } ?: runCatching {
+            context.assets.open(ASSET_PATH).use { indexStreamIntoDb(it, isFromOnline = false) }
+        }.getOrNull()
+
+        val freshCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
+        _catalogFlow.value = if (indexedMeta != null && freshCols.isNotEmpty()) {
+            RuhaniIlajCatalog(
+                version = indexedMeta.version,
+                updatedAt = indexedMeta.updatedAt,
+                collections = freshCols.map { it.toDomain() },
+                items = emptyList(),
+                totalItemCount = indexedMeta.totalItems,
+                isFromOnlineSync = indexedMeta.isFromOnlineSync
+            )
+        } else {
+            RuhaniIlajCatalog()
+        }
     }
 
     suspend fun syncFromOnline(): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val currentCatalog = _catalogFlow.value
-            val currentCount = currentCatalog.items.size
+            val currentCount = currentCatalog.totalItemCount
             val conn = (URL(REMOTE_RAW_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8_000
-                readTimeout = 10_000
+                readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
             }
+            val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.tmp")
             try {
                 if (conn.responseCode !in 200..299) {
                     error("HTTP ${conn.responseCode}")
                 }
-                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val parsed = parseCatalog(JSONObject(raw), isFromOnline = true)
-                if (parsed.items.isEmpty()) error("Empty remote catalog")
+                conn.inputStream.use { input ->
+                    tmpFile.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 32 * 1024)
+                    }
+                }
+                val header = tmpFile.inputStream().use { peekCatalogHeader(it) }
+                if (header.collectionCount <= 0) error("Empty remote catalog")
                 val isRemoteNewerOrLarger =
-                    parsed.version > currentCatalog.version ||
-                    (parsed.version == currentCatalog.version && parsed.items.size > currentCount)
+                    header.version > currentCatalog.version ||
+                        (header.version == currentCatalog.version && header.collectionCount > currentCatalog.collections.size)
                 if (!isRemoteNewerOrLarger) {
+                    tmpFile.delete()
                     return@runCatching 0
                 }
-                syncedFile.writeText(raw, Charsets.UTF_8)
-                _catalogFlow.value = parsed
-                (parsed.items.size - currentCount).coerceAtLeast(0)
+                if (syncedFile.exists()) syncedFile.delete()
+                if (!tmpFile.renameTo(syncedFile)) {
+                    tmpFile.copyTo(syncedFile, overwrite = true)
+                    tmpFile.delete()
+                }
+                val meta = syncedFile.inputStream().use { indexStreamIntoDb(it, isFromOnline = true) }
+                val freshCols = dao.getAllCollections()
+                _catalogFlow.value = RuhaniIlajCatalog(
+                    version = meta.version,
+                    updatedAt = meta.updatedAt,
+                    collections = freshCols.map { it.toDomain() },
+                    items = emptyList(),
+                    totalItemCount = meta.totalItems,
+                    isFromOnlineSync = true
+                )
+                (meta.totalItems - currentCount).coerceAtLeast(0)
             } finally {
+                tmpFile.delete()
                 conn.disconnect()
             }
         }
     }
 
-    private fun parseCatalog(root: JSONObject, isFromOnline: Boolean): RuhaniIlajCatalog {
-        val collectionsArr = root.optJSONArray("collections")
-        val collections = buildList {
-            if (collectionsArr != null) {
-                for (i in 0 until collectionsArr.length()) {
-                    val c = collectionsArr.getJSONObject(i)
-                    val hadithsArr = c.optJSONArray("hadiths")
-                    val hadiths = buildList {
-                        if (hadithsArr != null) {
-                            for (j in 0 until hadithsArr.length()) {
-                                val h = hadithsArr.optString(j, "").trim()
-                                if (h.isNotBlank()) add(h)
-                            }
-                        }
+    suspend fun getItemsForBook(collectionId: String): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        if (collectionId.isBlank()) return@withContext emptyList()
+        dao.getItemsByCollection(collectionId).map { it.toDomain() }
+    }
+
+    suspend fun getItemsByIds(ids: List<String>): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        val unique = ids.filter { it.isNotBlank() }.distinct()
+        if (unique.isEmpty()) return@withContext emptyList()
+        val out = mutableListOf<RuhaniIlajItem>()
+        unique.chunked(400).forEach { chunk ->
+            out.addAll(dao.getItemsByIds(chunk).map { it.toDomain() })
+        }
+        val orderMap = unique.withIndex().associate { it.value to it.index }
+        out.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
+    }
+
+    suspend fun searchItems(rawQuery: String, limit: Int = 80): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        val q = rawQuery.trim()
+        if (q.isBlank()) return@withContext emptyList()
+        val tokens = tokenizeSearch(q)
+        val collected = LinkedHashMap<String, RuhaniIlajItem>()
+
+        // 1. Fast FTS4 Unicode61 search
+        if (tokens.isNotEmpty()) {
+            val ftsAndQuery = tokens.joinToString(" ") { "${escapeFtsToken(it)}*" }
+            runCatching { dao.searchFts(ftsAndQuery, limit) }.getOrDefault(emptyList())
+                .forEach { entity -> collected[entity.id] = entity.toDomain() }
+
+            if (collected.size < limit / 2 && tokens.size > 1) {
+                val ftsOrQuery = tokens.joinToString(" OR ") { "${escapeFtsToken(it)}*" }
+                runCatching { dao.searchFts(ftsOrQuery, limit) }.getOrDefault(emptyList())
+                    .forEach { entity ->
+                        if (collected.size < limit) collected.putIfAbsent(entity.id, entity.toDomain())
                     }
-                    add(
-                        RuhaniCollectionMeta(
-                            id = c.optString("id", ""),
-                            title = c.optString("title", ""),
-                            subtitle = c.optString("subtitle", ""),
-                            count = c.optInt("count", 0),
-                            intro = c.optString("intro", ""),
-                            hadiths = hadiths
-                        )
-                    )
-                }
             }
         }
 
-        val itemsArr = root.optJSONArray("items")
-        val items = buildList {
-            if (itemsArr != null) {
-                for (i in 0 until itemsArr.length()) {
-                    val o = itemsArr.getJSONObject(i)
-                    val targetsArr = o.optJSONArray("suggestedTargets")
-                    val targets = buildList {
-                        if (targetsArr != null) {
-                            for (j in 0 until targetsArr.length()) {
-                                val pair = targetsArr.optJSONArray(j)
-                                if (pair != null && pair.length() >= 2) {
-                                    add(RuhaniTargetRef(pair.getString(0), pair.getString(1)))
+        // 2. Substring LIKE fallback for Bangla/Arabic compound suffixes & inflections
+        if (collected.size < limit) {
+            val primaryToken = tokens.maxByOrNull { it.length } ?: q
+            runCatching { dao.searchLikeSingle(primaryToken, limit * 2) }.getOrDefault(emptyList())
+                .forEach { entity ->
+                    val domain = entity.toDomain()
+                    if (tokens.size <= 1 || domain.matchesQuery(q)) {
+                        collected.putIfAbsent(domain.id, domain)
+                    }
+                }
+        }
+
+        collected.values.take(limit)
+    }
+
+    suspend fun countMatches(rawQuery: String): Int = withContext(Dispatchers.IO) {
+        val q = rawQuery.trim()
+        if (q.length < 2) return@withContext 0
+        val longestToken = tokenizeSearch(q).maxByOrNull { it.length } ?: q
+        runCatching { dao.countLikeSingle(longestToken) }.getOrDefault(0)
+    }
+
+    suspend fun getItemsForHijriMonth(
+        prefixes: List<String>,
+        keywords: List<String>,
+        limit: Int = 60
+    ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        val p1 = prefixes.getOrNull(0) ?: "__none__"
+        val p2 = prefixes.getOrNull(1) ?: p1
+        val p3 = prefixes.getOrNull(2) ?: p1
+        val byPrefix = runCatching { dao.getItemsForPrefixes(p1, p2, p3, limit) }.getOrDefault(emptyList())
+        val map = LinkedHashMap<String, RuhaniIlajItem>()
+        byPrefix.forEach { map[it.id] = it.toDomain() }
+
+        for (kw in keywords.take(4)) {
+            if (map.size >= limit + 25) break
+            val hits = runCatching { dao.searchLikeSingle(kw, 15) }.getOrDefault(emptyList())
+            hits.forEach { map.putIfAbsent(it.id, it.toDomain()) }
+        }
+        if (map.isEmpty()) {
+            runCatching { dao.getFallbackSampleItems() }.getOrDefault(emptyList())
+                .forEach { map.putIfAbsent(it.id, it.toDomain()) }
+        }
+        map.values.toList()
+    }
+
+    suspend fun searchItemsForAi(
+        rawQuery: String,
+        extraTerms: List<String> = emptyList(),
+        limit: Int = 14
+    ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        val candidatePool = LinkedHashMap<String, RuhaniIlajItem>()
+        // Broad topic/story + FTS4 candidates
+        searchItems(rawQuery, limit = 40).forEach { candidatePool[it.id] = it }
+        for (term in extraTerms.distinct().take(6)) {
+            if (candidatePool.size >= 85) break
+            searchItems(term, limit = 18).forEach { candidatePool.putIfAbsent(it.id, it) }
+        }
+        if (candidatePool.size < limit) {
+            dao.getFallbackSampleItems().forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
+        }
+        candidatePool.values.take(85)
+    }
+
+    private fun tokenizeSearch(raw: String): List<String> = raw
+        .replace(Regex("[\"'`*():;?!।,\\[\\]{}—–-]+"), " ")
+        .split(Regex("\\s+"))
+        .map { it.trim() }
+        .filter { it.length >= 2 }
+        .distinct()
+
+    private fun escapeFtsToken(token: String): String =
+        token.replace("\"", "")
+
+    private data class CatalogHeader(
+        val version: Int = 1,
+        val updatedAt: String = "",
+        val collectionCount: Int = 0
+    )
+
+    private fun peekCatalogHeader(inputStream: InputStream): CatalogHeader {
+        var version = 1
+        var updatedAt = ""
+        var colCount = 0
+        JsonReader(InputStreamReader(BufferedInputStream(inputStream, 32 * 1024), Charsets.UTF_8)).use { reader ->
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "version" -> version = reader.nextIntSafely(1)
+                    "updatedAt" -> updatedAt = reader.nextStringSafely()
+                    "collections" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            reader.skipValue()
+                            colCount++
+                        }
+                        reader.endArray()
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+        }
+        return CatalogHeader(version = version, updatedAt = updatedAt, collectionCount = colCount)
+    }
+
+    private suspend fun indexStreamIntoDb(inputStream: InputStream, isFromOnline: Boolean): RuhaniMetaEntity {
+        var version = 1
+        var updatedAt = ""
+        val collectionEntities = ArrayList<RuhaniCollectionEntity>(320)
+        var totalItems = 0
+
+        db.withTransaction {
+            dao.clearAll()
+
+            JsonReader(InputStreamReader(BufferedInputStream(inputStream, 64 * 1024), Charsets.UTF_8)).use { reader ->
+                reader.beginObject()
+                val batch = ArrayList<RuhaniItemEntity>(DB_BATCH_SIZE)
+                var colOrder = 0
+                while (reader.hasNext()) {
+                    when (reader.nextName()) {
+                        "version" -> version = reader.nextIntSafely(1)
+                        "updatedAt" -> updatedAt = reader.nextStringSafely()
+                        "collections" -> {
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                collectionEntities.add(readCollectionEntity(reader, colOrder++))
+                            }
+                            reader.endArray()
+                            if (collectionEntities.isNotEmpty()) {
+                                dao.insertCollections(collectionEntities)
+                            }
+                        }
+                        "items" -> {
+                            reader.beginArray()
+                            var fallbackSerial = 1
+                            while (reader.hasNext()) {
+                                val entity = readItemEntity(reader, fallbackSerial)
+                                fallbackSerial++
+                                if (entity != null) {
+                                    batch.add(entity)
+                                    totalItems++
+                                    if (batch.size >= DB_BATCH_SIZE) {
+                                        dao.insertItems(batch.toList())
+                                        batch.clear()
+                                    }
                                 }
                             }
-                        }
-                    }
-                    val kwArr = o.optJSONArray("keywords")
-                    val kws = buildList {
-                        if (kwArr != null) {
-                            for (j in 0 until kwArr.length()) {
-                                val kw = kwArr.optString(j, "").trim()
-                                if (kw.isNotBlank()) add(kw)
+                            if (batch.isNotEmpty()) {
+                                dao.insertItems(batch.toList())
+                                batch.clear()
                             }
+                            reader.endArray()
                         }
+                        else -> reader.skipValue()
                     }
-                    add(
-                        RuhaniIlajItem(
-                            id = o.getString("id"),
-                            collectionId = o.optString("collectionId", "asma_wazaif"),
-                            serial = o.optInt("serial", i + 1),
-                            title = o.optString("title", ""),
-                            arabic = o.optString("arabic", ""),
-                            body = o.optString("body", ""),
-                            source = o.optString("source", ""),
-                            category = RuhaniCategory.fromKey(o.optString("category", "heart")),
-                            countTarget = o.optInt("countTarget", 1).coerceAtLeast(1),
-                            suggestedTargets = targets,
-                            keywords = kws
-                        )
-                    )
                 }
+                reader.endObject()
             }
+
+            val meta = RuhaniMetaEntity(
+                key = "catalog_meta",
+                version = version,
+                updatedAt = updatedAt,
+                totalItems = totalItems,
+                isFromOnlineSync = isFromOnline
+            )
+            dao.upsertMeta(meta)
         }
 
-        return RuhaniIlajCatalog(
-            version = root.optInt("version", 1),
-            updatedAt = root.optString("updatedAt", ""),
-            collections = collections,
-            items = items,
+        return RuhaniMetaEntity(
+            key = "catalog_meta",
+            version = version,
+            updatedAt = updatedAt,
+            totalItems = totalItems,
             isFromOnlineSync = isFromOnline
         )
+    }
+
+    private fun readCollectionEntity(reader: JsonReader, sortOrder: Int): RuhaniCollectionEntity {
+        var id = ""
+        var title = ""
+        var subtitle = ""
+        var count = 0
+        var intro = ""
+        val hadithsArr = JSONArray()
+
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "id" -> id = reader.nextStringSafely()
+                "title" -> title = reader.nextStringSafely()
+                "subtitle" -> subtitle = reader.nextStringSafely()
+                "count" -> count = reader.nextIntSafely(0)
+                "intro" -> intro = reader.nextStringSafely()
+                "hadiths" -> {
+                    if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val h = reader.nextStringSafely().trim()
+                            if (h.isNotBlank()) hadithsArr.put(h)
+                        }
+                        reader.endArray()
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return RuhaniCollectionEntity(
+            id = id,
+            sortOrder = sortOrder,
+            title = title,
+            subtitle = subtitle,
+            count = count,
+            intro = intro,
+            hadithsJson = if (hadithsArr.length() > 0) hadithsArr.toString() else ""
+        )
+    }
+
+    private fun readItemEntity(reader: JsonReader, fallbackSerial: Int): RuhaniItemEntity? {
+        var id = ""
+        var collectionId = "asma_wazaif"
+        var serial = fallbackSerial
+        var title = ""
+        var arabic = ""
+        var body = ""
+        var source = ""
+        var categoryKey = "heart"
+        var countTarget = 1
+        val targetsArr = JSONArray()
+        val keywordsList = mutableListOf<String>()
+
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "id" -> id = reader.nextStringSafely()
+                "collectionId" -> collectionId = reader.nextStringSafely().ifBlank { "asma_wazaif" }
+                "serial" -> serial = reader.nextIntSafely(fallbackSerial)
+                "title" -> title = reader.nextStringSafely()
+                "arabic" -> arabic = reader.nextStringSafely()
+                "body" -> body = reader.nextStringSafely()
+                "source" -> source = reader.nextStringSafely()
+                "category" -> categoryKey = reader.nextStringSafely().ifBlank { "heart" }
+                "countTarget" -> countTarget = reader.nextIntSafely(1).coerceAtLeast(1)
+                "suggestedTargets" -> {
+                    if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                                reader.beginArray()
+                                val first = if (reader.hasNext()) reader.nextStringSafely() else ""
+                                val second = if (reader.hasNext()) reader.nextStringSafely() else ""
+                                while (reader.hasNext()) reader.skipValue()
+                                reader.endArray()
+                                if (first.isNotBlank() && second.isNotBlank()) {
+                                    targetsArr.put(JSONArray().put(first).put(second))
+                                }
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        reader.endArray()
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                "keywords" -> {
+                    if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val kw = reader.nextStringSafely().trim()
+                            if (kw.isNotBlank()) keywordsList.add(kw)
+                        }
+                        reader.endArray()
+                    } else {
+                        reader.skipValue()
+                    }
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        if (id.isBlank()) return null
+
+        return RuhaniItemEntity(
+            id = id,
+            collectionId = collectionId,
+            serial = serial,
+            title = title,
+            arabic = arabic,
+            body = body,
+            source = source,
+            categoryKey = categoryKey,
+            countTarget = countTarget,
+            suggestedTargetsJson = if (targetsArr.length() > 0) targetsArr.toString() else "",
+            keywordsText = keywordsList.joinToString("\u001F")
+        )
+    }
+
+    private fun JsonReader.nextStringSafely(): String {
+        return when (peek()) {
+            JsonToken.NULL -> {
+                nextNull()
+                ""
+            }
+            JsonToken.STRING -> nextString()
+            JsonToken.NUMBER -> nextString()
+            JsonToken.BOOLEAN -> nextBoolean().toString()
+            else -> {
+                skipValue()
+                ""
+            }
+        }
+    }
+
+    private fun JsonReader.nextIntSafely(defaultValue: Int): Int {
+        return when (peek()) {
+            JsonToken.NULL -> {
+                nextNull()
+                defaultValue
+            }
+            JsonToken.NUMBER -> runCatching { nextInt() }.getOrElse { defaultValue }
+            JsonToken.STRING -> nextString().toIntOrNull() ?: defaultValue
+            else -> {
+                skipValue()
+                defaultValue
+            }
+        }
     }
 }

@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Optional signed-in Google user profile and sync metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google account."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email from Google account."
+        },
+        "lastBackupAtMs": {
+          "type": "integer",
+          "description": "Client timestamp in milliseconds of the last cloud backup."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "uid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudBackup": {
+      "title": "CloudBackup",
+      "description": "Structured native-map backup of user bookmarks, notes, chilla trackers, custom amals, qaza counts, settings, and Quran progress.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID matching parent userId."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Backup schema version (>= 1)."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured native Firestore map containing user settings, bookmarks, notes, chillaItems, personalDuas, customAmals, qazaCounts, dailyAmalHistory, and quran progress."
+        },
+        "bookmarkCount": {
+          "type": "integer",
+          "description": "Count of Shajrah and Wazifa bookmarks."
+        },
+        "noteCount": {
+          "type": "integer",
+          "description": "Count of personal reflection notes."
+        },
+        "chillaCount": {
+          "type": "integer",
+          "description": "Count of active/saved Chilla items."
+        },
+        "duaCount": {
+          "type": "integer",
+          "description": "Count of personal saved duas."
+        },
+        "customAmalCount": {
+          "type": "integer",
+          "description": "Count of custom Waqt amals."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Android device model label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "schemaVersion",
+        "payload",
+        "bookmarkCount",
+        "noteCount",
+        "chillaCount",
+        "duaCount",
+        "customAmalCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user optional Google sync metadata isolated to the authenticated owner."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": {
+        "$ref": "#/entities/CloudBackup"
+      },
+      "description": "Per-user encrypted-in-transit cloud backup documents (primary docId = 'primary')."
+    }
+  }
+}

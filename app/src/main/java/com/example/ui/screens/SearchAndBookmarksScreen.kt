@@ -40,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -77,7 +78,7 @@ private data class IndexedAmalEntry(
 @Composable
 fun SearchAndBookmarksScreen(
     profiles: List<ProfileData>,
-    ruhaniItems: List<RuhaniIlajItem> = emptyList(),
+    onSearchRuhaniItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     wazifaBookmarkIds: Set<String>,
     quranBookmarks: List<QuranBookmark>,
     quranChapters: List<QuranChapter>,
@@ -126,9 +127,15 @@ fun SearchAndBookmarksScreen(
         }
     }
 
-    val filteredRuhaniResults = remember(ruhaniItems, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) emptyList()
-        else ruhaniItems.filter { it.matchesQuery(trimmedQuery) }.take(12)
+    val filteredRuhaniResults by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        trimmedQuery
+    ) {
+        value = if (trimmedQuery.length < 2) {
+            emptyList()
+        } else {
+            onSearchRuhaniItems(trimmedQuery).take(12)
+        }
     }
 
     val chapterById = remember(quranChapters) {

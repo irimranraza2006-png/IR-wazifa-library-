@@ -33,32 +33,44 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Spa
@@ -74,15 +86,23 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +119,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.util.ArabicAudioPlayer
+import kotlinx.coroutines.launch
 import com.example.data.local.CustomAmalEntity
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranReference
@@ -121,6 +144,8 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.util.HijriDateAmalEngine
+import com.example.util.HijriDateHelper
 
 private fun quickChipsForBook(collectionId: String?): List<String> = when (collectionId) {
     "namaz_ahkam" -> listOf(
@@ -158,6 +183,7 @@ fun RuhaniIlajScreen(
     customAmals: List<CustomAmalEntity>,
     ruhaniBookmarks: Set<String> = emptySet(),
     ruhaniNotes: Map<String, String> = emptyMap(),
+    bookLastReadMap: Map<String, String> = emptyMap(),
     isSyncingOnline: Boolean,
     initialQuery: String = "",
     initialAiChatMode: Boolean = false,
@@ -169,14 +195,29 @@ fun RuhaniIlajScreen(
     onRetryAiMessage: () -> Unit = {},
     onClearAiChat: () -> Unit = {},
     onSelectAiResponseStyle: (RuhaniAiResponseStyle) -> Unit = {},
+    onSwitchAiSession: (String) -> Unit = {},
+    onRenameAiSession: (String, String) -> Unit = { _, _ -> },
+    onDeleteAiSession: (String) -> Unit = {},
+    onAddAiMemory: (String) -> Unit = {},
+    onDeleteAiMemory: (String) -> Unit = {},
+    onClearAiMemories: () -> Unit = {},
+    onQuickAddAiItemToWaqt: (RuhaniIlajItem, String) -> Unit = { _, _ -> },
+    onApplyAiBatchRoutine: (List<RuhaniIlajItem>, Map<String, List<String>>) -> Unit = { _, _ -> },
+    onLoadBookItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
+    onSearchItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
+    onLoadItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem> = { emptyList() },
     onSyncOnline: () -> Unit,
     onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int) -> Unit,
     onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>) -> Unit,
     onToggleRuhaniBookmark: (String) -> Unit = {},
     onSaveRuhaniNote: (String, String) -> Unit = { _, _ -> },
+    onSaveBookLastRead: (String, String) -> Unit = { _, _ -> },
+    onStepArabicSize: (Float) -> Unit = {},
+    onSetBodySize: (Float) -> Unit = {},
     onStartChillaFromItem: (RuhaniIlajItem) -> Unit = {},
     onOpenQuickCounter: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit = {},
+    onSaveSocialHandle: (String) -> Unit = {},
     onShowMessage: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -196,7 +237,10 @@ fun RuhaniIlajScreen(
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
     var shelfQuery by remember { mutableStateOf("") }
-    var shelfTab by remember { mutableStateOf(0) } // 0 = All, 1 = General Wazaif & Books, 2 = Monthly / Muharram
+    var shelfTab by remember { mutableStateOf(0) } // 0 = All, 1 = General, 2..10 = Monthly Shelves
+    var showHijriMonthGuide by remember { mutableStateOf(false) }
+    val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
+    var selectedHijriGuideMonth by remember(currentHijriMonth) { mutableStateOf(currentHijriMonth) }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
 
@@ -204,20 +248,47 @@ fun RuhaniIlajScreen(
     var multiSelectMode by remember { mutableStateOf(false) }
     val selectedBatchIds = remember { mutableStateListOf<String>() }
 
-    // Active dialogs/sheets
+    // Active dialogs/sheets & Distraction-Free Focus Reader state
     var sheetItems by remember { mutableStateOf<List<RuhaniIlajItem>?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var noteEditingItem by remember { mutableStateOf<RuhaniIlajItem?>(null) }
+    var focusReaderItems by remember { mutableStateOf<List<RuhaniIlajItem>>(emptyList()) }
+    var focusReaderIndex by remember { mutableStateOf(-1) }
+    fun openFocusReader(list: List<RuhaniIlajItem>, index: Int) {
+        val target = list.getOrNull(index) ?: return
+        focusReaderItems = list
+        focusReaderIndex = index
+        onSaveBookLastRead(target.collectionId, target.id)
+    }
 
-    val itemById = remember(catalog.items) { catalog.items.associateBy { it.id } }
-    val itemCountByBook = remember(catalog.items) {
-        catalog.items.groupingBy { it.collectionId }.eachCount()
+    val itemCountByBook = remember(catalog.collections) {
+        catalog.collections.associate { it.id to it.count }
     }
     val selectedBookMeta = remember(catalog.collections, selectedBookId) {
         selectedBookId?.let { id -> catalog.collections.firstOrNull { it.id == id } }
     }
-    val savedItems = remember(catalog.items, ruhaniBookmarks, ruhaniNotes) {
-        catalog.items.filter { it.id in ruhaniBookmarks || it.id in ruhaniNotes }
+
+    val allChatRecommendedIds = remember(aiChatState.messages) {
+        aiChatState.messages.flatMap { it.recommendedItemIds }.distinct()
+    }
+    val chatItemById by produceState<Map<String, RuhaniIlajItem>>(
+        initialValue = emptyMap(),
+        key1 = allChatRecommendedIds
+    ) {
+        value = if (allChatRecommendedIds.isEmpty()) emptyMap()
+        else onLoadItemsByIds(allChatRecommendedIds).associateBy { it.id }
+    }
+
+    val savedIds = remember(ruhaniBookmarks, ruhaniNotes) {
+        (ruhaniBookmarks + ruhaniNotes.keys).distinct()
+    }
+    val savedItems by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        key1 = savedIds,
+        key2 = showSavedOnlyView
+    ) {
+        value = if (!showSavedOnlyView || savedIds.isEmpty()) emptyList()
+        else onLoadItemsByIds(savedIds)
     }
 
     fun exitOpenedBook() {
@@ -265,10 +336,14 @@ fun RuhaniIlajScreen(
         counts
     }
 
-    // Strictly isolated items for the currently opened book ONLY (never mixed with any other book)
-    val bookAllItems = remember(catalog.items, selectedBookId) {
-        val id = selectedBookId ?: return@remember emptyList()
-        catalog.items.filter { it.collectionId == id }
+    // On-demand Room load for ONLY the currently opened book (zero full-catalog RAM pressure)
+    val bookAllItems by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        key1 = selectedBookId,
+        key2 = catalog.version
+    ) {
+        val id = selectedBookId
+        value = if (id == null) emptyList() else onLoadBookItems(id)
     }
     val bookAvailableCategories = remember(bookAllItems) {
         bookAllItems.map { it.category }.distinct()
@@ -281,10 +356,14 @@ fun RuhaniIlajScreen(
         }
     }
 
-    // Only used when jumped directly from Search tab with a prefilled query
-    val externalSearchItems = remember(catalog.items, externalSearchQuery) {
-        if (externalSearchQuery.isBlank()) emptyList()
-        else catalog.items.filter { it.matchesQuery(externalSearchQuery) }
+    // FTS4 search when jumped directly from Search tab with a prefilled query
+    val externalSearchItems by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        key1 = externalSearchQuery,
+        key2 = catalog.version
+    ) {
+        val q = externalSearchQuery.trim()
+        value = if (q.isEmpty()) emptyList() else onSearchItems(q)
     }
 
     Box(
@@ -354,7 +433,7 @@ fun RuhaniIlajScreen(
                     Text(
                         text = when {
                             showAiChat ->
-                                "${if (aiChatState.isOnlineAvailable) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge} • ${formatDigits(catalog.collections.size, lang)}টি বই • ${formatDigits(catalog.items.size, lang)} ${strings.amalsCountSuffix}"
+                                "${if (aiChatState.isOnlineAvailable) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge} • ${formatDigits(catalog.collections.size, lang)}টি বই • ${formatDigits(catalog.totalItemCount, lang)} ${strings.amalsCountSuffix}"
                             showSavedOnlyView ->
                                 "${formatDigits(savedItems.size, lang)} ${strings.amalsCountSuffix}"
                             selectedBookMeta != null ->
@@ -362,7 +441,7 @@ fun RuhaniIlajScreen(
                             isInExternalSearch ->
                                 "${formatDigits(externalSearchItems.size, lang)} ${strings.amalsCountSuffix}"
                             else ->
-                                "${formatDigits(catalog.collections.size, lang)}টি আলাদা কিতাব • ${formatDigits(catalog.items.size, lang)} ${strings.amalsCountSuffix}"
+                                "${formatDigits(catalog.collections.size, lang)}টি আলাদা কিতাব • ${formatDigits(catalog.totalItemCount, lang)} ${strings.amalsCountSuffix}"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText,
@@ -556,16 +635,35 @@ fun RuhaniIlajScreen(
                 showAiChat -> {
                     RuhaniAiChatPane(
                         chatState = aiChatState,
-                        itemById = itemById,
+                        itemById = chatItemById,
                         assignedCountByItemId = assignedCountByItemId,
-                        totalLibraryCount = catalog.items.size,
+                        totalLibraryCount = catalog.totalItemCount,
                         onSendMessage = onSendAiMessage,
                         onSendImageMessage = onSendAiImageMessage,
                         onStopGenerating = onStopAiGeneration,
                         onRetryLast = onRetryAiMessage,
                         onSelectResponseStyle = onSelectAiResponseStyle,
+                        onStartNewChat = onClearAiChat,
+                        onSwitchSession = onSwitchAiSession,
+                        onRenameSession = onRenameAiSession,
+                        onDeleteSession = onDeleteAiSession,
+                        onAddMemory = onAddAiMemory,
+                        onDeleteMemory = onDeleteAiMemory,
+                        onClearMemories = onClearAiMemories,
+                        onQuickAddToSpecificWaqt = onQuickAddAiItemToWaqt,
+                        onApplyBatchRoutine = onApplyAiBatchRoutine,
                         onAddToWaqt = { item -> sheetItems = listOf(item) },
                         onOpenCounter = onOpenQuickCounter,
+                        onOpenBookItem = { item ->
+                            showAiChat = false
+                            showSavedOnlyView = false
+                            externalSearchQuery = ""
+                            selectedBookId = item.collectionId
+                            bookQuery = ""
+                            selectedCategory = RuhaniCategory.ALL
+                            multiSelectMode = false
+                            selectedBatchIds.clear()
+                        },
                         onOpenQuranReference = onOpenQuranReference,
                         onShowMessage = onShowMessage,
                         bottomNavClearance = if (isEmbeddedTab) 86.dp else 0.dp,
@@ -575,9 +673,27 @@ fun RuhaniIlajScreen(
 
                 // 2. ISOLATED SINGLE-BOOK READER (Strict per-book view, zero cross-book mixing)
                 selectedBookId != null && selectedBookMeta != null -> {
-                    val activeBookChips = remember(selectedBookId) { quickChipsForBook(selectedBookId) }
+                    val activeBookId = selectedBookId!!
+                    val activeBookChips = remember(activeBookId) { quickChipsForBook(activeBookId) }
+                    val bookListState = rememberLazyListState()
+                    val coroutineScope = rememberCoroutineScope()
+                    LaunchedEffect(activeBookId) {
+                        bookListState.scrollToItem(0)
+                    }
+                    val lastReadItemId = bookLastReadMap[activeBookId]
+                    val savedResumeIdx = remember(filteredBookItems, lastReadItemId) {
+                        if (lastReadItemId.isNullOrBlank()) -1
+                        else filteredBookItems.indexOfFirst { it.id == lastReadItemId }
+                    }
+                    val hasIntroCard = bookQuery.isBlank() &&
+                        (selectedBookMeta.intro.isNotBlank() || selectedBookMeta.hadiths.isNotEmpty())
+                    val headerCount = 3 + // search bar + font size bar + quick chips
+                        (if (savedResumeIdx >= 0) 1 else 0) +
+                        (if (bookAvailableCategories.size > 1) 1 else 0) +
+                        (if (hasIntroCard) 1 else 0)
 
                     LazyColumn(
+                        state = bookListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -636,6 +752,130 @@ fun RuhaniIlajScreen(
                                     .fillMaxWidth()
                                     .testTag("ruhani_search_input")
                             )
+                        }
+
+                        // Inline Quick Font Size Bar (A- / Slider / A+)
+                        item(key = "book_font_size_bar") {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.glassSurface,
+                                border = BorderStroke(1.dp, colors.glassBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("book_font_size_bar")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            onSetBodySize((settings.bodyFontSizeSp - 1f).coerceIn(13f, 24f))
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("book_font_decrease_btn")
+                                    ) {
+                                        Text(
+                                            text = "A-",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Slider(
+                                        value = settings.bodyFontSizeSp.coerceIn(13f, 24f),
+                                        onValueChange = { onSetBodySize(it) },
+                                        valueRange = 13f..24f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = colors.primaryAccent,
+                                            activeTrackColor = colors.primaryAccent
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("book_font_slider")
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            onSetBodySize((settings.bodyFontSizeSp + 1f).coerceIn(13f, 24f))
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("book_font_increase_btn")
+                                    ) {
+                                        Text(
+                                            text = "A+",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Last-Read Resume Banner inside this book
+                        if (savedResumeIdx >= 0) {
+                            item(key = "book_resume_last_read_banner") {
+                                val resumeItem = filteredBookItems[savedResumeIdx]
+                                Surface(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            bookListState.animateScrollToItem(headerCount + savedResumeIdx)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("book_resume_last_read_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = colors.doneAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.BANGLA -> "শেষ পঠিত অংশ • পড়া চালিয়ে যান"
+                                                    AppLanguage.URDU -> "آخری پڑھا ہوا حصہ • مطالعہ جاری رکھیں"
+                                                    AppLanguage.ENGLISH -> "Last Read • Continue Reading"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.doneAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = resumeItem.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = colors.doneAccent
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // Book-specific quick topic chips
@@ -800,7 +1040,7 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        items(filteredBookItems, key = { it.id }) { item ->
+                        itemsIndexed(filteredBookItems, key = { _, it -> it.id }) { idx, item ->
                             val assignedCount = assignedCountByItemId[item.id] ?: 0
                             val isSelectedInBatch = item.id in selectedBatchIds
 
@@ -815,13 +1055,27 @@ fun RuhaniIlajScreen(
                                     if (isSelectedInBatch) selectedBatchIds.remove(item.id)
                                     else selectedBatchIds.add(item.id)
                                 },
-                                onAddToWaqt = { sheetItems = listOf(item) },
-                                onOpenCounter = { onOpenQuickCounter(item) },
+                                onAddToWaqt = {
+                                    onSaveBookLastRead(item.collectionId, item.id)
+                                    sheetItems = listOf(item)
+                                },
+                                onOpenCounter = {
+                                    onSaveBookLastRead(item.collectionId, item.id)
+                                    onOpenQuickCounter(item)
+                                },
+                                onOpenFocusMode = { openFocusReader(filteredBookItems, idx) },
                                 onOpenQuranReference = onOpenQuranReference,
-                                onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
-                                onOpenNoteEditor = { noteEditingItem = item },
+                                onToggleBookmark = {
+                                    onSaveBookLastRead(item.collectionId, item.id)
+                                    onToggleRuhaniBookmark(item.id)
+                                },
+                                onOpenNoteEditor = {
+                                    onSaveBookLastRead(item.collectionId, item.id)
+                                    noteEditingItem = item
+                                },
                                 onStartChilla = { onStartChillaFromItem(item) },
                                 onCopy = {
+                                    onSaveBookLastRead(item.collectionId, item.id)
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText(item.title, formatted))
@@ -858,7 +1112,7 @@ fun RuhaniIlajScreen(
                                 )
                             }
                         }
-                        items(savedItems, key = { "saved_${it.id}" }) { item ->
+                        itemsIndexed(savedItems, key = { _, it -> "saved_${it.id}" }) { idx, item ->
                             RuhaniIlajCard(
                                 item = item,
                                 assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
@@ -869,6 +1123,7 @@ fun RuhaniIlajScreen(
                                 onToggleBatchSelect = {},
                                 onAddToWaqt = { sheetItems = listOf(item) },
                                 onOpenCounter = { onOpenQuickCounter(item) },
+                                onOpenFocusMode = { openFocusReader(savedItems, idx) },
                                 onOpenQuranReference = onOpenQuranReference,
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
@@ -943,7 +1198,7 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        items(externalSearchItems, key = { it.id }) { item ->
+                        itemsIndexed(externalSearchItems, key = { _, it -> it.id }) { idx, item ->
                             val assignedCount = assignedCountByItemId[item.id] ?: 0
                             val isSelectedInBatch = item.id in selectedBatchIds
 
@@ -960,6 +1215,7 @@ fun RuhaniIlajScreen(
                                 },
                                 onAddToWaqt = { sheetItems = listOf(item) },
                                 onOpenCounter = { onOpenQuickCounter(item) },
+                                onOpenFocusMode = { openFocusReader(externalSearchItems, idx) },
                                 onOpenQuranReference = onOpenQuranReference,
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
@@ -1057,7 +1313,7 @@ fun RuhaniIlajScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    text = "${formatDigits(catalog.collections.size, lang)}টি বই • ${formatDigits(catalog.items.size, lang)}",
+                                                    text = "${formatDigits(catalog.collections.size, lang)}টি বই • ${formatDigits(catalog.totalItemCount, lang)}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.mutedText,
                                                     fontWeight = FontWeight.Medium
@@ -1149,6 +1405,56 @@ fun RuhaniIlajScreen(
                             }
                         }
 
+                        // Monthly 12-Hijri Months Amal & Book Explorer (Compact Expandable Card)
+                        item(key = "bookshelf_hijri_12_month_guide") {
+                            HijriTwelveMonthGuideCard(
+                                selectedMonth = selectedHijriGuideMonth,
+                                expanded = showHijriMonthGuide,
+                                collections = catalog.collections,
+                                lang = lang,
+                                onToggleExpand = { showHijriMonthGuide = !showHijriMonthGuide },
+                                onSelectMonth = { selectedHijriGuideMonth = it },
+                                onOpenMonthShelf = { monthNumber ->
+                                    val tabForMonth = when (monthNumber) {
+                                        1 -> 2
+                                        2 -> 3
+                                        3 -> 4
+                                        4 -> 5
+                                        5 -> 6
+                                        6 -> 7
+                                        7 -> 8
+                                        8 -> 9
+                                        9 -> 10
+                                        10 -> 11
+                                        11 -> 12
+                                        12 -> 13
+                                        else -> 0
+                                    }
+                                    val monthGuide = HijriDateAmalEngine.guideForMonth(monthNumber)
+                                    val hasDedicatedBooks = catalog.collections.any { c ->
+                                        monthGuide.collectionPrefixes.any { p -> p.endsWith("_") && c.id.startsWith(p) }
+                                    }
+                                    if (hasDedicatedBooks) {
+                                        shelfTab = tabForMonth
+                                        shelfQuery = ""
+                                    } else {
+                                        shelfTab = 0
+                                        shelfQuery = monthGuide.titleBn
+                                    }
+                                },
+                                onAskAiForMonth = { monthNumber ->
+                                    val monthGuide = HijriDateAmalEngine.guideForMonth(monthNumber)
+                                    val prompt = when (lang) {
+                                        AppLanguage.BANGLA -> "${monthGuide.titleBn} মাসের বিশেষ তারিখ অনুযায়ী আমল, ফযীলত এবং ফজর থেকে এশা পর্যন্ত পূর্ণাঙ্গ রুটিন আমাদের কিতাবগুলো থেকে সাজিয়ে দিন।"
+                                        AppLanguage.URDU -> "${monthGuide.titleUr} کے خاص دنوں کے اعمال، فضائل اور فجر تا عشاء مکمل روحانی معمول کتابوں سے ترتیب دیں۔"
+                                        AppLanguage.ENGLISH -> "Organize the special dates, virtues, and a Fajr-to-Isha spiritual routine for the month of ${monthGuide.titleEn} from our books."
+                                    }
+                                    showAiChat = true
+                                    onSendAiMessage(prompt)
+                                }
+                            )
+                        }
+
                         // Section Header: Separate Books + Shelf Search & Filter
                         item(key = "bookshelf_section_header") {
                             Column(
@@ -1212,13 +1518,35 @@ fun RuhaniIlajScreen(
                                         .testTag("ruhani_bookshelf_filter_input")
                                 )
 
-                                val muharramCount = remember(catalog.collections) {
-                                    catalog.collections.count { it.id.startsWith("muharram_") }
+                                val monthlyPrefixes = listOf(
+                                    "muharram_",
+                                    "safar_",
+                                    "rabiul_awwal_",
+                                    "rabiul_akhir_",
+                                    "jamadi_awwal_",
+                                    "jamadi_ukhra_",
+                                    "rajab_",
+                                    "shaban_",
+                                    "ramadan_",
+                                    "shawwal_",
+                                    "zilqad_",
+                                    "zilhajj_"
+                                )
+                                val muharramCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("muharram_") } }
+                                val safarCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("safar_") } }
+                                val rabiAwwalCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("rabiul_awwal_") } }
+                                val rabiAkhirCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("rabiul_akhir_") } }
+                                val jamadiAwwalCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("jamadi_awwal_") } }
+                                val jamadiUkhraCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("jamadi_ukhra_") } }
+                                val rajabCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("rajab_") } }
+                                val shabanCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("shaban_") } }
+                                val ramadanCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("ramadan_") } }
+                                val shawwalCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("shawwal_") } }
+                                val zilqadCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("zilqad_") } }
+                                val zilhajjCount = remember(catalog.collections) { catalog.collections.count { it.id.startsWith("zilhajj_") } }
+                                val coreCount = remember(catalog.collections) {
+                                    catalog.collections.count { col -> monthlyPrefixes.none { col.id.startsWith(it) } }
                                 }
-                                val safarCount = remember(catalog.collections) {
-                                    catalog.collections.count { it.id.startsWith("safar_") }
-                                }
-                                val coreCount = (catalog.collections.size - muharramCount - safarCount).coerceAtLeast(0)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1228,16 +1556,44 @@ fun RuhaniIlajScreen(
                                     listOf(
                                         Triple(0, if (lang == AppLanguage.ENGLISH) "All (${catalog.collections.size})" else "সব কিতাব (${formatDigits(catalog.collections.size, lang)})", colors.primaryAccent),
                                         Triple(1, if (lang == AppLanguage.ENGLISH) "Wazaif & Books ($coreCount)" else "রূহানী ও দোয়া (${formatDigits(coreCount, lang)})", colors.doneAccent),
-                                        Triple(2, if (lang == AppLanguage.ENGLISH) "Muharram ($muharramCount)" else "মাসিক: মুহাররম (${formatDigits(muharramCount, lang)})", colors.secondaryAccent),
-                                        Triple(3, if (lang == AppLanguage.ENGLISH) "Safar ($safarCount)" else "মাসিক: সফর (${formatDigits(safarCount, lang)})", MaterialTheme.colorScheme.tertiary)
-                                    ).forEach { (idx, label, tabAccent) ->
+                                        Triple(10, if (lang == AppLanguage.ENGLISH) "Ramadan ($ramadanCount)" else "রমযান (${formatDigits(ramadanCount, lang)})", colors.primaryAccent),
+                                        Triple(2, if (lang == AppLanguage.ENGLISH) "Muharram ($muharramCount)" else "মুহাররম (${formatDigits(muharramCount, lang)})", colors.secondaryAccent),
+                                        Triple(3, if (lang == AppLanguage.ENGLISH) "Safar ($safarCount)" else "সফর (${formatDigits(safarCount, lang)})", MaterialTheme.colorScheme.tertiary),
+                                        Triple(4, if (lang == AppLanguage.ENGLISH) "Rabiul Awwal ($rabiAwwalCount)" else "রবিউল আউয়াল (${formatDigits(rabiAwwalCount, lang)})", colors.primaryAccent),
+                                        Triple(5, if (lang == AppLanguage.ENGLISH) "Rabiul Akhir ($rabiAkhirCount)" else "রবিউস সানী (${formatDigits(rabiAkhirCount, lang)})", colors.doneAccent),
+                                        Triple(6, if (lang == AppLanguage.ENGLISH) "Jamadi ul Awwal ($jamadiAwwalCount)" else "জুমাদাল উলা (${formatDigits(jamadiAwwalCount, lang)})", colors.secondaryAccent),
+                                        Triple(7, if (lang == AppLanguage.ENGLISH) "Jamadi ul Ukhra ($jamadiUkhraCount)" else "জুমাদাল উখরা (${formatDigits(jamadiUkhraCount, lang)})", MaterialTheme.colorScheme.tertiary),
+                                        Triple(8, if (lang == AppLanguage.ENGLISH) "Rajab ($rajabCount)" else "রজব (${formatDigits(rajabCount, lang)})", colors.primaryAccent),
+                                        Triple(9, if (lang == AppLanguage.ENGLISH) "Shaban ($shabanCount)" else "শাবান (${formatDigits(shabanCount, lang)})", colors.doneAccent),
+                                        Triple(11, if (lang == AppLanguage.ENGLISH) "Shawwal ($shawwalCount)" else "শাওয়াল (${formatDigits(shawwalCount, lang)})", colors.secondaryAccent),
+                                        Triple(12, if (lang == AppLanguage.ENGLISH) "Zilqad ($zilqadCount)" else "জিলকদ (${formatDigits(zilqadCount, lang)})", MaterialTheme.colorScheme.tertiary),
+                                        Triple(13, if (lang == AppLanguage.ENGLISH) "Zilhajj ($zilhajjCount)" else "জিলহজ (${formatDigits(zilhajjCount, lang)})", colors.primaryAccent)
+                                    ).filter { (idx, _, _) ->
+                                        when (idx) {
+                                            2 -> muharramCount > 0
+                                            3 -> safarCount > 0
+                                            4 -> rabiAwwalCount > 0
+                                            5 -> rabiAkhirCount > 0
+                                            6 -> jamadiAwwalCount > 0
+                                            7 -> jamadiUkhraCount > 0
+                                            8 -> rajabCount > 0
+                                            9 -> shabanCount > 0
+                                            10 -> ramadanCount > 0
+                                            11 -> shawwalCount > 0
+                                            12 -> zilqadCount > 0
+                                            13 -> zilhajjCount > 0
+                                            else -> true
+                                        }
+                                    }.forEach { (idx, label, tabAccent) ->
                                         val selected = shelfTab == idx
                                         Surface(
                                             onClick = { shelfTab = idx },
                                             shape = CircleShape,
                                             color = if (selected) tabAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else colors.glassSurface,
                                             border = BorderStroke(1.dp, if (selected) tabAccent else colors.glassBorder),
-                                            modifier = Modifier.heightIn(min = 40.dp)
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("ruhani_shelf_tab_$idx")
                                         ) {
                                             Box(
                                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1259,9 +1615,23 @@ fun RuhaniIlajScreen(
                         // Dedicated Individual Book Cards — Every Book Strictly Isolated!
                         val visibleCollections = catalog.collections.filter { col ->
                             val matchesShelf = when (shelfTab) {
-                                1 -> !col.id.startsWith("muharram_") && !col.id.startsWith("safar_")
+                                1 -> listOf(
+                                    "muharram_", "safar_", "rabiul_awwal_", "rabiul_akhir_",
+                                    "jamadi_awwal_", "jamadi_ukhra_", "rajab_", "shaban_",
+                                    "ramadan_", "shawwal_", "zilqad_", "zilhajj_"
+                                ).none { col.id.startsWith(it) }
                                 2 -> col.id.startsWith("muharram_")
                                 3 -> col.id.startsWith("safar_")
+                                4 -> col.id.startsWith("rabiul_awwal_")
+                                5 -> col.id.startsWith("rabiul_akhir_")
+                                6 -> col.id.startsWith("jamadi_awwal_")
+                                7 -> col.id.startsWith("jamadi_ukhra_")
+                                8 -> col.id.startsWith("rajab_")
+                                9 -> col.id.startsWith("shaban_")
+                                10 -> col.id.startsWith("ramadan_")
+                                11 -> col.id.startsWith("shawwal_")
+                                12 -> col.id.startsWith("zilqad_")
+                                13 -> col.id.startsWith("zilhajj_")
                                 else -> true
                             }
                             val q = shelfQuery.trim()
@@ -1351,9 +1721,8 @@ fun RuhaniIlajScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Button(
                         onClick = {
-                            val orderedSelected = selectedBatchIds.mapNotNull { id ->
-                                catalog.items.firstOrNull { it.id == id }
-                            }
+                            val activeLookup = (bookAllItems + externalSearchItems).associateBy { it.id }
+                            val orderedSelected = selectedBatchIds.mapNotNull { id -> activeLookup[id] }
                             if (orderedSelected.isNotEmpty()) {
                                 sheetItems = orderedSelected
                             }
@@ -1407,7 +1776,8 @@ fun RuhaniIlajScreen(
         IslamicShareCardDialog(
             payload = payload,
             onDismiss = { shareCardPayload = null },
-            onShowMessage = onShowMessage
+            onShowMessage = onShowMessage,
+            onSaveSocialHandle = onSaveSocialHandle
         )
     }
 
@@ -1523,6 +1893,40 @@ fun RuhaniIlajScreen(
                         )
                     }
                 }
+            }
+        )
+    }
+
+    // Distraction-Free Focus Reading Mode Overlay
+    val focusItem = focusReaderItems.getOrNull(focusReaderIndex)
+    if (focusItem != null) {
+        RuhaniFocusReaderOverlay(
+            item = focusItem,
+            itemIndex = focusReaderIndex,
+            totalItems = focusReaderItems.size,
+            isBookmarked = focusItem.id in ruhaniBookmarks,
+            onStepArabicSize = onStepArabicSize,
+            onSetBodySize = onSetBodySize,
+            onToggleBookmark = { onToggleRuhaniBookmark(focusItem.id) },
+            onAddToWaqt = { sheetItems = listOf(focusItem) },
+            onPrevious = {
+                if (focusReaderIndex > 0) {
+                    val prevIdx = focusReaderIndex - 1
+                    focusReaderIndex = prevIdx
+                    onSaveBookLastRead(focusReaderItems[prevIdx].collectionId, focusReaderItems[prevIdx].id)
+                }
+            },
+            onNext = {
+                if (focusReaderIndex < focusReaderItems.lastIndex) {
+                    val nextIdx = focusReaderIndex + 1
+                    focusReaderIndex = nextIdx
+                    onSaveBookLastRead(focusReaderItems[nextIdx].collectionId, focusReaderItems[nextIdx].id)
+                }
+            },
+            onShowMessage = onShowMessage,
+            onClose = {
+                focusReaderItems = emptyList()
+                focusReaderIndex = -1
             }
         )
     }
@@ -1663,6 +2067,7 @@ private fun RuhaniIlajCard(
     onToggleBatchSelect: () -> Unit,
     onAddToWaqt: () -> Unit,
     onOpenCounter: () -> Unit,
+    onOpenFocusMode: () -> Unit = {},
     onOpenQuranReference: (QuranReference) -> Unit,
     onToggleBookmark: () -> Unit = {},
     onOpenNoteEditor: () -> Unit = {},
@@ -1951,6 +2356,39 @@ private fun RuhaniIlajCard(
                                 }
                             }
                         }
+
+                        Surface(
+                            onClick = onOpenFocusMode,
+                            shape = CircleShape,
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
+                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.40f)),
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .testTag("ruhani_focus_${item.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Fullscreen,
+                                    contentDescription = "Focus Reading Mode",
+                                    tint = colors.secondaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "ফোকাস পঠন"
+                                        AppLanguage.URDU -> "فوکس مطالعہ"
+                                        AppLanguage.ENGLISH -> "Focus"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
 
                     // Secondary compact utility toolbar: Audio Listen, Bookmark, Personal Note, Copy, Share Card
@@ -1975,7 +2413,7 @@ private fun RuhaniIlajCard(
                         IconButton(
                             onClick = onToggleBookmark,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("ruhani_bookmark_${item.id}")
                         ) {
                             Icon(
@@ -1988,7 +2426,7 @@ private fun RuhaniIlajCard(
                         IconButton(
                             onClick = onOpenNoteEditor,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("ruhani_note_${item.id}")
                         ) {
                             Icon(
@@ -2000,7 +2438,7 @@ private fun RuhaniIlajCard(
                         }
                         IconButton(
                             onClick = onCopy,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,
@@ -2012,7 +2450,7 @@ private fun RuhaniIlajCard(
                         IconButton(
                             onClick = onShare,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("ruhani_share_card_${item.id}")
                         ) {
                             Icon(
@@ -2021,6 +2459,241 @@ private fun RuhaniIlajCard(
                                 tint = colors.primaryAccent,
                                 modifier = Modifier.size(19.dp)
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HijriTwelveMonthGuideCard(
+    selectedMonth: Int,
+    expanded: Boolean,
+    collections: List<RuhaniCollectionMeta>,
+    lang: AppLanguage,
+    onToggleExpand: () -> Unit,
+    onSelectMonth: (Int) -> Unit,
+    onOpenMonthShelf: (Int) -> Unit,
+    onAskAiForMonth: (Int) -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val activeGuide = remember(selectedMonth) { HijriDateAmalEngine.guideForMonth(selectedMonth) }
+    val matchingBookCount = remember(collections, activeGuide) {
+        collections.count { c ->
+            activeGuide.collectionPrefixes.any { p -> p.endsWith("_") && c.id.startsWith(p) }
+        }
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hijri_12_month_guide_card"),
+        cornerRadius = 20.dp,
+        borderColor = colors.secondaryAccent.copy(alpha = 0.42f),
+        onClick = onToggleExpand,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        tint = colors.secondaryAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "হিজরি ১২ মাসের আমল ও কিতাব গাইড"
+                            AppLanguage.URDU -> "ہجری ۱۲ مہینوں کے اعمال و کتب گائیڈ"
+                            AppLanguage.ENGLISH -> "12 Hijri Months Amal & Books Guide"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "${activeGuide.titleBn} • বিশেষ তারিখ, কিতাব ও রুটিন দেখুন"
+                            AppLanguage.URDU -> "${activeGuide.titleUr} • خاص ایام، کتب اور معمول دیکھیں"
+                            AppLanguage.ENGLISH -> "${activeGuide.titleEn} • View special dates & monthly books"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.secondaryAccent
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        for (m in 1..12) {
+                            val g = HijriDateAmalEngine.guideForMonth(m)
+                            val active = m == selectedMonth
+                            val label = when (lang) {
+                                AppLanguage.BANGLA -> "${formatDigits(m, lang)}. ${g.titleBn}"
+                                AppLanguage.URDU -> "${formatDigits(m, lang)}. ${g.titleUr}"
+                                AppLanguage.ENGLISH -> "$m. ${g.titleEn}"
+                            }
+                            Surface(
+                                onClick = { onSelectMonth(m) },
+                                shape = CircleShape,
+                                color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hijri_guide_month_$m")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) Color.White else colors.titleText,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(0.9.dp, colors.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> activeGuide.noteBn
+                                    AppLanguage.URDU -> activeGuide.noteUr
+                                    AppLanguage.ENGLISH -> activeGuide.noteEn
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                color = colors.bodyText
+                            )
+                            if (activeGuide.specialDaysBn.isNotEmpty()) {
+                                activeGuide.specialDaysBn.entries.sortedBy { it.key }.forEach { (_, desc) ->
+                                    Text(
+                                        text = "• $desc",
+                                        style = MaterialTheme.typography.labelMedium.copy(lineHeight = 19.sp),
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (matchingBookCount > 0) {
+                            Surface(
+                                onClick = { onOpenMonthShelf(selectedMonth) },
+                                shape = CircleShape,
+                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.50f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hijri_guide_open_books_$selectedMonth")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.secondaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "${formatDigits(matchingBookCount, lang)}টি বই দেখুন"
+                                            AppLanguage.URDU -> "${formatDigits(matchingBookCount, lang)} کتب دیکھیں"
+                                            AppLanguage.ENGLISH -> "View $matchingBookCount Books"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.secondaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onAskAiForMonth(selectedMonth) },
+                            shape = CircleShape,
+                            color = colors.primaryAccent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("hijri_guide_ask_ai_$selectedMonth")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "AI রুটিন ও আমল"
+                                        AppLanguage.URDU -> "AI معمول و اعمال"
+                                        AppLanguage.ENGLISH -> "AI Routine & Amals"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -2041,5 +2714,299 @@ private fun formatRuhaniShareText(item: RuhaniIlajItem): String = buildString {
     if (item.source.isNotBlank()) {
         append("\n\n— ")
         append(item.source)
+    }
+}
+
+@Composable
+private fun RuhaniFocusReaderOverlay(
+    item: RuhaniIlajItem,
+    itemIndex: Int,
+    totalItems: Int,
+    isBookmarked: Boolean,
+    onStepArabicSize: (Float) -> Unit,
+    onSetBodySize: (Float) -> Unit,
+    onToggleBookmark: () -> Unit,
+    onAddToWaqt: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    BackHandler(onBack = onClose)
+
+    val colors = LocalLiquidGlassColors.current
+    val settings = LocalAppSettings.current
+    val fonts = LocalAppFonts.current
+    val lang = settings.language
+    val context = LocalContext.current
+
+    var sepiaTheme by remember { mutableStateOf(!colors.isDark) }
+    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
+    val audioKey = "focus_${item.id}"
+    val isPlaying = playingAudioId == audioKey
+
+    DisposableEffect(Unit) {
+        onDispose { ArabicAudioPlayer.stop() }
+    }
+
+    val bgColor = if (sepiaTheme) Color(0xFFFBF5E9) else Color(0xFF0A1424)
+    val surfaceColor = if (sepiaTheme) Color(0xFFF3E9D4) else Color(0xFF132238)
+    val textColor = if (sepiaTheme) Color(0xFF2D2115) else Color(0xFFF1F5F9)
+    val mutedColor = if (sepiaTheme) Color(0xFF6B5338) else Color(0xFF94A3B8)
+    val accentColor = if (sepiaTheme) Color(0xFF0F766E) else colors.primaryAccent
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("ruhani_focus_reader_overlay"),
+        color = bgColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Top bar: Close, Index badge, Font steppers, Sepia/Night toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("focus_reader_close_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close Focus Reader",
+                        tint = textColor
+                    )
+                }
+
+                Text(
+                    text = "${formatDigits(itemIndex + 1, lang)} / ${formatDigits(totalItems, lang)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            onStepArabicSize(-2f)
+                            onSetBodySize((settings.bodyFontSizeSp - 1.5f).coerceIn(13f, 26f))
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_font_dec")
+                    ) {
+                        Text("A-", color = textColor, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(
+                        onClick = {
+                            onStepArabicSize(2f)
+                            onSetBodySize((settings.bodyFontSizeSp + 1.5f).coerceIn(13f, 26f))
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_font_inc")
+                    ) {
+                        Text("A+", color = textColor, fontWeight = FontWeight.ExtraBold)
+                    }
+                    IconButton(
+                        onClick = { sepiaTheme = !sepiaTheme },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_theme_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (sepiaTheme) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                            contentDescription = "Toggle Reading Theme",
+                            tint = accentColor
+                        )
+                    }
+                }
+            }
+
+            // Scrollable Focus Reading Area
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 32.sp),
+                    color = textColor,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                if (item.source.isNotBlank()) {
+                    Text(
+                        text = item.source,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accentColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (item.arabic.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = surfaceColor,
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = item.arabic,
+                                fontFamily = fonts.arabic,
+                                fontSize = (settings.arabicFontSizeSp + 4f).coerceIn(24f, 40f).sp,
+                                lineHeight = ((settings.arabicFontSizeSp + 4f).coerceIn(24f, 40f) * 1.65f).sp,
+                                color = textColor,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                            )
+                        }
+                    }
+                }
+
+                val bodySp = (settings.bodyFontSizeSp + 2f).coerceIn(16f, 28f)
+                IslamicRichText(
+                    text = item.body,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = bodySp.sp,
+                        lineHeight = (bodySp * 1.68f).sp
+                    ),
+                    color = textColor
+                )
+
+                Spacer(modifier = Modifier.size(12.dp))
+            }
+
+            // Bottom Focus Controls: Prev / Listen / Bookmark / Add to Waqt / Next
+            Surface(
+                color = surfaceColor,
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.18f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(
+                        onClick = onPrevious,
+                        enabled = itemIndex > 0,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_prev_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronLeft,
+                            contentDescription = "Previous",
+                            tint = if (itemIndex > 0) textColor else mutedColor.copy(alpha = 0.35f)
+                        )
+                    }
+
+                    Surface(
+                        onClick = {
+                            val spoken = buildString {
+                                append(item.title)
+                                if (item.arabic.isNotBlank()) append(". ").append(item.arabic)
+                                if (item.body.isNotBlank()) append(". ").append(item.body)
+                            }
+                            ArabicAudioPlayer.toggleSpeakMultilingual(
+                                context = context,
+                                id = audioKey,
+                                rawText = spoken,
+                                appLanguage = lang,
+                                onError = onShowMessage
+                            )
+                        },
+                        shape = CircleShape,
+                        color = if (isPlaying) colors.secondaryAccent else accentColor,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("focus_reader_audio_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> if (isPlaying) "থামান" else "শুনুন"
+                                    AppLanguage.URDU -> if (isPlaying) "روکیں" else "سنیں"
+                                    AppLanguage.ENGLISH -> if (isPlaying) "Stop" else "Listen"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleBookmark,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_bookmark_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            contentDescription = "Bookmark",
+                            tint = if (isBookmarked) colors.secondaryAccent else mutedColor
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onAddToWaqt,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_add_waqt_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddTask,
+                            contentDescription = "Add to Waqt",
+                            tint = accentColor
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onNext,
+                        enabled = itemIndex < totalItems - 1,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("focus_reader_next_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = "Next",
+                            tint = if (itemIndex < totalItems - 1) textColor else mutedColor.copy(alpha = 0.35f)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
