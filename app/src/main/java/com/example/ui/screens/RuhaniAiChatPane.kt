@@ -85,6 +85,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
@@ -526,6 +527,15 @@ fun RuhaniAiChatPane(
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, copied))
                                     onShowMessage(strings.copiedToClipboardMsg)
+                                },
+                                onShareText = { shared ->
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shared)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(sendIntent, strings.shareBtnLabel))
+                                    }
                                 },
                                 onRetry = onRetryLast,
                                 onApplyBatchRoutine = {
@@ -1806,6 +1816,7 @@ private fun AssistantChatBubble(
     onSendFollowUp: (String) -> Unit,
     onToggleSpeak: () -> Unit,
     onCopyText: (String) -> Unit,
+    onShareText: (String) -> Unit,
     onRetry: () -> Unit,
     onApplyBatchRoutine: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
@@ -1948,11 +1959,23 @@ private fun AssistantChatBubble(
                             }
                         }
                         IconButton(
-                            onClick = { onCopyText(message.text) }
+                            onClick = { onCopyText(message.text) },
+                            modifier = Modifier.testTag("chat_copy_${message.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ContentCopy,
                                 contentDescription = strings.copyBtnLabel,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onShareText(message.text) },
+                            modifier = Modifier.testTag("chat_share_${message.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = strings.shareBtnLabel,
                                 tint = colors.mutedText,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -2002,22 +2025,27 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Streaming placeholder or structured reply body
+                // Streaming placeholder (serene Durood Sharif prompt) or structured reply body
                 if (message.isStreaming && message.text.isBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .testTag("chat_durood_loading")
                     ) {
                         CircularProgressIndicator(
                             color = colors.primaryAccent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
+                            strokeWidth = 2.2.dp,
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = strings.ruhaniAiThinkingText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.mutedText
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 } else if (message.text.isNotBlank()) {
@@ -2027,35 +2055,15 @@ private fun AssistantChatBubble(
                     )
                     if (!message.isStreaming) {
                         val replyQuranRefs = remember(message.id, message.text) {
-                            QuranReferenceExtractor.extractReferences(message.text)
+                            QuranReferenceExtractor.extractReferences(message.text).take(3)
                         }
                         if (replyQuranRefs.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.07f),
-                                border = BorderStroke(0.9.dp, colors.secondaryAccent.copy(alpha = 0.28f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.BANGLA -> "সরাসরি কুরআন ও তাফসীরে পড়ুন:"
-                                            AppLanguage.URDU -> "قرآن و تفسیر میں براہِ راست پڑھیں:"
-                                            AppLanguage.ENGLISH -> "Open & Read directly in Quran / Tafsir:"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.secondaryAccent,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    QuranDeepLinkRow(
-                                        references = replyQuranRefs,
-                                        onOpenQuranReference = onOpenQuranReference
-                                    )
-                                }
-                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            QuranDeepLinkRow(
+                                references = replyQuranRefs,
+                                onOpenQuranReference = onOpenQuranReference,
+                                compactLabel = true
+                            )
                         }
                     }
                 }
@@ -2147,28 +2155,25 @@ private fun AssistantChatBubble(
             }
         }
 
-        // Context-Aware 1-Tap Follow-Up Question Chips
+        // Context-Aware 1-Tap Follow-Up Question Chips (max 2 clean pills)
         if (showQuickFollowUps) {
             val followUps = remember(message.id, message.followUpSuggestions, settings.language) {
                 message.followUpSuggestions.ifEmpty {
                     when (settings.language) {
                         AppLanguage.BANGLA -> listOf(
                             "আরও সংক্ষেপে বলুন",
-                            "কুরআন ও হাদীসের সূত্র দিন",
-                            "বাংলা উচ্চারণসহ লিখুন"
+                            "সূত্র ও দলিল দিন"
                         )
                         AppLanguage.URDU -> listOf(
                             "مزید مختصر بتائیں",
-                            "قرآن و حدیث کا حوالہ دیں",
-                            "آسان عمل بتائیں"
+                            "حوالہ دیں"
                         )
                         AppLanguage.ENGLISH -> listOf(
                             "Summarize briefly",
-                            "Give Quran & Hadith sources",
-                            "Include transliteration"
+                            "Share sources"
                         )
                     }
-                }
+                }.take(2)
             }
             Row(
                 modifier = Modifier
@@ -2326,18 +2331,18 @@ private fun ChatRecommendedRemedyCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { expanded = true }
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             val cardQuranRefs = remember(item.id) {
-                QuranReferenceExtractor.extractReferences("${item.title}\n${item.body}")
+                QuranReferenceExtractor.extractReferences("${item.title}\n${item.body}").take(2)
             }
             if (cardQuranRefs.isNotEmpty()) {
                 QuranDeepLinkRow(
                     references = cardQuranRefs,
-                    onOpenQuranReference = onOpenQuranReference
+                    onOpenQuranReference = onOpenQuranReference,
+                    compactLabel = true
                 )
             }
 

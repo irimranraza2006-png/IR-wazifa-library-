@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,8 @@ import com.example.ui.theme.LocalStrings
 fun QuranDeepLinkRow(
     references: List<QuranReference>,
     onOpenQuranReference: (QuranReference) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactLabel: Boolean = false
 ) {
     if (references.isEmpty()) return
     val colors = LocalLiquidGlassColors.current
@@ -49,16 +51,26 @@ fun QuranDeepLinkRow(
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         references.forEach { ref ->
+            val labelText = if (compactLabel) {
+                val readWord = when (lang) {
+                    com.example.data.model.AppLanguage.BANGLA -> "পড়ুন:"
+                    com.example.data.model.AppLanguage.URDU -> "پڑھیں:"
+                    com.example.data.model.AppLanguage.ENGLISH -> "Read:"
+                }
+                "$readWord ${ref.formatChipLabel(lang)}"
+            } else {
+                "${strings.ruhaniReadInQuranPrefix} ${ref.formatChipLabel(lang)}"
+            }
             Surface(
                 onClick = { onOpenQuranReference(ref) },
                 shape = RoundedCornerShape(12.dp),
-                color = accent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                border = BorderStroke(0.95.dp, accent.copy(alpha = 0.42f)),
+                color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                border = BorderStroke(0.9.dp, accent.copy(alpha = 0.38f)),
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("open_quran_ref_${ref.surahId}_${ref.ayahStart ?: 0}")
             ) {
                 Row(
@@ -70,10 +82,10 @@ fun QuranDeepLinkRow(
                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${strings.ruhaniReadInQuranPrefix} ${ref.formatChipLabel(lang)}",
+                        text = labelText,
                         style = MaterialTheme.typography.labelMedium,
                         color = accent,
                         fontWeight = FontWeight.Bold,
@@ -83,8 +95,8 @@ fun QuranDeepLinkRow(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        tint = accent.copy(alpha = 0.80f),
-                        modifier = Modifier.size(13.dp)
+                        tint = accent.copy(alpha = 0.78f),
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }

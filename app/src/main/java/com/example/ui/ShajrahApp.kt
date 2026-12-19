@@ -256,10 +256,12 @@ fun ShajrahApp(
                                     onSaveLastRead = viewModel::saveQuranLastRead,
                                     onToggleBookmark = viewModel::toggleQuranBookmark,
                                     onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onSetArabicSize = viewModel::setArabicFontSize,
                                     onSetReadingMode = viewModel::setQuranReadingMode,
                                     onToggleTapToTranslate = viewModel::setTapToTranslateQuran,
                                     onSetQuranLanguage = viewModel::setQuranLanguage,
                                     onSetTafsirLanguage = viewModel::setTafsirLanguage,
+                                    onSetEyeComfortMode = viewModel::setEyeComfortMode,
                                     onJumpToPage = viewModel::openQuranPage,
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
@@ -396,7 +398,8 @@ fun ShajrahApp(
                                     onSaveCustomAmal = viewModel::saveCustomAmal,
                                     onDeleteCustomAmal = viewModel::deleteCustomAmal,
                                     onOpenShajra = viewModel::openShajra,
-                                    onSetWazifaLanguage = viewModel::setWazifaLanguage
+                                    onSetWazifaLanguage = viewModel::setWazifaLanguage,
+                                    onTogglePinAmal = viewModel::togglePinnedAmal
                                 )
                             }
                         }
@@ -490,7 +493,8 @@ fun ShajrahApp(
                                         onOpenSearchResult = viewModel::openQuranSearchResult,
                                         onOpenRuhaniAiChat = { q ->
                                             viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
-                                        }
+                                        },
+                                        onSetEyeComfortMode = viewModel::setEyeComfortMode
                                     )
                                 }
 
@@ -532,6 +536,13 @@ fun ShajrahApp(
                                         customAmals = uiState.customAmals,
                                         onSetThemeMode = viewModel::setThemeMode,
                                         onSetEyeComfortMode = viewModel::setEyeComfortMode,
+                                        onSetThemeAndEyeComfort = viewModel::setThemeAndEyeComfort,
+                                        onSetAccentPalette = viewModel::setAccentPalette,
+                                        onSetHomeWaqtCardStyle = viewModel::setHomeWaqtCardStyle,
+                                        onSetShowHomeStreak = viewModel::setShowHomeStreak,
+                                        onSetShowHomeSehriIftar = viewModel::setShowHomeSehriIftar,
+                                        onSetShowHomeQuickTools = viewModel::setShowHomeQuickTools,
+                                        onSetDynamicWaqtAtmosphere = viewModel::setDynamicWaqtAtmosphere,
                                         onSetLanguage = viewModel::setLanguage,
                                         onSetShajraLanguage = viewModel::setShajraLanguage,
                                         onSetQuranLanguage = viewModel::setQuranLanguage,

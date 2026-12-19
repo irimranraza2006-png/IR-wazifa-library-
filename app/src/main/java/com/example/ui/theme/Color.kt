@@ -190,3 +190,71 @@ val OledLiquidGlassColors = LiquidGlassColors(
     navBarActivePill = Color(0x2A38BDF8),
     shadowColor = Color(0x88000000)
 )
+
+fun applyAccentPalette(
+    base: LiquidGlassColors,
+    palette: com.example.data.model.AppAccentPalette
+): LiquidGlassColors {
+    if (palette == com.example.data.model.AppAccentPalette.SAPPHIRE) return base
+    return if (base.isDark) {
+        when (palette) {
+            com.example.data.model.AppAccentPalette.SAPPHIRE -> base
+            com.example.data.model.AppAccentPalette.EMERALD -> base.copy(
+                primaryAccent = Color(0xFF34D399),
+                secondaryAccent = Color(0xFF10B981),
+                doneAccent = Color(0xFF6EE7B7),
+                navBarActivePill = Color(0x2834D399),
+                glowOrb1 = Color(0x1610B981),
+                glowOrb2 = Color(0x12059669)
+            )
+            com.example.data.model.AppAccentPalette.TEAL -> base.copy(
+                primaryAccent = Color(0xFF2DD4BF),
+                secondaryAccent = Color(0xFF14B8A6),
+                doneAccent = Color(0xFF5EEAD4),
+                navBarActivePill = Color(0x282DD4BF),
+                glowOrb1 = Color(0x1614B8A6),
+                glowOrb2 = Color(0x120D9488)
+            )
+            com.example.data.model.AppAccentPalette.GOLD -> base.copy(
+                primaryAccent = Color(0xFFFBBF24),
+                secondaryAccent = Color(0xFFF59E0B),
+                doneAccent = Color(0xFFFCD34D),
+                navBarActivePill = Color(0x28FBBF24),
+                glowOrb1 = Color(0x16D97706),
+                glowOrb2 = Color(0x12B45309)
+            )
+        }
+    } else {
+        when (palette) {
+            com.example.data.model.AppAccentPalette.SAPPHIRE -> base
+            com.example.data.model.AppAccentPalette.EMERALD -> base.copy(
+                primaryAccent = Color(0xFF047857),
+                secondaryAccent = Color(0xFF059669),
+                doneAccent = Color(0xFF065F46),
+                navBarActivePill = Color(0x1F047857),
+                glowOrb1 = Color(0x14047857),
+                glowOrb2 = Color(0x1010B981),
+                shadowColor = Color(0x16047857)
+            )
+            com.example.data.model.AppAccentPalette.TEAL -> base.copy(
+                primaryAccent = Color(0xFF0F766E),
+                secondaryAccent = Color(0xFF0D9488),
+                doneAccent = Color(0xFF115E59),
+                navBarActivePill = Color(0x1F0F766E),
+                glowOrb1 = Color(0x140F766E),
+                glowOrb2 = Color(0x1014B8A6),
+                shadowColor = Color(0x160F766E)
+            )
+            com.example.data.model.AppAccentPalette.GOLD -> base.copy(
+                primaryAccent = Color(0xFFA16207),
+                secondaryAccent = Color(0xFFB45309),
+                doneAccent = Color(0xFF854D0E),
+                navBarActivePill = Color(0x1FA16207),
+                glowOrb1 = Color(0x14A16207),
+                glowOrb2 = Color(0x10D97706),
+                shadowColor = Color(0x16A16207)
+            )
+        }
+    }
+}
+

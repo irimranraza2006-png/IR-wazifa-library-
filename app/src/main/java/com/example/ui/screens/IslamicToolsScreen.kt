@@ -271,6 +271,91 @@ fun IslamicToolsScreen(
                 }
             }
 
+            // Minimal 24-Hour Daily Prayer Timeline
+            item(key = "tools_daily_waqt_timeline") {
+                val nowCal = remember { java.util.Calendar.getInstance() }
+                val prayerTimes = remember(settings.prayerCityId, settings.gpsLatitude, settings.gpsLongitude) {
+                    val city = com.example.util.PrayerTimeCalculator.cityById(settings.prayerCityId)
+                    val lat = settings.gpsLatitude ?: city.latitude
+                    val lng = settings.gpsLongitude ?: city.longitude
+                    com.example.util.PrayerTimeCalculator.calculate(lat, lng, nowCal)
+                }
+                val nowMin = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
+                val activeWaqtId = remember(nowMin, prayerTimes) {
+                    when {
+                        nowMin < prayerTimes.fajrMinutes -> "isha"
+                        nowMin < prayerTimes.zuhrMinutes -> "fajr"
+                        nowMin < prayerTimes.asrMinutes -> "zuhr"
+                        nowMin < prayerTimes.maghribMinutes -> "asr"
+                        nowMin < prayerTimes.ishaMinutes -> "maghrib"
+                        else -> "isha"
+                    }
+                }
+                val itemsList = listOf(
+                    Triple("fajr", if (lang == AppLanguage.ENGLISH) "Fajr" else if (lang == AppLanguage.URDU) "فجر" else "ফজর", prayerTimes.fajrMinutes),
+                    Triple("zuhr", if (lang == AppLanguage.ENGLISH) "Zuhr" else if (lang == AppLanguage.URDU) "ظہر" else "যোহর", prayerTimes.zuhrMinutes),
+                    Triple("asr", if (lang == AppLanguage.ENGLISH) "Asr" else if (lang == AppLanguage.URDU) "عصر" else "আসর", prayerTimes.asrMinutes),
+                    Triple("maghrib", if (lang == AppLanguage.ENGLISH) "Maghrib" else if (lang == AppLanguage.URDU) "مغرب" else "মাগরিব", prayerTimes.maghribMinutes),
+                    Triple("isha", if (lang == AppLanguage.ENGLISH) "Isha" else if (lang == AppLanguage.URDU) "عشاء" else "এশা", prayerTimes.ishaMinutes)
+                )
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_waqt_timeline_card"),
+                    cornerRadius = 18.dp,
+                    onClick = onOpenQiblaAndPrayer,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsList.forEach { (id, label, mins) ->
+                            val isActive = id == activeWaqtId
+                            val isPast = nowMin >= mins && !isActive
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = when {
+                                    isActive -> colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                                    else -> colors.glassSurface.copy(alpha = if (isPast) 0.45f else 0.85f)
+                                },
+                                border = BorderStroke(
+                                    width = if (isActive) 1.2.dp else 0.6.dp,
+                                    color = if (isActive) colors.primaryAccent else colors.glassBorder.copy(alpha = 0.6f)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = when {
+                                            isActive -> colors.primaryAccent
+                                            isPast -> colors.mutedText
+                                            else -> colors.titleText
+                                        },
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = com.example.util.PrayerTimeCalculator.formatMinutes12Hour(mins, lang)
+                                            .replace(" AM", "").replace(" PM", ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isActive) colors.titleText else colors.mutedText,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Unified Saved Hub Banner
             item(key = "unified_saved_hub_card") {
                 LiquidGlassCard(

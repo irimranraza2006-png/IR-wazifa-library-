@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StopCircle
@@ -65,6 +67,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -82,6 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -148,10 +152,12 @@ fun QuranReaderScreen(
     onSaveLastRead: (QuranLastRead) -> Unit,
     onToggleBookmark: (QuranBookmark) -> Unit,
     onStepArabicSize: (Float) -> Unit,
+    onSetArabicSize: (Float) -> Unit = {},
     onSetReadingMode: (QuranReadingMode) -> Unit = {},
     onToggleTapToTranslate: (Boolean) -> Unit = {},
     onSetQuranLanguage: (AppLanguage) -> Unit = {},
     onSetTafsirLanguage: (AppLanguage) -> Unit = {},
+    onSetEyeComfortMode: (com.example.data.model.EyeComfortMode) -> Unit = {},
     onJumpToPage: (Int) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onClose: () -> Unit,
@@ -171,6 +177,11 @@ fun QuranReaderScreen(
     var showGoToPageDialog by remember { mutableStateOf(false) }
     var showReadingSettingsSheet by remember { mutableStateOf(false) }
     var pinchZoomScale by remember { mutableFloatStateOf(1f) }
+    var autoScrollEnabled by remember { mutableStateOf(false) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(1.0f) }
+    var ayahSliderValue by remember(request, verses.size) {
+        mutableFloatStateOf((request.initialAyah ?: verses.firstOrNull()?.ayahNumber ?: 1).toFloat())
+    }
 
     var tappedVerse by remember { mutableStateOf<QuranVerse?>(null) }
     var tapTranslationResult by remember { mutableStateOf<QuranTapTranslationResult?>(null) }
@@ -399,19 +410,49 @@ fun QuranReaderScreen(
         }
     }
 
-    val pinchZoomModifier = Modifier.pointerInput(Unit) {
+    LaunchedEffect(autoScrollEnabled, autoScrollSpeed, readingMode, isLoading) {
+        if (!autoScrollEnabled || isLoading) return@LaunchedEffect
+        var lastNanos = 0L
+        while (autoScrollEnabled) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.06f)
+                    val deltaPx = dtSec * 42f * autoScrollSpeed
+                    coroutineScope.launch {
+                        when (readingMode) {
+                            QuranReadingMode.SURAH_CONTINUOUS -> continuousListState.scrollBy(deltaPx)
+                            QuranReadingMode.VERTICAL_SCROLL -> listState.scrollBy(deltaPx)
+                            QuranReadingMode.PAGE_SLIDE -> {
+                                // Smoothly scroll vertically if page overflowed due to larger text; otherwise advance cleanly
+                            }
+                        }
+                    }
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    val pinchZoomModifier = Modifier.pointerInput(settings.arabicFontSizeSp) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
+            var zoomedDuringGesture = false
             do {
                 val event = awaitPointerEvent()
                 if (event.changes.count { it.pressed } >= 2) {
                     val zoom = event.calculateZoom()
                     if (zoom != 1f) {
-                        pinchZoomScale = (pinchZoomScale * zoom).coerceIn(0.85f, 2.15f)
+                        pinchZoomScale = (pinchZoomScale * zoom).coerceIn(0.80f, 2.20f)
+                        zoomedDuringGesture = true
                         event.changes.forEach { it.consume() }
                     }
                 }
             } while (event.changes.any { it.pressed })
+            if (zoomedDuringGesture && pinchZoomScale != 1f) {
+                val persisted = (settings.arabicFontSizeSp * pinchZoomScale).coerceIn(18f, 44f)
+                onSetArabicSize(persisted)
+                pinchZoomScale = 1f
+            }
         }
     }
 
@@ -871,6 +912,22 @@ fun QuranReaderScreen(
                             tint = colors.primaryAccent,
                             modifier = Modifier.size(19.dp)
                         )
+                    }
+
+                    if (readingMode != QuranReadingMode.PAGE_SLIDE) {
+                        IconButton(
+                            onClick = { autoScrollEnabled = !autoScrollEnabled },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_quick_autoscroll_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (autoScrollEnabled) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (autoScrollEnabled) "Pause auto-scroll" else "Start auto-scroll",
+                                tint = if (autoScrollEnabled) colors.doneAccent else colors.bodyText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1563,6 +1620,168 @@ fun QuranReaderScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // 1-Tap Paper Tone Comfort Switcher
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "পড়ার পেপার টোন"
+                            AppLanguage.URDU -> "مطالعہ پیپر ٹون"
+                            AppLanguage.ENGLISH -> "Paper Tone"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            com.example.data.model.EyeComfortMode.OFF to (if (lang == AppLanguage.ENGLISH) "Classic" else if (lang == AppLanguage.URDU) "کلاسک" else "সাধারণ"),
+                            com.example.data.model.EyeComfortMode.WARM_SEPIA to (if (lang == AppLanguage.ENGLISH) "Cream" else if (lang == AppLanguage.URDU) "سیپیا" else "সেপিয়া"),
+                            com.example.data.model.EyeComfortMode.OLED_GLASS to "OLED"
+                        ).forEach { (tone, label) ->
+                            val selected = settings.eyeComfortMode == tone
+                            GlassPillButton(
+                                onClick = { onSetEyeComfortMode(tone) },
+                                selected = selected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_sheet_paper_${tone.key}"),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Auto-Scroll Toggle & Speed Selector (Scroll & Continuous modes)
+                if (readingMode != QuranReadingMode.PAGE_SLIDE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "অটো-স্ক্রল (স্বয়ংক্রিয় পড়া)"
+                                    AppLanguage.URDU -> "آٹو اسکرول"
+                                    AppLanguage.ENGLISH -> "Auto-Scroll"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Switch(
+                                checked = autoScrollEnabled,
+                                onCheckedChange = { autoScrollEnabled = it },
+                                modifier = Modifier.testTag("quran_sheet_autoscroll_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                0.6f to (if (lang == AppLanguage.ENGLISH) "Slow" else if (lang == AppLanguage.URDU) "آہستہ" else "ধীর"),
+                                1.0f to (if (lang == AppLanguage.ENGLISH) "Medium" else if (lang == AppLanguage.URDU) "درمیانہ" else "মাঝারি"),
+                                1.6f to (if (lang == AppLanguage.ENGLISH) "Fast" else if (lang == AppLanguage.URDU) "تیز" else "দ্রুত")
+                            ).forEach { (spd, label) ->
+                                val selected = kotlin.math.abs(autoScrollSpeed - spd) < 0.1f
+                                GlassPillButton(
+                                    onClick = {
+                                        autoScrollSpeed = spd
+                                        autoScrollEnabled = true
+                                    },
+                                    selected = selected,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_autoscroll_speed_${spd}"),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) colors.primaryAccent else colors.bodyText,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Ayah Jump Slider inside Surah mode
+                if (request.mode == "surah" && verses.size > 1) {
+                    val minAyah = verses.first().ayahNumber
+                    val maxAyah = verses.last().ayahNumber
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "আয়াতে যান: ${formatDigits(ayahSliderValue.toInt(), lang)} / ${formatDigits(maxAyah, lang)}"
+                                    AppLanguage.URDU -> "آیت پر جائیں: ${formatDigits(ayahSliderValue.toInt(), lang)} / ${formatDigits(maxAyah, lang)}"
+                                    AppLanguage.ENGLISH -> "Jump to Ayah: ${ayahSliderValue.toInt()} / $maxAyah"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            TextButton(
+                                onClick = {
+                                    val targetAyah = ayahSliderValue.toInt().coerceIn(minAyah, maxAyah)
+                                    val targetVerse = verses.firstOrNull { it.ayahNumber >= targetAyah }
+                                    val targetPageIdx = if (targetVerse != null) {
+                                        pages.indexOfFirst { it.pageNumber == targetVerse.pageNumber }
+                                    } else -1
+                                    showReadingSettingsSheet = false
+                                    if (targetPageIdx >= 0) {
+                                        coroutineScope.launch {
+                                            when (readingMode) {
+                                                QuranReadingMode.PAGE_SLIDE -> pagerState.animateScrollToPage(targetPageIdx)
+                                                QuranReadingMode.VERTICAL_SCROLL -> listState.animateScrollToItem(targetPageIdx)
+                                                QuranReadingMode.SURAH_CONTINUOUS -> continuousListState.animateScrollToItem(0)
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("quran_ayah_jump_go_btn")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "যান"
+                                        AppLanguage.URDU -> "جائیں"
+                                        AppLanguage.ENGLISH -> "Go"
+                                    },
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Slider(
+                            value = ayahSliderValue.coerceIn(minAyah.toFloat(), maxAyah.toFloat()),
+                            onValueChange = { ayahSliderValue = it },
+                            valueRange = minAyah.toFloat()..maxAyah.toFloat(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quran_ayah_jump_slider")
+                        )
                     }
                 }
 

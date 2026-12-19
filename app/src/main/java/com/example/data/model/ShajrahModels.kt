@@ -22,6 +22,29 @@ enum class AppThemeMode(val key: String) {
     }
 }
 
+enum class AppAccentPalette(val key: String) {
+    SAPPHIRE("sapphire"),
+    EMERALD("emerald"),
+    TEAL("teal"),
+    GOLD("gold");
+
+    companion object {
+        fun fromKey(key: String?): AppAccentPalette =
+            entries.firstOrNull { it.key == key } ?: SAPPHIRE
+    }
+}
+
+enum class HomeWaqtCardStyle(val key: String) {
+    GRID("grid"),
+    COMPACT_LIST("compact_list"),
+    MINIMAL("minimal");
+
+    companion object {
+        fun fromKey(key: String?): HomeWaqtCardStyle =
+            entries.firstOrNull { it.key == key } ?: GRID
+    }
+}
+
 enum class CardDensity(val key: String, val horizontalDp: Int, val verticalDp: Int, val spacingDp: Int) {
     COMPACT("compact", 12, 10, 8),
     STANDARD("standard", 16, 14, 12),
@@ -184,6 +207,13 @@ enum class EyeComfortMode(val key: String) {
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val eyeComfortMode: EyeComfortMode = EyeComfortMode.OFF,
+    val accentPalette: AppAccentPalette = AppAccentPalette.SAPPHIRE,
+    val homeWaqtCardStyle: HomeWaqtCardStyle = HomeWaqtCardStyle.GRID,
+    val showHomeStreak: Boolean = true,
+    val showHomeSehriIftar: Boolean = true,
+    val showHomeQuickTools: Boolean = true,
+    val dynamicWaqtAtmosphere: Boolean = true,
+    val pinnedAmalIds: Set<String> = emptySet(),
     val language: AppLanguage = AppLanguage.BANGLA,
     val shajraLanguage: AppLanguage = AppLanguage.BANGLA,
     val quranLanguage: AppLanguage = AppLanguage.BANGLA,

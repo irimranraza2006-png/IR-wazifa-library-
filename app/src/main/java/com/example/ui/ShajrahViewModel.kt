@@ -144,7 +144,9 @@ data class ShajrahUiState(
         }
 
     val visibleUpdatePrompt: AppUpdateInfo?
-        get() = availableUpdate?.takeIf { !updateDismissedThisSession }
+        get() = availableUpdate?.takeIf {
+            !updateDismissedThisSession && it.latestVersionCode > settings.dismissedUpdateVersionCode
+        }
 }
 
 private data class NavUiState(
@@ -1526,13 +1528,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     // Update Checker Actions
     fun dismissUpdateForCurrentRemoteVersion() {
+        val code = navState.value.availableUpdate?.latestVersionCode
         navState.value = navState.value.copy(updateDismissedThisSession = true)
+        if (code != null && code > 0) {
+            viewModelScope.launch { repository.settingsStore.dismissUpdateVersion(code) }
+        }
     }
 
     fun checkForUpdatesManually() {
         viewModelScope.launch {
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
+                if (update.latestVersionCode <= repository.settingsStore.currentSettings().dismissedUpdateVersionCode) {
+                    repository.settingsStore.dismissUpdateVersion(0)
+                }
                 navState.value = navState.value.copy(
                     availableUpdate = update,
                     updateDismissedThisSession = false
@@ -1730,6 +1739,38 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun setEyeComfortMode(mode: com.example.data.model.EyeComfortMode) {
         viewModelScope.launch { repository.settingsStore.updateEyeComfortMode(mode) }
+    }
+
+    fun setThemeAndEyeComfort(themeMode: AppThemeMode, eyeComfortMode: com.example.data.model.EyeComfortMode) {
+        viewModelScope.launch { repository.settingsStore.updateThemeAndEyeComfort(themeMode, eyeComfortMode) }
+    }
+
+    fun setAccentPalette(palette: com.example.data.model.AppAccentPalette) {
+        viewModelScope.launch { repository.settingsStore.updateAccentPalette(palette) }
+    }
+
+    fun setHomeWaqtCardStyle(style: com.example.data.model.HomeWaqtCardStyle) {
+        viewModelScope.launch { repository.settingsStore.updateHomeWaqtCardStyle(style) }
+    }
+
+    fun setShowHomeStreak(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateShowHomeStreak(enabled) }
+    }
+
+    fun setShowHomeSehriIftar(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateShowHomeSehriIftar(enabled) }
+    }
+
+    fun setShowHomeQuickTools(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateShowHomeQuickTools(enabled) }
+    }
+
+    fun setDynamicWaqtAtmosphere(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateDynamicWaqtAtmosphere(enabled) }
+    }
+
+    fun togglePinnedAmal(amalId: String) {
+        viewModelScope.launch { repository.settingsStore.togglePinnedAmal(amalId) }
     }
 
     fun setLiquidGlassBlur(enabled: Boolean) {

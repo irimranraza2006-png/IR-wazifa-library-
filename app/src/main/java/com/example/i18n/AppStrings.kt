@@ -750,9 +750,9 @@ class Strings(
         else -> "নতুন চ্যাট"
     }
     val ruhaniAiThinkingText: String = when {
-        isUrdu -> "کتابوں سے مستند جواب تلاش کیا جا رہا ہے..."
-        isEnglish -> "Searching books & preparing answer..."
-        else -> "কিতাব থেকে তথ্য যাচাই করে উত্তর তৈরি হচ্ছে..."
+        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صلی اللہ علیہ وسلم"
+        isEnglish -> "Loading information. Recite Durood: Sallallahu Alaihi Wasallam"
+        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম"
     }
     val ruhaniAiRecommendedLabel: String = when {
         isUrdu -> "کتاب سے تجویز کردہ اعمال"

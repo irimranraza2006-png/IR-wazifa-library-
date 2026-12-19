@@ -45,9 +45,11 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -120,6 +122,7 @@ fun ProfileDetailScreen(
     onDeleteCustomAmal: (String) -> Unit,
     onOpenShajra: () -> Unit = {},
     onSetWazifaLanguage: (com.example.data.model.AppLanguage) -> Unit = {},
+    onTogglePinAmal: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -296,6 +299,96 @@ fun ProfileDetailScreen(
                 }
             }
 
+            // Calm Waqt Completion Summary when all trackable amals are done
+            if (profile.trackableAmals.isNotEmpty() && completedCount >= profile.trackableAmals.size) {
+                item(key = "waqt_completed_summary") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_completed_summary_card"),
+                        cornerRadius = 18.dp,
+                        borderColor = colors.doneAccent.copy(alpha = 0.50f),
+                        strongSurface = true,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "মাশাআল্লাহ! এই ওয়াক্তের সব আমল সম্পন্ন"
+                                        com.example.data.model.AppLanguage.URDU -> "ماشاءاللہ! اس وقت کے تمام اعمال مکمل"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "MashaAllah! All amals for this waqt completed"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.doneAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "আল্লাহ আপনার ইবাদত কবুল করুন"
+                                        com.example.data.model.AppLanguage.URDU -> "اللہ آپ کی عبادت قبول فرمائے"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "May Allah accept your devotion"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Pinned Amals quick section inside this Waqt
+            val pinnedAmals = profile.allAmals.filter { it.id in settings.pinnedAmalIds }
+            if (pinnedAmals.isNotEmpty()) {
+                item(key = "pinned_amals_header") {
+                    Text(
+                        text = when (language) {
+                            com.example.data.model.AppLanguage.BANGLA -> "পিন করা আমল (${formatDigits(pinnedAmals.size, language)})"
+                            com.example.data.model.AppLanguage.URDU -> "پن کردہ اعمال (${formatDigits(pinnedAmals.size, language)})"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Pinned Amals (${pinnedAmals.size})"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
+                items(pinnedAmals, key = { "pinned_${it.id}" }) { amal ->
+                    AmalGlassCard(
+                        amal = amal,
+                        progress = progressMap[amal.id],
+                        isBookmarked = amal.id in bookmarkIds,
+                        isPinned = true,
+                        isHighlighted = amal.id == highlightAmalId,
+                        onToggleComplete = { onToggleComplete(amal) },
+                        onToggleBookmark = { onToggleBookmark(amal.id) },
+                        onTogglePin = { onTogglePinAmal(amal.id) },
+                        onOpenCounter = { onOpenCounter(amal.id) },
+                        onQuickIncrement = { nextCount, target ->
+                            onQuickIncrementCounter(amal.id, nextCount, target)
+                        },
+                        onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
+                        onEditCustom = {
+                            editingAmal = amal
+                            showAddEditDialog = true
+                        },
+                        onDeleteCustom = { pendingDeleteAmalId = amal.id },
+                        onOpenShajra = onOpenShajra
+                    )
+                }
+            }
+
             val guideText = profile.guidelines.get(language)
             if (guideText.isNotBlank()) {
                 item(key = "guidelines_banner") {
@@ -404,9 +497,11 @@ fun ProfileDetailScreen(
                         amal = amal,
                         progress = progressMap[amal.id],
                         isBookmarked = amal.id in bookmarkIds,
+                        isPinned = amal.id in settings.pinnedAmalIds,
                         isHighlighted = amal.id == highlightAmalId,
                         onToggleComplete = { onToggleComplete(amal) },
                         onToggleBookmark = { onToggleBookmark(amal.id) },
+                        onTogglePin = { onTogglePinAmal(amal.id) },
                         onOpenCounter = { onOpenCounter(amal.id) },
                         onQuickIncrement = { nextCount, target ->
                             onQuickIncrementCounter(amal.id, nextCount, target)
@@ -535,9 +630,11 @@ private fun AmalGlassCard(
     amal: AmalItem,
     progress: AmalProgress?,
     isBookmarked: Boolean,
+    isPinned: Boolean = false,
     isHighlighted: Boolean,
     onToggleComplete: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onTogglePin: () -> Unit = {},
     onOpenCounter: () -> Unit,
     onQuickIncrement: (nextCount: Int, target: Int) -> Unit,
     onOpenFocusSurah: () -> Unit,
@@ -669,30 +766,45 @@ private fun AmalGlassCard(
                     }
                 }
 
-                // Action Icons: Bookmark & Complete Check
+                // Action Icons: Pin, Bookmark & Complete Check
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("pin_btn_${amal.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (isPinned) "Unpin" else "Pin",
+                            tint = if (isPinned) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     IconButton(
                         onClick = onToggleBookmark,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("bookmark_btn_${amal.id}")
                     ) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
-                            tint = if (isBookmarked) colors.primaryAccent else colors.mutedText
+                            tint = if (isBookmarked) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(
                         onClick = onToggleComplete,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("complete_btn_${amal.id}")
                     ) {
                         Icon(
                             imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = if (isDone) strings.completedBadge else strings.markDone,
-                            tint = if (isDone) colors.doneAccent else colors.mutedText
+                            tint = if (isDone) colors.doneAccent else colors.mutedText,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }

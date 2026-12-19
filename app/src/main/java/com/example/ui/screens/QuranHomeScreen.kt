@@ -90,6 +90,7 @@ fun QuranHomeScreen(
     onSearchQuran: suspend (String) -> List<QuranSearchResult>,
     onOpenSearchResult: (QuranSearchResult) -> Unit,
     onOpenRuhaniAiChat: (String) -> Unit = {},
+    onSetEyeComfortMode: (com.example.data.model.EyeComfortMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -184,6 +185,40 @@ fun QuranHomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    // Quick Paper Tone Cycle Pill (Default -> Cream Sepia -> OLED)
+                    val toneLabel = when (settings.eyeComfortMode) {
+                        com.example.data.model.EyeComfortMode.OFF -> if (lang == AppLanguage.ENGLISH) "Paper" else "পেপার"
+                        com.example.data.model.EyeComfortMode.WARM_SEPIA -> if (lang == AppLanguage.ENGLISH) "Sepia" else "সেপিয়া"
+                        com.example.data.model.EyeComfortMode.OLED_GLASS -> "OLED"
+                    }
+                    Surface(
+                        onClick = {
+                            val next = when (settings.eyeComfortMode) {
+                                com.example.data.model.EyeComfortMode.OFF -> com.example.data.model.EyeComfortMode.WARM_SEPIA
+                                com.example.data.model.EyeComfortMode.WARM_SEPIA -> com.example.data.model.EyeComfortMode.OLED_GLASS
+                                com.example.data.model.EyeComfortMode.OLED_GLASS -> com.example.data.model.EyeComfortMode.OFF
+                            }
+                            onSetEyeComfortMode(next)
+                        },
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.40f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_home_paper_tone_btn")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Text(
+                                text = toneLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -377,6 +412,68 @@ fun QuranHomeScreen(
                                             maxLines = 1
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Minimal Khatam Reading Progress Strip
+                    item(key = "quran_khatam_strip") {
+                        val last = quran.lastRead!!
+                        val progressRatio = if (last.pageNumber > 0) {
+                            (last.pageNumber.toFloat() / 604f).coerceIn(0.01f, 1f)
+                        } else {
+                            (last.juzNumber.toFloat() / 30f).coerceIn(0.01f, 1f)
+                        }
+                        val pct = (progressRatio * 100f).toInt().coerceIn(1, 100)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.glassSurfaceStrong,
+                            border = BorderStroke(1.dp, colors.glassBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quran_khatam_progress_strip")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "খতম অগ্রগতি (পারা ${formatDigits(last.juzNumber, lang)}/৩০)"
+                                            AppLanguage.URDU -> "ختم پیش رفت (پارہ ${formatDigits(last.juzNumber, lang)}/۳۰)"
+                                            AppLanguage.ENGLISH -> "Khatam Progress (Para ${last.juzNumber}/30)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${formatDigits(pct, lang)}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.glassBorder.copy(alpha = 0.55f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(progressRatio)
+                                            .height(5.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primaryAccent)
+                                    )
                                 }
                             }
                         }

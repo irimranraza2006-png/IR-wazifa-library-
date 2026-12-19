@@ -378,6 +378,15 @@ class ShajrahRepository(
                 put("eyeComfortMode", settings.eyeComfortMode.key)
                 put("language", settings.language.code)
                 put("shajraLanguage", settings.shajraLanguage.code)
+                put("quranLanguage", settings.quranLanguage.code)
+                put("tafsirLanguage", settings.tafsirLanguage.code)
+                put("wazifaLanguage", settings.wazifaLanguage.code)
+                put("accentPalette", settings.accentPalette.key)
+                put("homeWaqtCardStyle", settings.homeWaqtCardStyle.key)
+                put("showHomeStreak", settings.showHomeStreak)
+                put("showHomeSehriIftar", settings.showHomeSehriIftar)
+                put("showHomeQuickTools", settings.showHomeQuickTools)
+                put("dynamicWaqtAtmosphere", settings.dynamicWaqtAtmosphere)
                 put("liquidGlassBlur", settings.liquidGlassBlur)
                 put("backgroundAnimation", settings.backgroundAnimation)
                 put("arabicFontSizeSp", settings.arabicFontSizeSp.toDouble())
@@ -517,6 +526,15 @@ class ShajrahRepository(
                     eyeComfortMode = com.example.data.model.EyeComfortMode.fromKey(s.optString("eyeComfortMode", "off")),
                     language = restoredLang,
                     shajraLanguage = AppLanguage.fromCode(s.optString("shajraLanguage", restoredLang.code)),
+                    quranLanguage = AppLanguage.fromCode(s.optString("quranLanguage", restoredLang.code)),
+                    tafsirLanguage = AppLanguage.fromCode(s.optString("tafsirLanguage", restoredLang.code)),
+                    wazifaLanguage = AppLanguage.fromCode(s.optString("wazifaLanguage", restoredLang.code)),
+                    accentPalette = com.example.data.model.AppAccentPalette.fromKey(s.optString("accentPalette", "sapphire")),
+                    homeWaqtCardStyle = com.example.data.model.HomeWaqtCardStyle.fromKey(s.optString("homeWaqtCardStyle", "grid")),
+                    showHomeStreak = s.optBoolean("showHomeStreak", true),
+                    showHomeSehriIftar = s.optBoolean("showHomeSehriIftar", true),
+                    showHomeQuickTools = s.optBoolean("showHomeQuickTools", true),
+                    dynamicWaqtAtmosphere = s.optBoolean("dynamicWaqtAtmosphere", true),
                     liquidGlassBlur = s.optBoolean("liquidGlassBlur", true),
                     backgroundAnimation = s.optBoolean("backgroundAnimation", true),
                     arabicFontSizeSp = s.optDouble("arabicFontSizeSp", 26.0).toFloat(),

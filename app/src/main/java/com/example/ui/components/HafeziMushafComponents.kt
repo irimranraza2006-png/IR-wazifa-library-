@@ -450,10 +450,10 @@ fun AuthenticHafeziPageView(
             (maxWidth - lineHorizontalChrome).coerceAtLeast(120.dp).toPx()
         }
 
-        val uniformFontSp = remember(slots, lineMaxWidthPx, targetFontSp, fonts.arabic) {
+        val (uniformFontSp, displaySlots, isReflowed) = remember(slots, lineMaxWidthPx, targetFontSp, fonts.arabic) {
             val verseLines = slots.filterIsInstance<HafeziLineSlot.VerseTokensSlot>()
             if (verseLines.isEmpty()) {
-                targetFontSp
+                Triple(targetFontSp, slots, false)
             } else {
                 val naturalFitSp = solveUniformMushafPageFontSp(
                     verseLines = verseLines,
@@ -463,16 +463,24 @@ fun AuthenticHafeziPageView(
                     textMeasurer = textMeasurer
                 )
                 if (targetFontSp > naturalFitSp + 0.5f) {
-                    // User explicitly enlarged font size or pinched to zoom — scale verses up freely!
-                    targetFontSp
+                    // Reflow contiguous verse tokens into strictly 1-line ruled rows at the larger font size
+                    val reflowed = reflowSlotsToSingleLineRows(
+                        slots = slots,
+                        fontSizeSp = targetFontSp,
+                        maxWidthPx = lineMaxWidthPx,
+                        fontFamily = fonts.arabic,
+                        textMeasurer = textMeasurer
+                    )
+                    Triple(targetFontSp, reflowed, true)
                 } else {
-                    solveUniformMushafPageFontSp(
+                    val solved = solveUniformMushafPageFontSp(
                         verseLines = verseLines,
                         maxWidthPx = lineMaxWidthPx,
                         targetFontSp = targetFontSp,
                         fontFamily = fonts.arabic,
                         textMeasurer = textMeasurer
                     )
+                    Triple(solved, slots, false)
                 }
             }
         }
@@ -665,7 +673,7 @@ fun AuthenticHafeziPageView(
                             thickness = 0.75.dp
                         )
 
-                        slots.forEach { slot ->
+                        displaySlots.forEach { slot ->
                             when (slot) {
                                 is HafeziLineSlot.SurahHeaderSlot -> {
                                     HafeziSurahCartouche(
@@ -687,12 +695,12 @@ fun AuthenticHafeziPageView(
                                             Text(
                                                 text = BISMILLAH_HAFEZI,
                                                 fontFamily = fonts.arabic,
-                                                fontSize = uniformFontSp.coerceIn(18f, 40f).sp,
-                                                lineHeight = (uniformFontSp * 1.75f).sp,
+                                                fontSize = uniformFontSp.coerceIn(18f, 34f).sp,
+                                                lineHeight = (uniformFontSp.coerceIn(18f, 34f) * 1.65f).sp,
                                                 color = palette.accentInk,
                                                 fontWeight = FontWeight.Bold,
-                                                maxLines = if (uniformFontSp > 28f) 2 else 1,
-                                                softWrap = uniformFontSp > 28f,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 textAlign = TextAlign.Center
                                             )
                                         }
@@ -708,6 +716,7 @@ fun AuthenticHafeziPageView(
                                         lineHeightMultiplier = settings.arabicLineHeightMultiplier,
                                         isParaHighlight = slot.isParaOpeningLine,
                                         isCentered = isOpeningPage,
+                                        forceSingleLine = isReflowed,
                                         palette = palette,
                                         tapToTranslateEnabled = tapToTranslateEnabled,
                                         onTapVerse = onTapVerse
@@ -908,6 +917,89 @@ private fun solveUniformMushafPageFontSp(
     return pageUniformSp
 }
 
+private fun reflowSlotsToSingleLineRows(
+    slots: List<HafeziLineSlot>,
+    fontSizeSp: Float,
+    maxWidthPx: Float,
+    fontFamily: FontFamily,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer
+): List<HafeziLineSlot> {
+    val safeTargetPx = maxWidthPx * 0.94f
+    val result = mutableListOf<HafeziLineSlot>()
+    val pendingTokens = mutableListOf<HafeziToken>()
+    var pendingHighlight = false
+
+    fun flushPending() {
+        if (pendingTokens.isEmpty()) return
+        val currentRow = mutableListOf<HafeziToken>()
+        var rowIsFirst = true
+        for (tk in pendingTokens) {
+            // Keep an ayah-end medallion attached to its preceding word if possible
+            if (tk.isAyahEnd && currentRow.isNotEmpty()) {
+                val candidate = currentRow + tk
+                val w = measureMushafLineWidthPx(candidate, fontSizeSp, fontFamily, textMeasurer)
+                if (w <= safeTargetPx || currentRow.size == 1) {
+                    currentRow.add(tk)
+                    continue
+                } else {
+                    val lastWord = currentRow.removeAt(currentRow.lastIndex)
+                    result.add(
+                        HafeziLineSlot.VerseTokensSlot(
+                            tokens = currentRow.toList(),
+                            isParaOpeningLine = rowIsFirst && pendingHighlight
+                        )
+                    )
+                    rowIsFirst = false
+                    currentRow.clear()
+                    currentRow.add(lastWord)
+                    currentRow.add(tk)
+                    continue
+                }
+            }
+            val candidate = currentRow + tk
+            val w = measureMushafLineWidthPx(candidate, fontSizeSp, fontFamily, textMeasurer)
+            if (currentRow.isNotEmpty() && w > safeTargetPx) {
+                result.add(
+                    HafeziLineSlot.VerseTokensSlot(
+                        tokens = currentRow.toList(),
+                        isParaOpeningLine = rowIsFirst && pendingHighlight
+                    )
+                )
+                rowIsFirst = false
+                currentRow.clear()
+            }
+            currentRow.add(tk)
+        }
+        if (currentRow.isNotEmpty()) {
+            result.add(
+                HafeziLineSlot.VerseTokensSlot(
+                    tokens = currentRow.toList(),
+                    isParaOpeningLine = rowIsFirst && pendingHighlight
+                )
+            )
+        }
+        pendingTokens.clear()
+        pendingHighlight = false
+    }
+
+    for (slot in slots) {
+        when (slot) {
+            is HafeziLineSlot.VerseTokensSlot -> {
+                if (slot.isParaOpeningLine && pendingTokens.isEmpty()) {
+                    pendingHighlight = true
+                }
+                pendingTokens.addAll(slot.tokens)
+            }
+            else -> {
+                flushPending()
+                result.add(slot)
+            }
+        }
+    }
+    flushPending()
+    return result
+}
+
 /**
  * Renders one line of the 15-Line Bangladeshi Hafezi Mushaf using a uniform page-wide font size
  * so adjacent rows always maintain identical stroke thickness and clean alignment without clipping.
@@ -921,6 +1013,7 @@ private fun HafeziManuscriptLine(
     lineHeightMultiplier: Float,
     isParaHighlight: Boolean,
     isCentered: Boolean,
+    forceSingleLine: Boolean = false,
     palette: HafeziPalette,
     tapToTranslateEnabled: Boolean,
     onTapVerse: (QuranVerse) -> Unit
@@ -931,8 +1024,8 @@ private fun HafeziManuscriptLine(
     val lineWidthPx = remember(tokens, pageFontSp, fonts.arabic) {
         measureMushafLineWidthPx(tokens, pageFontSp, fonts.arabic, textMeasurer)
     }
-    val allowWrap = remember(lineWidthPx, maxLineWidthPx) {
-        lineWidthPx > (maxLineWidthPx * 0.95f)
+    val allowWrap = remember(lineWidthPx, maxLineWidthPx, forceSingleLine) {
+        !forceSingleLine && lineWidthPx > (maxLineWidthPx * 0.95f)
     }
     val resolvedTextAlign = remember(isCentered, allowWrap, lineWidthPx, maxLineWidthPx) {
         when {

@@ -157,6 +157,16 @@ fun SettingsScreen(
     customAmals: List<CustomAmalEntity>,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetEyeComfortMode: (EyeComfortMode) -> Unit = {},
+    onSetThemeAndEyeComfort: (AppThemeMode, EyeComfortMode) -> Unit = { t, e ->
+        onSetThemeMode(t)
+        onSetEyeComfortMode(e)
+    },
+    onSetAccentPalette: (com.example.data.model.AppAccentPalette) -> Unit = {},
+    onSetHomeWaqtCardStyle: (com.example.data.model.HomeWaqtCardStyle) -> Unit = {},
+    onSetShowHomeStreak: (Boolean) -> Unit = {},
+    onSetShowHomeSehriIftar: (Boolean) -> Unit = {},
+    onSetShowHomeQuickTools: (Boolean) -> Unit = {},
+    onSetDynamicWaqtAtmosphere: (Boolean) -> Unit = {},
     onSetLanguage: (AppLanguage) -> Unit,
     onSetShajraLanguage: (AppLanguage) -> Unit = onSetLanguage,
     onSetQuranLanguage: (AppLanguage) -> Unit = onSetLanguage,
@@ -223,6 +233,7 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     var showCloudRestoreConfirm by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
+    var showReleaseNotesDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
@@ -334,13 +345,13 @@ fun SettingsScreen(
                         Surface(
                             onClick = {
                                 val nextTheme = if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
-                                onSetThemeMode(nextTheme)
+                                onSetThemeAndEyeComfort(nextTheme, EyeComfortMode.OFF)
                             },
                             shape = CircleShape,
                             color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
                             border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("settings_quick_theme_toggle")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -352,6 +363,72 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Live Appearance & Reading Preview Card
+            item(key = "settings_live_preview_card") {
+                val previewFonts = com.example.ui.theme.LocalAppFonts.current
+                val sampleMeaning = when (settings.wazifaLanguage) {
+                    AppLanguage.BANGLA -> "পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে"
+                    AppLanguage.URDU -> "اللہ کے نام سے جو بڑا مہربان نہایت رحم والا ہے"
+                    AppLanguage.ENGLISH -> "In the name of Allah, the Most Gracious, the Most Merciful"
+                }
+                val activePaletteLabel = when (settings.accentPalette) {
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> "Sapphire"
+                    com.example.data.model.AppAccentPalette.EMERALD -> "Emerald"
+                    com.example.data.model.AppAccentPalette.TEAL -> "Teal"
+                    com.example.data.model.AppAccentPalette.GOLD -> "Gold"
+                }
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_live_preview_card"),
+                    cornerRadius = 18.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "লাইভ প্রিভিউ"
+                                    AppLanguage.URDU -> "لائیو پری ویو"
+                                    AppLanguage.ENGLISH -> "Live Preview"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$activePaletteLabel • ${settings.arabicFontSizeSp.toInt()}sp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Text(
+                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                            fontFamily = previewFonts.arabic,
+                            fontSize = settings.arabicFontSizeSp.coerceIn(18f, 32f).sp,
+                            lineHeight = (settings.arabicFontSizeSp.coerceIn(18f, 32f) * 1.5f).sp,
+                            color = colors.titleText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = sampleMeaning,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = settings.bodyFontSizeSp.coerceIn(12f, 18f).sp
+                            ),
+                            color = colors.bodyText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -394,21 +471,38 @@ fun SettingsScreen(
                         val isSepia = settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA
                         val isAmoled = settings.eyeComfortMode == EyeComfortMode.OLED_GLASS
                         listOf(
-                            Triple(if (lang == AppLanguage.ENGLISH) "Light" else "লাইট", isLight) {
-                                onSetThemeMode(AppThemeMode.LIGHT)
-                                onSetEyeComfortMode(EyeComfortMode.OFF)
+                            Triple(
+                                when (lang) {
+                                    AppLanguage.ENGLISH -> "Light"
+                                    AppLanguage.URDU -> "لائٹ"
+                                    AppLanguage.BANGLA -> "লাইট"
+                                },
+                                isLight
+                            ) {
+                                onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.OFF)
                             },
-                            Triple(if (lang == AppLanguage.ENGLISH) "Dark" else "ডার্ক", isDark) {
-                                onSetThemeMode(AppThemeMode.DARK)
-                                onSetEyeComfortMode(EyeComfortMode.OFF)
+                            Triple(
+                                when (lang) {
+                                    AppLanguage.ENGLISH -> "Dark"
+                                    AppLanguage.URDU -> "ڈارک"
+                                    AppLanguage.BANGLA -> "ডার্ক"
+                                },
+                                isDark
+                            ) {
+                                onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OFF)
                             },
-                            Triple(if (lang == AppLanguage.ENGLISH) "Sepia" else "সেপিয়া", isSepia) {
-                                onSetThemeMode(AppThemeMode.LIGHT)
-                                onSetEyeComfortMode(EyeComfortMode.WARM_SEPIA)
+                            Triple(
+                                when (lang) {
+                                    AppLanguage.ENGLISH -> "Sepia"
+                                    AppLanguage.URDU -> "سیپیا"
+                                    AppLanguage.BANGLA -> "সেপিয়া"
+                                },
+                                isSepia
+                            ) {
+                                onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.WARM_SEPIA)
                             },
                             Triple("AMOLED", isAmoled) {
-                                onSetThemeMode(AppThemeMode.DARK)
-                                onSetEyeComfortMode(EyeComfortMode.OLED_GLASS)
+                                onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OLED_GLASS)
                             }
                         ).forEachIndexed { idx, (label, sel, action) ->
                             Surface(
@@ -434,6 +528,121 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
+
+                    // Accent Theme Palette Swatches (Sapphire, Emerald, Teal, Gold)
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "অ্যাকসেন্ট রঙের প্যালেট"
+                            AppLanguage.URDU -> "رنگوں کا پیلیٹ"
+                            AppLanguage.ENGLISH -> "Accent Color Palette"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(com.example.data.model.AppAccentPalette.SAPPHIRE, Color(0xFF0284C7), if (lang == AppLanguage.ENGLISH) "Sapphire" else if (lang == AppLanguage.URDU) "نیلم" else "স্যাফায়ার"),
+                            Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "এমেরাল্ড"),
+                            Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
+                            Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "গোল্ড")
+                        ).forEach { (palette, swatchColor, label) ->
+                            val selected = settings.accentPalette == palette
+                            Surface(
+                                onClick = { onSetAccentPalette(palette) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) swatchColor.copy(alpha = if (colors.isDark) 0.28f else 0.14f) else colors.glassSurface,
+                                border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) swatchColor else colors.glassBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("palette_chip_${palette.key}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) swatchColor else colors.bodyText,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
+
+                    // Home Customization Controls
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "হোম স্ক্রিন লেআউট"
+                            AppLanguage.URDU -> "ہوم اسکرین لے آؤٹ"
+                            AppLanguage.ENGLISH -> "Home Screen Layout"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            com.example.data.model.HomeWaqtCardStyle.GRID to (if (lang == AppLanguage.ENGLISH) "Grid" else if (lang == AppLanguage.URDU) "گرڈ" else "গ্রিড"),
+                            com.example.data.model.HomeWaqtCardStyle.COMPACT_LIST to (if (lang == AppLanguage.ENGLISH) "List" else if (lang == AppLanguage.URDU) "لسٹ" else "লিস্ট"),
+                            com.example.data.model.HomeWaqtCardStyle.MINIMAL to (if (lang == AppLanguage.ENGLISH) "Minimal" else if (lang == AppLanguage.URDU) "منیمل" else "মিনিমাল")
+                        ).forEach { (style, label) ->
+                            CompactSegmentChip(
+                                label = label,
+                                selected = settings.homeWaqtCardStyle == style,
+                                onClick = { onSetHomeWaqtCardStyle(style) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_style_chip_${style.key}")
+                            )
+                        }
+                    }
+                    CompactSwitchRow(
+                        title = if (lang == AppLanguage.ENGLISH) "Dynamic Waqt Atmosphere" else if (lang == AppLanguage.URDU) "وقت کے مطابق ہوم رنگ" else "সময় অনুযায়ী হিরো রঙ পরিবর্তন",
+                        checked = settings.dynamicWaqtAtmosphere,
+                        onCheckedChange = onSetDynamicWaqtAtmosphere,
+                        switchTag = "toggle_dynamic_waqt_atmosphere"
+                    )
+                    CompactSwitchRow(
+                        title = if (lang == AppLanguage.ENGLISH) "Show Streak Badge on Home" else if (lang == AppLanguage.URDU) "ہوم پر اسٹریک دکھائیں" else "হোমে স্ট্রিক ব্যাজ দেখান",
+                        checked = settings.showHomeStreak,
+                        onCheckedChange = onSetShowHomeStreak,
+                        switchTag = "toggle_home_streak"
+                    )
+                    CompactSwitchRow(
+                        title = if (lang == AppLanguage.ENGLISH) "Show Sehri & Iftar Times" else if (lang == AppLanguage.URDU) "سحر و افطار کے اوقات دکھائیں" else "হোমে সেহরি ও ইফতার দেখান",
+                        checked = settings.showHomeSehriIftar,
+                        onCheckedChange = onSetShowHomeSehriIftar,
+                        switchTag = "toggle_home_sehri_iftar"
+                    )
+                    CompactSwitchRow(
+                        title = if (lang == AppLanguage.ENGLISH) "Show Quick Tool Tiles" else if (lang == AppLanguage.URDU) "فوری ٹول بٹن دکھائیں" else "হোমে কুইক টুলস দেখান",
+                        checked = settings.showHomeQuickTools,
+                        onCheckedChange = onSetShowHomeQuickTools,
+                        switchTag = "toggle_home_quick_tools"
+                    )
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
@@ -597,11 +806,19 @@ fun SettingsScreen(
                         )
                         CompactSegmentChip(
                             label = strings.densityComfortable,
-                            selected = settings.cardDensity == CardDensity.COMFORTABLE,
+                            selected = settings.cardDensity == CardDensity.COMFORTABLE && settings.eyeComfortMode != EyeComfortMode.WARM_SEPIA,
                             onClick = { onApplyReadingPreset("comfortable") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("density_comfortable_chip")
+                        )
+                        CompactSegmentChip(
+                            label = if (lang == AppLanguage.ENGLISH) "Night Calm" else if (lang == AppLanguage.URDU) "رات موڈ" else "রাতের শান্ত",
+                            selected = settings.themeMode == AppThemeMode.DARK && settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA,
+                            onClick = { onApplyReadingPreset("night_calm") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("preset_night_calm_chip")
                         )
                     }
 
@@ -1916,6 +2133,40 @@ fun SettingsScreen(
                     }
 
                     GlassPillButton(
+                        onClick = { showReleaseNotesDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_release_notes_btn"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "নতুন কী আছে (রিলিজ নোট v${BuildConfig.VERSION_NAME})"
+                                    AppLanguage.URDU -> "نیا کیا ہے؟ (ریلیز نوٹس v${BuildConfig.VERSION_NAME})"
+                                    AppLanguage.ENGLISH -> "What's New (Release Notes v${BuildConfig.VERSION_NAME})"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    GlassPillButton(
                         onClick = {
                             WazifaPdfExporter.exportAndShareRoutinePdf(
                                 context = context,
@@ -2179,6 +2430,75 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
                     Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    if (showReleaseNotesDialog) {
+        AlertDialog(
+            onDismissRequest = { showReleaseNotesDialog = false },
+            containerColor = colors.glassSurfaceStrong,
+            titleContentColor = colors.titleText,
+            textContentColor = colors.bodyText,
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "নতুন সংস্করণ v${BuildConfig.VERSION_NAME}-এ যা যুক্ত হয়েছে"
+                        AppLanguage.URDU -> "نئے ورژن v${BuildConfig.VERSION_NAME} کی جھلکیاں"
+                        AppLanguage.ENGLISH -> "What's New in v${BuildConfig.VERSION_NAME}"
+                    },
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val notes = when (lang) {
+                        AppLanguage.BANGLA -> listOf(
+                            "• লাইট / ডে কালার থিম ও অ্যাকসেন্ট প্যালেট সুইচিং সম্পূর্ণ ঠিক করা হয়েছে এবং ব্যাকআপ/রিস্টোরে প্রতিটি ভাষা আলাদাভাবে সংরক্ষিত থাকে।",
+                            "• এআই সহকারী এখন ভিডিও স্ক্রিপ্ট, পোস্টার/থাম্বনেইল কপি, আমল, পরামর্শ ও ১২ মাসের কিতাবী তথ্যে আরও নির্ভুল ও পরিষ্কার উত্তর দেয়।",
+                            "• লোডিংয়ের সময় দরূদ শরীফ পাঠের বার্তা, শেয়ার বাটন এবং কেবল প্রাসঙ্গিক সূরা পড়ার সংক্ষিপ্ত বাটন যুক্ত করা হয়েছে।",
+                            "• কুরআন রিডারে লেখা বড় করলে ডাবল লাইন ছাড়াই একক লাইনে রিফ্লো, অটো-স্ক্রল, আয়াত জাম্প স্লাইডার ও জুম সাইজ সেভিং যুক্ত হয়েছে।",
+                            "• আপডেট পপআপে 'পরে দেখব' চাপলে ঐ সংস্করণের জন্য আর বারবার পপআপ আসবে না।"
+                        )
+                        AppLanguage.URDU -> listOf(
+                            "• لائٹ / ڈے کلر تھیم سوئچنگ درست کر دی گئی ہے اور بیک اپ میں ہر زبان الگ محفوظ رہتی ہے۔",
+                            "• AI اب ویڈیو اسکرپٹ، پوسٹر/تھمب نیل، وظائف، مشورے اور 12 ماہ کی کتب سے صاف اور درست جواب دیتا ہے۔",
+                            "• لوڈنگ کے دوران درود شریف کا پیغام، شیئر بٹن اور صرف متعلقہ سورت کھولنے کے مختصر بٹن شامل ہیں۔",
+                            "• قرآن ریڈر میں سنگل لائن ری فلو، آٹو اسکرول، آیت جمپ سلائیڈر اور زوم سائز سیونگ شامل ہیں۔",
+                            "• اپ ڈیٹ پاپ اپ میں 'بعد میں' دبانے پر وہ ورژن دوبارہ بار بار نہیں دکھے گا۔"
+                        )
+                        AppLanguage.ENGLISH -> listOf(
+                            "• Fixed Light/Day theme switching atomically and preserved independent language settings across backup & restore.",
+                            "• Upgraded AI Assistant for Video Scripts, Poster/Thumbnail copy, Amals, Advice, and grounded 12-month book insights with zero clutter.",
+                            "• Added Durood Sharif loading prompt, Reply Share button, and compact Surah pills only when a Surah is truly mentioned.",
+                            "• Quran Reader now supports single-line reflow when enlarged, smooth Auto-scroll, Ayah jump slider, and persistent pinch zoom.",
+                            "• 'Later' on the app update prompt now mutes notifications for that specific version until a newer release arrives."
+                        )
+                    }
+                    notes.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.bodyText
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showReleaseNotesDialog = false },
+                    modifier = Modifier.testTag("release_notes_close_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "ঠিক আছে"
+                            AppLanguage.URDU -> "ٹھیک ہے"
+                            AppLanguage.ENGLISH -> "Done"
+                        },
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         )

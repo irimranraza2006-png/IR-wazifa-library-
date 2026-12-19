@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppAccentPalette
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
@@ -20,6 +21,7 @@ import com.example.data.model.ChillaTrackerItem
 import com.example.data.model.DailyResetMode
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.FontSlot
+import com.example.data.model.HomeWaqtCardStyle
 import com.example.data.model.PersonalDuaItem
 import com.example.data.model.QazaNamazCounts
 import com.example.data.model.QuranReadingMode
@@ -130,6 +132,13 @@ class SettingsStore(private val context: Context) {
         val LAST_SHOWN_HIJRI_POPUP_STAMP = stringPreferencesKey("last_shown_hijri_popup_stamp")
         val RUHANI_BOOK_LAST_READ_JSON = stringPreferencesKey("ruhani_book_last_read_json")
         val LAST_CLOUD_SYNC_MS = longPreferencesKey("last_cloud_sync_ms")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val HOME_WAQT_CARD_STYLE = stringPreferencesKey("home_waqt_card_style")
+        val SHOW_HOME_STREAK = booleanPreferencesKey("show_home_streak")
+        val SHOW_HOME_SEHRI_IFTAR = booleanPreferencesKey("show_home_sehri_iftar")
+        val SHOW_HOME_QUICK_TOOLS = booleanPreferencesKey("show_home_quick_tools")
+        val DYNAMIC_WAQT_ATMOSPHERE = booleanPreferencesKey("dynamic_waqt_atmosphere")
+        val PINNED_AMAL_IDS_JSON = stringPreferencesKey("pinned_amal_ids_json")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -146,20 +155,28 @@ class SettingsStore(private val context: Context) {
         } else {
             rawArabicKey
         }
-        // Main interface language controls the entire app (UI, Quran translation, Shan-e-Nuzul, Tafsir, Wazifa)
         val uiLang = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
-        // Only Shajrah-e-Aaliya has its own independent language option
         val shajraLang = (prefs[Keys.SHAJRA_LANGUAGE] ?: prefs[Keys.WAZIFA_LANGUAGE])
             ?.let { AppLanguage.fromCode(it) } ?: uiLang
+        val quranLang = prefs[Keys.QURAN_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
+        val tafsirLang = prefs[Keys.TAFSIR_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
+        val wazifaLang = prefs[Keys.WAZIFA_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
 
         AppSettings(
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             eyeComfortMode = EyeComfortMode.fromKey(prefs[Keys.EYE_COMFORT_MODE]),
+            accentPalette = AppAccentPalette.fromKey(prefs[Keys.ACCENT_PALETTE]),
+            homeWaqtCardStyle = HomeWaqtCardStyle.fromKey(prefs[Keys.HOME_WAQT_CARD_STYLE]),
+            showHomeStreak = prefs[Keys.SHOW_HOME_STREAK] ?: true,
+            showHomeSehriIftar = prefs[Keys.SHOW_HOME_SEHRI_IFTAR] ?: true,
+            showHomeQuickTools = prefs[Keys.SHOW_HOME_QUICK_TOOLS] ?: true,
+            dynamicWaqtAtmosphere = prefs[Keys.DYNAMIC_WAQT_ATMOSPHERE] ?: true,
+            pinnedAmalIds = parseStringSet(prefs[Keys.PINNED_AMAL_IDS_JSON]),
             language = uiLang,
             shajraLanguage = shajraLang,
-            quranLanguage = uiLang,
-            tafsirLanguage = uiLang,
-            wazifaLanguage = uiLang,
+            quranLanguage = quranLang,
+            tafsirLanguage = tafsirLang,
+            wazifaLanguage = wazifaLang,
             liquidGlassBlur = prefs[Keys.LIQUID_GLASS_BLUR] ?: true,
             backgroundAnimation = prefs[Keys.BACKGROUND_ANIMATION] ?: true,
             arabicFontSizeSp = prefs[Keys.ARABIC_FONT_SIZE] ?: 26f,
@@ -246,19 +263,66 @@ class SettingsStore(private val context: Context) {
     suspend fun currentSettings(): AppSettings = settingsFlow.first()
 
     suspend fun updateThemeMode(mode: AppThemeMode) {
-        context.shajrahDataStore.edit { it[Keys.THEME_MODE] = mode.key }
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.key
+            if (mode == AppThemeMode.LIGHT && prefs[Keys.EYE_COMFORT_MODE] == EyeComfortMode.OLED_GLASS.key) {
+                prefs[Keys.EYE_COMFORT_MODE] = EyeComfortMode.OFF.key
+            }
+        }
     }
 
     suspend fun updateEyeComfortMode(mode: EyeComfortMode) {
-        context.shajrahDataStore.edit { it[Keys.EYE_COMFORT_MODE] = mode.key }
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.EYE_COMFORT_MODE] = mode.key
+            if (mode == EyeComfortMode.OLED_GLASS) {
+                prefs[Keys.THEME_MODE] = AppThemeMode.DARK.key
+            }
+        }
+    }
+
+    suspend fun updateThemeAndEyeComfort(themeMode: AppThemeMode, eyeComfortMode: EyeComfortMode) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = themeMode.key
+            prefs[Keys.EYE_COMFORT_MODE] = eyeComfortMode.key
+        }
+    }
+
+    suspend fun updateAccentPalette(palette: AppAccentPalette) {
+        context.shajrahDataStore.edit { it[Keys.ACCENT_PALETTE] = palette.key }
+    }
+
+    suspend fun updateHomeWaqtCardStyle(style: HomeWaqtCardStyle) {
+        context.shajrahDataStore.edit { it[Keys.HOME_WAQT_CARD_STYLE] = style.key }
+    }
+
+    suspend fun updateShowHomeStreak(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.SHOW_HOME_STREAK] = enabled }
+    }
+
+    suspend fun updateShowHomeSehriIftar(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.SHOW_HOME_SEHRI_IFTAR] = enabled }
+    }
+
+    suspend fun updateShowHomeQuickTools(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.SHOW_HOME_QUICK_TOOLS] = enabled }
+    }
+
+    suspend fun updateDynamicWaqtAtmosphere(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.DYNAMIC_WAQT_ATMOSPHERE] = enabled }
+    }
+
+    suspend fun togglePinnedAmal(amalId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val set = parseStringSet(prefs[Keys.PINNED_AMAL_IDS_JSON]).toMutableSet()
+            if (amalId in set) set.remove(amalId) else set.add(amalId)
+            prefs[Keys.PINNED_AMAL_IDS_JSON] = serializeStringSet(set)
+        }
     }
 
     suspend fun updateLanguage(language: AppLanguage) {
+        // Keep Quran, Tafsir, Wazifa, and Shajrah languages independent of UI language
         context.shajrahDataStore.edit {
             it[Keys.LANGUAGE] = language.code
-            it[Keys.QURAN_LANGUAGE] = language.code
-            it[Keys.TAFSIR_LANGUAGE] = language.code
-            it[Keys.WAZIFA_LANGUAGE] = language.code
         }
     }
 
@@ -502,9 +566,15 @@ class SettingsStore(private val context: Context) {
             it[Keys.EYE_COMFORT_MODE] = settings.eyeComfortMode.key
             it[Keys.LANGUAGE] = settings.language.code
             it[Keys.SHAJRA_LANGUAGE] = settings.shajraLanguage.code
-            it[Keys.QURAN_LANGUAGE] = settings.language.code
-            it[Keys.TAFSIR_LANGUAGE] = settings.language.code
-            it[Keys.WAZIFA_LANGUAGE] = settings.language.code
+            it[Keys.QURAN_LANGUAGE] = settings.quranLanguage.code
+            it[Keys.TAFSIR_LANGUAGE] = settings.tafsirLanguage.code
+            it[Keys.WAZIFA_LANGUAGE] = settings.wazifaLanguage.code
+            it[Keys.ACCENT_PALETTE] = settings.accentPalette.key
+            it[Keys.HOME_WAQT_CARD_STYLE] = settings.homeWaqtCardStyle.key
+            it[Keys.SHOW_HOME_STREAK] = settings.showHomeStreak
+            it[Keys.SHOW_HOME_SEHRI_IFTAR] = settings.showHomeSehriIftar
+            it[Keys.SHOW_HOME_QUICK_TOOLS] = settings.showHomeQuickTools
+            it[Keys.DYNAMIC_WAQT_ATMOSPHERE] = settings.dynamicWaqtAtmosphere
             it[Keys.LIQUID_GLASS_BLUR] = settings.liquidGlassBlur
             it[Keys.BACKGROUND_ANIMATION] = settings.backgroundAnimation
             it[Keys.ARABIC_FONT_SIZE] = settings.arabicFontSizeSp
@@ -687,6 +757,15 @@ class SettingsStore(private val context: Context) {
                     it[Keys.CARD_SIZE_SCALE] = 1.06f
                     it[Keys.TEXT_BOX_SIZE_SCALE] = 1.08f
                 }
+                "night_calm" -> {
+                    it[Keys.THEME_MODE] = AppThemeMode.DARK.key
+                    it[Keys.EYE_COMFORT_MODE] = EyeComfortMode.WARM_SEPIA.key
+                    it[Keys.ARABIC_FONT_SIZE] = 28f
+                    it[Keys.BODY_FONT_SIZE] = 16.5f
+                    it[Keys.ARABIC_LINE_HEIGHT] = 1.90f
+                    it[Keys.CARD_DENSITY] = CardDensity.COMFORTABLE.key
+                    it[Keys.BACKGROUND_ANIMATION] = false
+                }
                 else -> {
                     it[Keys.ARABIC_FONT_SIZE] = 26f
                     it[Keys.BODY_FONT_SIZE] = 15.5f
@@ -694,6 +773,7 @@ class SettingsStore(private val context: Context) {
                     it[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
                     it[Keys.CARD_SIZE_SCALE] = 1.0f
                     it[Keys.TEXT_BOX_SIZE_SCALE] = 1.0f
+                    it[Keys.EYE_COMFORT_MODE] = EyeComfortMode.OFF.key
                 }
             }
         }

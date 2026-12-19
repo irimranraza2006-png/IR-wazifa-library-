@@ -83,7 +83,7 @@ fun ShajrahLiquidGlassTheme(
         com.example.data.model.EyeComfortMode.OFF -> baseDark
     }
 
-    val glassColors = when (settings.eyeComfortMode) {
+    val baseGlassColors = when (settings.eyeComfortMode) {
         com.example.data.model.EyeComfortMode.OLED_GLASS -> OledLiquidGlassColors
         com.example.data.model.EyeComfortMode.WARM_SEPIA -> {
             if (useDark) WarmSepiaDarkLiquidGlassColors else WarmSepiaLightLiquidGlassColors
@@ -91,6 +91,9 @@ fun ShajrahLiquidGlassTheme(
         com.example.data.model.EyeComfortMode.OFF -> {
             if (useDark) DarkLiquidGlassColors else LightLiquidGlassColors
         }
+    }
+    val glassColors = remember(baseGlassColors, settings.accentPalette) {
+        applyAccentPalette(baseGlassColors, settings.accentPalette)
     }
     val m3Scheme = if (useDark) {
         ShajrahDarkColorScheme.copy(

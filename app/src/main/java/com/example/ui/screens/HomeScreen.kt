@@ -443,7 +443,63 @@ fun HomeScreen(
             item(key = "home_today_focus_hub") {
                 val heroShape = RoundedCornerShape(26.dp)
                 val goldAccent = Color(0xFFF5C451)
-                val cyanGleam = Color(0xFF7DD3FC)
+                val paletteGlow = when (uiState.settings.accentPalette) {
+                    com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFF6EE7B7)
+                    com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF5EEAD4)
+                    com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFDE68A)
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFF7DD3FC)
+                }
+                val heroGradientColors = remember(
+                    currentWaqt,
+                    uiState.settings.dynamicWaqtAtmosphere,
+                    uiState.settings.accentPalette,
+                    colors.isDark
+                ) {
+                    if (!colors.isDark) {
+                        if (uiState.settings.dynamicWaqtAtmosphere) {
+                            when (currentWaqt) {
+                                "fajr" -> listOf(Color(0xFF0E7490), Color(0xFF0284C7), Color(0xFF38BDF8))
+                                "asr" -> listOf(Color(0xFF1D4ED8), Color(0xFF0369A1), Color(0xFFD97706))
+                                "maghrib" -> listOf(Color(0xFF7C2D12), Color(0xFF9D174D), Color(0xFF1D4ED8))
+                                "isha" -> listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0284C7))
+                                else -> when (uiState.settings.accentPalette) {
+                                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
+                                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
+                                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
+                                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                                }
+                            }
+                        } else {
+                            when (uiState.settings.accentPalette) {
+                                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
+                                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
+                                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
+                                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                            }
+                        }
+                    } else if (uiState.settings.dynamicWaqtAtmosphere) {
+                        when (currentWaqt) {
+                            "fajr" -> listOf(Color(0xFF0A2233), Color(0xFF114B5F), Color(0xFF1F7A8C))
+                            "asr" -> listOf(Color(0xFF1E293B), Color(0xFF3F3D56), Color(0xFF9A6A38))
+                            "maghrib" -> listOf(Color(0xFF1B1933), Color(0xFF4A2545), Color(0xFF8C4A32))
+                            "isha" -> listOf(Color(0xFF050D1A), Color(0xFF0A1D37), Color(0xFF143559))
+                            else -> when (uiState.settings.accentPalette) {
+                                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
+                                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
+                                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
+                                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+                            }
+                        }
+                    } else {
+                        when (uiState.settings.accentPalette) {
+                            com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
+                            com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
+                            com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
+                            com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+                        }
+                    }
+                }
+                val cyanGleam = paletteGlow
 
                 Box(
                     modifier = Modifier
@@ -471,11 +527,7 @@ fun HomeScreen(
                     Canvas(modifier = Modifier.matchParentSize()) {
                         drawRect(
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF071B34),
-                                    Color(0xFF0B3A5E),
-                                    Color(0xFF0369A1)
-                                ),
+                                colors = heroGradientColors,
                                 start = Offset(0f, 0f),
                                 end = Offset(size.width, size.height)
                             )
@@ -551,36 +603,38 @@ fun HomeScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                            if (uiState.settings.showHomeStreak) {
+                                Spacer(modifier = Modifier.width(8.dp))
 
-                            Surface(
-                                onClick = onOpenStats,
-                                shape = CircleShape,
-                                color = Color(0xFFE67E22).copy(alpha = 0.24f),
-                                border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
-                                modifier = Modifier.testTag("home_streak_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Surface(
+                                    onClick = onOpenStats,
+                                    shape = CircleShape,
+                                    color = Color(0xFFE67E22).copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
+                                    modifier = Modifier.testTag("home_streak_pill")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocalFireDepartment,
-                                        contentDescription = "Streak",
-                                        tint = Color(0xFFFBBF24),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = when (language) {
-                                            AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
-                                            AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
-                                            AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFFEF3C7),
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LocalFireDepartment,
+                                            contentDescription = "Streak",
+                                            tint = Color(0xFFFBBF24),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
+                                                AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
+                                                AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFFEF3C7),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -616,30 +670,32 @@ fun HomeScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = when (language) {
-                                            AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                            AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFBAE6FD),
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = when (language) {
-                                            AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                            AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                            AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFFDE68A),
-                                        maxLines = 1
-                                    )
+                                if (uiState.settings.showHomeSehriIftar) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFBAE6FD),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFFDE68A),
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
 
@@ -678,60 +734,62 @@ fun HomeScreen(
                             }
                         }
 
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                        if (uiState.settings.showHomeQuickTools) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HeroQuickActionTile(
-                                icon = Icons.Filled.Explore,
-                                label = when (language) {
-                                    AppLanguage.BANGLA -> "কিবলা ও সময়"
-                                    AppLanguage.URDU -> "قبلہ و اوقات"
-                                    AppLanguage.ENGLISH -> "Qibla"
-                                },
-                                iconTint = cyanGleam,
-                                onClick = onOpenQiblaAndPrayer,
-                                testTag = "home_quick_qibla_btn",
-                                modifier = Modifier.weight(1f)
-                            )
-                            HeroQuickActionTile(
-                                icon = Icons.Filled.AutoAwesome,
-                                label = when (language) {
-                                    AppLanguage.BANGLA -> "এআই চ্যাট"
-                                    AppLanguage.URDU -> "AI چیٹ"
-                                    AppLanguage.ENGLISH -> "AI Chat"
-                                },
-                                iconTint = goldAccent,
-                                onClick = { onOpenRuhaniAiChat("") },
-                                testTag = "home_quick_ai_btn",
-                                modifier = Modifier.weight(1f)
-                            )
-                            HeroQuickActionTile(
-                                icon = Icons.Filled.TouchApp,
-                                label = when (language) {
-                                    AppLanguage.BANGLA -> "তাসবীহ"
-                                    AppLanguage.URDU -> "تسبیح"
-                                    AppLanguage.ENGLISH -> "Tasbih"
-                                },
-                                iconTint = Color(0xFF6EE7B7),
-                                onClick = onOpenFreeTasbih,
-                                testTag = "home_quick_tasbih_btn",
-                                modifier = Modifier.weight(1f)
-                            )
-                            HeroQuickActionTile(
-                                icon = Icons.Filled.BarChart,
-                                label = when (language) {
-                                    AppLanguage.BANGLA -> "রিপোর্ট"
-                                    AppLanguage.URDU -> "رپورٹ"
-                                    AppLanguage.ENGLISH -> "Report"
-                                },
-                                iconTint = Color(0xFFFBBF24),
-                                onClick = onOpenStats,
-                                testTag = "home_quick_stats_btn",
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HeroQuickActionTile(
+                                    icon = Icons.Filled.Explore,
+                                    label = when (language) {
+                                        AppLanguage.BANGLA -> "কিবলা ও সময়"
+                                        AppLanguage.URDU -> "قبلہ و اوقات"
+                                        AppLanguage.ENGLISH -> "Qibla"
+                                    },
+                                    iconTint = cyanGleam,
+                                    onClick = onOpenQiblaAndPrayer,
+                                    testTag = "home_quick_qibla_btn",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HeroQuickActionTile(
+                                    icon = Icons.Filled.AutoAwesome,
+                                    label = when (language) {
+                                        AppLanguage.BANGLA -> "এআই চ্যাট"
+                                        AppLanguage.URDU -> "AI چیٹ"
+                                        AppLanguage.ENGLISH -> "AI Chat"
+                                    },
+                                    iconTint = goldAccent,
+                                    onClick = { onOpenRuhaniAiChat("") },
+                                    testTag = "home_quick_ai_btn",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HeroQuickActionTile(
+                                    icon = Icons.Filled.TouchApp,
+                                    label = when (language) {
+                                        AppLanguage.BANGLA -> "তাসবীহ"
+                                        AppLanguage.URDU -> "تسبیح"
+                                        AppLanguage.ENGLISH -> "Tasbih"
+                                    },
+                                    iconTint = Color(0xFF6EE7B7),
+                                    onClick = onOpenFreeTasbih,
+                                    testTag = "home_quick_tasbih_btn",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HeroQuickActionTile(
+                                    icon = Icons.Filled.BarChart,
+                                    label = when (language) {
+                                        AppLanguage.BANGLA -> "রিপোর্ট"
+                                        AppLanguage.URDU -> "رپورٹ"
+                                        AppLanguage.ENGLISH -> "Report"
+                                    },
+                                    iconTint = Color(0xFFFBBF24),
+                                    onClick = onOpenStats,
+                                    testTag = "home_quick_stats_btn",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -780,25 +838,181 @@ fun HomeScreen(
                 }
             }
 
-            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
-            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowProfiles.forEach { profile ->
+            // Daily Waqt Profiles styled according to user's chosen HomeWaqtCardStyle
+            when (uiState.settings.homeWaqtCardStyle) {
+                com.example.data.model.HomeWaqtCardStyle.COMPACT_LIST -> {
+                    items(dailyProfiles, key = { "waqt_row_${it.id}" }) { profile ->
                         val isCurrentWaqt = profile.id == currentWaqt
-                        CompactWaqtGridCard(
-                            profile = profile,
-                            progressMap = uiState.progressMap,
-                            language = language,
-                            isActiveWaqt = isCurrentWaqt,
+                        val total = profile.trackableAmals.size.coerceAtLeast(1)
+                        val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+                        val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
+                        Surface(
                             onClick = { onOpenProfile(profile.id) },
-                            modifier = Modifier.weight(1f)
-                        )
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.16f else 0.08f) else colors.glassSurfaceStrong,
+                            border = BorderStroke(
+                                width = if (isCurrentWaqt) 1.4.dp else 1.dp,
+                                color = if (isCurrentWaqt) visual.tint else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_card_${profile.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(visual.tint.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = visual.icon,
+                                        contentDescription = null,
+                                        tint = visual.tint,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = profile.title.get(language),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isCurrentWaqt) visual.tint else colors.mutedText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.glassBorder.copy(alpha = 0.5f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(ratio)
+                                                .height(4.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isCurrentWaqt) visual.tint else colors.primaryAccent)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if (rowProfiles.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+                }
+                com.example.data.model.HomeWaqtCardStyle.MINIMAL -> {
+                    items(dailyRows, key = { row -> "min_" + row.joinToString("_") { it.id } }) { rowProfiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowProfiles.forEach { profile ->
+                                val isCurrentWaqt = profile.id == currentWaqt
+                                val total = profile.trackableAmals.size.coerceAtLeast(1)
+                                val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+                                val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
+                                Surface(
+                                    onClick = { onOpenProfile(profile.id) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.20f else 0.10f) else colors.glassSurfaceStrong,
+                                    border = BorderStroke(
+                                        if (isCurrentWaqt) 1.4.dp else 1.dp,
+                                        if (isCurrentWaqt) visual.tint else colors.glassBorder
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 52.dp)
+                                        .testTag("profile_card_${profile.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (isCurrentWaqt) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(visual.tint)
+                                                )
+                                            }
+                                            Text(
+                                                text = profile.title.get(language),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.titleText,
+                                                fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isCurrentWaqt) visual.tint else colors.mutedText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowProfiles.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                com.example.data.model.HomeWaqtCardStyle.GRID -> {
+                    // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
+                    items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowProfiles.forEach { profile ->
+                                val isCurrentWaqt = profile.id == currentWaqt
+                                CompactWaqtGridCard(
+                                    profile = profile,
+                                    progressMap = uiState.progressMap,
+                                    language = language,
+                                    isActiveWaqt = isCurrentWaqt,
+                                    onClick = { onOpenProfile(profile.id) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowProfiles.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
