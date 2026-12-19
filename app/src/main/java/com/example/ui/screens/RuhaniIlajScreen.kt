@@ -575,7 +575,7 @@ fun RuhaniIlajScreen(
                             color = if (showAiChat) colors.primaryAccent else Color.Transparent,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("ruhani_mode_ai_chat_tab")
                         ) {
                             Row(
@@ -607,7 +607,7 @@ fun RuhaniIlajScreen(
                             color = if (!showAiChat) colors.primaryAccent else Color.Transparent,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("ruhani_mode_library_tab")
                         ) {
                             Row(
@@ -2356,7 +2356,7 @@ private fun RuhaniIlajCard(
                                 color = waqtBtnColor.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
                                 border = BorderStroke(1.dp, waqtBtnColor.copy(alpha = 0.42f)),
                                 modifier = Modifier
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("ruhani_add_waqt_${item.id}")
                             ) {
                                 Row(
@@ -2390,7 +2390,7 @@ private fun RuhaniIlajCard(
                                 color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
                                 border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.36f)),
                                 modifier = Modifier
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("ruhani_focus_${item.id}")
                             ) {
                                 Row(
@@ -2426,7 +2426,7 @@ private fun RuhaniIlajCard(
                                 color = colors.glassSurface,
                                 border = BorderStroke(1.dp, colors.glassBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 44.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("ruhani_counter_${item.id}")
                             ) {
                                 Row(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -117,6 +118,8 @@ fun ProfileDetailScreen(
         countTarget: Int
     ) -> Unit,
     onDeleteCustomAmal: (String) -> Unit,
+    onOpenShajra: () -> Unit = {},
+    onSetWazifaLanguage: (com.example.data.model.AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -252,6 +255,47 @@ fun ProfileDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(settings.cardDensity.spacingDp.dp)
         ) {
+            // Single-language selector for amal translation & virtue (independent of UI language)
+            item(key = "wazifa_lang_strip") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = when (language) {
+                            com.example.data.model.AppLanguage.BANGLA -> "অনুবাদ ও ফযীলত:"
+                            com.example.data.model.AppLanguage.URDU -> "ترجمہ و فضیلت:"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Meaning:"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        fontWeight = FontWeight.Medium
+                    )
+                    com.example.data.model.AppLanguage.entries.forEach { option ->
+                        val isSelected = settings.wazifaLanguage == option
+                        GlassPillButton(
+                            onClick = { onSetWazifaLanguage(option) },
+                            selected = isSelected,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_wazifa_lang_${option.code}"),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = option.nativeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
             val guideText = profile.guidelines.get(language)
             if (guideText.isNotBlank()) {
                 item(key = "guidelines_banner") {
@@ -374,8 +418,76 @@ fun ProfileDetailScreen(
                         },
                         onDeleteCustom = {
                             pendingDeleteAmalId = amal.id
-                        }
+                        },
+                        onOpenShajra = onOpenShajra
                     )
+                }
+            }
+
+            if (profile.id == "fajr") {
+                item(key = "fajr_shajra_card") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .testTag("fajr_shajra_aaliya_card"),
+                        cornerRadius = 20.dp,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.45f),
+                        strongSurface = true,
+                        onClick = onOpenShajra,
+                        contentPadding = PaddingValues(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "শাজারায়ে আলীয়া কাদেরীয়া (২৩ শের)"
+                                        com.example.data.model.AppLanguage.URDU -> "شجرہ عالیہ قادریہ (۲۳ اشعار)"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Shajra-e-Aliya Qadiriya (23 Couplets)"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "ফজরের নামাজের পর পাঠের জন্য পূর্ণ শাজারা ও অনুবাদ খুলুন"
+                                        com.example.data.model.AppLanguage.URDU -> "نمازِ فجر کے بعد تلاوت کے لیے مکمل شجرہ اور ترجمہ کھولیں"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Open full Shajra couplets and translation for after Fajr"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -430,7 +542,8 @@ private fun AmalGlassCard(
     onQuickIncrement: (nextCount: Int, target: Int) -> Unit,
     onOpenFocusSurah: () -> Unit,
     onEditCustom: () -> Unit,
-    onDeleteCustom: () -> Unit
+    onDeleteCustom: () -> Unit,
+    onOpenShajra: () -> Unit = {}
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -913,6 +1026,35 @@ private fun AmalGlassCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (amal.id == "fajr_s2_5") {
+                    GlassPillButton(
+                        onClick = onOpenShajra,
+                        selected = true,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("open_shajra_from_fajr_amal"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when (settings.language) {
+                                com.example.data.model.AppLanguage.BANGLA -> "শাজারায়ে আলীয়া কাদেরীয়া পড়ুন (২৩ শের)"
+                                com.example.data.model.AppLanguage.URDU -> "شجرہ عالیہ قادریہ پڑھیں (۲۳ اشعار)"
+                                com.example.data.model.AppLanguage.ENGLISH -> "Read Shajra-e-Aliya (23)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

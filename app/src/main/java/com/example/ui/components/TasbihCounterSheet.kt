@@ -287,11 +287,11 @@ fun TasbihCounterSheet(
                         Text(
                             text = when (language) {
                                 com.example.data.model.AppLanguage.BANGLA ->
-                                    "আমল ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)} • সোয়াইপ করুন"
+                                    "আমল ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)}, সোয়াইপ করুন"
                                 com.example.data.model.AppLanguage.URDU ->
-                                    "عمل ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)} • سوائپ کریں"
+                                    "عمل ${formatDigits(currentIdx + 1, language)} / ${formatDigits(siblingAmals.size, language)}، سوائپ کریں"
                                 com.example.data.model.AppLanguage.ENGLISH ->
-                                    "Amal ${currentIdx + 1} / ${siblingAmals.size} • Swipe"
+                                    "Amal ${currentIdx + 1} / ${siblingAmals.size}, swipe"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.primaryAccent,

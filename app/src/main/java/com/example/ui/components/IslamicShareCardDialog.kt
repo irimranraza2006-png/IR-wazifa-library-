@@ -140,7 +140,7 @@ fun IslamicShareCardDialog(
                     when (lang) {
                         AppLanguage.BANGLA -> "${target.labelBn} না থাকায় সিস্টেম শেয়ার খোলা হয়েছে"
                         AppLanguage.URDU -> "${target.labelEn} انسٹال نہ ہونے پر شیئر مینو کھولا گیا"
-                        AppLanguage.ENGLISH -> "${target.labelEn} not found — opened system share sheet"
+                        AppLanguage.ENGLISH -> "${target.labelEn} not found, opened system share sheet"
                     }
                 )
             }
@@ -208,7 +208,7 @@ fun IslamicShareCardDialog(
                                 text = when (lang) {
                                     AppLanguage.BANGLA -> "ডিজাইন, ফন্ট ও হ্যান্ডেল যুক্ত করে ১ ক্লিকে শেয়ার করুন"
                                     AppLanguage.URDU -> "ڈیزائن، فونٹ اور ہینڈل کے ساتھ ایک کلک میں شیئر کریں"
-                                    AppLanguage.ENGLISH -> "Customize theme, font & @handle — share in 1 tap"
+                                    AppLanguage.ENGLISH -> "Customize theme, font & @handle, share in 1 tap"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
@@ -277,7 +277,7 @@ fun IslamicShareCardDialog(
                                 1.dp,
                                 if (active) colors.primaryAccent else colors.glassBorder
                             ),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -487,7 +487,7 @@ fun IslamicShareCardDialog(
                             res.onSuccess {
                                 onShowMessage(
                                     when (lang) {
-                                        AppLanguage.BANGLA -> "গ্যালারিতে কার্ড সেভ হয়েছে — এখন যেকোনো প্ল্যাটফর্মে আপলোড করুন!"
+                                        AppLanguage.BANGLA -> "গ্যালারিতে কার্ড সেভ হয়েছে, এখন যেকোনো প্ল্যাটফর্মে আপলোড করুন!"
                                         AppLanguage.URDU -> "کارڈ گیلری میں محفوظ ہو گیا!"
                                         AppLanguage.ENGLISH -> "Saved card to Pictures/IR Wazifa Library"
                                     }

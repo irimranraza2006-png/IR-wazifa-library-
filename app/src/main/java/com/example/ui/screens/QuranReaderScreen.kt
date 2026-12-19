@@ -150,6 +150,8 @@ fun QuranReaderScreen(
     onStepArabicSize: (Float) -> Unit,
     onSetReadingMode: (QuranReadingMode) -> Unit = {},
     onToggleTapToTranslate: (Boolean) -> Unit = {},
+    onSetQuranLanguage: (AppLanguage) -> Unit = {},
+    onSetTafsirLanguage: (AppLanguage) -> Unit = {},
     onJumpToPage: (Int) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onClose: () -> Unit,
@@ -391,7 +393,7 @@ fun QuranReaderScreen(
                 formattedNumber = formatDigits(request.targetId, lang)
             )
             val arName = chapter?.arabicName.orEmpty()
-            if (arName.isNotBlank() && lang != AppLanguage.URDU) "$label • $arName" else label
+            if (arName.isNotBlank() && lang != AppLanguage.URDU) "$label ($arName)" else label
         } else {
             "${strings.quranParaPrefix} ${formatDigits(request.targetId, lang)}"
         }
@@ -673,7 +675,7 @@ fun QuranReaderScreen(
                                 QuranReadingMode.SURAH_CONTINUOUS -> strings.quranReadingModeContinuous
                             }
                             Text(
-                                text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)} • $modeTag",
+                                text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)}, $modeTag",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold,
@@ -750,9 +752,9 @@ fun QuranReaderScreen(
             }
         }
 
-        // Compact Bottom Mini-Pill Navigator in PAGE_SLIDE Mode
+        // Compact Bottom Mini-Pill Navigator + Quick Font Zoom Controls
         AnimatedVisibility(
-            visible = !controlsHidden && readingMode == QuranReadingMode.PAGE_SLIDE && pages.size > 1,
+            visible = !controlsHidden && currentPage != null,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier
@@ -763,6 +765,7 @@ fun QuranReaderScreen(
             val curIdx = pagerState.currentPage
             val canPrev = curIdx > 0
             val canNext = curIdx < pages.lastIndex
+            val effectiveFontSp = (settings.arabicFontSizeSp * pinchZoomScale).toInt()
             Surface(
                 shape = CircleShape,
                 color = colors.glassSurfaceStrong,
@@ -771,55 +774,102 @@ fun QuranReaderScreen(
                 modifier = Modifier.testTag("quran_page_navigator_bar")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (readingMode == QuranReadingMode.PAGE_SLIDE && pages.size > 1) {
+                        IconButton(
+                            onClick = {
+                                if (canPrev) {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(curIdx - 1) }
+                                }
+                            },
+                            enabled = canPrev,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_prev_page_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = strings.quranPrevPageBtn,
+                                tint = if (canPrev) colors.primaryAccent else colors.mutedText.copy(alpha = 0.40f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "${formatDigits(curIdx + 1, lang)} / ${formatDigits(pages.size, lang)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable { showGoToPageDialog = true }
+                                .padding(horizontal = 6.dp, vertical = 10.dp)
+                        )
+
+                        IconButton(
+                            onClick = {
+                                if (canNext) {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(curIdx + 1) }
+                                }
+                            },
+                            enabled = canNext,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_next_page_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = strings.quranNextPageBtn,
+                                tint = if (canNext) colors.primaryAccent else colors.mutedText.copy(alpha = 0.40f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .size(width = 1.dp, height = 22.dp)
+                        )
+                    }
+
                     IconButton(
-                        onClick = {
-                            if (canPrev) {
-                                coroutineScope.launch { pagerState.animateScrollToPage(curIdx - 1) }
-                            }
-                        },
-                        enabled = canPrev,
+                        onClick = { onStepArabicSize(-2f) },
                         modifier = Modifier
-                            .size(36.dp)
-                            .testTag("quran_prev_page_btn")
+                            .size(48.dp)
+                            .testTag("quran_quick_font_dec_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = strings.quranPrevPageBtn,
-                            tint = if (canPrev) colors.primaryAccent else colors.mutedText.copy(alpha = 0.40f),
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Filled.TextDecrease,
+                            contentDescription = strings.decreaseFontDesc,
+                            tint = colors.bodyText,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
                     Text(
-                        text = "${formatDigits(curIdx + 1, lang)} / ${formatDigits(pages.size, lang)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.titleText,
+                        text = "${formatDigits(effectiveFontSp, lang)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (pinchZoomScale != 1f) colors.primaryAccent else colors.mutedText,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .clickable { showGoToPageDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .clickable(enabled = pinchZoomScale != 1f) { pinchZoomScale = 1f }
+                            .padding(horizontal = 4.dp, vertical = 10.dp)
+                            .testTag("quran_quick_font_size_label")
                     )
 
                     IconButton(
-                        onClick = {
-                            if (canNext) {
-                                coroutineScope.launch { pagerState.animateScrollToPage(curIdx + 1) }
-                            }
-                        },
-                        enabled = canNext,
+                        onClick = { onStepArabicSize(2f) },
                         modifier = Modifier
-                            .size(36.dp)
-                            .testTag("quran_next_page_btn")
+                            .size(48.dp)
+                            .testTag("quran_quick_font_inc_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = strings.quranNextPageBtn,
-                            tint = if (canNext) colors.primaryAccent else colors.mutedText.copy(alpha = 0.40f),
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Filled.TextIncrease,
+                            contentDescription = strings.increaseFontDesc,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -843,7 +893,7 @@ fun QuranReaderScreen(
                     border = BorderStroke(1.dp, colors.glassBorder)
                 ) {
                     Text(
-                        text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)} • ${strings.quranParaPrefix} ${formatDigits(page.juzNumber, lang)}",
+                        text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)}, ${strings.quranParaPrefix} ${formatDigits(page.juzNumber, lang)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.titleText,
                         fontWeight = FontWeight.SemiBold,
@@ -906,7 +956,7 @@ fun QuranReaderScreen(
                             color = colors.titleText
                         )
                         Text(
-                            text = "${strings.quranParaPrefix} ${formatDigits(activeVerse.juzNumber, quranLang)} • ${strings.ayahLabel} ${formatDigits(activeVerse.surahNumber, quranLang)}:${formatDigits(activeVerse.ayahNumber, quranLang)}",
+                            text = "${strings.quranParaPrefix} ${formatDigits(activeVerse.juzNumber, quranLang)}, ${strings.ayahLabel} ${formatDigits(activeVerse.surahNumber, quranLang)}:${formatDigits(activeVerse.ayahNumber, quranLang)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.SemiBold
@@ -1030,7 +1080,7 @@ fun QuranReaderScreen(
                         val shareFormattedText = remember(surahName, activeVerse, res, quranLang, strings) {
                             buildString {
                                 append(surahName)
-                                append(" • ")
+                                append(", ")
                                 append(strings.ayahLabel)
                                 append(" ")
                                 append(formatDigits(activeVerse.surahNumber, quranLang))
@@ -1283,6 +1333,7 @@ fun QuranReaderScreen(
             canNextAyah = canNext,
             onPrevAyah = { navigateRelativeAyah(-1) },
             onNextAyah = { navigateRelativeAyah(1) },
+            onSelectTafsirLanguage = onSetTafsirLanguage,
             onAskAiAboutAyah = { prompt ->
                 activeTafsirRequest = null
                 tappedVerse = null
@@ -1436,6 +1487,82 @@ fun QuranReaderScreen(
                             onCheckedChange = onToggleTapToTranslate,
                             modifier = Modifier.testTag("quran_sheet_tap_translate_switch")
                         )
+                    }
+                }
+
+                // Independent Quran Translation Language
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "কুরআনের অনুবাদের ভাষা"
+                            AppLanguage.URDU -> "قرآن ترجمہ کی زبان"
+                            AppLanguage.ENGLISH -> "Quran Translation Language"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppLanguage.entries.forEach { option ->
+                            val selected = settings.quranLanguage == option
+                            GlassPillButton(
+                                onClick = { onSetQuranLanguage(option) },
+                                selected = selected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_sheet_tr_lang_${option.code}"),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = option.nativeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Independent Tafsir Language
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "তাফসীরের ভাষা"
+                            AppLanguage.URDU -> "تفسیر کی زبان"
+                            AppLanguage.ENGLISH -> "Tafsir Language"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppLanguage.entries.forEach { option ->
+                            val selected = settings.tafsirLanguage == option
+                            GlassPillButton(
+                                onClick = { onSetTafsirLanguage(option) },
+                                selected = selected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_sheet_tafsir_lang_${option.code}"),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = option.nativeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
 

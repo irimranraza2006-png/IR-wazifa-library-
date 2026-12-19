@@ -100,7 +100,7 @@ data class SelectedLocationHierarchy(
             district.label(lang),
             division.label(lang),
             country.label(lang)
-        ).distinct().joinToString(" • ")
+        ).distinct().joinToString(", ")
     }
 }
 

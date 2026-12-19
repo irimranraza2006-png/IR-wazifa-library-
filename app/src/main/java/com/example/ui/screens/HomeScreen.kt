@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -159,9 +160,7 @@ fun HomeScreen(
     val fonts = LocalAppFonts.current
     val language = uiState.settings.language
 
-    var selectedMoodDua by remember { mutableStateOf<MoodDuaGroup?>(null) }
     var moodSharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
-    var quickAiPrompt by remember { mutableStateOf("") }
     var showHijriTomorrowTab by remember { mutableStateOf(false) }
     var showHijriPopupDialog by remember { mutableStateOf(false) }
     var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
@@ -385,7 +384,7 @@ fun HomeScreen(
                             shape = CircleShape,
                             color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
                             border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -440,86 +439,7 @@ fun HomeScreen(
                 }
             }
 
-            // WORSHIP-FIRST PRIMARY SECTION AT THE VERY TOP: Fajr -> Isha -> Anytime Daily Amals + Juma
-            item(key = "section_label") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(4.dp)
-                                .height(18.dp)
-                                .clip(CircleShape)
-                                .background(colors.primaryAccent)
-                        )
-                        Text(
-                            text = strings.dailyRoutineHeading,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
-                    ) {
-                        Text(
-                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.doneAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
-            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowProfiles.forEach { profile ->
-                        val isCurrentWaqt = profile.id == currentWaqt
-                        CompactWaqtGridCard(
-                            profile = profile,
-                            progressMap = uiState.progressMap,
-                            language = language,
-                            isActiveWaqt = isCurrentWaqt,
-                            onClick = { onOpenProfile(profile.id) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (rowProfiles.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            // Dedicated Friday Deeds (Juma) Card
-            if (jumaProfile != null) {
-                item(key = "home_juma_card") {
-                    CompactJumaWideCard(
-                        profile = jumaProfile,
-                        progressMap = uiState.progressMap,
-                        language = language,
-                        isActiveWaqt = fridayNow,
-                        onClick = { onOpenProfile(jumaProfile.id) }
-                    )
-                }
-            }
-
-            // SANCTUARY HERO PANEL: Next Waqt + Progress Ring + Streak + Quick Tools
+            // SANCTUARY HERO PANEL AT THE VERY TOP: Location + Next Waqt + Progress Ring + Streak + Quick Tools
             item(key = "home_today_focus_hub") {
                 val heroShape = RoundedCornerShape(26.dp)
                 val goldAccent = Color(0xFFF5C451)
@@ -817,111 +737,85 @@ fun HomeScreen(
                 }
             }
 
-            // Sleek Compact AI Quick-Ask Bar
-            item(key = "home_ai_quick_ask_bar") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.glassSurfaceStrong,
-                    border = BorderStroke(
-                        1.1.dp,
-                        Brush.linearGradient(
-                            colors = listOf(
-                                colors.primaryAccent.copy(alpha = 0.45f),
-                                colors.secondaryAccent.copy(alpha = 0.30f)
-                            )
-                        )
-                    ),
-                    shadowElevation = 2.dp,
+            // DAILY AMALS GRID: Fajr -> Isha -> Anytime + Juma
+            item(key = "section_label") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_ai_quick_ask_bar")
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .width(4.dp)
+                                .height(18.dp)
                                 .clip(CircleShape)
-                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        OutlinedTextField(
-                            value = quickAiPrompt,
-                            onValueChange = { quickAiPrompt = it },
-                            placeholder = {
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "রূহানী এআই-কে প্রশ্ন করুন (দোয়া, আমল বা মাসআলা)..."
-                                        AppLanguage.URDU -> "روحانی AI سے کوئی بھی سوال پوچھیں..."
-                                        AppLanguage.ENGLISH -> "Ask Ruhani AI about any dua, amal or fiqh..."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.mutedText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    val q = quickAiPrompt.trim()
-                                    quickAiPrompt = ""
-                                    onOpenRuhaniAiChat(q)
-                                }
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedTextColor = colors.titleText,
-                                unfocusedTextColor = colors.titleText
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_ai_quick_input")
+                                .background(colors.primaryAccent)
                         )
-                        IconButton(
-                            onClick = {
-                                val q = quickAiPrompt.trim()
-                                quickAiPrompt = ""
-                                onOpenRuhaniAiChat(q)
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("home_ai_quick_send_btn")
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primaryAccent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "Ask Ruhani AI",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = strings.dailyRoutineHeading,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
+                    ) {
+                        Text(
+                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.doneAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
+
+            // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
+            items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowProfiles.forEach { profile ->
+                        val isCurrentWaqt = profile.id == currentWaqt
+                        CompactWaqtGridCard(
+                            profile = profile,
+                            progressMap = uiState.progressMap,
+                            language = language,
+                            isActiveWaqt = isCurrentWaqt,
+                            onClick = { onOpenProfile(profile.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowProfiles.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Dedicated Friday Deeds (Juma) Card
+            if (jumaProfile != null) {
+                item(key = "home_juma_card") {
+                    CompactJumaWideCard(
+                        profile = jumaProfile,
+                        progressMap = uiState.progressMap,
+                        language = language,
+                        isActiveWaqt = fridayNow,
+                        onClick = { onOpenProfile(jumaProfile.id) }
+                    )
+                }
+            }
+
 
             // Current Waqt Focus Card ("এই মুহূর্তের আমল") with 1-tap toggle for next remaining amals
             if (focusProfile != null) {
@@ -1301,18 +1195,6 @@ fun HomeScreen(
                 }
             }
 
-            // Dedicated Shajra-e-Aaliya Qadiriya Card
-            if (uiState.shajraDocument != null) {
-                item(key = "home_shajra_aaliya_card") {
-                    ShajraAaliyaHomeCard(
-                        title = uiState.shajraDocument.title.get(language).ifBlank { strings.shajraCardTitle },
-                        subtitle = uiState.shajraDocument.subtitle.get(language).ifBlank { strings.shajraCardSubtitle },
-                        coupletCount = uiState.shajraDocument.couplets.size,
-                        language = language,
-                        onClick = onOpenShajra
-                    )
-                }
-            }
 
             // Auto Friday / Jummah Special Dashboard (Thursday evening after 5 PM or all day Friday)
             val isJummahWindow = fridayNow ||
@@ -1353,7 +1235,7 @@ fun HomeScreen(
                                     shape = CircleShape,
                                     color = colors.doneAccent,
                                     modifier = Modifier
-                                        .heightIn(min = 42.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("home_jummah_kahf_btn")
                                 ) {
                                     Box(
@@ -1484,190 +1366,45 @@ fun HomeScreen(
                 }
             }
 
-            // Secondary: Mood / Feeling-based Quick Dua Chips
-            item(key = "home_mood_dua_strip") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(colors.secondaryAccent)
-                        )
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "অনুভূতি অনুযায়ী তাৎক্ষণিক দোয়া"
-                                AppLanguage.URDU -> "کیفیت کے مطابق فوری دعا"
-                                AppLanguage.ENGLISH -> "Instant Dua by Mood"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IslamicContentBank.MOOD_DUAS.forEachIndexed { idx, mood ->
-                            val chipAccent = when (idx % 3) {
-                                0 -> colors.primaryAccent
-                                1 -> colors.secondaryAccent
-                                else -> colors.doneAccent
-                            }
-                            Surface(
-                                onClick = { selectedMoodDua = mood },
-                                shape = CircleShape,
-                                color = chipAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
-                                border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.34f)),
-                                modifier = Modifier
-                                    .heightIn(min = 42.dp)
-                                    .testTag("home_mood_${mood.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(chipAccent)
-                                    )
-                                    Text(
-                                        text = if (language == AppLanguage.ENGLISH) mood.labelEn else mood.labelBn,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        }
 
-            // Secondary: Daily "জানার কথা" Wisdom & Hadith Card with Golden Editorial Accent
-            item(key = "home_daily_wisdom_card") {
-                val dayIdx = remember(nowCalendar) {
-                    nowCalendar.get(Calendar.DAY_OF_YEAR) % IslamicContentBank.DAILY_WISDOM_CARDS.size
-                }
-                val wisdom = IslamicContentBank.DAILY_WISDOM_CARDS[dayIdx]
-                val warmGold = if (colors.isDark) Color(0xFFF5B041) else Color(0xFFB46917)
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_daily_wisdom_card"),
-                    cornerRadius = 20.dp,
-                    strongSurface = true,
-                    borderColor = warmGold.copy(alpha = 0.36f),
-                    contentPadding = PaddingValues(15.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.5.dp)
-                                .height(64.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(warmGold, colors.primaryAccent)
-                                    )
-                                )
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Lightbulb,
-                                    contentDescription = null,
-                                    tint = warmGold,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = "${wisdom.badgeBn}: ${wisdom.titleBn}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = warmGold,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = wisdom.bodyBn,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.titleText,
-                                lineHeight = 20.sp
-                            )
-                            Text(
-                                text = "সূত্র: ${wisdom.sourceBn}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
+        // Light floating circular AI ring button near thumb reach (replaces long text bar)
+        Surface(
+            onClick = { onOpenRuhaniAiChat("") },
+            shape = CircleShape,
+            color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
+            border = BorderStroke(
+                2.5.dp,
+                Brush.sweepGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8),
+                        Color(0xFF818CF8),
+                        Color(0xFF22D3EE),
+                        Color(0xFF38BDF8)
+                    )
+                )
+            ),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 92.dp)
+                .size(56.dp)
+                .testTag("home_floating_ai_ring_btn")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = when (language) {
+                        AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
+                        AppLanguage.URDU -> "روحانی AI کھولیں"
+                        AppLanguage.ENGLISH -> "Open Ruhani AI"
+                    },
+                    tint = colors.primaryAccent,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
-    }
-
-    // Mood Dua Dialog with Share Card
-    selectedMoodDua?.let { mood ->
-        AlertDialog(
-            onDismissRequest = { selectedMoodDua = null },
-            title = {
-                Column {
-                    Text(mood.labelBn, fontWeight = FontWeight.Bold)
-                    Text(mood.subtitleBn, style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = mood.arabic,
-                        fontFamily = fonts.arabic,
-                        fontSize = 22.sp,
-                        lineHeight = 36.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("উচ্চারণ: ${mood.pronunciationBn}", style = MaterialTheme.typography.bodySmall, color = colors.primaryAccent)
-                    Text("অর্থ: ${mood.meaningBn}", style = MaterialTheme.typography.bodySmall)
-                    Text("সূত্র: ${mood.reference}", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(
-                            onClick = {
-                                moodSharePayload = ShareCardPayload(
-                                    title = mood.labelBn,
-                                    arabic = mood.arabic,
-                                    body = "${mood.pronunciationBn}\n\n${mood.meaningBn}",
-                                    source = mood.reference
-                                )
-                            }
-                        ) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share Card", tint = colors.secondaryAccent)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedMoodDua = null }) { Text("আমীন, বন্ধ করুন") }
-            }
-        )
     }
 
     if (showHijriPopupDialog) {
@@ -1810,7 +1547,7 @@ private fun HijriDateBookAmalsCard(
                     border = BorderStroke(1.dp, if (!showTomorrow) colors.primaryAccent else colors.glassBorder),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
                         Text(
@@ -1832,7 +1569,7 @@ private fun HijriDateBookAmalsCard(
                     border = BorderStroke(1.dp, if (showTomorrow) colors.secondaryAccent else colors.glassBorder),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
                         Text(
@@ -1875,7 +1612,7 @@ private fun HijriDateBookAmalsCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = item.title,
+                                text = item.title.trimStart('•', '·', '-', '–', '—', ' '),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.SemiBold,
@@ -2044,7 +1781,7 @@ private fun HijriDateAmalPopupDialog(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = item.title,
+                                text = item.title.trimStart('•', '·', '-', '–', '—', ' '),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Bold

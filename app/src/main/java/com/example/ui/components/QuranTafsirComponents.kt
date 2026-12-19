@@ -171,6 +171,7 @@ fun QuranTafsirModalSheet(
     canPrevAyah: Boolean = false,
     canNextAyah: Boolean = false,
     onAskAiAboutAyah: ((String) -> Unit)? = null,
+    onSelectTafsirLanguage: ((AppLanguage) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -191,6 +192,17 @@ fun QuranTafsirModalSheet(
     val hasUrdu = remember(request) {
         (request.ayahEntry?.resolveForDisplay(AppLanguage.URDU) != null) ||
             (request.surahIntro?.resolveForDisplay(AppLanguage.URDU) != null)
+    }
+    val hasEnglish = remember(request) {
+        (request.ayahEntry?.resolveForDisplay(AppLanguage.ENGLISH) != null) ||
+            (request.surahIntro?.resolveForDisplay(AppLanguage.ENGLISH) != null)
+    }
+    val availableTafsirLangs = remember(hasBangla, hasUrdu, hasEnglish) {
+        buildList {
+            if (hasBangla) add(AppLanguage.BANGLA)
+            if (hasUrdu) add(AppLanguage.URDU)
+            if (hasEnglish) add(AppLanguage.ENGLISH)
+        }
     }
 
     val preferredLang = settings.tafsirLanguage
@@ -306,7 +318,7 @@ fun QuranTafsirModalSheet(
                         )
                     }
                     IslamicRichText(
-                        text = "$surahLabel • $referenceBadge",
+                        text = "$surahLabel, $referenceBadge",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.primaryAccent,
                         maxLines = 1,
@@ -329,25 +341,60 @@ fun QuranTafsirModalSheet(
                 }
             }
 
-            // Source Badge Strip
+            // Source Badge Strip + Inline Single-Language Tafsir Switcher
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.Start,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     shape = CircleShape,
                     color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
-                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f))
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
                     IslamicRichText(
                         text = sourceLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.primaryAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                }
+
+                if (onSelectTafsirLanguage != null && availableTafsirLangs.size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        availableTafsirLangs.forEach { option ->
+                            val isSelected = tafsirLang == option
+                            Surface(
+                                onClick = { onSelectTafsirLanguage(option) },
+                                shape = CircleShape,
+                                color = if (isSelected) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.18f) else colors.glassSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) colors.primaryAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tafsir_lang_chip_${option.code}")
+                            ) {
+                                Text(
+                                    text = if (option == AppLanguage.ENGLISH) "EN" else option.nativeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -355,7 +402,7 @@ fun QuranTafsirModalSheet(
             val shareFormattedText = remember(surahLabel, referenceBadge, request.arabicAyahText, rawTafsirText, sourceLabel) {
                 buildString {
                     append(surahLabel)
-                    append(" • ")
+                    append(", ")
                     append(referenceBadge)
                     append("\n")
                     if (request.arabicAyahText.isNotBlank()) {
@@ -504,7 +551,7 @@ fun QuranTafsirModalSheet(
                     onClick = {
                         copyTextToClipboard(
                             context = context,
-                            label = "$surahLabel • $referenceBadge",
+                            label = "$surahLabel, $referenceBadge",
                             text = shareFormattedText,
                             toastMsg = strings.copiedToClipboardMsg
                         )
@@ -540,7 +587,7 @@ fun QuranTafsirModalSheet(
                     onClick = {
                         shareTextChooser(
                             context = context,
-                            title = "$surahLabel • $referenceBadge",
+                            title = "$surahLabel, $referenceBadge",
                             text = shareFormattedText
                         )
                     },

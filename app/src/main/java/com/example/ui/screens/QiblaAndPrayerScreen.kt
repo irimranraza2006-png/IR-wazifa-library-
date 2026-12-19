@@ -282,9 +282,9 @@ fun QiblaAndPrayerScreen(
         } else {
             onShowMessage(
                 when (lang) {
-                    AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি—অনুগ্রহ করে তালিকা থেকে আপনার শহর বেছে নিন"
-                    AppLanguage.URDU -> "لوکیشن دستیاب نہیں—براہِ کرم فہرست سے اپنا شہر منتخب کریں"
-                    AppLanguage.ENGLISH -> "Location unavailable right now — please pick your city from the list"
+                    AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি। অনুগ্রহ করে তালিকা থেকে আপনার শহর বেছে নিন"
+                    AppLanguage.URDU -> "لوکیشن دستیاب نہیں۔ براہِ کرم فہرست سے اپنا شہر منتخب کریں"
+                    AppLanguage.ENGLISH -> "Location unavailable right now, please pick your city from the list"
                 }
             )
             showCityPicker = true
@@ -299,9 +299,9 @@ fun QiblaAndPrayerScreen(
         } else {
             onShowMessage(
                 when (lang) {
-                    AppLanguage.BANGLA -> "লোকেশন অনুমতি দেওয়া হয়নি—আপনি ম্যানুয়ালি শহর বেছে নিতে পারবেন"
-                    AppLanguage.URDU -> "لوکیشن کی اجازت نہیں ملی—آپ دستی طور پر شہر منتخب کر سکتے ہیں"
-                    AppLanguage.ENGLISH -> "Location permission denied — you can pick your city manually"
+                    AppLanguage.BANGLA -> "লোকেশন অনুমতি দেওয়া হয়নি। আপনি ম্যানুয়ালি শহর বেছে নিতে পারবেন"
+                    AppLanguage.URDU -> "لوکیشن کی اجازت نہیں ملی۔ آپ دستی طور پر شہر منتخب کر سکتے ہیں"
+                    AppLanguage.ENGLISH -> "Location permission denied, you can pick your city manually"
                 }
             )
             showCityPicker = true
@@ -1085,14 +1085,14 @@ fun QiblaAndPrayerScreen(
                             !sensorAvailable -> {
                                 val clockPos = (((qiblaBearing / 30f).roundToInt()) % 12).let { if (it == 0) 12 else it }
                                 when (lang) {
-                                    AppLanguage.BANGLA -> "কম্পাস সেন্সর নেই • উত্তর দিক থেকে ${formatDigits(qiblaBearing.roundToInt(), lang)}° (ঘড়ির ${formatDigits(clockPos, lang)}-টার দিকে) কিবলা"
-                                    AppLanguage.URDU -> "کمپاس سینسر دستیاب نہیں • شمال سے ${formatDigits(qiblaBearing.roundToInt(), lang)}° (گھڑی کے ${formatDigits(clockPos, lang)} بجے کی سمت) قبلہ ہے"
-                                    AppLanguage.ENGLISH -> "No magnetic sensor • Qibla is ${qiblaBearing.roundToInt()}° from North (~$clockPos o'clock)"
+                                    AppLanguage.BANGLA -> "কম্পাস সেন্সর নেই। উত্তর দিক থেকে ${formatDigits(qiblaBearing.roundToInt(), lang)}° (ঘড়ির ${formatDigits(clockPos, lang)}-টার দিকে) কিবলা"
+                                    AppLanguage.URDU -> "کمپاس سینسر دستیاب نہیں۔ شمال سے ${formatDigits(qiblaBearing.roundToInt(), lang)}° (گھڑی کے ${formatDigits(clockPos, lang)} بجے کی سمت) قبلہ ہے"
+                                    AppLanguage.ENGLISH -> "No magnetic sensor. Qibla is ${qiblaBearing.roundToInt()}° from North (~$clockPos o'clock)"
                                 }
                             }
                             isAligned -> when (lang) {
-                                AppLanguage.BANGLA -> "সঠিক কাবা শরীফ মুখী হয়েছেন — আলহামদুলিল্লাহ ✓"
-                                AppLanguage.URDU -> "بالکل کعبہ شریف کی سمت میں ہیں — الحمد للہ ✓"
+                                AppLanguage.BANGLA -> "সঠিক কাবা শরীফ মুখী হয়েছেন, আলহামদুলিল্লাহ ✓"
+                                AppLanguage.URDU -> "بالکل کعبہ شریف کی سمت میں ہیں، الحمد للہ ✓"
                                 AppLanguage.ENGLISH -> "Aligned directly with Holy Kaaba ✓"
                             }
                             signedDelta > 0f -> when (lang) {
@@ -1195,9 +1195,9 @@ fun QiblaAndPrayerScreen(
                             ) {
                                 Text(
                                     text = when (lang) {
-                                        AppLanguage.BANGLA -> "• ফোনটি সমতল রাখুন এবং কভারের চুম্বক বা লোহা থেকে দূরে রাখুন।\n• দিক ঠিক না মনে হলে ফোনটি বাতাসে বড় ‘∞’ (আট) আকারে ২–৩ বার ঘোরান।\n• সূর্য বা ঘড়ির কাঁটা মিলিয়েও উত্তর-পশ্চিম কোণ যাচাই করতে পারেন।"
-                                        AppLanguage.URDU -> "• فون کو ہموار رکھیں اور مقناطیسی کور یا لوہے سے دور رکھیں۔\n• درستگی کے لیے فون کو ہوا میں '∞' شکل میں 2-3 بار گھمائیں۔"
-                                        AppLanguage.ENGLISH -> "• Hold phone flat away from magnetic cases or metal objects.\n• Wave the phone in a figure-8 (∞) motion 2–3 times to calibrate the magnetometer."
+                                        AppLanguage.BANGLA -> "১. ফোনটি সমতল রাখুন এবং কভারের চুম্বক বা লোহা থেকে দূরে রাখুন।\n২. দিক ঠিক না মনে হলে ফোনটি বাতাসে বড় ‘∞’ (আট) আকারে ২–৩ বার ঘোরান।\n৩. সূর্য বা ঘড়ির কাঁটা মিলিয়েও উত্তর-পশ্চিম কোণ যাচাই করতে পারেন।"
+                                        AppLanguage.URDU -> "۱. فون کو ہموار رکھیں اور مقناطیسی کور یا لوہے سے دور رکھیں۔\n۲. درستگی کے لیے فون کو ہوا میں '∞' شکل میں 2-3 بار گھمائیں۔"
+                                        AppLanguage.ENGLISH -> "1. Hold phone flat away from magnetic cases or metal objects.\n2. Wave the phone in a figure-8 (∞) motion 2–3 times to calibrate the magnetometer."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFE0F2FE),

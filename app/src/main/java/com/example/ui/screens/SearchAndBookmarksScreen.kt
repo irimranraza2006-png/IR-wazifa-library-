@@ -194,7 +194,7 @@ fun SearchAndBookmarksScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${strings.subTabWazifaBookmarks} (${formatDigits(bookmarkedAmals.size, lang)}) • ${strings.subTabQuranBookmarks} (${formatDigits(quranBookmarks.size, lang)})",
+                            text = "${strings.subTabWazifaBookmarks} (${formatDigits(bookmarkedAmals.size, lang)}), ${strings.subTabQuranBookmarks} (${formatDigits(quranBookmarks.size, lang)})",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.mutedText,
                             maxLines = 1,
@@ -296,7 +296,7 @@ fun SearchAndBookmarksScreen(
                             )
                             Text(
                                 text = if (trimmedQuery.isNotEmpty()) {
-                                    "“$trimmedQuery” — ${strings.ruhaniAiOpenChatShortcut}"
+                                    "“$trimmedQuery”: ${strings.ruhaniAiOpenChatShortcut}"
                                 } else {
                                     strings.ruhaniAiWelcomeSubtitle
                                 },
@@ -552,9 +552,9 @@ fun SearchAndBookmarksScreen(
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         val bmSubtitle = if (bm.withTranslation && bm.pageNumber <= 0) {
-                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranTranslationModeTag} • ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranTranslationModeTag}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
                                         } else {
-                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
                                         }
                                         Text(
                                             text = bmSubtitle,

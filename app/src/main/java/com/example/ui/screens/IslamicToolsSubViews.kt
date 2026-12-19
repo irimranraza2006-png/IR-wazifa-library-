@@ -94,7 +94,7 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                         shape = CircleShape,
                         color = if (selected) colors.primaryAccent else colors.glassSurface,
                         border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -172,7 +172,7 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                         color = colors.bodyText
                     )
                     Text(
-                        text = "${entry.reference} • কার্ডে ট্যাপ করে গণনা করুন",
+                        text = "${entry.reference}, কার্ডে ট্যাপ করে গণনা করুন",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -253,7 +253,7 @@ fun ChillaTrackerSubView(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${formatDigits(chilla.completedDaysCount, lang)} / ${formatDigits(chilla.totalDays, lang)} দিন • বাকি ${formatDigits(chilla.remainingDays, lang)} দিন",
+                                text = "${formatDigits(chilla.completedDaysCount, lang)} / ${formatDigits(chilla.totalDays, lang)} দিন, বাকি ${formatDigits(chilla.remainingDays, lang)} দিন",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (chilla.isFinished) colors.doneAccent else colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold
@@ -274,7 +274,7 @@ fun ChillaTrackerSubView(
                         shape = RoundedCornerShape(12.dp),
                         color = if (doneToday) colors.doneAccent.copy(alpha = 0.16f) else colors.primaryAccent.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, if (doneToday) colors.doneAccent else colors.primaryAccent),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -395,7 +395,7 @@ fun PersonalDuaBoardSubView(
             item(key = "dua_board_empty") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(20.dp)) {
                     Text(
-                        text = "মা-বাবা, পরিবার, অসুস্থ আত্মীয় বা নিজের বিশেষ হাজতের দোয়ার তালিকা এখানে লিখে রাখুন—মুনাজাতের সময় এক নজরে মনে পড়ে যাবে।",
+                        text = "মা-বাবা, পরিবার, অসুস্থ আত্মীয় বা নিজের বিশেষ হাজতের দোয়ার তালিকা এখানে লিখে রাখুন। মুনাজাতের সময় এক নজরে মনে পড়ে যাবে।",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText
                     )
@@ -514,7 +514,7 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${entry.transliterationBn} — ${entry.meaningBn}",
+                            text = "${entry.transliterationBn}: ${entry.meaningBn}",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
@@ -576,7 +576,7 @@ fun CalculatorsHubSubView(
                         shape = CircleShape,
                         color = if (sel) colors.primaryAccent else colors.glassSurface,
                         border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -905,7 +905,7 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                         shape = CircleShape,
                         color = if (sel) colors.primaryAccent else colors.glassSurface,
                         border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                             Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (sel) Color.White else colors.titleText, fontWeight = FontWeight.Bold)

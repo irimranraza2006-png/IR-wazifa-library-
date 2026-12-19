@@ -596,7 +596,7 @@ private fun subViewTitle(subView: IslamicToolSubView, lang: AppLanguage): String
     IslamicToolSubView.CHILLA -> if (lang == AppLanguage.ENGLISH) "Chilla & Khatam Tracker" else "চিল্লা ও খতম ট্র্যাকার"
     IslamicToolSubView.PERSONAL_DUA -> if (lang == AppLanguage.ENGLISH) "Personal Dua Board" else "আমার ব্যক্তিগত দোয়া বোর্ড"
     IslamicToolSubView.ASMAUL_HUSNA -> if (lang == AppLanguage.ENGLISH) "99 Names of Allah" else "আল্লাহর ৯৯টি পবিত্র নাম"
-    IslamicToolSubView.CALCULATORS -> if (lang == AppLanguage.ENGLISH) "Qaza • Zakat • Miras" else "কাযা, যাকাত ও মীরাস"
+    IslamicToolSubView.CALCULATORS -> if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস"
     IslamicToolSubView.QUIZ -> if (lang == AppLanguage.ENGLISH) "Daily Islamic Quiz" else "দৈনিক মাসআলা ও সুন্নাত কুইজ"
     IslamicToolSubView.ESSENTIAL_GUIDES -> if (lang == AppLanguage.ENGLISH) "Essential Islamic Guides" else "জরুরি দ্বীনি গাইড"
     IslamicToolSubView.NONE -> ""
@@ -709,7 +709,7 @@ private fun UnifiedSavedHubSubView(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "পারা ${formatDigits(bm.juzNumber, lang)} • আয়াত ${formatDigits(bm.ayahNumber, lang)} • পৃষ্ঠা ${formatDigits(bm.pageNumber, lang)}",
+                                text = "পারা ${formatDigits(bm.juzNumber, lang)}, আয়াত ${formatDigits(bm.ayahNumber, lang)}, পৃষ্ঠা ${formatDigits(bm.pageNumber, lang)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
                             )

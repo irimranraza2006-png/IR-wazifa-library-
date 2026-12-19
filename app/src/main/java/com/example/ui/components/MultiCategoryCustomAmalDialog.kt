@@ -224,7 +224,7 @@ fun MultiCategoryCustomAmalDialog(
                                 if (isSelected) colors.primaryAccent else colors.glassBorder
                             ),
                             modifier = Modifier
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("multi_profile_chip_${profile.id}")
                         ) {
                             Row(
@@ -282,7 +282,7 @@ fun MultiCategoryCustomAmalDialog(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "${profile.title.get(lang)} • ${strings.selectCategoryForProfile}",
+                                                    text = "${profile.title.get(lang)}: ${strings.selectCategoryForProfile}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.primaryAccent
                                                 )

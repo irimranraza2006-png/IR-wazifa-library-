@@ -430,8 +430,10 @@ fun AuthenticHafeziPageView(
         buildHafeziPageSlots(pageNumber, verses, chapterMap, isParaStartPage)
     }
 
-    // Honor user's chosen Arabic font size * pinch zoom multiplier while solving one uniform page font size
-    val targetFontSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(16f, 44f)
+    // Honor user's chosen Arabic font size * pinch zoom multiplier.
+    // Fit lines cleanly to a uniform 1-line Mushaf size at default scale (<= 22sp),
+    // and let the whole page genuinely enlarge (with wrapping) whenever the user increases size or zooms.
+    val targetFontSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(16f, 46f)
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
@@ -453,19 +455,31 @@ fun AuthenticHafeziPageView(
             if (verseLines.isEmpty()) {
                 targetFontSp
             } else {
-                solveUniformMushafPageFontSp(
+                val naturalFitSp = solveUniformMushafPageFontSp(
                     verseLines = verseLines,
                     maxWidthPx = lineMaxWidthPx,
-                    targetFontSp = targetFontSp,
+                    targetFontSp = 22f,
                     fontFamily = fonts.arabic,
                     textMeasurer = textMeasurer
                 )
+                if (targetFontSp > naturalFitSp + 0.5f) {
+                    // User explicitly enlarged font size or pinched to zoom — scale verses up freely!
+                    targetFontSp
+                } else {
+                    solveUniformMushafPageFontSp(
+                        verseLines = verseLines,
+                        maxWidthPx = lineMaxWidthPx,
+                        targetFontSp = targetFontSp,
+                        fontFamily = fonts.arabic,
+                        textMeasurer = textMeasurer
+                    )
+                }
             }
         }
 
         val lineHeightDp: Dp = remember(uniformFontSp, isLandscape, fillViewportHeight) {
             val base = (uniformFontSp * if (isLandscape) 1.98f else 1.88f)
-            base.coerceIn(36f, 74f).dp
+            base.coerceIn(36f, 82f).dp
         }
 
         Surface(
@@ -492,7 +506,7 @@ fun AuthenticHafeziPageView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val surahDisplay = if (firstChapter != null) {
-                        "${formatDigits(firstChapter.id, lang)} • ${firstChapter.arabicName}"
+                        "${formatDigits(firstChapter.id, lang)}. ${firstChapter.arabicName}"
                     } else ""
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
@@ -673,12 +687,12 @@ fun AuthenticHafeziPageView(
                                             Text(
                                                 text = BISMILLAH_HAFEZI,
                                                 fontFamily = fonts.arabic,
-                                                fontSize = targetFontSp.coerceIn(19f, 30f).sp,
-                                                lineHeight = (targetFontSp * 1.75f).sp,
+                                                fontSize = uniformFontSp.coerceIn(18f, 40f).sp,
+                                                lineHeight = (uniformFontSp * 1.75f).sp,
                                                 color = palette.accentInk,
                                                 fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false,
+                                                maxLines = if (uniformFontSp > 28f) 2 else 1,
+                                                softWrap = uniformFontSp > 28f,
                                                 textAlign = TextAlign.Center
                                             )
                                         }
@@ -769,7 +783,7 @@ private fun HafeziSurahCartouche(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$revArabic • ${toArabicIndicDigits(chapter.id)}",
+                    text = "$revArabic، ${toArabicIndicDigits(chapter.id)}",
                     fontFamily = fonts.arabic,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -918,7 +932,7 @@ private fun HafeziManuscriptLine(
         measureMushafLineWidthPx(tokens, pageFontSp, fonts.arabic, textMeasurer)
     }
     val allowWrap = remember(lineWidthPx, maxLineWidthPx) {
-        lineWidthPx > (maxLineWidthPx * 0.97f)
+        lineWidthPx > (maxLineWidthPx * 0.95f)
     }
     val resolvedTextAlign = remember(isCentered, allowWrap, lineWidthPx, maxLineWidthPx) {
         when {
@@ -1028,7 +1042,7 @@ private fun HafeziManuscriptLine(
                 lineHeight = safeLineHeightSp.sp,
                 color = palette.inkColor,
                 textAlign = resolvedTextAlign,
-                maxLines = if (allowWrap) 2 else 1,
+                maxLines = if (allowWrap) Int.MAX_VALUE else 1,
                 softWrap = allowWrap,
                 modifier = Modifier.fillMaxWidth()
             )

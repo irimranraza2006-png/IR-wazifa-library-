@@ -98,9 +98,9 @@ object WazifaPdfExporter {
 
         // Header
         val bdStatus = HijriDateHelper.ensureLoaded(context)
-        canvas.drawText("IR Wazifa Library — Daily Amal & Dua Routine", margin, y, titlePaint)
+        canvas.drawText("IR Wazifa Library: Daily Amal & Dua Routine", margin, y, titlePaint)
         y += 18f
-        canvas.drawText("Hijri: ${HijriDateHelper.fromGregorian(dayOffset = bdStatus.dayOffset).formatted(language)}  •  Personal Printable Copy", margin, y, subtitlePaint)
+        canvas.drawText("Hijri: ${HijriDateHelper.fromGregorian(dayOffset = bdStatus.dayOffset).formatted(language)}, Personal Printable Copy", margin, y, subtitlePaint)
         y += 12f
         canvas.drawLine(margin, y, pageWidth - margin, y, dividerPaint)
         y += 22f
@@ -131,7 +131,7 @@ object WazifaPdfExporter {
             y += 18f
             chillas.forEachIndexed { idx, ch ->
                 drawWrapped(
-                    "${idx + 1}. ${ch.title} — ${ch.completedDaysCount}/${ch.totalDays} days (${ch.targetCountPerDay}x/day)",
+                    "${idx + 1}. ${ch.title}: ${ch.completedDaysCount}/${ch.totalDays} days (${ch.targetCountPerDay}x/day)",
                     bodyPaint,
                     indent = 8f
                 )
@@ -168,7 +168,7 @@ object WazifaPdfExporter {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "IR Wazifa Library — Daily Routine PDF")
+                putExtra(Intent.EXTRA_SUBJECT, "IR Wazifa Library: Daily Routine PDF")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(shareIntent, "PDF শেয়ার বা সেভ করুন"))

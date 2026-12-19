@@ -357,9 +357,9 @@ fun QuranHomeScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     val lastMetaText = if (last.withTranslation && last.pageNumber <= 0) {
-                                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)} • ${strings.quranTranslationModeTag} • ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}"
+                                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}, ${strings.quranTranslationModeTag}, ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}"
                                     } else {
-                                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)} • ${strings.quranPagePrefix} ${formatDigits(last.pageNumber, lang)} • ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}"
+                                        "${strings.quranParaPrefix} ${formatDigits(last.juzNumber, lang)}, ${strings.quranPagePrefix} ${formatDigits(last.pageNumber, lang)}, ${strings.ayahLabel} ${formatDigits(last.ayahNumber, lang)}"
                                     }
                                     Text(
                                         text = lastMetaText,
@@ -582,7 +582,7 @@ private fun QuranSearchResultCard(
     val formattedCopyShareText = remember(surahDisplayLabel, result, quranLang, strings) {
         buildString {
             append(surahDisplayLabel)
-            append(" • ")
+            append(", ")
             append(strings.ayahLabel)
             append(" ")
             append(formatDigits(result.surahNumber, quranLang))
@@ -615,7 +615,7 @@ private fun QuranSearchResultCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IslamicRichText(
-                    text = "$surahDisplayLabel • ${strings.ayahLabel} ${formatDigits(result.surahNumber, quranLang)}:${formatDigits(result.ayahNumber, quranLang)}",
+                    text = "$surahDisplayLabel, ${strings.ayahLabel} ${formatDigits(result.surahNumber, quranLang)}:${formatDigits(result.ayahNumber, quranLang)}",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = colors.primaryAccent
                 )
@@ -879,7 +879,7 @@ private fun JuzListCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)} • ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
+                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)}, ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText
                 )
@@ -948,7 +948,7 @@ private fun SurahListCard(
                 )
                 val revLabel = if (chapter.isMakki) strings.quranMakki else strings.quranMadani
                 Text(
-                    text = "$revLabel • ${formatDigits(chapter.ayahCount, lang)} ${strings.totalAyahsSuffix} • ${strings.quranParaPrefix} ${formatDigits(chapter.startJuz, lang)}",
+                    text = "$revLabel, ${formatDigits(chapter.ayahCount, lang)} ${strings.totalAyahsSuffix}, ${strings.quranParaPrefix} ${formatDigits(chapter.startJuz, lang)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText,
                     maxLines = 1,
@@ -1017,7 +1017,7 @@ private fun TranslationJuzCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)} • ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
+                    text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)}, ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText,
                     maxLines = 1,
@@ -1106,9 +1106,9 @@ private fun TranslationSurahCard(
                 )
                 val revLabel = if (chapter.isMakki) strings.quranMakki else strings.quranMadani
                 val subtitleText = if (availableRange != null && availableRange.last < chapter.ayahCount) {
-                    "$revLabel • ${strings.ayahLabel} ${formatDigits(availableRange.first, lang)}–${formatDigits(availableRange.last, lang)} / ${formatDigits(chapter.ayahCount, lang)}"
+                    "$revLabel, ${strings.ayahLabel} ${formatDigits(availableRange.first, lang)}–${formatDigits(availableRange.last, lang)} / ${formatDigits(chapter.ayahCount, lang)}"
                 } else {
-                    "$revLabel • ${formatDigits(chapter.ayahCount, lang)} ${strings.totalAyahsSuffix} • ${strings.quranParaPrefix} ${formatDigits(chapter.startJuz, lang)}"
+                    "$revLabel, ${formatDigits(chapter.ayahCount, lang)} ${strings.totalAyahsSuffix}, ${strings.quranParaPrefix} ${formatDigits(chapter.startJuz, lang)}"
                 }
                 Text(
                     text = subtitleText,

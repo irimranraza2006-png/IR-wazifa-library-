@@ -142,6 +142,8 @@ fun QuranTranslationReaderScreen(
     onToggleBookmark: (QuranBookmark) -> Unit,
     onNavigateTarget: (mode: String, targetId: Int) -> Unit,
     onStepArabicSize: (Float) -> Unit,
+    onSetQuranLanguage: (AppLanguage) -> Unit = {},
+    onSetTafsirLanguage: (AppLanguage) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onSaveSocialHandle: (String) -> Unit = {},
     onClose: () -> Unit,
@@ -199,11 +201,11 @@ fun QuranTranslationReaderScreen(
                 formattedNumber = formatDigits(request.targetId, lang)
             )
             val arName = chapter?.arabicName.orEmpty()
-            if (arName.isNotBlank() && lang != AppLanguage.URDU) "$label • $arName" else label
+            if (arName.isNotBlank() && lang != AppLanguage.URDU) "$label ($arName)" else label
         } else {
             val arName = juzMap[request.targetId]?.arabicName.orEmpty()
             if (arName.isNotBlank()) {
-                "${strings.quranParaPrefix} ${formatDigits(request.targetId, lang)} • $arName"
+                "${strings.quranParaPrefix} ${formatDigits(request.targetId, lang)} ($arName)"
             } else {
                 "${strings.quranParaPrefix} ${formatDigits(request.targetId, lang)}"
             }
@@ -370,7 +372,7 @@ fun QuranTranslationReaderScreen(
                     contentPadding = PaddingValues(
                         start = 14.dp,
                         end = 14.dp,
-                        top = if (controlsHidden) 24.dp else 72.dp,
+                        top = if (controlsHidden) 24.dp else 128.dp,
                         bottom = 36.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -560,7 +562,7 @@ fun QuranTranslationReaderScreen(
             }
         }
 
-        // Collapsible Sticky Liquid Glass Top Bar
+        // Collapsible Sticky Liquid Glass Top Bar + Inline Translation Language Strip
         AnimatedVisibility(
             visible = !controlsHidden,
             enter = fadeIn() + slideInVertically { -it },
@@ -569,122 +571,166 @@ fun QuranTranslationReaderScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
         ) {
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .widthIn(max = 720.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = colors.glassSurfaceStrong,
-                border = BorderStroke(1.dp, colors.glassBorder),
-                shadowElevation = 4.dp
+                    .statusBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .widthIn(max = 720.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    shadowElevation = 4.dp
                 ) {
-                    IconButton(
-                        onClick = onClose,
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .testTag("quran_tr_reader_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = strings.backDesc,
-                            tint = colors.titleText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        IslamicRichText(
-                            text = headerTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.titleText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Hifz Memorization Repeat Cycle Pill (1x / 3x / 5x / 7x)
-                    Surface(
-                        onClick = { QuranAudioPlayer.cycleRepeatTarget() },
-                        shape = CircleShape,
-                        color = if (audioState.repeatTarget > 1) colors.doneAccent.copy(alpha = 0.20f) else colors.glassSurface,
-                        border = BorderStroke(
-                            0.8.dp,
-                            if (audioState.repeatTarget > 1) colors.doneAccent else colors.glassBorder
-                        ),
-                        modifier = Modifier
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .padding(end = 2.dp)
-                            .testTag("quran_hifz_repeat_btn")
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_tr_reader_back_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Repeat,
-                                contentDescription = "Hifz Repeat",
-                                tint = if (audioState.repeatTarget > 1) colors.doneAccent else colors.mutedText,
-                                modifier = Modifier.size(14.dp)
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = strings.backDesc,
+                                tint = colors.titleText,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Text(
-                                text = "${audioState.repeatTarget}x",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (audioState.repeatTarget > 1) colors.doneAccent else colors.titleText,
-                                fontWeight = FontWeight.Bold
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            IslamicRichText(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.titleText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Hifz Memorization Repeat Cycle Pill (1x / 3x / 5x / 7x)
+                        Surface(
+                            onClick = { QuranAudioPlayer.cycleRepeatTarget() },
+                            shape = CircleShape,
+                            color = if (audioState.repeatTarget > 1) colors.doneAccent.copy(alpha = 0.20f) else colors.glassSurface,
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (audioState.repeatTarget > 1) colors.doneAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .padding(end = 2.dp)
+                                .testTag("quran_hifz_repeat_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Repeat,
+                                    contentDescription = "Hifz Repeat",
+                                    tint = if (audioState.repeatTarget > 1) colors.doneAccent else colors.mutedText,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${audioState.repeatTarget}x",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (audioState.repeatTarget > 1) colors.doneAccent else colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onStepArabicSize(-2f) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_tr_font_dec_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TextDecrease,
+                                contentDescription = strings.arabicSizeLabel,
+                                tint = colors.bodyText,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onStepArabicSize(2f) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_tr_font_inc_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TextIncrease,
+                                contentDescription = strings.arabicSizeLabel,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { controlsHidden = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("quran_tr_hide_bars_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Fullscreen,
+                                contentDescription = strings.hideBarsDesc,
+                                tint = colors.bodyText,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
+                }
 
-                    IconButton(
-                        onClick = { onStepArabicSize(-2f) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("quran_tr_font_dec_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextDecrease,
-                            contentDescription = strings.arabicSizeLabel,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { onStepArabicSize(2f) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("quran_tr_font_inc_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TextIncrease,
-                            contentDescription = strings.arabicSizeLabel,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { controlsHidden = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("quran_tr_hide_bars_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Fullscreen,
-                            contentDescription = strings.hideBarsDesc,
-                            tint = colors.bodyText,
-                            modifier = Modifier.size(19.dp)
-                        )
+                // Compact Independent Translation Language Switcher (Bangla / Urdu / English)
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppLanguage.entries.forEach { option ->
+                        val isSelected = settings.quranLanguage == option
+                        Surface(
+                            onClick = { onSetQuranLanguage(option) },
+                            shape = CircleShape,
+                            color = if (isSelected) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.18f) else colors.glassSurfaceStrong.copy(alpha = 0.88f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quran_tr_lang_chip_${option.code}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = if (option == AppLanguage.ENGLISH) "EN" else option.nativeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -765,6 +811,7 @@ fun QuranTranslationReaderScreen(
                     ayahEntry = target.tafsir
                 )
             },
+            onSelectTafsirLanguage = onSetTafsirLanguage,
             onAskAiAboutAyah = { prompt ->
                 activeTafsirRequest = null
                 onAskAiAboutAyah(prompt)
@@ -1031,7 +1078,7 @@ private fun TranslatedAyahCard(
     val formattedCopyShareText = remember(surahDisplayLabel, ayah.surahNumber, ayah.ayahNumber, ayah.arabic, translationText, shanText, lang, strings) {
         buildString {
             append(surahDisplayLabel)
-            append(" • ")
+            append(", ")
             append(strings.ayahLabel)
             append(" ")
             append(formatDigits(ayah.surahNumber, lang))
@@ -1263,7 +1310,7 @@ private fun TranslatedAyahCard(
                                     title = "$surahDisplayLabel (${formatDigits(ayah.surahNumber, lang)}:${formatDigits(ayah.ayahNumber, lang)})",
                                     arabic = ayah.arabic.trim(),
                                     body = translationText,
-                                    source = "আল-কুরআন • $surahDisplayLabel"
+                                    source = "আল-কুরআন, $surahDisplayLabel"
                                 )
                             )
                         },

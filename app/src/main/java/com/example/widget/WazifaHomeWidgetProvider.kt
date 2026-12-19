@@ -103,10 +103,10 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             val progressSummary = buildString {
                 append("$nextLabel: $nextTime")
                 if (total > 0) {
-                    append(" • আমল ${formatDigits(completed, AppLanguage.BANGLA)}/${formatDigits(total, AppLanguage.BANGLA)}")
+                    append(", আমল ${formatDigits(completed, AppLanguage.BANGLA)}/${formatDigits(total, AppLanguage.BANGLA)}")
                 }
                 if (streak > 0) {
-                    append(" • ${formatDigits(streak, AppLanguage.BANGLA)} দিন")
+                    append(", ${formatDigits(streak, AppLanguage.BANGLA)} দিন")
                 }
             }
 

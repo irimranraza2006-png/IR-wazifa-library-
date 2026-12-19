@@ -323,7 +323,7 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${settings.language.nativeLabel} • ${strings.shajraCardTitle}: ${settings.shajraLanguage.nativeLabel}",
+                                text = "${settings.language.nativeLabel}, ${strings.shajraCardTitle}: ${settings.shajraLanguage.nativeLabel}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold,
@@ -370,7 +370,7 @@ fun SettingsScreen(
                         AppLanguage.URDU -> "ذاتی نوعیت، زبان اور فونٹس"
                         AppLanguage.ENGLISH -> "Appearance, Language & Fonts"
                     },
-                    subtitle = "$themeSubtitle • ${settings.language.nativeLabel} • $activeFontName",
+                    subtitle = "$themeSubtitle, ${settings.language.nativeLabel}, $activeFontName",
                     icon = Icons.Filled.Palette,
                     expanded = expandedSection == "appearance",
                     onToggle = {
@@ -437,7 +437,7 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
-                    // Language Hub (Interface Language & Separate Shajrah Language)
+                    // Language Hub (Independent single-language settings for UI, Amals, Quran, Tafsir & Shajrah)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = strings.appInterfaceLangLabel,
@@ -457,6 +457,84 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("lang_chip_${option.code}")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "আমলের অনুবাদ ও ফযীলতের ভাষা"
+                                AppLanguage.URDU -> "وظائف ترجمہ و فضیلت کی زبان"
+                                AppLanguage.ENGLISH -> "Amal Translation & Virtue Language"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppLanguage.entries.forEach { option ->
+                                CompactSegmentChip(
+                                    label = option.nativeLabel,
+                                    selected = settings.wazifaLanguage == option,
+                                    onClick = { onSetWazifaLanguage(option) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("wazifa_lang_chip_${option.code}")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "কুরআনের অনুবাদের ভাষা"
+                                AppLanguage.URDU -> "قرآن ترجمہ کی زبان"
+                                AppLanguage.ENGLISH -> "Quran Translation Language"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppLanguage.entries.forEach { option ->
+                                CompactSegmentChip(
+                                    label = option.nativeLabel,
+                                    selected = settings.quranLanguage == option,
+                                    onClick = { onSetQuranLanguage(option) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("quran_lang_chip_${option.code}")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "তাফসীরের ভাষা"
+                                AppLanguage.URDU -> "تفسیر کی زبان"
+                                AppLanguage.ENGLISH -> "Tafsir Language"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppLanguage.entries.forEach { option ->
+                                CompactSegmentChip(
+                                    label = option.nativeLabel,
+                                    selected = settings.tafsirLanguage == option,
+                                    onClick = { onSetTafsirLanguage(option) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tafsir_settings_lang_chip_${option.code}")
                                 )
                             }
                         }
@@ -601,7 +679,7 @@ fun SettingsScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "${strings.livePreviewLabel} • ${slotLabel(activeFontSlot, strings)}",
+                                        text = "${strings.livePreviewLabel}: ${slotLabel(activeFontSlot, strings)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
                                         fontWeight = FontWeight.Bold
@@ -808,7 +886,7 @@ fun SettingsScreen(
                 }
                 CompactAccordionCard(
                     title = strings.settingsReadingQuranTitle,
-                    subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp • $quranModeSummary",
+                    subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp, $quranModeSummary",
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     expanded = expandedSection == "reading",
                     onToggle = {
@@ -993,7 +1071,7 @@ fun SettingsScreen(
                         AppLanguage.URDU -> "نماز اور ہجری کیلنڈر"
                         AppLanguage.ENGLISH -> "Prayer Location & Hijri Calendar"
                     },
-                    subtitle = "$currentLocationText • ${liveHijri.formatted(lang)}",
+                    subtitle = "$currentLocationText, ${liveHijri.formatted(lang)}",
                     icon = Icons.Filled.CalendarMonth,
                     expanded = expandedSection == "prayer_hijri",
                     onToggle = {
@@ -1292,7 +1370,7 @@ fun SettingsScreen(
                         AppLanguage.URDU -> "اعمال، تسبیح اور اوقات کی یاددہانی"
                         AppLanguage.ENGLISH -> "Amal, Tasbih & Waqt Reminders"
                     },
-                    subtitle = "${formatDigits(activeCount, lang)} ${strings.reminderSectionSub} • ${formatDigits(customAmals.size, lang)} ${strings.amalsCountSuffix}",
+                    subtitle = "${formatDigits(activeCount, lang)} ${strings.reminderSectionSub}, ${formatDigits(customAmals.size, lang)} ${strings.amalsCountSuffix}",
                     icon = Icons.Filled.NotificationsActive,
                     expanded = expandedSection == "amal_reminders",
                     onToggle = {
@@ -1550,9 +1628,9 @@ fun SettingsScreen(
                         signedInUser.email.ifBlank { signedInUser.displayName }
                     } else {
                         when (lang) {
-                            AppLanguage.BANGLA -> "ঐচ্ছিক • অফলাইনেও সম্পূর্ণ কার্যকর"
-                            AppLanguage.URDU -> "اختیاری • آف لائن بھی مکمل فعال"
-                            AppLanguage.ENGLISH -> "Optional • Works 100% offline too"
+                            AppLanguage.BANGLA -> "ঐচ্ছিক, অফলাইনেও সম্পূর্ণ কার্যকর"
+                            AppLanguage.URDU -> "اختیاری، آف لائن بھی مکمل فعال"
+                            AppLanguage.ENGLISH -> "Optional, works 100% offline too"
                         }
                     },
                     icon = Icons.Filled.SettingsBackupRestore,
@@ -1697,9 +1775,9 @@ fun SettingsScreen(
                                                 val totalSaved = remoteMeta.bookmarkCount + remoteMeta.noteCount + remoteMeta.chillaCount + remoteMeta.duaCount + remoteMeta.customAmalCount
                                                 Text(
                                                     text = when (lang) {
-                                                        AppLanguage.BANGLA -> "ক্লাউডে সংরক্ষিত: ${formatDigits(totalSaved, lang)}টি আইটেম • ${remoteMeta.deviceLabel}"
+                                                        AppLanguage.BANGLA -> "ক্লাউডে সংরক্ষিত: ${formatDigits(totalSaved, lang)}টি আইটেম (${remoteMeta.deviceLabel})"
                                                         AppLanguage.URDU -> "کلاؤڈ میں محفوظ: ${formatDigits(totalSaved, lang)} آئٹمز"
-                                                        AppLanguage.ENGLISH -> "Cloud items: $totalSaved • ${remoteMeta.deviceLabel}"
+                                                        AppLanguage.ENGLISH -> "Cloud items: $totalSaved (${remoteMeta.deviceLabel})"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.mutedText,
@@ -1930,9 +2008,9 @@ fun SettingsScreen(
                                 }
                                 Text(
                                     text = when (lang) {
-                                        AppLanguage.BANGLA -> "প্রতিষ্ঠাতা ও ডেভেলপার • IR Wazifa Library"
-                                        AppLanguage.URDU -> "بانی و ڈیولپر • IR Wazifa Library"
-                                        AppLanguage.ENGLISH -> "Founder & Developer • IR Wazifa Library"
+                                        AppLanguage.BANGLA -> "প্রতিষ্ঠাতা ও ডেভেলপার, IR Wazifa Library"
+                                        AppLanguage.URDU -> "بانی و ڈیولپر، IR Wazifa Library"
+                                        AppLanguage.ENGLISH -> "Founder & Developer, IR Wazifa Library"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primaryAccent,

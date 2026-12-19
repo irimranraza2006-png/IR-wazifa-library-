@@ -175,9 +175,9 @@ fun CascadingLocationPicker(
         } else {
             gpsStatusError = true
             gpsStatusMessage = when (language) {
-                AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি—নিচের ড্রপডাউন থেকে দেশ → বিভাগ → জেলা → থানা বেছে নিন।"
-                AppLanguage.URDU -> "جی پی ایس دستیاب نہیں—نیچے ڈراپ ڈاؤن سے ملک، صوبہ، ضلع اور علاقہ منتخب کریں۔"
-                AppLanguage.ENGLISH -> "GPS unavailable — please select Country, Division, District & Thana below."
+                AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি। নিচের ড্রপডাউন থেকে দেশ, বিভাগ, জেলা ও থানা বেছে নিন।"
+                AppLanguage.URDU -> "جی پی ایس دستیاب نہیں۔ نیچے ڈراپ ڈاؤن سے ملک، صوبہ، ضلع اور علاقہ منتخب کریں۔"
+                AppLanguage.ENGLISH -> "GPS unavailable. Please select Country, Division, District & Thana below."
             }
         }
     }
@@ -190,9 +190,9 @@ fun CascadingLocationPicker(
         } else {
             gpsStatusError = true
             gpsStatusMessage = when (language) {
-                AppLanguage.BANGLA -> "লোকেশন অনুমতি দেওয়া হয়নি—নিচের ড্রপডাউন থেকে নির্বাচন করুন।"
-                AppLanguage.URDU -> "اجازت نہیں ملی—نیچے ڈراپ ڈاؤن سے اپنا علاقہ منتخب کریں۔"
-                AppLanguage.ENGLISH -> "Permission denied — select your area using the dropdowns below."
+                AppLanguage.BANGLA -> "লোকেশন অনুমতি দেওয়া হয়নি। নিচের ড্রপডাউন থেকে নির্বাচন করুন।"
+                AppLanguage.URDU -> "اجازت نہیں ملی۔ نیچے ڈراپ ڈاؤن سے اپنا علاقہ منتخب کریں۔"
+                AppLanguage.ENGLISH -> "Permission denied. Select your area using the dropdowns below."
             }
         }
     }
@@ -567,7 +567,7 @@ fun CascadingLocationPicker(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${selectedDivision?.label(language) ?: ""} • ${selectedCountry?.label(language) ?: ""}",
+                                text = "${selectedDivision?.label(language) ?: ""}, ${selectedCountry?.label(language) ?: ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText,
                                 maxLines = 1,

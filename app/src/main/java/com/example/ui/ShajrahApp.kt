@@ -226,6 +226,8 @@ fun ShajrahApp(
                                         }
                                     },
                                     onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onSetQuranLanguage = viewModel::setQuranLanguage,
+                                    onSetTafsirLanguage = viewModel::setTafsirLanguage,
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                     },
@@ -256,6 +258,8 @@ fun ShajrahApp(
                                     onStepArabicSize = viewModel::stepArabicFontSize,
                                     onSetReadingMode = viewModel::setQuranReadingMode,
                                     onToggleTapToTranslate = viewModel::setTapToTranslateQuran,
+                                    onSetQuranLanguage = viewModel::setQuranLanguage,
+                                    onSetTafsirLanguage = viewModel::setTafsirLanguage,
                                     onJumpToPage = viewModel::openQuranPage,
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
@@ -390,7 +394,9 @@ fun ShajrahApp(
                                     onQuickIncrementCounter = viewModel::updateAmalCounter,
                                     onOpenFocusSurah = viewModel::openFocusSurah,
                                     onSaveCustomAmal = viewModel::saveCustomAmal,
-                                    onDeleteCustomAmal = viewModel::deleteCustomAmal
+                                    onDeleteCustomAmal = viewModel::deleteCustomAmal,
+                                    onOpenShajra = viewModel::openShajra,
+                                    onSetWazifaLanguage = viewModel::setWazifaLanguage
                                 )
                             }
                         }
