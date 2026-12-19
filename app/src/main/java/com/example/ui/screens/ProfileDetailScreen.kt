@@ -325,9 +325,9 @@ fun ProfileDetailScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = when (language) {
-                                        com.example.data.model.AppLanguage.BANGLA -> "মাশাআল্লাহ! এই ওয়াক্তের সব আমল সম্পন্ন"
+                                        com.example.data.model.AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — এই ওয়াক্তের সব আমল সম্পন্ন"
                                         com.example.data.model.AppLanguage.URDU -> "ماشاءاللہ! اس وقت کے تمام اعمال مکمل"
-                                        com.example.data.model.AppLanguage.ENGLISH -> "MashaAllah! All amals for this waqt completed"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "مَا شَاءَ اللّٰهُ — All amals for this waqt completed"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.doneAccent,

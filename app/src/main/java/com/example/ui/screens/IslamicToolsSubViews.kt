@@ -169,11 +169,6 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                         )
                     }
                     Text(
-                        text = "উচ্চারণ: ${entry.pronunciationBn}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.primaryAccent
-                    )
-                    Text(
                         text = entry.meaningBn,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.bodyText
@@ -521,7 +516,7 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${entry.transliterationBn}: ${entry.meaningBn}",
+                            text = entry.meaningBn,
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
@@ -809,7 +804,7 @@ fun IslamicQuizSubView(
             item(key = "quiz_result") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(20.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text("মাশাআল্লাহ! কুইজ সম্পন্ন হয়েছে", style = MaterialTheme.typography.titleMedium, color = colors.doneAccent, fontWeight = FontWeight.Bold)
+                        Text("مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে", style = MaterialTheme.typography.titleMedium, color = colors.doneAccent, fontWeight = FontWeight.Bold)
                         Text("আপনার স্কোর: $score / ${questions.size}", style = MaterialTheme.typography.headlineMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
                         Text("সর্বোচ্চ স্কোর: ${maxOf(bestScore, score)} / ${questions.size}", style = MaterialTheme.typography.bodyMedium, color = colors.primaryAccent)
                         Button(
@@ -944,7 +939,6 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                                     .padding(vertical = 2.dp)
                             )
                         }
-                        Text("উচ্চারণ: ${k.pronunciationBn}", style = MaterialTheme.typography.bodySmall, color = colors.primaryAccent)
                         Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
                     }
                 }

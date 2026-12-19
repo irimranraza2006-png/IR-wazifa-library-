@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -119,6 +120,13 @@ private sealed interface TranslationListRow {
         val ayah: QuranTranslatedAyah
     ) : TranslationListRow {
         override val stableKey: String = "ayah_${ayah.key}"
+    }
+
+    data class MushafArabicBlock(
+        val surahNumber: Int,
+        val ayahs: List<QuranTranslatedAyah>
+    ) : TranslationListRow {
+        override val stableKey: String = "mushaf_block_$surahNumber"
     }
 
     data class PartialFooter(
@@ -213,7 +221,7 @@ fun QuranTranslationReaderScreen(
         }
     }
 
-    val listRows = remember(bundle, chapterMap, request) {
+    val listRows = remember(bundle, chapterMap, request, showTranslationAndTafsir) {
         val b = bundle ?: return@remember emptyList<TranslationListRow>()
         val metaBySurah = b.surahs.associateBy { it.surahNumber }
         val grouped = linkedMapOf<Int, MutableList<QuranTranslatedAyah>>()
@@ -226,8 +234,12 @@ fun QuranTranslationReaderScreen(
             if (meta != null) {
                 rows.add(TranslationListRow.SurahIntro(meta = meta, chapter = chapterMap[surahNum]))
             }
-            for (ayah in surahAyahs) {
-                rows.add(TranslationListRow.AyahRow(ayah = ayah))
+            if (!showTranslationAndTafsir) {
+                rows.add(TranslationListRow.MushafArabicBlock(surahNumber = surahNum, ayahs = surahAyahs))
+            } else {
+                for (ayah in surahAyahs) {
+                    rows.add(TranslationListRow.AyahRow(ayah = ayah))
+                }
             }
         }
         if (request.mode == "surah") {
@@ -245,6 +257,16 @@ fun QuranTranslationReaderScreen(
         }
         rows
     }
+
+    val audioQueueItems = remember(bundle) {
+        bundle?.ayahs?.map { it.surahNumber to it.ayahNumber }.orEmpty()
+    }
+    val audioQueueTag = remember(request.mode, request.targetId) {
+        "tr_queue_${request.mode}_${request.targetId}"
+    }
+    val isQueueActive = audioState.isQueueMode &&
+        audioState.queueTag == audioQueueTag &&
+        (audioState.isPlaying || audioState.isPreparing)
 
     Box(
         modifier = modifier
@@ -464,6 +486,41 @@ fun QuranTranslationReaderScreen(
                                         }
                                     }
                                 )
+                            }
+
+                            is TranslationListRow.MushafArabicBlock -> {
+                                val flowingArabic = remember(row.ayahs) {
+                                    buildString {
+                                        row.ayahs.forEachIndexed { idx, ayah ->
+                                            if (idx > 0) append("  ")
+                                            append(ayah.arabic.trim())
+                                            val arNum = ayah.ayahNumber.toString().map { ch ->
+                                                when (ch) {
+                                                    '0' -> '٠'; '1' -> '١'; '2' -> '٢'; '3' -> '٣'; '4' -> '٤'
+                                                    '5' -> '٥'; '6' -> '٦'; '7' -> '٧'; '8' -> '٨'; '9' -> '٩'
+                                                    else -> ch
+                                                }
+                                            }.joinToString("")
+                                            append(" ۝$arNum")
+                                        }
+                                    }
+                                }
+                                SelectionContainer {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text(
+                                            text = flowingArabic,
+                                            fontFamily = fonts.arabic,
+                                            fontSize = (settings.arabicFontSizeSp + 3f).sp,
+                                            lineHeight = ((settings.arabicFontSizeSp + 3f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
+                                            color = colors.titleText,
+                                            textAlign = TextAlign.Justify,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 8.dp, vertical = 10.dp)
+                                                .testTag("quran_tr_mushaf_arabic_block_${row.surahNumber}")
+                                        )
+                                    }
+                                }
                             }
 
                             is TranslationListRow.PartialFooter -> {
@@ -708,32 +765,85 @@ fun QuranTranslationReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = { showTranslationAndTafsir = !showTranslationAndTafsir },
-                        shape = CircleShape,
-                        color = if (showTranslationAndTafsir) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else colors.glassSurfaceStrong.copy(alpha = 0.90f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (showTranslationAndTafsir) colors.primaryAccent else colors.glassBorder
-                        ),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("quran_tr_toggle_meaning_btn")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                        Surface(
+                            onClick = { showTranslationAndTafsir = !showTranslationAndTafsir },
+                            shape = CircleShape,
+                            color = if (showTranslationAndTafsir) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else colors.glassSurfaceStrong.copy(alpha = 0.90f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (showTranslationAndTafsir) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quran_tr_toggle_meaning_btn")
                         ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> if (showTranslationAndTafsir) "অর্থ ও তাফসীর: চালু" else "শুধু আরবি"
-                                    AppLanguage.URDU -> if (showTranslationAndTafsir) "ترجمہ و تفسیر: آن" else "صرف عربی"
-                                    AppLanguage.ENGLISH -> if (showTranslationAndTafsir) "Meaning: ON" else "Arabic Only"
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> if (showTranslationAndTafsir) "অর্থ: চালু" else "শুধু আরবি"
+                                        AppLanguage.URDU -> if (showTranslationAndTafsir) "ترجمہ: آن" else "صرف عربی"
+                                        AppLanguage.ENGLISH -> if (showTranslationAndTafsir) "Meaning: ON" else "Arabic"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (showTranslationAndTafsir) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (audioQueueItems.isNotEmpty()) {
+                            Surface(
+                                onClick = {
+                                    QuranAudioPlayer.togglePlayQueue(
+                                        context = context,
+                                        queueTag = audioQueueTag,
+                                        items = audioQueueItems,
+                                        qariId = settings.selectedQariId,
+                                        useStandardHafsNumbering = false
+                                    )
                                 },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (showTranslationAndTafsir) colors.primaryAccent else colors.bodyText,
-                                fontWeight = FontWeight.Bold
-                            )
+                                shape = CircleShape,
+                                color = if (isQueueActive) colors.doneAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f) else colors.glassSurfaceStrong.copy(alpha = 0.90f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isQueueActive) colors.doneAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("quran_tr_play_all_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isQueueActive) Icons.Filled.StopCircle else Icons.Filled.PlayArrow,
+                                        contentDescription = if (isQueueActive) "Stop" else "Play",
+                                        tint = if (isQueueActive) colors.doneAccent else colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> if (isQueueActive) "বন্ধ" else "শুনুন"
+                                            AppLanguage.URDU -> if (isQueueActive) "بند" else "سنیں"
+                                            AppLanguage.ENGLISH -> if (isQueueActive) "Stop" else "Play"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isQueueActive) colors.doneAccent else colors.titleText,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
 

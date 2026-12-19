@@ -1091,7 +1091,7 @@ fun QiblaAndPrayerScreen(
                                 }
                             }
                             isAligned -> when (lang) {
-                                AppLanguage.BANGLA -> "সঠিক কাবা শরীফ মুখী হয়েছেন, আলহামদুলিল্লাহ ✓"
+                                AppLanguage.BANGLA -> "সঠিক কাবা শরীফ মুখী হয়েছেন — الْحَمْدُ لِلّٰهِ ✓"
                                 AppLanguage.URDU -> "بالکل کعبہ شریف کی سمت میں ہیں، الحمد للہ ✓"
                                 AppLanguage.ENGLISH -> "Aligned directly with Holy Kaaba ✓"
                             }

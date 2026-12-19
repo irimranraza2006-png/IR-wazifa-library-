@@ -26,6 +26,8 @@ data class QuranAudioState(
     val activeKey: String? = null, // "surah:ayah" matching UI ayah number
     val isPreparing: Boolean = false,
     val isPlaying: Boolean = false,
+    val isQueueMode: Boolean = false,
+    val queueTag: String? = null,
     val repeatTarget: Int = 1, // 1, 3, 5, 7 for Hifz memorization
     val repeatRemaining: Int = 0,
     val errorMessage: String? = null
@@ -52,6 +54,12 @@ object QuranAudioPlayer {
 
     @Volatile
     private var focusRequest: AudioFocusRequest? = null
+
+    @Volatile
+    private var activeQueue: List<Pair<Int, Int>> = emptyList()
+
+    @Volatile
+    private var activeQueueIndex: Int = -1
 
     private val _state = MutableStateFlow(QuranAudioState())
     val state: StateFlow<QuranAudioState> = _state.asStateFlow()
@@ -89,6 +97,48 @@ object QuranAudioPlayer {
         }
     }
 
+    fun togglePlayQueue(
+        context: Context,
+        queueTag: String,
+        items: List<Pair<Int, Int>>,
+        qariId: String,
+        useStandardHafsNumbering: Boolean = true
+    ) {
+        val current = _state.value
+        if (current.isQueueMode && current.queueTag == queueTag && (current.isPlaying || current.isPreparing)) {
+            stop()
+            return
+        }
+        if (items.isEmpty()) return
+        activeQueue = items
+        activeQueueIndex = 0
+        playAtQueueIndex(context.applicationContext, queueTag, qariId, useStandardHafsNumbering)
+    }
+
+    private fun playAtQueueIndex(
+        appCtx: Context,
+        queueTag: String,
+        qariId: String,
+        useStandardHafsNumbering: Boolean
+    ) {
+        val queue = activeQueue
+        val idx = activeQueueIndex
+        if (idx !in queue.indices) {
+            stop()
+            return
+        }
+        val (surahId, ayahNumber) = queue[idx]
+        startPlaybackInternal(
+            appCtx = appCtx,
+            surahId = surahId,
+            ayahNumber = ayahNumber,
+            qariId = qariId,
+            useStandardHafsNumbering = useStandardHafsNumbering,
+            isQueue = true,
+            queueTag = queueTag
+        )
+    }
+
     fun togglePlayAyah(
         context: Context,
         surahId: Int,
@@ -98,12 +148,35 @@ object QuranAudioPlayer {
     ) {
         val key = "$surahId:$ayahNumber"
         val current = _state.value
-        if (current.activeKey == key && (current.isPlaying || current.isPreparing)) {
+        if (!current.isQueueMode && current.activeKey == key && (current.isPlaying || current.isPreparing)) {
             stop()
             return
         }
+        activeQueue = emptyList()
+        activeQueueIndex = -1
+        startPlaybackInternal(
+            appCtx = context.applicationContext,
+            surahId = surahId,
+            ayahNumber = ayahNumber,
+            qariId = qariId,
+            useStandardHafsNumbering = useStandardHafsNumbering,
+            isQueue = false,
+            queueTag = null
+        )
+    }
 
-        val appCtx = context.applicationContext
+    private fun startPlaybackInternal(
+        appCtx: Context,
+        surahId: Int,
+        ayahNumber: Int,
+        qariId: String,
+        useStandardHafsNumbering: Boolean,
+        isQueue: Boolean,
+        queueTag: String?
+    ) {
+        val key = "$surahId:$ayahNumber"
+        val current = _state.value
+
         val mappedAyah = resolveAudioAyahNumber(surahId, ayahNumber, useStandardHafsNumbering)
         val qari = IslamicContentBank.qariById(qariId)
         val sss = surahId.toString().padStart(3, '0')
@@ -116,11 +189,13 @@ object QuranAudioPlayer {
         downloadJob?.cancel()
         releasePlayer()
 
-        val repeatsLeft = current.repeatTarget.coerceAtLeast(1) - 1
+        val repeatsLeft = if (isQueue) 0 else (current.repeatTarget.coerceAtLeast(1) - 1)
         _state.value = _state.value.copy(
             activeKey = key,
             isPreparing = true,
             isPlaying = false,
+            isQueueMode = isQueue,
+            queueTag = queueTag,
             repeatRemaining = repeatsLeft,
             errorMessage = null
         )
@@ -129,6 +204,19 @@ object QuranAudioPlayer {
             try {
                 val cached = ensureMp3Cached(url, targetFile)
                 if (generation.get() != gen) return@launch
+
+                // Prefetch next ayah in background while playing continuously
+                if (isQueue && activeQueueIndex + 1 in activeQueue.indices) {
+                    val (nextS, nextA) = activeQueue[activeQueueIndex + 1]
+                    val nextMapped = resolveAudioAyahNumber(nextS, nextA, useStandardHafsNumbering)
+                    val nSss = nextS.toString().padStart(3, '0')
+                    val nAaa = nextMapped.toString().padStart(3, '0')
+                    val nextUrl = "https://everyayah.com/data/${qari.everyAyahFolder}/$nSss$nAaa.mp3"
+                    val nextFile = File(cacheDir, "$nSss$nAaa.mp3")
+                    scope.launch {
+                        runCatching { ensureMp3Cached(nextUrl, nextFile) }
+                    }
+                }
 
                 requestTransientFocus(appCtx)
 
@@ -151,6 +239,9 @@ object QuranAudioPlayer {
                             player.seekTo(0)
                             player.start()
                         }.onFailure { stop() }
+                    } else if (isQueue && queueTag != null && activeQueueIndex + 1 in activeQueue.indices) {
+                        activeQueueIndex++
+                        playAtQueueIndex(appCtx, queueTag, qariId, useStandardHafsNumbering)
                     } else {
                         stop()
                     }
@@ -250,12 +341,16 @@ object QuranAudioPlayer {
         generation.incrementAndGet()
         downloadJob?.cancel()
         downloadJob = null
+        activeQueue = emptyList()
+        activeQueueIndex = -1
         releasePlayer()
         abandonFocus()
         _state.value = _state.value.copy(
             activeKey = null,
             isPreparing = false,
             isPlaying = false,
+            isQueueMode = false,
+            queueTag = null,
             repeatRemaining = 0,
             errorMessage = null
         )

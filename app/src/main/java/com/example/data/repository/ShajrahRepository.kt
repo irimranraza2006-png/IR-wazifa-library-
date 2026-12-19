@@ -364,14 +364,17 @@ class ShajrahRepository(
         dao.deleteBookmark(id)
     }
 
-    suspend fun exportBackupJson(quranState: JSONObject? = null): String = withContext(Dispatchers.IO) {
+    suspend fun exportBackupJson(
+        quranState: JSONObject? = null,
+        naykAamalState: JSONObject? = null
+    ): String = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentSettings()
         val customs = dao.getAllCustomAmalsOnce()
         val progress = dao.getAllProgressOnce()
         val bookmarks = dao.getAllBookmarksOnce()
 
         val root = JSONObject().apply {
-            put("version", 2)
+            put("version", 3)
             put("exportedAt", System.currentTimeMillis())
             put("settings", JSONObject().apply {
                 put("themeMode", settings.themeMode.key)
@@ -429,9 +432,20 @@ class ShajrahRepository(
                 put("freeTasbihDhikrIndex", settings.freeTasbihDhikrIndex)
                 put("socialMediaHandle", settings.socialMediaHandle)
                 put("hijriAmalReminderEnabled", settings.hijriAmalReminderEnabled)
+                put("userDisplayName", settings.userDisplayName)
+                put("userGenderMode", settings.userGenderMode.key)
+                put("naykAamalReminderEnabled", settings.naykAamalReminderEnabled)
+                put("naykAamalReminderHour", settings.naykAamalReminderHour)
+                put("naykAamalReminderMinute", settings.naykAamalReminderMinute)
+                put("naykAamalUseIshaOffset", settings.naykAamalUseIshaOffset)
+                put("missedReasonHistoryJson", settings.missedReasonHistoryJson)
+                put("sistersPrivateLogJson", settings.sistersPrivateLogJson)
             })
             if (quranState != null) {
                 put("quranState", quranState)
+            }
+            if (naykAamalState != null) {
+                put("naykAamalState", naykAamalState)
             }
             put("customAmals", JSONArray().apply {
                 customs.forEach { c ->
@@ -513,7 +527,8 @@ class ShajrahRepository(
 
     suspend fun importBackupJson(
         rawJson: String,
-        onRestoreQuranState: (suspend (JSONObject) -> Unit)? = null
+        onRestoreQuranState: (suspend (JSONObject) -> Unit)? = null,
+        onRestoreNaykAamalState: (suspend (JSONObject) -> Unit)? = null
     ): Result<AppSettings?> = withContext(Dispatchers.IO) {
         runCatching {
             val root = JSONObject(rawJson)
@@ -576,13 +591,38 @@ class ShajrahRepository(
                     freeTasbihTarget = s.optInt("freeTasbihTarget", 33).coerceAtLeast(0),
                     freeTasbihDhikrIndex = s.optInt("freeTasbihDhikrIndex", 0).coerceAtLeast(0),
                     socialMediaHandle = s.optString("socialMediaHandle", ""),
-                    hijriAmalReminderEnabled = s.optBoolean("hijriAmalReminderEnabled", true)
+                    hijriAmalReminderEnabled = s.optBoolean("hijriAmalReminderEnabled", true),
+                    userDisplayName = s.optString("userDisplayName", ""),
+                    userGenderMode = com.example.data.model.UserGenderMode.fromKey(s.optString("userGenderMode", "male")),
+                    naykAamalReminderEnabled = s.optBoolean("naykAamalReminderEnabled", true),
+                    naykAamalReminderHour = s.optInt("naykAamalReminderHour", 21).coerceIn(0, 23),
+                    naykAamalReminderMinute = s.optInt("naykAamalReminderMinute", 0).coerceIn(0, 59),
+                    naykAamalUseIshaOffset = s.optBoolean("naykAamalUseIshaOffset", true),
+                    missedReasonHistoryJson = s.optString("missedReasonHistoryJson", "[]"),
+                    sistersPrivateLogJson = s.optString("sistersPrivateLogJson", "{}")
                 )
                 settingsStore.applyRestoredSettings(restored)
+                settingsStore.updateUserProfile(
+                    displayName = restored.userDisplayName,
+                    genderMode = restored.userGenderMode
+                )
+                settingsStore.updateNaykAamalReminder(
+                    enabled = restored.naykAamalReminderEnabled,
+                    hour = restored.naykAamalReminderHour,
+                    minute = restored.naykAamalReminderMinute,
+                    useIshaOffset = restored.naykAamalUseIshaOffset
+                )
+                settingsStore.restorePrivateHistoryAndLog(
+                    missedJson = restored.missedReasonHistoryJson,
+                    sistersJson = restored.sistersPrivateLogJson
+                )
                 restoredSettings = restored
             }
             if (root.has("quranState") && onRestoreQuranState != null) {
                 root.optJSONObject("quranState")?.let { onRestoreQuranState(it) }
+            }
+            if (root.has("naykAamalState") && onRestoreNaykAamalState != null) {
+                root.optJSONObject("naykAamalState")?.let { onRestoreNaykAamalState(it) }
             }
             if (root.has("customAmals")) {
                 dao.clearCustomAmals()

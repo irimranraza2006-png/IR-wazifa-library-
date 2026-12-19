@@ -82,27 +82,27 @@ data class FreeDhikrPreset(
 val FREE_DHIKR_PRESETS: List<FreeDhikrPreset> = listOf(
     FreeDhikrPreset(
         arabic = "سُبْحَانَ اللَّهِ",
-        label = LocalizedText(bn = "সুবহানাল্লাহ", ur = "سبحان اللہ", en = "SubhanAllah")
+        label = LocalizedText(bn = "سُبْحَانَ اللَّهِ", ur = "سبحان اللہ", en = "Glory be to Allah")
     ),
     FreeDhikrPreset(
         arabic = "الْحَمْدُ لِلَّهِ",
-        label = LocalizedText(bn = "আলহামদুলিল্লাহ", ur = "الحمد للہ", en = "Alhamdulillah")
+        label = LocalizedText(bn = "الْحَمْدُ لِلَّهِ", ur = "الحمد للہ", en = "Praise be to Allah")
     ),
     FreeDhikrPreset(
         arabic = "اللَّهُ أَكْبَرُ",
-        label = LocalizedText(bn = "আল্লাহু আকবার", ur = "اللہ اکبر", en = "Allahu Akbar")
+        label = LocalizedText(bn = "اللَّهُ أَكْبَرُ", ur = "اللہ اکبر", en = "Allah is the Greatest")
     ),
     FreeDhikrPreset(
         arabic = "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
-        label = LocalizedText(bn = "আস্তাগফিরুল্লাহ", ur = "استغفر اللہ", en = "Astaghfirullah")
+        label = LocalizedText(bn = "أَسْتَغْفِرُ اللَّهَ", ur = "استغفر اللہ", en = "Seeking forgiveness")
     ),
     FreeDhikrPreset(
         arabic = "صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
-        label = LocalizedText(bn = "দরুদ শরীফ", ur = "درود شریف", en = "Durood Sharif")
+        label = LocalizedText(bn = "দরূদ শরীফ ﷺ", ur = "درود شریف", en = "Durood Sharif")
     ),
     FreeDhikrPreset(
         arabic = "لَا إِلٰهَ إِلَّا اللَّهُ",
-        label = LocalizedText(bn = "লা ইলাহা ইল্লাল্লাহ", ur = "لا الہ الا اللہ", en = "La ilaha illallah")
+        label = LocalizedText(bn = "لَا إِلٰهَ إِلَّا اللَّهُ", ur = "لا الہ الا اللہ", en = "Oneness of Allah")
     )
 )
 

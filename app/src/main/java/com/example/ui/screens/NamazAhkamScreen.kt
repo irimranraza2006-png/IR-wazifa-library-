@@ -1,0 +1,684 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.NamazAhkamStore
+import com.example.data.model.AppSettings
+import com.example.data.model.NamazAhkamBook
+import com.example.data.model.NamazAhkamCatalog
+import com.example.data.model.NamazAhkamChapter
+import com.example.data.model.UserGenderMode
+import com.example.i18n.formatDigits
+import com.example.ui.components.LiquidGlassCard
+import com.example.ui.theme.LocalAppFonts
+import com.example.ui.theme.LocalLiquidGlassColors
+
+@Composable
+fun NamazAhkamScreen(
+    settings: AppSettings,
+    catalog: NamazAhkamCatalog,
+    store: NamazAhkamStore,
+    onShowMessage: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val fonts = LocalAppFonts.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val lang = settings.language
+
+    var selectedGender by remember(settings.userGenderMode) { mutableStateOf(settings.userGenderMode) }
+    val activeBook: NamazAhkamBook = remember(catalog, selectedGender) { catalog.bookFor(selectedGender) }
+    var searchQuery by remember { mutableStateOf("") }
+    var openChapterId by remember { mutableStateOf<String?>(null) }
+    var targetSectionIndex by remember { mutableIntStateOf(0) }
+    var bookmarkRevision by remember { mutableIntStateOf(0) }
+
+    val bookmarks = remember(selectedGender, bookmarkRevision) { store.getBookmarks(selectedGender) }
+    val lastReadId = remember(selectedGender, openChapterId) { store.getLastReadChapterId(selectedGender) }
+
+    val openChapter: NamazAhkamChapter? = remember(activeBook, openChapterId) {
+        openChapterId?.let { id -> activeBook.chapters.firstOrNull { it.id == id } }
+    }
+
+    BackHandler {
+        if (openChapter != null) {
+            openChapterId = null
+        } else {
+            onBack()
+        }
+    }
+
+    val searchHits = remember(searchQuery, selectedGender) {
+        val q = searchQuery.trim()
+        if (q.length >= 2) {
+            store.search(q, preferredGender = selectedGender, includeOtherBook = true, limit = 30)
+        } else {
+            emptyList()
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("namaz_ahkam_screen")
+    ) {
+        if (openChapter != null) {
+            val chapterIdx = activeBook.chapters.indexOfFirst { it.id == openChapter.id }
+            val isBookmarked = openChapter.id in bookmarks
+            val listState = rememberLazyListState()
+
+            LaunchedEffect(openChapter.id, targetSectionIndex) {
+                store.saveLastReadChapterId(selectedGender, openChapter.id)
+                if (targetSectionIndex > 0) {
+                    listState.scrollToItem(targetSectionIndex.coerceAtMost(openChapter.sections.lastIndex.coerceAtLeast(0)))
+                } else {
+                    listState.scrollToItem(0)
+                }
+            }
+
+            // Reader Top Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { openChapterId = null },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("namaz_reader_back_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to chapters",
+                        tint = colors.titleText
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = openChapter.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = activeBook.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val added = store.toggleBookmark(selectedGender, openChapter.id)
+                        bookmarkRevision++
+                        onShowMessage(if (added) "অধ্যায়টি বুকমার্ক করা হয়েছে" else "বুকমার্ক সরানো হয়েছে")
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("namaz_reader_bookmark_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = "Toggle bookmark",
+                        tint = if (isBookmarked) colors.primaryAccent else colors.mutedText
+                    )
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 720.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                itemsIndexed(
+                    items = openChapter.sections,
+                    key = { idx, _ -> "${openChapter.id}_sec_$idx" }
+                ) { idx, section ->
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(16.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = section.heading,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val copyTxt = "${openChapter.title} — ${section.heading}\n\n${section.content}\n\nসূত্র: ${activeBook.title}"
+                                        clipboard.setText(AnnotatedString(copyTxt))
+                                        onShowMessage("অংশটি কপি করা হয়েছে")
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("namaz_copy_sec_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = "Copy section",
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            // Render lines cleanly: Arabic-only lines get larger RTL Arabic styling
+                            val blocks = remember(section.content) {
+                                section.content.split(Regex("\\n{2,}"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                            }
+                            blocks.forEach { block ->
+                                val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                                lines.forEach { line ->
+                                    if (isStandaloneArabicLine(line)) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.07f),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = line,
+                                                    fontFamily = fonts.arabic,
+                                                    fontSize = (settings.arabicFontSizeSp * 0.85f).coerceIn(19f, 30f).sp,
+                                                    lineHeight = (settings.arabicFontSizeSp * 1.45f).coerceIn(32f, 50f).sp,
+                                                    color = colors.titleText,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            text = line,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = settings.bodyFontSizeSp.coerceIn(14f, 22f).sp,
+                                                lineHeight = (settings.bodyFontSizeSp * 1.65f).coerceIn(22f, 36f).sp
+                                            ),
+                                            color = colors.bodyText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Prev / Next & Share Footer
+                item(key = "chapter_nav_footer") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (chapterIdx > 0) {
+                                        targetSectionIndex = 0
+                                        openChapterId = activeBook.chapters[chapterIdx - 1].id
+                                    }
+                                },
+                                enabled = chapterIdx > 0,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("namaz_prev_chapter_btn")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("পূর্ববর্তী")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val preview = openChapter.sections.take(2).joinToString("\n\n") {
+                                        "${it.heading}\n${it.content.take(400)}"
+                                    }
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "${activeBook.title}\n${openChapter.title}\n\n$preview")
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "শেয়ার করুন"))
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("namaz_share_chapter_btn")
+                            ) {
+                                Icon(Icons.Filled.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (chapterIdx in 0 until activeBook.chapters.lastIndex) {
+                                        targetSectionIndex = 0
+                                        openChapterId = activeBook.chapters[chapterIdx + 1].id
+                                    }
+                                },
+                                enabled = chapterIdx in 0 until activeBook.chapters.lastIndex,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("namaz_next_chapter_btn")
+                            ) {
+                                Text("পরবর্তী")
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Chapter List + Search Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("namaz_ahkam_back_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.titleText
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "নামাযের আহকাম ও মাসায়েল",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "হানাফী ফিকহ • পুরুষ ও মহিলা আলাদা কিতাব",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
+            }
+
+            // Gender Book Switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    UserGenderMode.MALE to "পুরুষদের কিতাব (${formatDigits(catalog.male.chapters.size, lang)})",
+                    UserGenderMode.FEMALE to "মহিলাদের কিতাব (${formatDigits(catalog.female.chapters.size, lang)})"
+                ).forEach { (gender, label) ->
+                    val selected = selectedGender == gender
+                    Surface(
+                        onClick = { selectedGender = gender },
+                        shape = CircleShape,
+                        color = if (selected) colors.primaryAccent else colors.glassSurface,
+                        border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("namaz_book_tab_${gender.key}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) Color.White else colors.titleText,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("অযু, গোসল, জানাযা, কাযা, হায়েয, ফিদিয়া খুঁজুন...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = colors.primaryAccent) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.primaryAccent,
+                    unfocusedBorderColor = colors.glassBorder,
+                    focusedContainerColor = colors.glassSurfaceStrong,
+                    unfocusedContainerColor = colors.glassSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("namaz_search_input")
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (searchQuery.trim().length >= 2) {
+                    if (searchHits.isEmpty()) {
+                        item(key = "no_hits") {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 18.dp,
+                                contentPadding = PaddingValues(20.dp)
+                            ) {
+                                Text(
+                                    text = "এই শব্দে কোনো মাসআলা পাওয়া যায়নি। অন্য শব্দ লিখে চেষ্টা করুন।",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.mutedText,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = searchHits,
+                            key = { idx, hit -> "${hit.chapter.id}_${hit.sectionIndex}_$idx" }
+                        ) { _, hit ->
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedGender = hit.book.gender
+                                        targetSectionIndex = hit.sectionIndex
+                                        openChapterId = hit.chapter.id
+                                    },
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(14.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "${hit.book.title} • ${hit.chapter.title}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = hit.section.heading,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = hit.snippet,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "book_banner") {
+                        LiquidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 20.dp,
+                            strongSurface = true,
+                            borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(26.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = activeBook.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = activeBook.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = activeBook.chapters,
+                        key = { _, ch -> ch.id }
+                    ) { idx, chapter ->
+                        val isLastRead = chapter.id == lastReadId
+                        val isBookmarked = chapter.id in bookmarks
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("namaz_chapter_${idx + 1}")
+                                .clickable {
+                                    targetSectionIndex = 0
+                                    openChapterId = chapter.id
+                                },
+                            cornerRadius = 18.dp,
+                            borderColor = if (isLastRead) colors.primaryAccent.copy(alpha = 0.45f) else colors.glassBorder,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = formatDigits(idx + 1, lang),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = chapter.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${formatDigits(chapter.sections.size, lang)}টি পরিচ্ছেদ",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                        if (isLastRead) {
+                                            Text(
+                                                text = "• সর্বশেষ পড়া",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                if (isBookmarked) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Bookmark,
+                                        contentDescription = "Bookmarked",
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "bottom_pad") {
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun isStandaloneArabicLine(line: String): Boolean {
+    var arabicCount = 0
+    var banglaCount = 0
+    var latinCount = 0
+    for (ch in line) {
+        when (ch) {
+            in '\u0600'..'\u06FF', in '\uFB50'..'\uFDFF', in '\uFE70'..'\uFEFF', 'ﷺ' -> arabicCount++
+            in '\u0980'..'\u09FF' -> banglaCount++
+            in 'A'..'Z', in 'a'..'z' -> latinCount++
+        }
+    }
+    return arabicCount >= 4 && banglaCount == 0 && latinCount == 0
+}

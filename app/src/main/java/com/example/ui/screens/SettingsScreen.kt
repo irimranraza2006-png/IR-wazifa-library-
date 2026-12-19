@@ -135,6 +135,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.model.CardDensity
@@ -1711,54 +1714,6 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (customAmals.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            customAmals.forEach { entity ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.glassBorder)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = entity.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.titleText,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = profileNameMap[entity.profileId] ?: entity.profileId,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.primaryAccent
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onDeleteCustomAmal(entity.id) },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("delete_custom_amal_${entity.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.DeleteOutline,
-                                                contentDescription = strings.deleteAmal,
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
                     // 5-Waqt + Jummah Reminder Controls
@@ -1828,6 +1783,114 @@ fun SettingsScreen(
                                 ).show()
                             }
                         )
+                    }
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    val notifsEnabled = remember(context) {
+                        NotificationManagerCompat.from(context).areNotificationsEnabled()
+                    }
+                    val ignoringBattery = remember(context) {
+                        val pm = context.getSystemService(PowerManager::class.java)
+                        pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (notifsEnabled && ignoringBattery) colors.doneAccent.copy(alpha = 0.4f)
+                            else colors.secondaryAccent.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .testTag("settings_notif_battery_check_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "নোটিফিকেশন ও ব্যাটারি চেক"
+                                    AppLanguage.URDU -> "اطلاعات اور بیٹری چیک"
+                                    AppLanguage.ENGLISH -> "Notification & Battery Check"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> buildString {
+                                        append(if (notifsEnabled) "নোটিফিকেশন: চালু" else "নোটিফিকেশন: বন্ধ (অনুমতি প্রয়োজন)")
+                                        append(" • ")
+                                        append(if (ignoringBattery) "ব্যাকগ্রাউন্ড অ্যালার্ম: সুরক্ষিত" else "ব্যাটারি সেভার সীমাবদ্ধ করতে পারে")
+                                    }
+                                    AppLanguage.URDU -> "${if (notifsEnabled) "اطلاعات: آن" else "اطلاعات: آف"} • ${if (ignoringBattery) "بیٹری: محفوظ" else "بیٹری آپٹیمائزیشن چیک کریں"}"
+                                    AppLanguage.ENGLISH -> "${if (notifsEnabled) "Notifications: ON" else "Notifications: OFF"} • ${if (ignoringBattery) "Battery: Unrestricted" else "Battery optimization active"}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_open_notif_settings_btn")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "নোটিফিকেশন"
+                                            AppLanguage.URDU -> "اطلاعات"
+                                            AppLanguage.ENGLISH -> "Notifications"
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = colors.primaryAccent
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_open_battery_settings_btn")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "ব্যাটারি সেটিংস"
+                                            AppLanguage.URDU -> "بیٹری سیٹنگز"
+                                            AppLanguage.ENGLISH -> "Battery"
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = colors.secondaryAccent
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2291,7 +2354,7 @@ fun SettingsScreen(
                         ) {
                             Surface(
                                 onClick = {
-                                    openWhatsApp("আস-সালামু আলাইকুম ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি সংশোধন/মতামত জানাতে চাচ্ছি: ")
+                                    openWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি সংশোধন/মতামত জানাতে চাচ্ছি: ")
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
@@ -2319,7 +2382,7 @@ fun SettingsScreen(
 
                             Surface(
                                 onClick = {
-                                    openWhatsApp("আস-সালামু আলাইকুম ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
+                                    openWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),

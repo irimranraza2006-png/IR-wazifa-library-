@@ -71,10 +71,23 @@ import com.example.data.repository.CloudBackupCounts
 import com.example.data.repository.CloudBackupMeta
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.CloudUserSummary
+import com.example.data.local.NamazAhkamStore
+import com.example.data.local.NaykAamalStore
+import com.example.data.model.MissedReasonType
+import com.example.data.model.NamazAhkamCatalog
+import com.example.data.model.NaykAamalAnswer
+import com.example.data.model.NaykAamalCatalog
+import com.example.data.model.NaykAamalFrequency
+import com.example.data.model.SistersPrivateLog
+import com.example.data.model.UserGenderMode
+import com.example.util.AmalLinkHelper
+import com.example.util.DuplicateAmalMatch
 import com.example.util.DailyPrayerTimes
 import com.example.util.PrayerTimeCalculator
 import org.json.JSONObject
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 enum class MainTab {
     HOME,
@@ -118,6 +131,10 @@ data class ShajrahUiState(
     val showQiblaScreen: Boolean = false,
     val showStatsScreen: Boolean = false,
     val showGlobalSearch: Boolean = false,
+    val showNaykAamalScreen: Boolean = false,
+    val showNamazAhkamScreen: Boolean = false,
+    val naykAamalInitialDateKey: String? = null,
+    val naykAamalInitialWaqtKey: String? = null,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
     val isSyncingRuhani: Boolean = false,
@@ -159,6 +176,10 @@ private data class NavUiState(
     val showQiblaScreen: Boolean = false,
     val showStatsScreen: Boolean = false,
     val showGlobalSearch: Boolean = false,
+    val showNaykAamalScreen: Boolean = false,
+    val showNamazAhkamScreen: Boolean = false,
+    val naykAamalInitialDateKey: String? = null,
+    val naykAamalInitialWaqtKey: String? = null,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
     val isSyncingRuhani: Boolean = false,
@@ -182,6 +203,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val ruhaniRepository = RuhaniIlajRepository(application)
     private val ruhaniAiChatService = RuhaniAiChatService(application)
     private val cloudSyncRepository = CloudSyncRepository(application)
+    private val naykAamalStore by lazy { NaykAamalStore(application) }
+    private val namazAhkamStore by lazy { NamazAhkamStore(application) }
+    private val _duplicateAmalAlert = MutableStateFlow<DuplicateAmalMatch?>(null)
+    val duplicateAmalAlert: StateFlow<DuplicateAmalMatch?> = _duplicateAmalAlert.asStateFlow()
 
     private val _ruhaniAiChat = MutableStateFlow(
         RuhaniAiChatUiState(isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady())
@@ -203,6 +228,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val navState = MutableStateFlow(NavUiState())
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    fun dismissDuplicateAmalAlert() {
+        _duplicateAmalAlert.value = null
+    }
 
     private val quranMetaAndStateFlow = combine(
         quranRepository.chaptersFlow,
@@ -266,6 +295,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showQiblaScreen = nav.showQiblaScreen,
             showStatsScreen = nav.showStatsScreen,
             showGlobalSearch = nav.showGlobalSearch,
+            showNaykAamalScreen = nav.showNaykAamalScreen,
+            showNamazAhkamScreen = nav.showNamazAhkamScreen,
+            naykAamalInitialDateKey = nav.naykAamalInitialDateKey,
+            naykAamalInitialWaqtKey = nav.naykAamalInitialWaqtKey,
             ruhaniInitialQuery = nav.ruhaniInitialQuery,
             ruhaniStartInAiChat = nav.ruhaniStartInAiChat,
             isSyncingRuhani = nav.isSyncingRuhani,
@@ -337,8 +370,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     private fun currentStrings() = AppStrings.forLanguage(uiState.value.settings.language)
 
+    private val tabBackStack = ArrayDeque<MainTab>()
+
     // Navigation
     fun selectTab(tab: MainTab) {
+        val currentTab = navState.value.activeTab
+        if (tab != currentTab) {
+            tabBackStack.remove(tab)
+            tabBackStack.addLast(currentTab)
+            if (tabBackStack.size > 10) tabBackStack.removeFirst()
+        }
         navState.value = navState.value.copy(
             activeTab = tab,
             selectedProfileId = null,
@@ -351,6 +392,23 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeCounterAmalId = null,
             quickCounterAmal = null
         )
+    }
+
+    fun navigateBackFromTab(): Boolean {
+        val prev = tabBackStack.removeLastOrNull() ?: return false
+        navState.value = navState.value.copy(
+            activeTab = prev,
+            selectedProfileId = null,
+            highlightAmalId = null,
+            showShajraScreen = false,
+            showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            activeQuranRequest = null,
+            activeCounterAmalId = null,
+            quickCounterAmal = null
+        )
+        return true
     }
 
     fun openQiblaScreen() {
@@ -538,14 +596,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             isOnlineAvailable = onlineNow
         )
 
+        val currentGender = uiState.value.settings.userGenderMode
         aiChatJob?.cancel()
         aiChatJob = viewModelScope.launch {
+            val crossBookRef = withContext(Dispatchers.IO) {
+                buildCrossBookReferenceBlock(text, currentGender)
+            }
             if (!onlineNow) {
                 val offlineReply = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
                         catalog = catalog,
                         appLanguage = lang,
+                        extraOfflineSnippet = crossBookRef,
                         candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
                     )
                 }
@@ -569,6 +632,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             }
 
             try {
+                val genderHint = when (currentGender) {
+                    UserGenderMode.FEMALE -> "ইসলামী বোন (মহিলা)"
+                    UserGenderMode.MALE -> "ইসলামী ভাই (পুরুষ)"
+                }
                 val finalUpdate = ruhaniAiChatService.streamOnlineReply(
                     userMessage = text,
                     conversationHistory = priorHistory,
@@ -578,6 +645,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     userMemories = currentMemories,
                     hijriContextSummary = hijriSummary,
                     routineSummary = routineSummary,
+                    userGenderHint = genderHint,
+                    extraReferenceBlock = crossBookRef,
                     candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) },
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
@@ -617,6 +686,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         userMessage = text,
                         catalog = catalog,
                         appLanguage = lang,
+                        extraOfflineSnippet = crossBookRef,
                         candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
                     )
                 }
@@ -654,7 +724,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             "[ছবি সংযুক্ত] $userNote"
         } else {
             when (lang) {
-                AppLanguage.BANGLA -> "[ছবি সংযুক্ত] এই ছবির আরবি দোয়া/পৃষ্ঠাটি পড়ে উচ্চারণ, অর্থ ও আমল বলে দিন।"
+                AppLanguage.BANGLA -> "[ছবি সংযুক্ত] এই ছবির আরবি দোয়া/পৃষ্ঠাটি পড়ে বিশুদ্ধ আরবি লেখা, অর্থ ও আমল বলে দিন।"
                 AppLanguage.URDU -> "[تصویر منسلک] اس تصویر کی عربی دعا/صفحہ پڑھ کر ترجمہ اور عمل بتائیں۔"
                 AppLanguage.ENGLISH -> "[Photo attached] Read this Arabic dua/page and explain its meaning & usage."
             }
@@ -854,17 +924,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             return pool.values.take(60)
         }
 
-        // Multi-book scope (e.g., a specific Hijri month): filter strictly to allowed books
-        val fts = ruhaniRepository.searchItemsForAi(query, extraTerms, limit = 60)
-            .filter { it.collectionId in allowed }
-        fts.forEach { pool[it.id] = it }
-        if (pool.size < 18) {
-            for (colId in allowed.take(10)) {
-                if (pool.size >= 48) break
-                ruhaniRepository.getItemsForBook(colId).take(5).forEach { pool.putIfAbsent(it.id, it) }
-            }
-        }
-        return pool.values.take(75)
+        // Multi-book scope (e.g., a specific Hijri month): search directly inside all allowed books
+        return ruhaniRepository.searchItemsInCollections(
+            collectionIds = allowed,
+            rawQuery = query,
+            extraTerms = extraTerms,
+            limit = 75
+        )
     }
 
     fun sendScopedAiMessage(rawMessage: String, scope: RuhaniAiScope) {
@@ -1420,6 +1486,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun assignSingleRuhaniItemToWaqt(item: RuhaniIlajItem, waqtId: String) {
         viewModelScope.launch {
             val profiles = uiState.value.profiles
+            val lang = uiState.value.settings.language
             val profile = profiles.firstOrNull { it.id == waqtId } ?: return@launch
             val defaultSections = mapOf(
                 "fajr" to "fajr_s2",
@@ -1435,13 +1502,24 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 ?: return@launch
 
             val prefix = "ruhani_${item.id}_"
+            val duplicate = AmalLinkHelper.findDuplicateAmal(
+                profiles = profiles,
+                incomingTitle = item.title,
+                incomingArabic = item.arabic,
+                targetProfileIds = setOf(waqtId),
+                lang = lang
+            )
+            if (duplicate != null) {
+                _duplicateAmalAlert.value = duplicate
+                return@launch
+            }
+
             val existingTargets = uiState.value.customAmals
                 .filter { it.id.startsWith(prefix) }
                 .map { it.profileId to it.sectionId }
             val mergedTargets = (existingTargets + (waqtId to targetSec)).distinct()
             repository.syncRuhaniItemToTargets(item, mergedTargets, item.countTarget)
 
-            val lang = uiState.value.settings.language
             val waqtTitle = profile.title.get(lang)
             val msg = when (lang) {
                 AppLanguage.BANGLA -> "$waqtTitle-এ আমলটি যুক্ত হয়েছে"
@@ -1477,9 +1555,32 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         countTarget: Int
     ) {
         viewModelScope.launch {
+            val profiles = uiState.value.profiles
+            val lang = uiState.value.settings.language
+            val prefix = "ruhani_${item.id}_"
+            val existingProfileIds = uiState.value.customAmals
+                .filter { it.id.startsWith(prefix) }
+                .map { it.profileId }
+                .toSet()
+            val newTargetProfileIds = targets.map { it.first }.filter { it !in existingProfileIds }.toSet()
+
+            if (newTargetProfileIds.isNotEmpty()) {
+                val duplicate = AmalLinkHelper.findDuplicateAmal(
+                    profiles = profiles,
+                    incomingTitle = item.title,
+                    incomingArabic = item.arabic,
+                    targetProfileIds = newTargetProfileIds,
+                    lang = lang,
+                    ignoreIdPrefix = prefix
+                )
+                if (duplicate != null) {
+                    _duplicateAmalAlert.value = duplicate
+                    return@launch
+                }
+            }
+
             val count = repository.syncRuhaniItemToTargets(item, targets, countTarget)
             val s = currentStrings()
-            val lang = uiState.value.settings.language
             if (count > 0) {
                 _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(count, lang)})")
             } else {
@@ -1493,11 +1594,41 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         targets: List<Pair<String, String>>
     ) {
         viewModelScope.launch {
-            val total = repository.assignRuhaniBatchToTargets(items, targets)
+            val profiles = uiState.value.profiles
+            val lang = uiState.value.settings.language
+            val targetProfileIds = targets.map { it.first }.toSet()
+            val freshItems = mutableListOf<RuhaniIlajItem>()
+            var firstDup: DuplicateAmalMatch? = null
+            var skippedCount = 0
+
+            items.forEach { item ->
+                val dup = AmalLinkHelper.findDuplicateAmal(
+                    profiles = profiles,
+                    incomingTitle = item.title,
+                    incomingArabic = item.arabic,
+                    targetProfileIds = targetProfileIds,
+                    lang = lang
+                )
+                if (dup != null) {
+                    if (firstDup == null) firstDup = dup
+                    skippedCount++
+                } else {
+                    freshItems.add(item)
+                }
+            }
+
+            if (freshItems.isEmpty()) {
+                firstDup?.let { _duplicateAmalAlert.value = it }
+                return@launch
+            }
+
+            val total = repository.assignRuhaniBatchToTargets(freshItems, targets)
             if (total > 0) {
                 val s = currentStrings()
-                val lang = uiState.value.settings.language
-                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(items.size, lang)})")
+                val suffix = if (skippedCount > 0) {
+                    " (${formatDigits(skippedCount, lang)}টি আগে থেকেই যুক্ত থাকায় বাদ দেওয়া হয়েছে)"
+                } else ""
+                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(freshItems.size, lang)})$suffix")
             }
         }
     }
@@ -1508,6 +1639,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     ) {
         viewModelScope.launch {
             val profiles = uiState.value.profiles
+            val lang = uiState.value.settings.language
             val defaultSections = mapOf(
                 "fajr" to "fajr_s2",
                 "zuhr" to "zuhr_s1",
@@ -1516,6 +1648,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 "isha" to "isha_s1"
             )
             var addedCount = 0
+            var skippedCount = 0
+            var firstDup: DuplicateAmalMatch? = null
+
             items.forEach { item ->
                 val waqts = recommendedWaqts[item.id].orEmpty()
                     .ifEmpty { item.suggestedTargets.map { it.profileId }.distinct() }
@@ -1530,17 +1665,33 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     waqtId to secId
                 }
                 if (targets.isNotEmpty()) {
-                    val existing = uiState.value.customAmals
-                        .filter { it.id.startsWith("ruhani_${item.id}_") }
-                        .map { it.profileId to it.sectionId }
-                    repository.syncRuhaniItemToTargets(item, (existing + targets).distinct(), item.countTarget)
-                    addedCount++
+                    val dup = AmalLinkHelper.findDuplicateAmal(
+                        profiles = profiles,
+                        incomingTitle = item.title,
+                        incomingArabic = item.arabic,
+                        targetProfileIds = targets.map { it.first }.toSet(),
+                        lang = lang
+                    )
+                    if (dup != null) {
+                        if (firstDup == null) firstDup = dup
+                        skippedCount++
+                    } else {
+                        val existing = uiState.value.customAmals
+                            .filter { it.id.startsWith("ruhani_${item.id}_") }
+                            .map { it.profileId to it.sectionId }
+                        repository.syncRuhaniItemToTargets(item, (existing + targets).distinct(), item.countTarget)
+                        addedCount++
+                    }
                 }
             }
-            if (addedCount > 0) {
-                val lang = uiState.value.settings.language
+            if (addedCount == 0 && firstDup != null) {
+                _duplicateAmalAlert.value = firstDup
+            } else if (addedCount > 0) {
                 val msg = when (lang) {
-                    AppLanguage.BANGLA -> "${formatDigits(addedCount, lang)}টি আমল আপনার রুটিন অনুযায়ী ওয়াক্তে যুক্ত হয়েছে"
+                    AppLanguage.BANGLA -> {
+                        val skipTxt = if (skippedCount > 0) " (${formatDigits(skippedCount, lang)}টি আগে থেকেই যুক্ত ছিল)" else ""
+                        "${formatDigits(addedCount, lang)}টি আমল আপনার রুটিন অনুযায়ী ওয়াক্তে যুক্ত হয়েছে$skipTxt"
+                    }
                     AppLanguage.URDU -> "$addedCount اعمال آپ کے یومیہ اوقات میں شامل کر دیے گئے"
                     AppLanguage.ENGLISH -> "Added $addedCount amals to your daily Waqt routine"
                 }
@@ -1817,27 +1968,83 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     // Amal Progress & Custom Amals
     fun toggleAmalCompleted(amal: AmalItem) {
         val current = uiState.value.progressMap[amal.id]
+        val willBeCompleted = !(current?.completed ?: false)
         viewModelScope.launch {
             repository.toggleCompleted(amal, current)
             syncTodayStreakAndWidget()
+            if (willBeCompleted) {
+                autoTickNaykAamalFor(amal, completedCount = amal.countTarget.coerceAtLeast(1))
+            }
         }
     }
 
     fun updateAmalCounter(amalId: String, count: Int, target: Int, autoComplete: Boolean = true) {
         val prevCount = uiState.value.progressMap[amalId]?.currentCount ?: 0
         val settingsSnapshot = uiState.value.settings
+        val matchedAmal = uiState.value.profiles
+            .asSequence()
+            .flatMap { it.allAmals.asSequence() }
+            .firstOrNull { it.id == amalId }
+            ?: uiState.value.quickCounterAmal?.takeIf { it.id == amalId }
         viewModelScope.launch {
             repository.updateCounter(amalId, count, target, autoComplete)
             syncTodayStreakAndWidget()
-            if (autoComplete && settingsSnapshot.amalCompletionAlertEnabled && prevCount < target && count >= target) {
-                val msg = when (settingsSnapshot.language) {
-                    AppLanguage.BANGLA -> "মাশাআল্লাহ! আমলটি সম্পন্ন হয়েছে"
-                    AppLanguage.URDU -> "ماشاء اللہ! عمل مکمل ہو گیا"
-                    AppLanguage.ENGLISH -> "MashaAllah! Amal completed"
+            if (autoComplete && prevCount < target && count >= target) {
+                val tickedNums = if (matchedAmal != null) {
+                    autoTickNaykAamalFor(matchedAmal, completedCount = count, silent = true)
+                } else emptyList()
+                if (settingsSnapshot.amalCompletionAlertEnabled) {
+                    val naykSuffix = if (tickedNums.isNotEmpty()) {
+                        " • নেক আমল #${tickedNums.joinToString(", #") { formatDigits(it, AppLanguage.BANGLA) }} টিক হয়েছে"
+                    } else ""
+                    val msg = when (settingsSnapshot.language) {
+                        AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — আমলটি সম্পন্ন হয়েছে$naykSuffix"
+                        AppLanguage.URDU -> "ماشاء اللہ! عمل مکمل ہو گیا"
+                        AppLanguage.ENGLISH -> "مَا شَاءَ اللّٰهُ — Amal completed"
+                    }
+                    _snackbarMessages.tryEmit(msg)
                 }
-                _snackbarMessages.tryEmit(msg)
             }
         }
+    }
+
+    private suspend fun autoTickNaykAamalFor(
+        amal: AmalItem,
+        completedCount: Int,
+        silent: Boolean = false
+    ): List<Int> {
+        val settings = repository.settingsStore.currentSettings()
+        val gender = settings.userGenderMode
+        val candidateNums = AmalLinkHelper.matchedNaykAamalNumbers(gender, amal, completedCount)
+        if (candidateNums.isEmpty()) return emptyList()
+
+        val newlyTicked = mutableListOf<Int>()
+        withContext(Dispatchers.IO) {
+            val todayKey = naykAamalStore.periodKeyFor(NaykAamalFrequency.DAILY)
+            val existingAnswers = naykAamalStore.getAnswers(gender, NaykAamalFrequency.DAILY, todayKey)
+            candidateNums.forEach { num ->
+                if (existingAnswers[num] == null) {
+                    naykAamalStore.setAnswer(
+                        gender = gender,
+                        frequency = NaykAamalFrequency.DAILY,
+                        itemNumber = num,
+                        answer = NaykAamalAnswer.DONE,
+                        periodKey = todayKey
+                    )
+                    newlyTicked.add(num)
+                }
+            }
+        }
+        if (!silent && newlyTicked.isNotEmpty()) {
+            val numsBn = newlyTicked.joinToString(", #") { formatDigits(it, AppLanguage.BANGLA) }
+            val msg = when (settings.language) {
+                AppLanguage.BANGLA -> "নেক আমল #$numsBn স্বয়ংক্রিয়ভাবে সম্পন্ন চিহ্নিত হয়েছে"
+                AppLanguage.URDU -> "نیک عمل #$numsBn خودکار طور پر مکمل نشان زد ہو گیا"
+                AppLanguage.ENGLISH -> "Nayk Aamal #$numsBn automatically checked off"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+        return newlyTicked
     }
 
     private suspend fun syncTodayStreakAndWidget() {
@@ -1932,6 +2139,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         countTarget: Int
     ) {
         viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            val duplicate = AmalLinkHelper.findDuplicateAmal(
+                profiles = uiState.value.profiles,
+                incomingTitle = title,
+                incomingArabic = arabic,
+                targetProfileIds = setOf(profileId),
+                lang = lang,
+                ignoreAmalId = existingId
+            )
+            if (duplicate != null) {
+                _duplicateAmalAlert.value = duplicate
+                return@launch
+            }
             repository.saveCustomAmal(
                 existingId = existingId,
                 profileId = profileId,
@@ -1954,6 +2174,18 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         countTarget: Int
     ) {
         viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            val duplicate = AmalLinkHelper.findDuplicateAmal(
+                profiles = uiState.value.profiles,
+                incomingTitle = title,
+                incomingArabic = arabic,
+                targetProfileIds = targets.map { it.first }.toSet(),
+                lang = lang
+            )
+            if (duplicate != null) {
+                _duplicateAmalAlert.value = duplicate
+                return@launch
+            }
             repository.saveCustomAmalToTargets(
                 targets = targets,
                 title = title,
@@ -2157,6 +2389,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         isBusy = false,
                         remoteMeta = meta
                     )
+                    if (uiState.value.settings.userDisplayName.isBlank() && user.displayName.isNotBlank()) {
+                        repository.settingsStore.updateUserProfile(displayName = user.displayName)
+                    }
                     _snackbarMessages.tryEmit(
                         when (lang) {
                             AppLanguage.BANGLA -> "Google অ্যাকাউন্ট যুক্ত হয়েছে: ${user.email.ifBlank { user.displayName }}"
@@ -2206,7 +2441,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val quranState = quranRepository.exportUserStateJson()
-                    val jsonStr = repository.exportBackupJson(quranState)
+                    val naykState = naykAamalStore.exportAllJson()
+                    val jsonStr = repository.exportBackupJson(
+                        quranState = quranState,
+                        naykAamalState = naykState
+                    )
                     val rootJson = JSONObject(jsonStr)
                     val settings = repository.settingsStore.currentSettings()
                     val customCount = repository.customAmalsFlow.first().size
@@ -2260,6 +2499,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         rawJson = backupJson.toString(),
                         onRestoreQuranState = { quranObj ->
                             quranRepository.importUserStateJson(quranObj)
+                        },
+                        onRestoreNaykAamalState = { naykObj ->
+                            naykAamalStore.importAllJson(naykObj)
                         }
                     ).getOrThrow()
                     if (restoredSettings != null) {
@@ -2314,6 +2556,224 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 syncAutoHanafiReminders(times)
             }
         }
+    }
+
+    fun completeOnboardingWithProfile(
+        displayName: String,
+        avatarPath: String,
+        genderMode: UserGenderMode,
+        enableAutoReminders: Boolean,
+        enableNaykAamalReminder: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.settingsStore.updateUserProfile(
+                displayName = displayName,
+                avatarPath = avatarPath,
+                genderMode = genderMode
+            )
+            val current = repository.settingsFlow.first()
+            repository.settingsStore.updateNaykAamalReminder(
+                enabled = enableNaykAamalReminder,
+                hour = current.naykAamalReminderHour,
+                minute = current.naykAamalReminderMinute,
+                useIshaOffset = current.naykAamalUseIshaOffset
+            )
+            repository.settingsStore.completeOnboarding()
+            if (enableAutoReminders) {
+                val s = repository.settingsFlow.first()
+                val city = PrayerTimeCalculator.cityById(s.prayerCityId)
+                val lat = s.gpsLatitude ?: city.latitude
+                val lng = s.gpsLongitude ?: city.longitude
+                val times = PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance())
+                syncAutoHanafiReminders(times)
+            } else {
+                val updated = repository.settingsFlow.first()
+                WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            }
+        }
+    }
+
+    fun openNaykAamal(
+        initialDateKey: String? = null,
+        initialWaqtKey: String? = null
+    ) {
+        navState.value = navState.value.copy(
+            showNaykAamalScreen = true,
+            showNamazAhkamScreen = false,
+            naykAamalInitialDateKey = initialDateKey,
+            naykAamalInitialWaqtKey = initialWaqtKey
+        )
+    }
+
+    fun closeNaykAamal() {
+        navState.value = navState.value.copy(
+            showNaykAamalScreen = false,
+            naykAamalInitialDateKey = null,
+            naykAamalInitialWaqtKey = null
+        )
+    }
+
+    fun openNamazAhkam() {
+        navState.value = navState.value.copy(
+            showNamazAhkamScreen = true,
+            showNaykAamalScreen = false,
+            showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showShajraScreen = false,
+            selectedProfileId = null
+        )
+    }
+
+    fun closeNamazAhkam() {
+        navState.value = navState.value.copy(showNamazAhkamScreen = false)
+    }
+
+    fun namazAhkamStoreRef(): NamazAhkamStore = namazAhkamStore
+
+    fun namazAhkamCatalog(): NamazAhkamCatalog = namazAhkamStore.loadCatalog()
+
+    fun naykAamalStoreRef(): NaykAamalStore = naykAamalStore
+
+    fun naykAamalCatalog(): NaykAamalCatalog = naykAamalStore.loadCatalog()
+
+    private fun buildCrossBookReferenceBlock(query: String, gender: UserGenderMode): String {
+        val clean = query.trim()
+        if (clean.length < 2) return ""
+        return runCatching {
+            val namazHits = namazAhkamStore.search(
+                query = clean,
+                preferredGender = gender,
+                includeOtherBook = true,
+                limit = 4
+            )
+            val tokens = clean.lowercase()
+                .replace(Regex("[?,!।:;\"'()\\[\\]\\-]+"), " ")
+                .split(Regex("\\s+"))
+                .filter { it.length >= 3 }
+            val deck = naykAamalStore.loadCatalog().deckFor(gender)
+            val naykHits = if (tokens.isEmpty()) emptyList() else {
+                deck.items.mapNotNull { item ->
+                    val hay = item.text.lowercase()
+                    val score = tokens.count { hay.contains(it) }
+                    if (score > 0) item to score else null
+                }
+                    .sortedByDescending { it.second }
+                    .take(4)
+                    .map { it.first }
+            }
+            if (namazHits.isEmpty() && naykHits.isEmpty()) return@runCatching ""
+            buildString {
+                if (namazHits.isNotEmpty()) {
+                    append("নামাযের আহকাম ও মাসায়েল (হানাফী) কিতাব:\n")
+                    namazHits.forEach { hit ->
+                        append("• [${hit.book.title} — ${hit.chapter.title} / ${hit.section.heading}]: ${hit.snippet.take(420)}\n")
+                    }
+                }
+                if (naykHits.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append("নেক আমল পুস্তিকা (${deck.title}):\n")
+                    naykHits.forEach { item ->
+                        append("• #${item.number} (${item.stage}): ${item.text.take(300)}\n")
+                    }
+                }
+            }.trim()
+        }.getOrDefault("")
+    }
+
+    fun naykAamalTodayProgress(gender: UserGenderMode): Pair<Int, Int> {
+        val deck = naykAamalStore.loadCatalog().deckFor(gender)
+        val daily = deck.itemsByFrequency(NaykAamalFrequency.DAILY)
+        val answers = naykAamalStore.getAnswers(gender, NaykAamalFrequency.DAILY)
+        val done = daily.count { answers[it.number] == NaykAamalAnswer.DONE }
+        return done to daily.size
+    }
+
+    fun updateUserProfile(
+        displayName: String? = null,
+        avatarPath: String? = null,
+        genderMode: UserGenderMode? = null
+    ) {
+        viewModelScope.launch {
+            repository.settingsStore.updateUserProfile(
+                displayName = displayName,
+                avatarPath = avatarPath,
+                genderMode = genderMode
+            )
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            _snackbarMessages.tryEmit("প্রোফাইল সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun updateNaykAamalReminder(
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        useIshaOffset: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.settingsStore.updateNaykAamalReminder(
+                enabled = enabled,
+                hour = hour,
+                minute = minute,
+                useIshaOffset = useIshaOffset
+            )
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+        }
+    }
+
+    fun recordMissedCheckIn(dateKey: String, reason: MissedReasonType, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.recordMissedCheckIn(dateKey, reason, note)
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+        }
+    }
+
+    fun markCheckInPromptDismissed(dateKey: String) {
+        viewModelScope.launch {
+            repository.settingsStore.markCheckInPromptDate(dateKey)
+        }
+    }
+
+    fun updateSistersPrivateLog(transform: (SistersPrivateLog) -> SistersPrivateLog) {
+        viewModelScope.launch {
+            repository.settingsStore.updateSistersPrivateLog(transform)
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+        }
+    }
+
+    fun shouldShowTwoDayCheckIn(settings: AppSettings): Boolean {
+        if (settings.userGenderMode == UserGenderMode.FEMALE && settings.sistersPrivateLog.pauseActive) {
+            return false
+        }
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance()
+        val todayKey = fmt.format(cal.time)
+        // Frequency cap: never prompt more than once every 3 days
+        val lastPrompt = settings.lastCheckInPromptDate
+        if (lastPrompt.isNotBlank()) {
+            val lastDate = runCatching { fmt.parse(lastPrompt) }.getOrNull()
+            if (lastDate != null) {
+                val diffDays = ((cal.timeInMillis - lastDate.time) / (24L * 60L * 60L * 1000L))
+                if (diffDays < 3L) return false
+            }
+        }
+        // Only prompt when BOTH yesterday AND day-before-yesterday had zero activity
+        val history = settings.dailyAmalHistory
+        if (history.isEmpty()) return false // brand-new user with no history yet
+        val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val y2Cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2) }
+        val yKey = fmt.format(yCal.time)
+        val y2Key = fmt.format(y2Cal.time)
+        if ((history[todayKey] ?: 0) > 0) return false
+        val excused = settings.excusedDatesForStreak
+        val yMissed = (history[yKey] ?: 0) == 0 && yKey !in excused
+        val y2Missed = (history[y2Key] ?: 0) == 0 && y2Key !in excused
+        return yMissed && y2Missed
     }
 
     fun syncAutoHanafiReminders(prayerTimes: DailyPrayerTimes) {

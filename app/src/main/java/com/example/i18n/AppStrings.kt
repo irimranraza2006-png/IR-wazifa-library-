@@ -419,7 +419,7 @@ class Strings(
     val khatamCompleteMsg: String = when {
         isUrdu -> "ماشاءاللہ! مکمل 30 پارے ختم ہو گئے!"
         isEnglish -> "MashaAllah! All 30 Paras completed!"
-        else -> "মাশাআল্লাহ! ৩০ পারা খতম সম্পন্ন হয়েছে!"
+        else -> "مَا شَاءَ اللَّهُ! ৩০ পারা খতম সম্পন্ন হয়েছে!"
     }
     val freeTasbihTitle: String = when {
         isUrdu -> "تسبیح کاؤنٹر"
@@ -731,8 +731,8 @@ class Strings(
     }
     val ruhaniAiWelcomeTitle: String = when {
         isUrdu -> "السلام علیکم! اپنا سوال پوچھیں"
-        isEnglish -> "Assalamu Alaikum! How can I help?"
-        else -> "আসসালামু আলাইকুম! কী জানতে চান?"
+        isEnglish -> "السَّلَامُ عَلَيْكُمْ! How can I help?"
+        else -> "السَّلَامُ عَلَيْكُمْ! কী জানতে চান?"
     }
     val ruhaniAiWelcomeSubtitle: String = when {
         isUrdu -> "دعا، وظیفہ، روزمرہ معمول یا نماز و مسائل کے مستند جواب کتابوں سے حاصل کریں۔"
@@ -750,9 +750,9 @@ class Strings(
         else -> "নতুন চ্যাট"
     }
     val ruhaniAiThinkingText: String = when {
-        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صلی اللہ علیہ وسلم"
-        isEnglish -> "Loading information. Recite Durood: Sallallahu Alaihi Wasallam"
-        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম"
+        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
+        isEnglish -> "Loading information. Recite Durood: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
+        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
     }
     val ruhaniAiRecommendedLabel: String = when {
         isUrdu -> "کتاب سے تجویز کردہ اعمال"
@@ -864,11 +864,11 @@ object AppStrings {
         navHome = "হোম",
         navSearchSaved = "খুঁজুন ও প্রিয়",
         navSettings = "সেটিংস",
-        greetingFajr = "আসসালামু আলাইকুম, শুভ সকাল",
-        greetingZuhr = "আসসালামু আলাইকুম, শুভ দুপুর",
-        greetingAsr = "আসসালামু আলাইকুম, শুভ বিকাল",
-        greetingMaghrib = "আসসালামু আলাইকুম, শুভ সন্ধ্যা",
-        greetingIsha = "আসসালামু আলাইকুম, শুভ রাত্রি",
+        greetingFajr = "السَّلَامُ عَلَيْكُمْ — শুভ সকাল",
+        greetingZuhr = "السَّلَامُ عَلَيْكُمْ — শুভ দুপুর",
+        greetingAsr = "السَّلَامُ عَلَيْكُمْ — শুভ বিকাল",
+        greetingMaghrib = "السَّلَامُ عَلَيْكُمْ — শুভ সন্ধ্যা",
+        greetingIsha = "السَّلَامُ عَلَيْكُمْ — শুভ রাত্রি",
         activeWaqtFajr = "ফজরের ওয়াক্ত",
         activeWaqtZuhr = "যোহরের ওয়াক্ত",
         activeWaqtAsr = "আসরের ওয়াক্ত",
@@ -902,7 +902,7 @@ object AppStrings {
         tasbihTitle = "স্মার্ট তাসবিহ কাউন্টার",
         selectTargetPreset = "পছন্দের সংখ্যা নির্বাচন করুন",
         tapToCount = "গণনা করতে ট্যাপ করুন",
-        targetReached = "মাশাআল্লাহ! লক্ষ্যমাত্রা সম্পন্ন হয়েছে",
+        targetReached = "مَا شَاءَ اللَّهُ! লক্ষ্যমাত্রা সম্পন্ন হয়েছে",
         minusOne = "-১ কমান",
         reset = "রিসেট",
         close = "বন্ধ করুন",
@@ -1053,7 +1053,7 @@ object AppStrings {
         quranSurahShanENuzulTitle = "সূরার শানে নুযুল",
         quranReadTafsirBtn = "তাফসীর পড়ুন",
         quranTafsirComingSoonTitle = "তাফসীর (শীঘ্রই আসছে)",
-        quranTafsirComingSoonBody = "বাংলা তাফসীরে সিরাতুল জিনানের পরবর্তী পারাগুলো শীঘ্রই যুক্ত করা হবে ইনশাআল্লাহ।",
+        quranTafsirComingSoonBody = "বাংলা তাফসীরে সিরাতুল জিনানের পরবর্তী পারাগুলো শীঘ্রই যুক্ত করা হবে، إِنْ شَاءَ اللَّهُ।",
         quranPartialSurahNote = "এই সূরার উপলব্ধ পারাসমূহের অংশ যুক্ত হয়েছে। বাকি আয়াতসমূহ পরবর্তী পারাগুলোতে শীঘ্রই যুক্ত হবে।",
         tapToTranslateToggle = "মূল কোরআনে আয়াতে ট্যাপ করে অনুবাদ দেখুন",
         tapToTranslateHint = "চালু করলে ১৫-লাইন কুরআন পড়ার সময় যেকোনো আয়াতে ট্যাপ করলেই কানযুল ঈমান অনুবাদ, শানে নুযুল ও তাফসীর দেখাবে",

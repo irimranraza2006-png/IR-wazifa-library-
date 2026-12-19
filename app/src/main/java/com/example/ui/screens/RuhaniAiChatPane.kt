@@ -1374,9 +1374,9 @@ private fun AiUserMemorySheet(
                     placeholder = {
                         Text(
                             text = when (lang) {
-                                AppLanguage.BANGLA -> "যেমন: আমি শিক্ষার্থী / সকালে অফিসে যাই / উচ্চারণসহ চাই..."
+                                AppLanguage.BANGLA -> "যেমন: আমি শিক্ষার্থী / সকালে অফিসে যাই / সংক্ষিপ্ত উত্তর চাই..."
                                 AppLanguage.URDU -> "مثلاً: میں طالب علم ہوں..."
-                                AppLanguage.ENGLISH -> "e.g., I work 9-5 / include Bangla transliteration..."
+                                AppLanguage.ENGLISH -> "e.g., I work 9-5 / prefer concise answers..."
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2221,9 +2221,9 @@ private fun AssistantChatBubble(
                     val fonts = LocalAppFonts.current
                     val duroodPairs = remember {
                         listOf(
-                            "صَلُّوا عَلَى الْحَبِيبِ ﷺ" to "صَلَّى اللّٰهُ تَعَالٰى عَلٰى مُحَمَّدٍ",
-                            "صَلَّى اللّٰهُ تَعَالٰى عَلَيْهِ وَآلِهِ وَسَلَّمَ" to "عَلَيْهِ الصَّلَاةُ وَالسَّلَامُ",
-                            "اللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ" to "وَعَلٰى آلِ مُحَمَّدٍ وَسَلِّمْ"
+                            "صَلُّوا عَلَى الْحَبِيبِ ﷺ" to "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ",
+                            "صَلَّى اللَّهُ تَعَالَى عَلَيْهِ وَآلِهِ وَسَلَّمَ" to "عَلَيْهِ الصَّلَاةُ وَالسَّلَامُ",
+                            "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ" to "وَعَلَى آلِ مُحَمَّدٍ وَسَلِّمْ"
                         )
                     }
                     var duroodIndex by remember { mutableStateOf(0) }

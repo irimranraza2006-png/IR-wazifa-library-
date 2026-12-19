@@ -1,7 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +75,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -124,6 +131,8 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.model.UserGenderMode
+import com.example.util.UserAvatarCircle
 import com.example.util.HijriDateAmalEngine
 import com.example.util.HijriDateAmalPlan
 import com.example.util.HijriDateHelper
@@ -142,6 +151,10 @@ fun HomeScreen(
     onOpenQiblaAndPrayer: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenSurahKahf: () -> Unit = {},
+    onOpenNaykAamal: () -> Unit = {},
+    onOpenUserProfileSheet: () -> Unit = {},
+    naykAamalDoneCount: Int = 0,
+    naykAamalDailyTotal: Int = 0,
     onToggleJummahChecklistItem: (String) -> Unit = {},
     onToggleAmalCompleted: (AmalItem) -> Unit = {},
     onResumeQuran: (QuranLastRead) -> Unit = {},
@@ -275,12 +288,21 @@ fun HomeScreen(
         dailyProfiles.sumOf { it.trackableAmals.size }.coerceAtLeast(1)
     }
     val todayProgressRatio = (todayCompleted.toFloat() / todayTotal.toFloat()).coerceIn(0f, 1f)
-    val streakSummary = remember(uiState.settings.dailyAmalHistory, todayKey, todayCompleted) {
+    val streakSummary = remember(
+        uiState.settings.dailyAmalHistory,
+        todayKey,
+        todayCompleted,
+        uiState.settings.excusedDatesForStreak
+    ) {
         val merged = uiState.settings.dailyAmalHistory.toMutableMap().apply {
             val prev = this[todayKey] ?: 0
             if (todayCompleted > prev) this[todayKey] = todayCompleted
         }
-        AmalStreakCalculator.compute(merged, todayKey)
+        AmalStreakCalculator.compute(
+            history = merged,
+            todayKey = todayKey,
+            excusedDates = uiState.settings.excusedDatesForStreak
+        )
     }
     val homeLocationLabel = if (
         uiState.settings.gpsLatitude != null &&
@@ -304,15 +326,98 @@ fun HomeScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val isHeroCollapsed by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 1 ||
+                (listState.firstVisibleItemIndex == 1 && listState.firstVisibleItemScrollOffset > 140)
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
-                .widthIn(max = 680.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+        AnimatedVisibility(
+            visible = isHeroCollapsed,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+            modifier = Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxWidth()
+        ) {
+            Surface(
+                onClick = onOpenQiblaAndPrayer,
+                shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                color = colors.glassSurfaceStrong,
+                border = BorderStroke(0.8.dp, colors.glassBorder),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .heightIn(min = 48.dp)
+                    .testTag("home_sticky_compact_hero")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Mosque,
+                        contentDescription = null,
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = homeLocationLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 110.dp)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.13f),
+                        border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -331,17 +436,33 @@ fun HomeScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onOpenUserProfileSheet)
+                                    .heightIn(min = 48.dp)
+                                    .padding(vertical = 2.dp, horizontal = 2.dp)
+                                    .testTag("home_profile_greeting_btn")
                             ) {
-                                BrandLogoSquircle(
-                                    size = 38.dp,
-                                    modifier = Modifier.testTag("hero_brand_logo")
+                                UserAvatarCircle(
+                                    avatarPath = uiState.settings.userAvatarPath,
+                                    displayName = uiState.settings.userDisplayName,
+                                    size = 40.dp
                                 )
                                 Column {
+                                    val trimmedName = uiState.settings.userDisplayName.trim()
                                     Text(
-                                        text = "IR Wazifa Library",
-                                        fontFamily = fonts.english,
-                                        fontSize = 16.sp,
+                                        text = if (trimmedName.isNotBlank()) {
+                                            when (language) {
+                                                AppLanguage.BANGLA -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
+                                                AppLanguage.URDU -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
+                                                AppLanguage.ENGLISH -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
+                                            }
+                                        } else {
+                                            "IR Wazifa Library"
+                                        },
+                                        fontFamily = if (trimmedName.isNotBlank()) fonts.bangla else fonts.english,
+                                        fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = colors.titleText,
                                         maxLines = 1,
@@ -796,6 +917,97 @@ fun HomeScreen(
             }
 
             // DAILY AMALS GRID: Fajr -> Isha -> Anytime + Juma
+            // Compact Daily Nayk Aamal Card (strictly neutral — zero private status shown on Home)
+            item(key = "home_nayk_aamal_card") {
+                val isFemaleDeck = uiState.settings.userGenderMode == UserGenderMode.FEMALE
+                val monthlyOpen = remember(nowCalendar) {
+                    val day = nowCalendar.get(Calendar.DAY_OF_MONTH)
+                    val maxDay = nowCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+                    day >= 29 || day == maxDay
+                }
+                val totalForDeck = if (naykAamalDailyTotal > 0) naykAamalDailyTotal else if (isFemaleDeck) 47 else 56
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_nayk_aamal_card"),
+                    cornerRadius = 20.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                    onClick = onOpenNaykAamal,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isFemaleDeck) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (fridayNow) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.secondaryAccent.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "সাপ্তাহিক",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = colors.secondaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                        )
+                                    }
+                                } else if (monthlyOpen) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.primaryAccent.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "মাসিক",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "আজকের হিসাব: ${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} সম্পন্ন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open Nayk Aamal",
+                            tint = colors.primaryAccent
+                        )
+                    }
+                }
+            }
+
             item(key = "section_label") {
                 Row(
                     modifier = Modifier
@@ -1205,6 +1417,7 @@ fun HomeScreen(
                 }
             }
 
+        }
         }
 
         // Light floating circular AI ring button near thumb reach (replaces long text bar)

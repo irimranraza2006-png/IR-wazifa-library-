@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -251,40 +252,75 @@ fun SurahFocusOverlay(
                         }
                     }
 
-                    items(amal.ayahs, key = { "${amal.id}_focus_${it.number}" }) { ayah ->
-                        LiquidGlassCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 22.dp,
-                            contentPadding = PaddingValues(18.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    QuranAyahMedallion(
-                                        numberText = formatDigits(ayah.number, language),
-                                        size = 34.dp
-                                    )
+                    if (!showTranslations && amal.ayahs.isNotEmpty()) {
+                        item(key = "${amal.id}_continuous_mushaf") {
+                            val flowingArabic = remember(amal.ayahs) {
+                                buildString {
+                                    amal.ayahs.forEachIndexed { idx, ayah ->
+                                        if (idx > 0) append("  ")
+                                        append(ayah.arabic.trim())
+                                        val arabicDigits = ayah.number.toString().map { ch ->
+                                            when (ch) {
+                                                '0' -> '٠'; '1' -> '١'; '2' -> '٢'; '3' -> '٣'; '4' -> '٤'
+                                                '5' -> '٥'; '6' -> '٦'; '7' -> '٧'; '8' -> '٨'; '9' -> '٩'
+                                                else -> ch
+                                            }
+                                        }.joinToString("")
+                                        append(" ۝$arabicDigits")
+                                    }
                                 }
-
+                            }
+                            SelectionContainer {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    ArabicAyahWithCircleMarker(
-                                        arabicText = ayah.arabic,
-                                        ayahNumber = ayah.number,
-                                        fontSizeSp = settings.arabicFontSizeSp + 2f,
-                                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
-                                        textColor = colors.titleText,
-                                        textAlign = TextAlign.Start,
-                                        modifier = Modifier.fillMaxWidth()
+                                    Text(
+                                        text = flowingArabic,
+                                        fontFamily = fonts.arabic,
+                                        fontSize = (settings.arabicFontSizeSp + 3f).sp,
+                                        lineHeight = ((settings.arabicFontSizeSp + 3f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
+                                        color = colors.titleText,
+                                        textAlign = TextAlign.Justify,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 6.dp, vertical = 10.dp)
+                                            .testTag("focus_continuous_arabic_text")
                                     )
                                 }
+                            }
+                        }
+                    } else {
+                        items(amal.ayahs, key = { "${amal.id}_focus_${it.number}" }) { ayah ->
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 22.dp,
+                                contentPadding = PaddingValues(18.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Start,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        QuranAyahMedallion(
+                                            numberText = formatDigits(ayah.number, language),
+                                            size = 34.dp
+                                        )
+                                    }
 
-                                if (showTranslations) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        ArabicAyahWithCircleMarker(
+                                            arabicText = ayah.arabic,
+                                            ayahNumber = ayah.number,
+                                            fontSizeSp = settings.arabicFontSizeSp + 2f,
+                                            lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                            textColor = colors.titleText,
+                                            textAlign = TextAlign.Start,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
                                     val tr = ayah.translation.get(language)
                                     if (tr.isNotBlank()) {
                                         IslamicRichText(

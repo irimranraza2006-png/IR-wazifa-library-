@@ -1949,7 +1949,7 @@ fun RuhaniIlajScreen(
                         placeholder = {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.BANGLA -> "যেমন: ফজরের পর ৭ দিন পড়েছি, আলহামদুলিল্লাহ উপকার হয়েছে..."
+                                    AppLanguage.BANGLA -> "যেমন: ফজরের পর ৭ দিন পড়েছি، الْحَمْدُ لِلّٰهِ উপকার হয়েছে..."
                                     AppLanguage.URDU -> "اپنا ذاتی تجربہ یا یادداشت یہاں لکھیں..."
                                     AppLanguage.ENGLISH -> "Add your personal reflection or reminder..."
                                 },
@@ -2468,40 +2468,6 @@ private fun RuhaniIlajCard(
                                     )
                                 }
                             }
-                        } else {
-                            Surface(
-                                onClick = onOpenFocusMode,
-                                shape = CircleShape,
-                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                                border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.36f)),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("ruhani_focus_${item.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Fullscreen,
-                                        contentDescription = "Focus Reading Mode",
-                                        tint = colors.secondaryAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.BANGLA -> "ফোকাস পঠন"
-                                            AppLanguage.URDU -> "فوکس مطالعہ"
-                                            AppLanguage.ENGLISH -> "Focus Read"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.secondaryAccent,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
                         }
 
                         if (item.countTarget > 1) {
@@ -2582,26 +2548,6 @@ private fun RuhaniIlajCard(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false }
                             ) {
-                                if (item.isActionableAmal) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                when (lang) {
-                                                    AppLanguage.BANGLA -> "ফোকাস পঠন"
-                                                    AppLanguage.URDU -> "فوکس مطالعہ"
-                                                    AppLanguage.ENGLISH -> "Focus Reading"
-                                                }
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Filled.Fullscreen, contentDescription = null)
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onOpenFocusMode()
-                                        }
-                                    )
-                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(

@@ -200,6 +200,25 @@ enum class ShareCardAspectRatio(
     )
 }
 
+enum class ShareCardTemplate(
+    val key: String,
+    val labelBn: String,
+    val labelUr: String,
+    val labelEn: String
+) {
+    PARCHMENT_BOOK("parchment_book", "কিতাব পাতা", "کتاب صفحہ", "Book Page"),
+    MIHRAB_ARCH("mihrab_arch", "মিহরাব খিলান", "محراب آرچ", "Mihrab Arch"),
+    MINIMAL_MAGAZINE("minimal_magazine", "ম্যাগাজিন", "میگزین", "Magazine"),
+    DARK_CALLIGRAPHY("dark_calligraphy", "ক্যালিগ্রাফি পোস্টার", "خطاطی پوسٹر", "Poster"),
+    SPLIT_STORY("split_story", "স্প্লিট কার্ড", "اسپلٹ کارڈ", "Split Card");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.BANGLA -> labelBn
+        AppLanguage.URDU -> labelUr
+        AppLanguage.ENGLISH -> labelEn
+    }
+}
+
 enum class SocialShareTarget(
     val labelBn: String,
     val labelEn: String,
@@ -253,7 +272,8 @@ object IslamicShareCardGenerator {
         theme: ShareCardTheme,
         fontPreset: ShareCardFontPreset = ShareCardFontPreset.HIND_SILIGURI,
         aspectRatio: ShareCardAspectRatio = ShareCardAspectRatio.PORTRAIT_4_5,
-        socialHandle: String = ""
+        socialHandle: String = "",
+        template: ShareCardTemplate = ShareCardTemplate.PARCHMENT_BOOK
     ): Bitmap {
         val width = aspectRatio.widthPx
         val height = aspectRatio.heightPx
@@ -264,7 +284,10 @@ object IslamicShareCardGenerator {
         val boldTypeface = loadFontOrDefault(context, fontPreset.boldFontRes, Typeface.create(Typeface.DEFAULT, Typeface.BOLD))
         val arabicTypeface = loadFontOrDefault(context, R.font.amiri_bold, Typeface.SERIF)
 
-        // 1. Background gradient + subtle radial glow
+        val isCompactSquare = aspectRatio == ShareCardAspectRatio.SQUARE_1_1
+        val isTallStory = aspectRatio == ShareCardAspectRatio.STORY_9_16
+
+        // 1. Background gradient
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, width.toFloat() * 0.25f, height.toFloat(),
@@ -274,20 +297,18 @@ object IslamicShareCardGenerator {
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
+        val glowAlpha = if (template == ShareCardTemplate.DARK_CALLIGRAPHY) 0x42000000 else 0x26000000
+        val glowCenterY = if (template == ShareCardTemplate.DARK_CALLIGRAPHY) height * 0.42f else height * 0.14f
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
-                width * 0.5f, height * 0.14f, width * 0.55f,
-                intArrayOf(
-                    (theme.accentGold and 0x00FFFFFF) or 0x26000000,
-                    Color.TRANSPARENT
-                ),
+                width * 0.5f, glowCenterY, width * 0.62f,
+                intArrayOf((theme.accentGold and 0x00FFFFFF) or glowAlpha, Color.TRANSPARENT),
                 null,
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height * 0.55f, glowPaint)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
 
-        // 2. Ornamental double Islamic border
         val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.accentGold
             style = Paint.Style.STROKE
@@ -300,27 +321,112 @@ object IslamicShareCardGenerator {
             strokeWidth = 2f
             alpha = 115
         }
-        canvas.drawRoundRect(RectF(36f, 36f, width - 36f, height - 36f), 42f, 42f, outerBorder)
-        canvas.drawRoundRect(RectF(54f, 54f, width - 54f, height - 54f), 32f, 32f, innerBorder)
-
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.accentGold
-            alpha = 210
-        }
-        listOf(
-            54f to 54f,
-            (width - 54f) to 54f,
-            54f to (height - 54f),
-            (width - 54f) to (height - 54f)
-        ).forEach { (cx, cy) ->
-            canvas.drawCircle(cx, cy, 8f, dotPaint)
+            strokeWidth = 2.5f
+            alpha = 145
         }
 
-        val isCompactSquare = aspectRatio == ShareCardAspectRatio.SQUARE_1_1
-        val isTallStory = aspectRatio == ShareCardAspectRatio.STORY_9_16
-        val contentLeft = 94f
-        val contentWidth = width - 188
+        // Split story draws an upper solid header band behind Arabic/title
+        if (template == ShareCardTemplate.SPLIT_STORY) {
+            val splitHeight = height * (if (arabic.isNotBlank()) 0.44f else 0.30f)
+            val topBandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.cardInnerBg
+                alpha = if (Color.alpha(theme.cardInnerBg) < 80) 110 else 185
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), splitHeight, topBandPaint)
+            canvas.drawLine(0f, splitHeight, width.toFloat(), splitHeight, outerBorder)
+            // Small gold diamond at split seam center
+            val diamond = android.graphics.Path().apply {
+                moveTo(width / 2f, splitHeight - 12f)
+                lineTo(width / 2f + 12f, splitHeight)
+                lineTo(width / 2f, splitHeight + 12f)
+                lineTo(width / 2f - 12f, splitHeight)
+                close()
+            }
+            val diamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accentGold }
+            canvas.drawPath(diamond, diamondPaint)
+        }
+
+        // 2. Distinct frame geometry per template
+        when (template) {
+            ShareCardTemplate.PARCHMENT_BOOK -> {
+                canvas.drawRoundRect(RectF(36f, 36f, width - 36f, height - 36f), 42f, 42f, outerBorder)
+                canvas.drawRoundRect(RectF(54f, 54f, width - 54f, height - 54f), 32f, 32f, innerBorder)
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accentGold; alpha = 210 }
+                listOf(54f to 54f, (width - 54f) to 54f, 54f to (height - 54f), (width - 54f) to (height - 54f))
+                    .forEach { (cx, cy) -> canvas.drawCircle(cx, cy, 8f, dotPaint) }
+            }
+            ShareCardTemplate.MIHRAB_ARCH -> {
+                val archPath = android.graphics.Path().apply {
+                    val left = 56f
+                    val right = width - 56f
+                    val bottom = height - 56f
+                    val springY = height * 0.25f
+                    moveTo(left, bottom)
+                    lineTo(left, springY)
+                    cubicTo(left, springY * 0.35f, width * 0.38f, 68f, width / 2f, 42f)
+                    cubicTo(width * 0.62f, 68f, right, springY * 0.35f, right, springY)
+                    lineTo(right, bottom)
+                    close()
+                }
+                canvas.drawPath(archPath, outerBorder)
+                // Inner arch halo line
+                val innerArch = android.graphics.Path().apply {
+                    val left = 76f
+                    val right = width - 76f
+                    val bottom = height - 76f
+                    val springY = height * 0.26f
+                    moveTo(left, bottom)
+                    lineTo(left, springY)
+                    cubicTo(left, springY * 0.42f, width * 0.39f, 92f, width / 2f, 66f)
+                    cubicTo(width * 0.61f, 92f, right, springY * 0.42f, right, springY)
+                    lineTo(right, bottom)
+                    close()
+                }
+                canvas.drawPath(innerArch, innerBorder)
+            }
+            ShareCardTemplate.MINIMAL_MAGAZINE -> {
+                val accentBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.accentGold }
+                canvas.drawRect(64f, 96f, 80f, height - 96f, accentBarPaint)
+                // subtle top hairline
+                canvas.drawLine(112f, 96f, width - 84f, 96f, innerBorder)
+            }
+            ShareCardTemplate.DARK_CALLIGRAPHY -> {
+                // Boxless poster: only tiny corner ticks & halo glow
+                val tick = 56f
+                val m = 48f
+                canvas.drawLine(m, m, m + tick, m, outerBorder)
+                canvas.drawLine(m, m, m, m + tick, outerBorder)
+                canvas.drawLine(width - m, m, width - m - tick, m, outerBorder)
+                canvas.drawLine(width - m, m, width - m, m + tick, outerBorder)
+                canvas.drawLine(m, height - m, m + tick, height - m, outerBorder)
+                canvas.drawLine(m, height - m, m, height - m - tick, outerBorder)
+                canvas.drawLine(width - m, height - m, width - m - tick, height - m, outerBorder)
+                canvas.drawLine(width - m, height - m, width - m, height - m - tick, outerBorder)
+            }
+            ShareCardTemplate.SPLIT_STORY -> {
+                // Clean outer hairline frame only
+                canvas.drawRect(36f, 36f, width - 36f, height - 36f, innerBorder)
+            }
+        }
+
+        val isLeftAligned = template == ShareCardTemplate.MINIMAL_MAGAZINE
+        val contentLeft = when (template) {
+            ShareCardTemplate.MINIMAL_MAGAZINE -> 116f
+            ShareCardTemplate.MIHRAB_ARCH -> 116f
+            else -> 94f
+        }
+        val contentWidth = when (template) {
+            ShareCardTemplate.MINIMAL_MAGAZINE -> width - 196
+            ShareCardTemplate.MIHRAB_ARCH -> width - 232
+            else -> width - 188
+        }
+        val textAlign = if (isLeftAligned) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_CENTER
         var cursorY = when {
+            template == ShareCardTemplate.MIHRAB_ARCH && isTallStory -> 265f
+            template == ShareCardTemplate.MIHRAB_ARCH -> 175f
+            template == ShareCardTemplate.MINIMAL_MAGAZINE -> 124f
             isTallStory -> 185f
             isCompactSquare -> 86f
             else -> 108f
@@ -329,44 +435,47 @@ object IslamicShareCardGenerator {
         // 3. Bismillah header
         val bismillahPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.accentGold
-            textSize = if (isCompactSquare) 38f else 43f
+            textSize = if (isCompactSquare) 36f else 42f
             typeface = arabicTypeface
-            textAlign = Paint.Align.CENTER
+            this.textAlign = if (isLeftAligned) Paint.Align.LEFT else Paint.Align.CENTER
         }
-        canvas.drawText("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", width / 2f, cursorY + 34f, bismillahPaint)
-        cursorY += if (isCompactSquare) 60f else 74f
+        val bismX = if (isLeftAligned) contentLeft else width / 2f
+        canvas.drawText("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", bismX, cursorY + 34f, bismillahPaint)
+        cursorY += if (isCompactSquare) 56f else 72f
 
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = theme.accentGold
-            strokeWidth = 2.5f
-            alpha = 145
+        if (!isLeftAligned) {
+            canvas.drawLine(width * 0.28f, cursorY, width * 0.72f, cursorY, dividerPaint)
+        } else {
+            canvas.drawLine(contentLeft, cursorY, contentLeft + 180f, cursorY, dividerPaint)
         }
-        canvas.drawLine(width * 0.28f, cursorY, width * 0.72f, cursorY, dividerPaint)
-        cursorY += if (isCompactSquare) 26f else 36f
+        cursorY += if (isCompactSquare) 24f else 34f
 
         // 4. Title
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.titleColor
             textSize = when {
+                template == ShareCardTemplate.DARK_CALLIGRAPHY -> if (isCompactSquare) 42f else 50f
                 isCompactSquare -> 39f
                 isTallStory -> 48f
                 else -> 44f
             }
             typeface = boldTypeface
         }
-        val titleLayout = buildStaticLayout(title.trim().take(130), titlePaint, contentWidth, Layout.Alignment.ALIGN_CENTER, 3)
+        val titleLayout = buildStaticLayout(title.trim().take(130), titlePaint, contentWidth, textAlign, 3)
         canvas.save()
         canvas.translate(contentLeft, cursorY)
         titleLayout.draw(canvas)
         canvas.restore()
-        cursorY += titleLayout.height + if (isCompactSquare) 22f else 32f
+        cursorY += titleLayout.height + if (isCompactSquare) 22f else 30f
 
-        // 5. Arabic box (if present)
+        // 5. Arabic text (boxless in Poster/Magazine/Split, framed in Book/Mihrab)
         val cleanArabic = arabic.trim()
         if (cleanArabic.isNotBlank()) {
+            val useArabicBox = template == ShareCardTemplate.PARCHMENT_BOOK || template == ShareCardTemplate.MIHRAB_ARCH
             val arabicPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = theme.arabicColor
                 textSize = when {
+                    template == ShareCardTemplate.DARK_CALLIGRAPHY && cleanArabic.length < 180 -> 62f
                     isCompactSquare && cleanArabic.length > 150 -> 38f
                     cleanArabic.length > 180 -> 44f
                     isTallStory -> 56f
@@ -374,30 +483,43 @@ object IslamicShareCardGenerator {
                 }
                 typeface = arabicTypeface
             }
+            val arInnerW = if (useArabicBox) contentWidth - 64 else contentWidth
             val arabicLayout = buildStaticLayout(
                 cleanArabic.take(480),
                 arabicPaint,
-                contentWidth - 64,
-                Layout.Alignment.ALIGN_CENTER,
+                arInnerW,
+                textAlign,
                 if (isTallStory) 8 else 5
             )
-            val boxHeight = arabicLayout.height + 52f
-            val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.cardInnerBg
+            if (useArabicBox) {
+                val boxHeight = arabicLayout.height + 52f
+                val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.cardInnerBg }
+                canvas.drawRoundRect(
+                    RectF(contentLeft, cursorY, contentLeft + contentWidth, cursorY + boxHeight),
+                    28f, 28f, boxPaint
+                )
+                canvas.drawRoundRect(
+                    RectF(contentLeft, cursorY, contentLeft + contentWidth, cursorY + boxHeight),
+                    28f, 28f, innerBorder
+                )
+                canvas.save()
+                canvas.translate(contentLeft + 32f, cursorY + 26f)
+                arabicLayout.draw(canvas)
+                canvas.restore()
+                cursorY += boxHeight + if (isCompactSquare) 22f else 32f
+            } else {
+                canvas.save()
+                canvas.translate(contentLeft, cursorY + 8f)
+                arabicLayout.draw(canvas)
+                canvas.restore()
+                cursorY += arabicLayout.height + if (isCompactSquare) 32f else 48f
             }
-            canvas.drawRoundRect(
-                RectF(contentLeft, cursorY, width - contentLeft, cursorY + boxHeight),
-                28f, 28f, boxPaint
-            )
-            canvas.drawRoundRect(
-                RectF(contentLeft, cursorY, width - contentLeft, cursorY + boxHeight),
-                28f, 28f, innerBorder
-            )
-            canvas.save()
-            canvas.translate(contentLeft + 32f, cursorY + 26f)
-            arabicLayout.draw(canvas)
-            canvas.restore()
-            cursorY += boxHeight + if (isCompactSquare) 22f else 32f
+        }
+
+        // For Split Story ensure body begins cleanly below the split seam
+        if (template == ShareCardTemplate.SPLIT_STORY) {
+            val minBodyY = height * (if (cleanArabic.isNotBlank()) 0.44f else 0.30f) + 38f
+            if (cursorY < minBodyY) cursorY = minBodyY
         }
 
         // 6. Body / translation text fitting cleanly above footer
@@ -419,7 +541,7 @@ object IslamicShareCardGenerator {
             }
             val maxLines = (availableBodyHeight / (bodyPaint.textSize * 1.42f)).toInt().coerceIn(3, 18)
             val truncatedBody = if (cleanBody.length > 680) cleanBody.take(677) + "..." else cleanBody
-            val bodyLayout = buildStaticLayout(truncatedBody, bodyPaint, contentWidth, Layout.Alignment.ALIGN_CENTER, maxLines)
+            val bodyLayout = buildStaticLayout(truncatedBody, bodyPaint, contentWidth, textAlign, maxLines)
             canvas.save()
             canvas.translate(contentLeft, cursorY)
             bodyLayout.draw(canvas)
@@ -427,17 +549,23 @@ object IslamicShareCardGenerator {
         }
 
         // 7. Source, User Handle & Brand Watermark Footer
-        canvas.drawLine(width * 0.22f, footerTop, width * 0.78f, footerTop, dividerPaint)
+        if (isLeftAligned) {
+            canvas.drawLine(contentLeft, footerTop, contentLeft + 260f, footerTop, dividerPaint)
+        } else {
+            canvas.drawLine(width * 0.22f, footerTop, width * 0.78f, footerTop, dividerPaint)
+        }
 
+        val footerX = if (isLeftAligned) contentLeft else width / 2f
+        val footerAlign = if (isLeftAligned) Paint.Align.LEFT else Paint.Align.CENTER
         var footerY = footerTop + 44f
         if (source.isNotBlank()) {
             val sourcePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = theme.accentGold
                 textSize = 26f
                 typeface = bodyTypeface
-                textAlign = Paint.Align.CENTER
+                this.textAlign = footerAlign
             }
-            canvas.drawText(source.trim().take(65), width / 2f, footerY, sourcePaint)
+            canvas.drawText(source.trim().take(65), footerX, footerY, sourcePaint)
             footerY += 48f
         } else {
             footerY += 16f
@@ -449,18 +577,18 @@ object IslamicShareCardGenerator {
                 color = theme.titleColor
                 textSize = 31f
                 typeface = boldTypeface
-                textAlign = Paint.Align.CENTER
+                this.textAlign = footerAlign
             }
-            val pillTextWidth = handlePaint.measureText(normalizedHandle)
-            val pillPadX = 36f
-            val pillHalfW = (pillTextWidth / 2f + pillPadX).coerceAtMost(width * 0.42f)
-            val pillRect = RectF(width / 2f - pillHalfW, footerY - 34f, width / 2f + pillHalfW, footerY + 14f)
-            val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.cardInnerBg
+            if (!isLeftAligned) {
+                val pillTextWidth = handlePaint.measureText(normalizedHandle)
+                val pillPadX = 36f
+                val pillHalfW = (pillTextWidth / 2f + pillPadX).coerceAtMost(width * 0.42f)
+                val pillRect = RectF(width / 2f - pillHalfW, footerY - 34f, width / 2f + pillHalfW, footerY + 14f)
+                val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.cardInnerBg }
+                canvas.drawRoundRect(pillRect, 26f, 26f, pillBg)
+                canvas.drawRoundRect(pillRect, 26f, 26f, innerBorder)
             }
-            canvas.drawRoundRect(pillRect, 26f, 26f, pillBg)
-            canvas.drawRoundRect(pillRect, 26f, 26f, innerBorder)
-            canvas.drawText(normalizedHandle, width / 2f, footerY, handlePaint)
+            canvas.drawText(normalizedHandle, footerX, footerY, handlePaint)
             footerY += 50f
         }
 
@@ -469,9 +597,9 @@ object IslamicShareCardGenerator {
             textSize = 28f
             alpha = 205
             typeface = boldTypeface
-            textAlign = Paint.Align.CENTER
+            this.textAlign = footerAlign
         }
-        canvas.drawText("✦  IR Wazifa Library  ✦", width / 2f, footerY, brandPaint)
+        canvas.drawText("✦  IR Wazifa Library  ✦", footerX, footerY, brandPaint)
 
         return bitmap
     }
@@ -496,7 +624,8 @@ object IslamicShareCardGenerator {
         theme: ShareCardTheme,
         fontPreset: ShareCardFontPreset,
         aspectRatio: ShareCardAspectRatio,
-        socialHandle: String
+        socialHandle: String,
+        template: ShareCardTemplate = ShareCardTemplate.PARCHMENT_BOOK
     ): Result<Boolean> = runCatching {
         val bitmap = renderCardBitmap(
             context = context,
@@ -507,7 +636,8 @@ object IslamicShareCardGenerator {
             theme = theme,
             fontPreset = fontPreset,
             aspectRatio = aspectRatio,
-            socialHandle = socialHandle
+            socialHandle = socialHandle,
+            template = template
         )
         val uri = saveBitmapToShareCache(context, bitmap)
         bitmap.recycle()
@@ -556,7 +686,8 @@ object IslamicShareCardGenerator {
         theme: ShareCardTheme,
         fontPreset: ShareCardFontPreset,
         aspectRatio: ShareCardAspectRatio,
-        socialHandle: String
+        socialHandle: String,
+        template: ShareCardTemplate = ShareCardTemplate.PARCHMENT_BOOK
     ): Result<String> = runCatching {
         val bitmap = renderCardBitmap(
             context = context,
@@ -567,7 +698,8 @@ object IslamicShareCardGenerator {
             theme = theme,
             fontPreset = fontPreset,
             aspectRatio = aspectRatio,
-            socialHandle = socialHandle
+            socialHandle = socialHandle,
+            template = template
         )
         try {
             val filename = "IR_Wazifa_${System.currentTimeMillis()}.png"

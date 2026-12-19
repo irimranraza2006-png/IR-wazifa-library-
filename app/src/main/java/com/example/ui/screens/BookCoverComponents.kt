@@ -192,9 +192,9 @@ private fun bookMetaCountLabel(col: RuhaniCollectionMeta, itemCount: Int, lang: 
         }
     } else {
         when (lang) {
-            AppLanguage.BANGLA -> "${formatDigits(itemCount, lang)} অধ্যায়"
-            AppLanguage.URDU -> "${formatDigits(itemCount, lang)} ابواب"
-            AppLanguage.ENGLISH -> "$itemCount ch."
+            AppLanguage.BANGLA -> "${formatDigits(itemCount, lang)}টি বিষয়"
+            AppLanguage.URDU -> "${formatDigits(itemCount, lang)} موضوعات"
+            AppLanguage.ENGLISH -> "$itemCount topics"
         }
     }
 }
@@ -296,62 +296,31 @@ internal fun PortraitBookCoverCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 24.dp, end = 14.dp, top = 28.dp, bottom = 16.dp),
+                    .padding(start = 24.dp, end = 14.dp, top = 34.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.Center
             ) {
-                // Book Type Ribbon Badge
-                Surface(
-                    shape = CircleShape,
-                    color = palette.goldAccent.copy(alpha = 0.16f),
-                    border = BorderStroke(0.7.dp, palette.goldAccent.copy(alpha = 0.52f))
-                ) {
-                    Text(
-                        text = typeBadge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        color = palette.goldAccent,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-
-                // Centered Bold Book Title
+                // Clean Centered Bold Book Title (No distracting badges or clutter counts)
                 Text(
                     text = collection.title,
                     style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
                     ),
                     color = palette.titleColor,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    maxLines = 4,
+                    maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                // Footer ornament & chapter count
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(42.dp)
-                            .height(1.dp)
-                            .background(palette.goldAccent.copy(alpha = 0.55f))
-                    )
-                    Text(
-                        text = countLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        color = palette.goldAccent.copy(alpha = 0.92f),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(1.dp)
+                        .background(palette.goldAccent.copy(alpha = 0.55f))
+                )
             }
         }
     }
@@ -578,9 +547,9 @@ internal fun FullScreenBookReader(
                                 cm?.setPrimaryClip(ClipData.newPlainText(ch.title, fullCopy))
                                 onShowMessage(
                                     when (lang) {
-                                        AppLanguage.BANGLA -> "এই অধ্যায়টি কপি করা হয়েছে"
-                                        AppLanguage.URDU -> "یہ باب کاپی ہو گیا"
-                                        AppLanguage.ENGLISH -> "Chapter copied"
+                                        AppLanguage.BANGLA -> "এই অংশটি কপি করা হয়েছে"
+                                        AppLanguage.URDU -> "یہ حصہ کاپی ہو گیا"
+                                        AppLanguage.ENGLISH -> "Section copied"
                                     }
                                 )
                             }
@@ -819,9 +788,9 @@ internal fun FullScreenBookReader(
                                             )
                                             Text(
                                                 text = when (lang) {
-                                                    AppLanguage.BANGLA -> "অধ্যায় ${formatDigits(savedIdx + 1, lang)} থেকে পড়া চালিয়ে যান"
-                                                    AppLanguage.URDU -> "باب ${formatDigits(savedIdx + 1, lang)} سے جاری رکھیں"
-                                                    AppLanguage.ENGLISH -> "Resume Chapter ${savedIdx + 1}"
+                                                    AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
+                                                    AppLanguage.URDU -> "پڑھنا جاری رکھیں"
+                                                    AppLanguage.ENGLISH -> "Continue Reading"
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = Color.White,
@@ -857,30 +826,17 @@ internal fun FullScreenBookReader(
                                     .padding(top = if (idx == 0) 4.dp else 18.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // Modest, book-authentic Chapter Header
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.Start,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.BANGLA -> "অধ্যায় ${formatDigits(idx + 1, lang)}"
-                                            AppLanguage.URDU -> "باب ${formatDigits(idx + 1, lang)}"
-                                            AppLanguage.ENGLISH -> "Chapter ${idx + 1}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = readerTheme.accent.copy(alpha = 0.85f),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                // Clean topic heading without noisy numbered chapter badges
+                                if (chapter.title.isNotBlank()) {
                                     Text(
                                         text = chapter.title,
                                         style = MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = 17.5.sp,
-                                            lineHeight = 25.sp
+                                            fontSize = 18.sp,
+                                            lineHeight = 26.sp
                                         ),
-                                        color = readerTheme.text,
-                                        fontWeight = FontWeight.Bold
+                                        color = readerTheme.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
 
@@ -996,9 +952,9 @@ internal fun FullScreenBookReader(
                         placeholder = {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.BANGLA -> "অধ্যায় খুঁজুন..."
-                                    AppLanguage.URDU -> "باب تلاش کریں..."
-                                    AppLanguage.ENGLISH -> "Search chapter..."
+                                    AppLanguage.BANGLA -> "বিষয় খুঁজুন..."
+                                    AppLanguage.URDU -> "موضوع تلاش کریں..."
+                                    AppLanguage.ENGLISH -> "Search topic..."
                                 },
                                 color = readerTheme.muted,
                                 style = MaterialTheme.typography.bodySmall

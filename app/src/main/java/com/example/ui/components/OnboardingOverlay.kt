@@ -1,9 +1,9 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,22 +29,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Face3
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +70,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AppLanguage
+import com.example.data.model.UserGenderMode
+import com.example.ui.CloudSyncUiState
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.util.AvatarStorageHelper
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
-import java.util.Calendar
+import com.example.util.UserAvatarCircle
 
 @Composable
 fun OnboardingOverlay(
@@ -74,28 +86,59 @@ fun OnboardingOverlay(
     customLng: Double? = null,
     customLocationName: String = "",
     elderFriendlyMode: Boolean,
+    initialDisplayName: String = "",
+    initialAvatarPath: String = "",
+    initialGenderMode: UserGenderMode = UserGenderMode.MALE,
+    initialNaykAamalReminder: Boolean = true,
+    cloudSyncState: CloudSyncUiState = CloudSyncUiState(),
+    onSignInGoogleCloud: (android.content.Context) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleElderMode: (Boolean) -> Unit,
     onSelectCity: (PrayerCity) -> Unit,
     onUpdateGpsLocation: (Double, Double, String) -> Unit = { _, _, _ -> },
     onFinish: (enableAutoReminders: Boolean) -> Unit,
+    onFinishWithProfile: (
+        displayName: String,
+        avatarPath: String,
+        genderMode: UserGenderMode,
+        enableAutoReminders: Boolean,
+        enableNaykAamalReminder: Boolean
+    ) -> Unit = { _, _, _, enableAuto, _ -> onFinish(enableAuto) },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
-    var step by remember { mutableIntStateOf(0) } // 0 = Language & Elder Mode, 1 = 5-Level Location, 2 = Reminders
-    var enableReminders by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+
+    var displayName by remember(initialDisplayName) { mutableStateOf(initialDisplayName) }
+    var avatarPath by remember(initialAvatarPath) { mutableStateOf(initialAvatarPath) }
+    var genderMode by remember(initialGenderMode) { mutableStateOf(initialGenderMode) }
+    var enablePrayerReminders by remember { mutableStateOf(true) }
+    var enableNaykReminder by remember(initialNaykAamalReminder) { mutableStateOf(initialNaykAamalReminder) }
+    var showLocationPicker by remember { mutableStateOf(false) }
+
+    // Auto-fill display name when Google Sign-In succeeds
+    LaunchedEffect(cloudSyncState.user?.displayName) {
+        val googleName = cloudSyncState.user?.displayName?.trim().orEmpty()
+        if (googleName.isNotBlank() && displayName.isBlank()) {
+            displayName = googleName
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            AvatarStorageHelper.saveAvatarFromUri(context, uri)?.let { saved ->
+                avatarPath = saved
+            }
+        }
+    }
 
     val selectedCity = remember(currentCityId) { PrayerTimeCalculator.cityById(currentCityId) }
-    val activeLat = customLat ?: selectedCity.latitude
-    val activeLng = customLng ?: selectedCity.longitude
     val activeLocationLabel = if (customLat != null && customLng != null && customLocationName.isNotBlank()) {
         customLocationName
     } else {
         selectedCity.displayName(currentLanguage)
-    }
-
-    val previewTimes = remember(activeLat, activeLng) {
-        PrayerTimeCalculator.calculate(activeLat, activeLng, Calendar.getInstance())
     }
 
     val bgGradient = Brush.verticalGradient(
@@ -113,7 +156,7 @@ fun OnboardingOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("onboarding_overlay"),
         contentAlignment = Alignment.Center
     ) {
@@ -133,61 +176,59 @@ fun OnboardingOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Top Header: Step Pills + Skip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Hero banner
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(126.dp)
+                        .clip(RoundedCornerShape(18.dp))
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val stepLabels = when (currentLanguage) {
-                            AppLanguage.BANGLA -> listOf("১. ভাষা", "২. লোকেশন", "৩. ওয়াক্ত")
-                            AppLanguage.URDU -> listOf("۱۔ زبان", "۲۔ لوکیشن", "۳۔ اوقات")
-                            AppLanguage.ENGLISH -> listOf("1. Language", "2. Location", "3. Alerts")
-                        }
-                        stepLabels.forEachIndexed { i, label ->
-                            val isActive = i == step
-                            val isDone = i < step
-                            Surface(
-                                onClick = { step = i },
-                                shape = CircleShape,
-                                color = when {
-                                    isActive -> colors.primaryAccent
-                                    isDone -> colors.doneAccent.copy(alpha = 0.16f)
-                                    else -> colors.glassSurface
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    when {
-                                        isActive -> colors.primaryAccent
-                                        isDone -> colors.doneAccent.copy(alpha = 0.45f)
-                                        else -> colors.glassBorder
-                                    }
-                                ),
-                                modifier = Modifier.testTag("onboarding_step_pill_$i")
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = when {
-                                        isActive -> Color.White
-                                        isDone -> colors.doneAccent
-                                        else -> colors.mutedText
-                                    },
-                                    fontWeight = if (isActive || isDone) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.img_onboarding_welcome_1797525177598),
+                        contentDescription = "IR Wazifa Library welcome artwork",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        colors.glassSurfaceStrong.copy(alpha = 0.82f)
+                                    )
                                 )
-                            }
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BrandLogoSquircle(size = 44.dp)
+                        Column {
+                            Text(
+                                text = "السَّلَامُ عَلَيْكُمْ",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "সবকিছু এক পেজেই সেট করে শুরু করুন",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.mutedText
+                            )
                         }
                     }
-
                     TextButton(
-                        onClick = { onFinish(false) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        onClick = {
+                            onFinishWithProfile(displayName, avatarPath, genderMode, false, enableNaykReminder)
+                        },
                         modifier = Modifier
+                            .align(Alignment.TopEnd)
                             .heightIn(min = 48.dp)
                             .testTag("onboarding_skip_btn")
                     ) {
@@ -197,434 +238,411 @@ fun OnboardingOverlay(
                                 AppLanguage.URDU -> "چھوڑیں"
                                 AppLanguage.ENGLISH -> "Skip"
                             },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.mutedText
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                AnimatedContent(
-                    targetState = step,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "onboarding_step_content"
-                ) { activeStep ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (activeStep) {
-                            0 -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(146.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_onboarding_welcome_1797525177598),
-                                        contentDescription = when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "IR Wazifa Library স্বাগতম চিত্র"
-                                            AppLanguage.URDU -> "IR Wazifa Library خوش آمدید تصویر"
-                                            AppLanguage.ENGLISH -> "IR Wazifa Library welcome artwork"
+                // 1. Optional Google Sign-In Card
+                val cloudUser = cloudSyncState.user
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (cloudUser != null) colors.doneAccent.copy(alpha = 0.45f) else colors.glassBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (cloudUser != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.CloudDone, contentDescription = null, tint = colors.doneAccent)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = cloudUser.displayName.ifBlank { cloudUser.email },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Google অ্যাকাউন্ট যুক্ত হয়েছে",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.doneAccent
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onSignInGoogleCloud(context) },
+                                enabled = !cloudSyncState.isBusy,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("onboard_google_signin_btn")
+                            ) {
+                                if (cloudSyncState.isBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(
+                                        text = when (currentLanguage) {
+                                            AppLanguage.BANGLA -> "Google দিয়ে লগইন (ঐচ্ছিক)"
+                                            AppLanguage.URDU -> "Google سے سائن ان"
+                                            AppLanguage.ENGLISH -> "Sign in with Google"
                                         },
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color.Transparent,
-                                                        colors.glassSurfaceStrong.copy(alpha = 0.78f)
-                                                    )
-                                                )
-                                            )
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 10.dp)
-                                            .size(56.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.glassSurfaceStrong.copy(alpha = 0.9f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BrandLogoSquircle(size = 46.dp)
-                                    }
-                                }
-
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "আস-সালামু আলাইকুম"
-                                        AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ"
-                                        AppLanguage.ENGLISH -> "As-Salamu Alaykum"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "IR Wazifa Library-তে স্বাগতম। প্রথমে আপনার পছন্দের ভাষা এবং পড়ার আরামদায়ক ধরন বেছে নিন।"
-                                        AppLanguage.URDU -> "IR Wazifa Library میں خوش آمدید۔ پہلے اپنی پسندیدہ زبان اور پڑھنے کا انداز منتخب کریں۔"
-                                        AppLanguage.ENGLISH -> "Welcome to IR Wazifa Library. Choose your preferred language and reading comfort."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText,
-                                    textAlign = TextAlign.Center
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf(
-                                        AppLanguage.BANGLA to "বাংলা",
-                                        AppLanguage.URDU to "اردو",
-                                        AppLanguage.ENGLISH to "English"
-                                    ).forEach { (lang, lbl) ->
-                                        val sel = currentLanguage == lang
-                                        Surface(
-                                            onClick = { onSelectLanguage(lang) },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = if (sel) colors.primaryAccent else colors.glassSurface,
-                                            border = BorderStroke(
-                                                1.2.dp,
-                                                if (sel) colors.primaryAccent else colors.glassBorder
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 52.dp)
-                                                .testTag("onboard_lang_${lang.code}")
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(vertical = 12.dp)
-                                            ) {
-                                                Text(
-                                                    text = lbl,
-                                                    color = if (sel) Color.White else colors.titleText,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.glassBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = colors.primaryAccent.copy(alpha = 0.14f),
-                                            modifier = Modifier.size(38.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Filled.Visibility,
-                                                    contentDescription = null,
-                                                    tint = colors.primaryAccent,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "মুরব্বী মোড (বড় ও স্পষ্ট লেখা)"
-                                                    AppLanguage.URDU -> "بزرگ موڈ (بڑا اور واضح خط)"
-                                                    AppLanguage.ENGLISH -> "Elder Mode (Larger Text)"
-                                                },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = colors.titleText,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = when (currentLanguage) {
-                                                    AppLanguage.BANGLA -> "চোখের আরামের জন্য আরবি ও বাংলা অক্ষর বড় রাখবে"
-                                                    AppLanguage.URDU -> "آنکھوں کی آسانی کے لیے عربی اور اردو الفاظ بڑے رکھے گا"
-                                                    AppLanguage.ENGLISH -> "Enlarges Arabic & body text for comfortable reading"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.mutedText
-                                            )
-                                        }
-                                        Switch(
-                                            checked = elderFriendlyMode,
-                                            onCheckedChange = onToggleElderMode,
-                                            modifier = Modifier.testTag("onboard_elder_switch")
-                                        )
-                                    }
-                                }
-                            }
-
-                            1 -> {
-                                // STEP 1: 5-LEVEL CASCADING DROPDOWN LOCATION PICKER
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "আপনার লোকেশন নির্বাচন করুন"
-                                        AppLanguage.URDU -> "اپنی لوکیشن منتخب کریں"
-                                        AppLanguage.ENGLISH -> "Choose Your Location"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "ড্রপডাউন থেকে ধাপে ধাপে দেশ → বিভাগ → জেলা → থানা ও এলাকা বেছে নিন"
-                                        AppLanguage.URDU -> "ڈراپ ڈاؤن سے مرحلہ وار ملک ← صوبہ ← ضلع ← تحصیل اور علاقہ منتخب کریں"
-                                        AppLanguage.ENGLISH -> "Select Country → Division → District → Thana & Area step by step"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.mutedText,
-                                    textAlign = TextAlign.Center
-                                )
-
-                                CascadingLocationPicker(
-                                    language = currentLanguage,
-                                    currentCityId = currentCityId,
-                                    customLat = customLat,
-                                    customLng = customLng,
-                                    customLocationName = customLocationName,
-                                    startEmptyForWizard = true,
-                                    onLocationSelected = { lat, lng, label, districtId ->
-                                        PrayerTimeCalculator.PRESET_CITIES
-                                            .firstOrNull { it.id == districtId }
-                                            ?.let { onSelectCity(it) }
-                                        onUpdateGpsLocation(lat, lng, label)
-                                    }
-                                )
-                            }
-
-                            else -> {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.doneAccent.copy(alpha = 0.15f),
-                                    modifier = Modifier.size(56.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Filled.NotificationsActive,
-                                            contentDescription = null,
-                                            tint = colors.doneAccent,
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "৫ ওয়াক্ত অটো রিমাইন্ডার"
-                                        AppLanguage.URDU -> "۵ اوقات آٹو ریمائنڈر"
-                                        AppLanguage.ENGLISH -> "5-Waqt Auto Reminders"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = when (currentLanguage) {
-                                        AppLanguage.BANGLA -> "$activeLocationLabel-এর হানাফী ওয়াক্ত অনুযায়ী ফজর, যোহর, আসর, মাগরিব ও এশা এবং চাঁদের বিশেষ তারিখের আমল মনে করিয়ে দেবে।"
-                                        AppLanguage.URDU -> "$activeLocationLabel کے حنفی اوقات کے مطابق پانچوں نمازوں، وظائف اور خاص ہجری ایام کی یاد دہانی۔"
-                                        AppLanguage.ENGLISH -> "Reminds you of Fajr, Zuhr, Asr, Maghrib, Isha & special Hijri date amals based on $activeLocationLabel."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedText,
-                                    textAlign = TextAlign.Center
-                                )
-
-                                // Today's 5-Waqt compact preview card for their chosen location
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.glassBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    val schedule = listOf(
-                                        (when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "ফজর"
-                                            AppLanguage.URDU -> "فجر"
-                                            AppLanguage.ENGLISH -> "Fajr"
-                                        }) to previewTimes.fajrMinutes,
-                                        (when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "যোহর"
-                                            AppLanguage.URDU -> "ظہر"
-                                            AppLanguage.ENGLISH -> "Zuhr"
-                                        }) to previewTimes.zuhrMinutes,
-                                        (when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "আসর"
-                                            AppLanguage.URDU -> "عصر"
-                                            AppLanguage.ENGLISH -> "Asr"
-                                        }) to previewTimes.asrMinutes,
-                                        (when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "মাগরিব"
-                                            AppLanguage.URDU -> "مغرب"
-                                            AppLanguage.ENGLISH -> "Maghrib"
-                                        }) to previewTimes.maghribMinutes,
-                                        (when (currentLanguage) {
-                                            AppLanguage.BANGLA -> "এশা"
-                                            AppLanguage.URDU -> "عشاء"
-                                            AppLanguage.ENGLISH -> "Isha"
-                                        }) to previewTimes.ishaMinutes
-                                    )
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        schedule.forEach { (waqtName, mins) ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = waqtName,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = colors.titleText,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    text = PrayerTimeCalculator.formatMinutes12Hour(mins, currentLanguage),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = colors.primaryAccent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.40f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = when (currentLanguage) {
-                                                AppLanguage.BANGLA -> "৫ ওয়াক্ত রিমাইন্ডার চালু করুন"
-                                                AppLanguage.URDU -> "۵ اوقات ریمائنڈر فعال کریں"
-                                                AppLanguage.ENGLISH -> "Enable 5-Waqt Reminders"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Switch(
-                                            checked = enableReminders,
-                                            onCheckedChange = { enableReminders = it },
-                                            modifier = Modifier.testTag("onboard_reminders_switch")
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Bottom Navigation Action Bar
+                // 2. Avatar Picker + Display Name
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (step > 0) {
-                        OutlinedButton(
-                            onClick = { step-- },
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        UserAvatarCircle(
+                            avatarPath = avatarPath,
+                            displayName = displayName,
+                            size = 64.dp
+                        )
+                        Surface(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, colors.glassBorder),
+                            color = colors.primaryAccent,
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("onboarding_back_btn")
+                                .size(48.dp)
+                                .padding(10.dp)
+                                .testTag("onboard_pick_photo_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = null,
-                                tint = colors.titleText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = when (currentLanguage) {
-                                    AppLanguage.BANGLA -> "পূর্ববর্তী"
-                                    AppLanguage.URDU -> "پچھلا"
-                                    AppLanguage.ENGLISH -> "Back"
-                                },
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.PhotoCamera,
+                                    contentDescription = "Choose photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
-
-                    Button(
-                        onClick = {
-                            if (step < 2) step++ else onFinish(enableReminders)
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it.take(40) },
+                        singleLine = true,
+                        label = {
+                            Text(
+                                when (currentLanguage) {
+                                    AppLanguage.BANGLA -> "আপনার নাম (হোম স্ক্রিনে দেখাবে)"
+                                    AppLanguage.URDU -> "آپ کا نام"
+                                    AppLanguage.ENGLISH -> "Your Name"
+                                }
+                            )
                         },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryAccent,
-                            contentColor = Color.White
+                        leadingIcon = {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = colors.primaryAccent)
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primaryAccent,
+                            unfocusedBorderColor = colors.glassBorder,
+                            focusedTextColor = colors.titleText,
+                            unfocusedTextColor = colors.titleText
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("onboarding_next_btn")
+                            .testTag("onboard_name_input")
+                    )
+                }
+
+                // 3. Brother / Sister Mode Selector
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = when (currentLanguage) {
+                            AppLanguage.BANGLA -> "নেক আমল ও অভিজ্ঞতার ধরন বেছে নিন"
+                            AppLanguage.URDU -> "اپنا موڈ منتخب کریں"
+                            AppLanguage.ENGLISH -> "Select your Nayk Aamal mode"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = when {
-                                step == 0 -> when (currentLanguage) {
-                                    AppLanguage.BANGLA -> "লোকেশন বেছে নিন"
-                                    AppLanguage.URDU -> "لوکیشن منتخب کریں"
-                                    AppLanguage.ENGLISH -> "Choose Location"
+                        listOf(
+                            Triple(UserGenderMode.MALE, "পুরুষ", "৭২টি নেক আমল"),
+                            Triple(UserGenderMode.FEMALE, "মহিলা", "৬৩টি নেক আমল")
+                        ).forEach { (mode, title, subtitle) ->
+                            val selected = genderMode == mode
+                            Surface(
+                                onClick = { genderMode = mode },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) colors.primaryAccent else colors.glassSurface,
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (selected) colors.primaryAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 58.dp)
+                                    .testTag("onboard_gender_${mode.key}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (mode == UserGenderMode.MALE) Icons.Filled.Face else Icons.Filled.Face3,
+                                        contentDescription = null,
+                                        tint = if (selected) Color.White else colors.primaryAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (selected) Color.White else colors.titleText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) Color.White.copy(alpha = 0.85f) else colors.mutedText
+                                        )
+                                    }
                                 }
-                                step == 1 -> when (currentLanguage) {
-                                    AppLanguage.BANGLA -> "পরবর্তী ধাপ"
-                                    AppLanguage.URDU -> "اگلا مرحلہ"
-                                    AppLanguage.ENGLISH -> "Next Step"
-                                }
-                                else -> when (currentLanguage) {
-                                    AppLanguage.BANGLA -> "বিসমিল্লাহ শুরু করুন"
-                                    AppLanguage.URDU -> "بسم اللہ شروع کریں"
-                                    AppLanguage.ENGLISH -> "Start with Bismillah"
-                                }
-                            },
-                            fontWeight = FontWeight.Bold
+                            }
+                        }
+                    }
+                }
+
+                // 4. Language Chips
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        AppLanguage.BANGLA to "বাংলা",
+                        AppLanguage.URDU to "اردو",
+                        AppLanguage.ENGLISH to "English"
+                    ).forEach { (lang, lbl) ->
+                        val sel = currentLanguage == lang
+                        Surface(
+                            onClick = { onSelectLanguage(lang) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (sel) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(
+                                1.2.dp,
+                                if (sel) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("onboard_lang_${lang.code}")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    color = if (sel) Color.White else colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. Location Expandable Row
+                Surface(
+                    onClick = { showLocationPicker = !showLocationPicker },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("onboard_location_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = colors.primaryAccent)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "লোকেশন: $activeLocationLabel",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "পরিবর্তন করতে ট্যাপ করুন",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showLocationPicker) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = colors.mutedText
                         )
-                        if (step < 2) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                    }
+                }
+
+                AnimatedVisibility(visible = showLocationPicker) {
+                    CascadingLocationPicker(
+                        language = currentLanguage,
+                        currentCityId = currentCityId,
+                        customLat = customLat,
+                        customLng = customLng,
+                        customLocationName = customLocationName,
+                        startEmptyForWizard = false,
+                        onLocationSelected = { lat, lng, label, districtId ->
+                            PrayerTimeCalculator.PRESET_CITIES
+                                .firstOrNull { it.id == districtId }
+                                ?.let { onSelectCity(it) }
+                            onUpdateGpsLocation(lat, lng, label)
+                        }
+                    )
+                }
+
+                // 6. Auto Reminders & Nightly Nayk Aamal Switch Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "রাতের নেক আমল রিমাইন্ডার",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "প্রতিদিন এশার ১ ঘণ্টা পর অটো নোটিফিকেশন",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Switch(
+                                checked = enableNaykReminder,
+                                onCheckedChange = { enableNaykReminder = it },
+                                modifier = Modifier.testTag("onboard_nayk_reminder_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "৫ ওয়াক্ত ওযীফা রিমাইন্ডার",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.bodyText
+                            )
+                            Switch(
+                                checked = enablePrayerReminders,
+                                onCheckedChange = { enablePrayerReminders = it },
+                                modifier = Modifier.testTag("onboard_reminders_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "মুরব্বী মোড (বড় ও স্পষ্ট লেখা)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.bodyText
+                            )
+                            Switch(
+                                checked = elderFriendlyMode,
+                                onCheckedChange = onToggleElderMode,
+                                modifier = Modifier.testTag("onboard_elder_switch")
                             )
                         }
                     }
+                }
+
+                // Finish Button
+                Button(
+                    onClick = {
+                        onFinishWithProfile(
+                            displayName.trim(),
+                            avatarPath,
+                            genderMode,
+                            enablePrayerReminders,
+                            enableNaykReminder
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("onboarding_next_btn")
+                ) {
+                    Text(
+                        text = when (currentLanguage) {
+                            AppLanguage.BANGLA -> "بِسْمِ اللّٰهِ — শুরু করুন"
+                            AppLanguage.URDU -> "بِسْمِ اللّٰهِ — شروع کریں"
+                            AppLanguage.ENGLISH -> "بِسْمِ اللّٰهِ — Start"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

@@ -73,6 +73,7 @@ import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.IslamicShareCardGenerator
 import com.example.util.ShareCardAspectRatio
 import com.example.util.ShareCardFontPreset
+import com.example.util.ShareCardTemplate
 import com.example.util.ShareCardTheme
 import com.example.util.SocialShareTarget
 
@@ -97,11 +98,12 @@ fun IslamicShareCardDialog(
     val context = LocalContext.current
 
     var selectedTheme by remember { mutableStateOf(ShareCardTheme.EMERALD_MOSQUE) }
+    var selectedTemplate by remember { mutableStateOf(ShareCardTemplate.PARCHMENT_BOOK) }
     var selectedFont by remember { mutableStateOf(ShareCardFontPreset.HIND_SILIGURI) }
     var selectedRatio by remember { mutableStateOf(ShareCardAspectRatio.PORTRAIT_4_5) }
     var socialHandle by remember(initialSocialHandle) { mutableStateOf(initialSocialHandle) }
 
-    val previewBitmap: Bitmap = remember(payload, selectedTheme, selectedFont, selectedRatio, socialHandle) {
+    val previewBitmap: Bitmap = remember(payload, selectedTheme, selectedTemplate, selectedFont, selectedRatio, socialHandle) {
         IslamicShareCardGenerator.renderCardBitmap(
             context = context,
             title = payload.title,
@@ -111,7 +113,8 @@ fun IslamicShareCardDialog(
             theme = selectedTheme,
             fontPreset = selectedFont,
             aspectRatio = selectedRatio,
-            socialHandle = socialHandle
+            socialHandle = socialHandle,
+            template = selectedTemplate
         )
     }
     DisposableEffect(previewBitmap) {
@@ -132,7 +135,8 @@ fun IslamicShareCardDialog(
             theme = selectedTheme,
             fontPreset = selectedFont,
             aspectRatio = selectedRatio,
-            socialHandle = socialHandle
+            socialHandle = socialHandle,
+            template = selectedTemplate
         )
         res.onSuccess { openedDirectly ->
             if (!openedDirectly && target != SocialShareTarget.SYSTEM) {
@@ -250,12 +254,59 @@ fun IslamicShareCardDialog(
                     )
                 }
 
-                // 1. Design Themes (6 presets)
+                // 0. Layout Templates (5 distinct visual layouts)
                 Text(
                     text = when (lang) {
-                        AppLanguage.BANGLA -> "কার্ড ডিজাইন"
-                        AppLanguage.URDU -> "کارڈ ڈیزائن"
-                        AppLanguage.ENGLISH -> "Card Design"
+                        AppLanguage.BANGLA -> "লেআউট টেমপ্লেট"
+                        AppLanguage.URDU -> "لے آؤٹ ٹیمپلیٹ"
+                        AppLanguage.ENGLISH -> "Layout Template"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ShareCardTemplate.entries.forEach { tpl ->
+                        val active = tpl == selectedTemplate
+                        Surface(
+                            onClick = { selectedTemplate = tpl },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("share_template_${tpl.key}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = tpl.label(lang),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) Color.White else colors.titleText,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 1. Design Themes (6 color palettes)
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "রঙের থিম"
+                        AppLanguage.URDU -> "رنگ تھیم"
+                        AppLanguage.ENGLISH -> "Color Theme"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.titleText,
@@ -482,7 +533,8 @@ fun IslamicShareCardDialog(
                                 theme = selectedTheme,
                                 fontPreset = selectedFont,
                                 aspectRatio = selectedRatio,
-                                socialHandle = socialHandle
+                                socialHandle = socialHandle,
+                                template = selectedTemplate
                             )
                             res.onSuccess {
                                 onShowMessage(

@@ -194,6 +194,30 @@ interface RuhaniLibraryDao {
         limit: Int
     ): List<RuhaniItemEntity>
 
+    @Query(
+        """
+        SELECT * FROM ruhani_items
+        WHERE collectionId IN (:collectionIds)
+        ORDER BY collectionId ASC, serial ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getItemsForCollections(collectionIds: List<String>, limit: Int): List<RuhaniItemEntity>
+
+    @Query(
+        """
+        SELECT * FROM ruhani_items
+        WHERE collectionId IN (:collectionIds)
+          AND (title LIKE '%' || :token || '%'
+            OR body LIKE '%' || :token || '%'
+            OR source LIKE '%' || :token || '%'
+            OR keywordsText LIKE '%' || :token || '%'
+            OR arabic LIKE '%' || :token || '%')
+        LIMIT :limit
+        """
+    )
+    suspend fun searchLikeInCollections(collectionIds: List<String>, token: String, limit: Int): List<RuhaniItemEntity>
+
     @Query("SELECT * FROM ruhani_items WHERE rowid <= 60 ORDER BY rowid ASC")
     suspend fun getFallbackSampleItems(): List<RuhaniItemEntity>
 
@@ -230,7 +254,7 @@ interface RuhaniLibraryDao {
         RuhaniItemEntity::class,
         RuhaniItemFtsEntity::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class RuhaniLibraryDatabase : RoomDatabase() {

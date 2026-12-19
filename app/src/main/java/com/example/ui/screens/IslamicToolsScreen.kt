@@ -77,6 +77,17 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.WazifaPdfExporter
 
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.CheckCircle
+import com.example.data.model.SistersPrivateLog
+import com.example.data.model.UserGenderMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 enum class IslamicToolSubView {
     NONE,
     SAVED_HUB,
@@ -86,7 +97,8 @@ enum class IslamicToolSubView {
     ASMAUL_HUSNA,
     CALCULATORS,
     QUIZ,
-    ESSENTIAL_GUIDES
+    ESSENTIAL_GUIDES,
+    SISTERS_PRIVATE
 }
 
 @Composable
@@ -116,6 +128,9 @@ fun IslamicToolsScreen(
     onDeletePersonalDua: (String) -> Unit,
     onUpdateQazaCounts: (QazaNamazCounts) -> Unit,
     onUpdateQuizBestScore: (Int) -> Unit,
+    onOpenNaykAamal: () -> Unit = {},
+    onOpenNamazAhkam: () -> Unit = {},
+    onUpdateSistersPrivateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -201,6 +216,12 @@ fun IslamicToolsScreen(
                     onNewBestScore = onUpdateQuizBestScore
                 )
                 IslamicToolSubView.ESSENTIAL_GUIDES -> EssentialGuidesSubView(onShowMessage = onShowMessage)
+                IslamicToolSubView.SISTERS_PRIVATE -> SistersPrivateSubView(
+                    log = settings.sistersPrivateLog,
+                    onUpdateLog = onUpdateSistersPrivateLog,
+                    onOpenWomenBooks = { onOpenRuhaniSearch("খাওয়াতীন") },
+                    onShowMessage = onShowMessage
+                )
                 IslamicToolSubView.NONE -> Unit
             }
         }
@@ -356,6 +377,87 @@ fun IslamicToolsScreen(
                 }
             }
 
+            // Contextual Tool Recommendation (based on hour, day of week, Hijri month)
+            item(key = "tools_contextual_highlight") {
+                val nowCal = remember { java.util.Calendar.getInstance() }
+                val hour = nowCal.get(java.util.Calendar.HOUR_OF_DAY)
+                val dayOfWeek = nowCal.get(java.util.Calendar.DAY_OF_WEEK)
+                val hijriMonth = remember(settings) { com.example.util.HijriDateHelper.fromSettings(settings, nowCal).month }
+                val isFriday = dayOfWeek == java.util.Calendar.FRIDAY
+                val isZakatSeason = hijriMonth == 8 || hijriMonth == 9
+                val isMorning = hour in 4..10
+                val isEvening = hour in 15..20
+
+                val (badgeLabel, targetSubView) = when {
+                    isZakatSeason -> (when (lang) {
+                        AppLanguage.BANGLA -> "এই মৌসুমের পরামর্শ: যাকাত হিসাব ক্যালকুলেটর"
+                        AppLanguage.URDU -> "موسمی مشورہ: زکوٰۃ کیلکولیٹر"
+                        AppLanguage.ENGLISH -> "Seasonal tool: Zakat Calculator"
+                    }) to IslamicToolSubView.CALCULATORS
+                    isFriday -> (when (lang) {
+                        AppLanguage.BANGLA -> "আজ জুমুআ: জুমুআ ও জরুরি গাইড দেখুন"
+                        AppLanguage.URDU -> "آج جمعہ ہے: جمعہ اور ضروری رہنمائی دیکھیں"
+                        AppLanguage.ENGLISH -> "Jumu'ah today: Open Essential Guides"
+                    }) to IslamicToolSubView.ESSENTIAL_GUIDES
+                    isMorning -> (when (lang) {
+                        AppLanguage.BANGLA -> "এখন সকালের আযকার পড়ার উত্তম সময়"
+                        AppLanguage.URDU -> "ابھی صبح کے اذکار کا بہترین وقت ہے"
+                        AppLanguage.ENGLISH -> "Best time for Morning Adhkar"
+                    }) to IslamicToolSubView.ADHKAR
+                    isEvening -> (when (lang) {
+                        AppLanguage.BANGLA -> "এখন সন্ধ্যার আযকার পড়ার উত্তম সময়"
+                        AppLanguage.URDU -> "ابھی شام کے اذکار کا بہترین وقت ہے"
+                        AppLanguage.ENGLISH -> "Best time for Evening Adhkar"
+                    }) to IslamicToolSubView.ADHKAR
+                    else -> (when (lang) {
+                        AppLanguage.BANGLA -> "নিজের ব্যক্তিগত দোয়া বোর্ড আপডেট করুন"
+                        AppLanguage.URDU -> "اپنا ذاتی دعا بورڈ اپ ڈیٹ کریں"
+                        AppLanguage.ENGLISH -> "Open your Personal Dua Board"
+                    }) to IslamicToolSubView.PERSONAL_DUA
+                }
+
+                Surface(
+                    onClick = { activeSubView = targetSubView },
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.30f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("tools_contextual_highlight_chip")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             // Unified Saved Hub Banner
             item(key = "unified_saved_hub_card") {
                 LiquidGlassCard(
@@ -499,6 +601,142 @@ fun IslamicToolsScreen(
                             .weight(1f)
                             .testTag("tool_amal_stats_card")
                     )
+                }
+            }
+
+            // Nayk Aamal Quick Access Row
+            item(key = "tools_nayk_aamal_row") {
+                val isFemale = settings.userGenderMode == UserGenderMode.FEMALE
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_nayk_aamal_card"),
+                    cornerRadius = 18.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.30f),
+                    onClick = onOpenNaykAamal,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.primaryAccent)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isFemale) "নেক আমল হিসাব (মহিলা • ৬৩)" else "নেক আমল হিসাব (পুরুষ • ৭২)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "দৈনিক, সাপ্তাহিক, মাসিক ও রিপোর্ট",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.primaryAccent)
+                    }
+                }
+            }
+
+            item(key = "tools_namaz_ahkam_card") {
+                val isFemaleBook = settings.userGenderMode == UserGenderMode.FEMALE
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_namaz_ahkam_card"),
+                    cornerRadius = 18.dp,
+                    borderColor = colors.secondaryAccent.copy(alpha = 0.30f),
+                    onClick = onOpenNamazAhkam,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.secondaryAccent)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "নামাযের আহকাম ও মাসায়েল (হানাফী)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isFemaleBook) {
+                                    "ইসলামী বোনদের নামায (১৪ অধ্যায়) ও পুরুষদের কিতাব"
+                                } else {
+                                    "নামাযের আহকাম (২০ অধ্যায়) ও বোনদের কিতাব"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.secondaryAccent)
+                    }
+                }
+            }
+
+            // Discreet inner section strictly for Sisters mode (NEVER shown on Home)
+            if (settings.userGenderMode == UserGenderMode.FEMALE) {
+                item(key = "tools_sisters_private_card") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tools_sisters_private_card"),
+                        cornerRadius = 18.dp,
+                        borderColor = colors.secondaryAccent.copy(alpha = 0.30f),
+                        onClick = { activeSubView = IslamicToolSubView.SISTERS_PRIVATE },
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Spa, contentDescription = null, tint = colors.secondaryAccent)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ব্যক্তিগত ওজর ও কাযা হিসাব",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "বিরতি মোড, ফরয গোসল, কাযা রোযা ও মহিলা কিতাব",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.secondaryAccent)
+                        }
+                    }
                 }
             }
 
@@ -684,6 +922,7 @@ private fun subViewTitle(subView: IslamicToolSubView, lang: AppLanguage): String
     IslamicToolSubView.CALCULATORS -> if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস"
     IslamicToolSubView.QUIZ -> if (lang == AppLanguage.ENGLISH) "Daily Islamic Quiz" else "দৈনিক মাসআলা ও সুন্নাত কুইজ"
     IslamicToolSubView.ESSENTIAL_GUIDES -> if (lang == AppLanguage.ENGLISH) "Essential Islamic Guides" else "জরুরি দ্বীনি গাইড"
+    IslamicToolSubView.SISTERS_PRIVATE -> "ব্যক্তিগত ওজর ও কাযা হিসাব"
     IslamicToolSubView.NONE -> ""
 }
 
@@ -910,3 +1149,220 @@ private fun UnifiedSavedHubSubView(
         }
     }
 }
+
+@Composable
+private fun SistersPrivateSubView(
+    log: SistersPrivateLog,
+    onUpdateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit,
+    onOpenWomenBooks: () -> Unit,
+    onShowMessage: (String) -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("sisters_private_subview"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "sp_privacy_note") {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Text(
+                    text = "এই অংশটি সম্পূর্ণ ব্যক্তিগত ও হোম স্ক্রিন থেকে গোপন রাখা হয়েছে। বিরতি মোড চালু থাকলে নামাযের অ্যালার্ম নীরব থাকবে এবং আপনার স্ট্রিক ভাঙবে না।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.bodyText
+                )
+            }
+        }
+
+        item(key = "sp_pause_toggle") {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "নীরব বিরতি মোড",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (log.pauseActive) {
+                                    "শুরুর তারিখ: ${log.pauseStartDate.ifBlank { todayKey }}"
+                                } else {
+                                    "চালু নেই (শেষ বিরতি: ${log.lastEndDate.ifBlank { "—" }})"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Switch(
+                            checked = log.pauseActive,
+                            onCheckedChange = { enable ->
+                                onUpdateLog { cur ->
+                                    if (enable) {
+                                        cur.copy(
+                                            pauseActive = true,
+                                            pauseStartDate = todayKey,
+                                            pausedDates = cur.pausedDates + todayKey
+                                        )
+                                    } else {
+                                        cur.copy(
+                                            pauseActive = false,
+                                            lastEndDate = todayKey,
+                                            ghuslReminderPending = true
+                                        )
+                                    }
+                                }
+                                onShowMessage(if (enable) "বিরতি মোড চালু হয়েছে" else "বিরতি শেষ — ফরয গোসলের নোট যুক্ত হয়েছে")
+                            },
+                            modifier = Modifier.testTag("sisters_pause_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "ফরয গোসল বাকি আছে",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.titleText
+                        )
+                        Switch(
+                            checked = log.ghuslReminderPending,
+                            onCheckedChange = { pending ->
+                                onUpdateLog { it.copy(ghuslReminderPending = pending) }
+                            },
+                            modifier = Modifier.testTag("sisters_ghusl_switch")
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "sp_qaza_fasts") {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "রমযানের কাযা রোযার হিসাব",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("মোট কাযা রোযা", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            IconButton(
+                                onClick = {
+                                    onUpdateLog { cur ->
+                                        cur.copy(ramadanQazaFastsTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0))
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp).testTag("sisters_qaza_total_minus")
+                            ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease total") }
+                            Text("${log.ramadanQazaFastsTotal}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.titleText)
+                            IconButton(
+                                onClick = {
+                                    onUpdateLog { cur ->
+                                        cur.copy(ramadanQazaFastsTotal = cur.ramadanQazaFastsTotal + 1)
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp).testTag("sisters_qaza_total_plus")
+                            ) { Icon(Icons.Filled.Add, contentDescription = "Increase total") }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("আদায় করা হয়েছে", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            IconButton(
+                                onClick = {
+                                    onUpdateLog { cur ->
+                                        cur.copy(ramadanQazaFastsCompleted = (cur.ramadanQazaFastsCompleted - 1).coerceAtLeast(0))
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp).testTag("sisters_qaza_done_minus")
+                            ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease completed") }
+                            Text("${log.ramadanQazaFastsCompleted}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.doneAccent)
+                            IconButton(
+                                onClick = {
+                                    onUpdateLog { cur ->
+                                        cur.copy(ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted + 1)
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp).testTag("sisters_qaza_done_plus")
+                            ) { Icon(Icons.Filled.Add, contentDescription = "Increase completed") }
+                        }
+                    }
+                    Text(
+                        text = "বাকি আছে: ${log.ramadanQazaRemaining}টি রোযা",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        item(key = "sp_women_books") {
+            LiquidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sisters_women_books_card"),
+                cornerRadius = 18.dp,
+                onClick = onOpenWomenBooks,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "মহিলাদের কিতাব ও মাসআলা",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "জান্নাতী আওরাত, মাহানামা খাওয়াতীন, পর্দা ও জরুরি বিধান",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.primaryAccent)
+                }
+            }
+        }
+    }
+}
+

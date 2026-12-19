@@ -22,10 +22,14 @@ import com.example.data.model.DailyResetMode
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.FontSlot
 import com.example.data.model.HomeWaqtCardStyle
+import com.example.data.model.MissedAmalCheckIn
+import com.example.data.model.MissedReasonType
 import com.example.data.model.PersonalDuaItem
 import com.example.data.model.QazaNamazCounts
 import com.example.data.model.QuranReadingMode
+import com.example.data.model.SistersPrivateLog
 import com.example.data.model.UploadedFont
+import com.example.data.model.UserGenderMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -139,6 +143,16 @@ class SettingsStore(private val context: Context) {
         val SHOW_HOME_QUICK_TOOLS = booleanPreferencesKey("show_home_quick_tools")
         val DYNAMIC_WAQT_ATMOSPHERE = booleanPreferencesKey("dynamic_waqt_atmosphere")
         val PINNED_AMAL_IDS_JSON = stringPreferencesKey("pinned_amal_ids_json")
+        val USER_DISPLAY_NAME = stringPreferencesKey("user_display_name")
+        val USER_AVATAR_PATH = stringPreferencesKey("user_avatar_path")
+        val USER_GENDER_MODE = stringPreferencesKey("user_gender_mode")
+        val NAYK_AAMAL_REMINDER_ENABLED = booleanPreferencesKey("nayk_aamal_reminder_enabled")
+        val NAYK_AAMAL_REMINDER_HOUR = intPreferencesKey("nayk_aamal_reminder_hour")
+        val NAYK_AAMAL_REMINDER_MIN = intPreferencesKey("nayk_aamal_reminder_min")
+        val NAYK_AAMAL_USE_ISHA_OFFSET = booleanPreferencesKey("nayk_aamal_use_isha_offset")
+        val LAST_CHECK_IN_PROMPT_DATE = stringPreferencesKey("last_check_in_prompt_date")
+        val MISSED_REASON_HISTORY_JSON = stringPreferencesKey("missed_reason_history_json")
+        val SISTERS_PRIVATE_LOG_JSON = stringPreferencesKey("sisters_private_log_json")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -256,7 +270,17 @@ class SettingsStore(private val context: Context) {
             socialMediaHandle = prefs[Keys.SOCIAL_MEDIA_HANDLE] ?: "",
             hijriAmalReminderEnabled = prefs[Keys.HIJRI_AMAL_REMINDER_ENABLED] ?: true,
             lastShownHijriPopupStamp = prefs[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] ?: "",
-            lastCloudSyncAtMs = (prefs[Keys.LAST_CLOUD_SYNC_MS] ?: 0L).coerceAtLeast(0L)
+            lastCloudSyncAtMs = (prefs[Keys.LAST_CLOUD_SYNC_MS] ?: 0L).coerceAtLeast(0L),
+            userDisplayName = prefs[Keys.USER_DISPLAY_NAME] ?: "",
+            userAvatarPath = prefs[Keys.USER_AVATAR_PATH] ?: "",
+            userGenderMode = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE]),
+            naykAamalReminderEnabled = prefs[Keys.NAYK_AAMAL_REMINDER_ENABLED] ?: true,
+            naykAamalReminderHour = (prefs[Keys.NAYK_AAMAL_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
+            naykAamalReminderMinute = (prefs[Keys.NAYK_AAMAL_REMINDER_MIN] ?: 0).coerceIn(0, 59),
+            naykAamalUseIshaOffset = prefs[Keys.NAYK_AAMAL_USE_ISHA_OFFSET] ?: true,
+            lastCheckInPromptDate = prefs[Keys.LAST_CHECK_IN_PROMPT_DATE] ?: "",
+            missedReasonHistoryJson = prefs[Keys.MISSED_REASON_HISTORY_JSON] ?: "[]",
+            sistersPrivateLogJson = prefs[Keys.SISTERS_PRIVATE_LOG_JSON] ?: "{}"
         )
     }
 
@@ -781,6 +805,82 @@ class SettingsStore(private val context: Context) {
 
     suspend fun completeOnboarding() {
         context.shajrahDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = true }
+    }
+
+    suspend fun updateUserProfile(
+        displayName: String? = null,
+        avatarPath: String? = null,
+        genderMode: UserGenderMode? = null
+    ) {
+        context.shajrahDataStore.edit { prefs ->
+            displayName?.let { prefs[Keys.USER_DISPLAY_NAME] = it.trim().take(48) }
+            avatarPath?.let { prefs[Keys.USER_AVATAR_PATH] = it.trim() }
+            genderMode?.let { prefs[Keys.USER_GENDER_MODE] = it.key }
+        }
+    }
+
+    suspend fun updateNaykAamalReminder(
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        useIshaOffset: Boolean
+    ) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.NAYK_AAMAL_REMINDER_ENABLED] = enabled
+            prefs[Keys.NAYK_AAMAL_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            prefs[Keys.NAYK_AAMAL_REMINDER_MIN] = minute.coerceIn(0, 59)
+            prefs[Keys.NAYK_AAMAL_USE_ISHA_OFFSET] = useIshaOffset
+        }
+    }
+
+    suspend fun markCheckInPromptDate(dateKey: String) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.LAST_CHECK_IN_PROMPT_DATE] = dateKey
+        }
+    }
+
+    suspend fun recordMissedCheckIn(dateKey: String, reason: MissedReasonType, note: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val current = MissedAmalCheckIn.parseList(prefs[Keys.MISSED_REASON_HISTORY_JSON] ?: "[]")
+                .filterNot { it.dateKey == dateKey }
+                .toMutableList()
+            current.add(
+                MissedAmalCheckIn(
+                    dateKey = dateKey,
+                    reason = reason,
+                    note = note.trim().take(120)
+                )
+            )
+            prefs[Keys.MISSED_REASON_HISTORY_JSON] = MissedAmalCheckIn.serializeList(current)
+            prefs[Keys.LAST_CHECK_IN_PROMPT_DATE] = dateKey
+            if (reason == MissedReasonType.EXCUSE) {
+                val log = SistersPrivateLog.fromJson(prefs[Keys.SISTERS_PRIVATE_LOG_JSON] ?: "{}")
+                val updated = log.copy(
+                    pauseActive = true,
+                    pauseStartDate = log.pauseStartDate.ifBlank { dateKey },
+                    pausedDates = log.pausedDates + dateKey
+                )
+                prefs[Keys.SISTERS_PRIVATE_LOG_JSON] = updated.toJson()
+            }
+        }
+    }
+
+    suspend fun updateSistersPrivateLog(transform: (SistersPrivateLog) -> SistersPrivateLog) {
+        context.shajrahDataStore.edit { prefs ->
+            val current = SistersPrivateLog.fromJson(prefs[Keys.SISTERS_PRIVATE_LOG_JSON] ?: "{}")
+            prefs[Keys.SISTERS_PRIVATE_LOG_JSON] = transform(current).toJson()
+        }
+    }
+
+    suspend fun restorePrivateHistoryAndLog(missedJson: String?, sistersJson: String?) {
+        context.shajrahDataStore.edit { prefs ->
+            if (!missedJson.isNullOrBlank()) {
+                prefs[Keys.MISSED_REASON_HISTORY_JSON] = missedJson
+            }
+            if (!sistersJson.isNullOrBlank()) {
+                prefs[Keys.SISTERS_PRIVATE_LOG_JSON] = sistersJson
+            }
+        }
     }
 
     suspend fun setElderFriendlyMode(enabled: Boolean) {

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.shajrahaliyah.qrzatx"
     minSdk = 24
     targetSdk = 36
-    versionCode = (project.findProperty("APP_VERSION_CODE")?.toString()?.toIntOrNull() ?: 31)
-    versionName = (project.findProperty("APP_VERSION_NAME")?.toString() ?: "2.1.0")
+    versionCode = (project.findProperty("APP_VERSION_CODE")?.toString()?.toIntOrNull() ?: 35)
+    versionName = (project.findProperty("APP_VERSION_NAME")?.toString() ?: "2.5.0")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -62,6 +62,9 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  androidResources {
+    noCompress += "gz"
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {

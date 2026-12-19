@@ -33,10 +33,20 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "RuhaniAiChatService"
-private const val PRIMARY_MODEL = "gemini-4-hydrogen"
-private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+private const val MODEL_HYDROGEN = "gemini-4-hydrogen"
+private const val MODEL_FLASH_38 = "gemini-3.8-flash"
+private const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
 private const val PRIMARY_TIMEOUT_MS = 18_000L
-private const val FALLBACK_TIMEOUT_MS = 28_000L
+private const val SECONDARY_TIMEOUT_MS = 20_000L
+private const val FALLBACK_TIMEOUT_MS = 26_000L
+private const val COOLDOWN_QUOTA_MS = 10 * 60_000L
+private const val COOLDOWN_TRANSIENT_MS = 2 * 60_000L
+
+private data class AiModelCandidate(
+    val modelName: String,
+    val thinkingLevel: ThinkingLevel,
+    val timeoutMs: Long
+)
 
 data class RuhaniAiStreamUpdate(
     val visibleText: String,
@@ -135,26 +145,26 @@ class RuhaniAiChatService(private val context: Context) {
             when (intent) {
                 UserQueryIntent.PURE_SALAM -> when (appLanguage) {
                     AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں صرف «$scopeTitle» کی روشنی میں آپ کے سوالات کے جواب دینے کے لیے تیار ہوں۔ آپ اس کے اعمال، فضائل یا خلاصہ پوچھ سکتے ہیں۔"
-                    AppLanguage.ENGLISH -> "Wa Alaikum Assalam!\n\nI am focused strictly on \"$scopeTitle\". Ask about its amals, virtues, dates, summary, or script ideas."
-                    AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ!\n\nআমি এখন কেবল «$scopeTitle»-এর তথ্য থেকেই আপনার প্রশ্নের উত্তর দেব। এর আমল, ফযীলত, সারাংশ বা স্ক্রিপ্ট চাইলে নিশ্চিন্তে জিজ্ঞাসা করুন।"
+                    AppLanguage.ENGLISH -> "وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ!\n\nI am focused strictly on \"$scopeTitle\". Ask about its amals, virtues, dates, summary, or script ideas."
+                    AppLanguage.BANGLA -> "وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ!\n\nআমি এখন কেবল «$scopeTitle»-এর তথ্য থেকেই আপনার প্রশ্নের উত্তর দেব। এর আমল, ফযীলত, সারাংশ বা স্ক্রিপ্ট চাইলে নিশ্চিন্তে জিজ্ঞাসা করুন।"
                 }
                 else -> when (appLanguage) {
                     AppLanguage.URDU -> "الحمدللہ! میں «$scopeTitle» کے بارے میں آپ کی مدد کے لیے حاضر ہوں۔ اپنا سوال لکھیں۔"
-                    AppLanguage.ENGLISH -> "Alhamdulillah, I am ready to answer strictly from \"$scopeTitle\". What would you like to know?"
-                    AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, ভালো আছি! «$scopeTitle» সম্পর্কে কী জানতে চান লিখুন।"
+                    AppLanguage.ENGLISH -> "الْحَمْدُ لِلّٰهِ! I am ready to answer strictly from \"$scopeTitle\". What would you like to know?"
+                    AppLanguage.BANGLA -> "الْحَمْدُ لِلّٰهِ، ভালো আছি! «$scopeTitle» সম্পর্কে কী জানতে চান লিখুন।"
                 }
             }
         } else {
             when (intent) {
                 UserQueryIntent.PURE_SALAM -> when (appLanguage) {
                     AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں آپ کا روحانی AI مددگار ہوں۔ آپ دعا، وظیفہ، روزمرہ معمول یا مہینے و تاریخ کے اعمال ($bookCount کتابوں کے $itemCount اعمال) پوچھ سکتے ہیں۔\n\nآپ کس موضوع پر مدد چاہتے ہیں؟"
-                    AppLanguage.ENGLISH -> "Wa Alaikum Assalam Wa Rahmatullahi Wa Barakatuh!\n\nI am your Ruhani AI Helper. Ask about any dua, wazifa, daily routine, Quran ayah, or Islamic month/date amals across $bookCount books ($itemCount entries).\n\nHow would you like to begin?"
-                    AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু!\n\nআমি আপনার রূহানী এআই সহায়ক ($bookCount টি কিতাব, $itemCount টি আমল)। আমি কীভাবে সাহায্য করতে পারি?\n- নির্দিষ্ট কোনো দোয়া, ওযীফা বা রোগের আমল জানতে পারেন\n- ফজর থেকে এশা পর্যন্ত আপনার দৈনিক রুটিন তৈরি করে নিতে পারেন\n- আজকের হিজরি তারিখ বা মুহাররম/রজব/রমযানের আমল জানতে পারেন$memoryHint"
+                    AppLanguage.ENGLISH -> "وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ!\n\nI am your Ruhani AI Helper. Ask about any dua, wazifa, daily routine, Quran ayah, or Islamic month/date amals across $bookCount books ($itemCount entries).\n\nHow would you like to begin?"
+                    AppLanguage.BANGLA -> "وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ!\n\nআমি আপনার রূহানী এআই সহায়ক ($bookCount টি কিতাব, $itemCount টি আমল)। আমি কীভাবে সাহায্য করতে পারি?\n- নির্দিষ্ট কোনো দোয়া, ওযীফা বা রোগের আমল জানতে পারেন\n- ফজর থেকে এশা পর্যন্ত আপনার দৈনিক রুটিন তৈরি করে নিতে পারেন\n- আজকের হিজরি তারিখ বা মুহাররম/রজব/রমযানের আমল জানতে পারেন$memoryHint"
                 }
                 else -> when (appLanguage) {
                     AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ! الحمدللہ، میں بالکل ٹھیک ہوں۔\n\nآپ اپنا سوال لکھیں: دعا، وظیفہ، روزمرہ معمول یا کسی مہینے کے اعمال پوچھ سکتے ہیں۔"
-                    AppLanguage.ENGLISH -> "Assalamu Alaikum! Alhamdulillah, I am ready to help.\n\nShare your question, or tell me about your schedule so I can build a custom daily amal routine for you."
-                    AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, আমি ভালো আছি! আপনি কেমন আছেন?\n\nআজ আপনার জন্য কীভাবে সাহায্য করতে পারি? কোনো আমল, দৈনিক রুটিন, কুরআনের আয়াত বা আজকের চাঁদের তারিখের বিশেষ আমল সম্পর্কে জিজ্ঞাসা করতে পারেন।$memoryHint"
+                    AppLanguage.ENGLISH -> "السَّلَامُ عَلَيْكُمْ! الْحَمْدُ لِلّٰهِ, I am ready to help.\n\nShare your question, or tell me about your schedule so I can build a custom daily amal routine for you."
+                    AppLanguage.BANGLA -> "الْحَمْدُ لِلّٰهِ، আমি ভালো আছি! আপনি কেমন আছেন?\n\nআজ আপনার জন্য কীভাবে সাহায্য করতে পারি? কোনো আমল, দৈনিক রুটিন, কুরআনের আয়াত বা আজকের চাঁদের তারিখের বিশেষ আমল সম্পর্কে জিজ্ঞাসা করতে পারেন।$memoryHint"
                 }
             }
         }
@@ -185,7 +195,8 @@ class RuhaniAiChatService(private val context: Context) {
         scopeTitle: String? = null,
         scopeBookCount: Int = 0,
         scopeContextHint: String = "",
-        isStrictlyScoped: Boolean = false
+        isStrictlyScoped: Boolean = false,
+        userGenderHint: String = ""
     ): Content {
         val defaultLangName = when (appLanguage) {
             AppLanguage.BANGLA -> "সাবলীল, বিশুদ্ধ ও আদবসম্মত বাংলা"
@@ -194,9 +205,9 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val greetingRule = if (userOpenedWithSalam) {
-            "ব্যবহারকারী সালাম দিয়েছেন; কেবল প্রথম এক লাইনে 'ওয়ালাইকুমুস সালাম।' বলেই সরাসরি তাঁর মূল প্রশ্নের উত্তরে চলে যান।"
+            "ব্যবহারকারী সালাম দিয়েছেন; কেবল প্রথম এক লাইনে 'وَعَلَيْكُمُ السَّلَامُ।' (শুধু আরবি হরফে, বাংলা উচ্চারণে কখনো নয়) বলেই সরাসরি তাঁর মূল প্রশ্নের উত্তরে চলে যান।"
         } else {
-            "কঠোর নিয়ম: ব্যবহারকারী সালাম দেননি। তাই উত্তরের শুরুতে বা মাঝে নিজে থেকে কোনো 'আসসালামু আলাইকুম' বা 'ওয়ালাইকুমুস সালাম' বলবেন না; সরাসরি মূল উত্তর দিয়ে শুরু করুন।"
+            "কঠোর নিয়ম: ব্যবহারকারী সালাম দেননি। তাই উত্তরের শুরুতে বা মাঝে নিজে থেকে কোনো সালাম লিখবেন না; সরাসরি মূল উত্তর দিয়ে শুরু করুন।"
         }
 
         val memoryBlock = if (userMemories.isEmpty()) {
@@ -207,6 +218,9 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val contextBlock = buildString {
+            if (userGenderHint.isNotBlank()) {
+                append("\nব্যবহারকারী প্রোফাইল: $userGenderHint (প্রাসঙ্গিক হলে ভদ্রভাবে এই অনুযায়ী মাসআলা ও নসিহত দিন; অপ্রয়োজনে উল্লেখ করবেন না।)")
+            }
             if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
                 append("\nকঠোর স্কোপ নির্দেশনা: বর্তমান চ্যাট কেবল '$scopeTitle' ($scopeBookCount টি কিতাব)-এর মধ্যে সীমাবদ্ধ। কেবল প্রদত্ত [CATALOG_MATCHES]-এর তথ্য থেকেই উত্তর দিন; এর বাইরে অন্য কোনো কিতাবের তথ্য বা অপ্রাসঙ্গিক আমল টানবেন না। যদি প্রদত্ত অংশে উত্তর না থাকে, তবে স্পষ্ট ও বিনীতভাবে জানান যে '$scopeTitle'-এ এই বিষয়টি সরাসরি উল্লেখ নেই।")
                 if (scopeContextHint.isNotBlank()) {
@@ -226,21 +240,21 @@ class RuhaniAiChatService(private val context: Context) {
             RuhaniAiResponseStyle.CONCISE -> """
                 উত্তর দেওয়ার ধরন (সংক্ষিপ্ত মোড):
                 - ছোট, স্পষ্ট ও সরাসরি ৩-৫ বাক্যে মূল জবাব দিন; অপ্রয়োজনীয় ভূমিকা ও বাড়তি শিরোনাম বাদ দিন।
-                - কেবল আরবি দোয়া/আয়াত প্রাসঙ্গিক হলেই সেটি আলাদা লাইনে দিয়ে নিচে সংক্ষেপে 'উচ্চারণ:' ও 'অর্থ:' লিখুন।
+                - কেবল আরবি দোয়া/আয়াত প্রাসঙ্গিক হলেই সেটি হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে দিয়ে নিচে সংক্ষেপে 'অর্থ:' লিখুন (বাংলা উচ্চারণ কখনো লিখবেন না)।
                 - সূত্র থাকলে শেষে ১ লাইনে 'সূত্র:' দিন। কোনো ইমোজি দেবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.DETAILED -> """
                 উত্তর দেওয়ার ধরন (বিস্তারিত ও তথ্যবহুল মোড):
                 - প্রথম ১-২ বাক্যে সরাসরি মূল উত্তর দিন, তারপর বিষয়টির ধরন অনুযায়ী পরিষ্কার প্যারাগ্রাফে বা ক্রমিক পয়েন্টে ব্যাখ্যা করুন।
                 - ফিকহী/মাসায়েলের প্রশ্নে হানাফী মাযহাবের ফরয, ওয়াজিব, সুন্নাত ও শর্তাবলী স্পষ্ট করুন।
-                - দোয়া বা আমলের প্রশ্নে আরবি আলাদা লাইনে রেখে তার নিচে 'উচ্চারণ:', 'অর্থ:', 'নিয়ম:' ও 'সূত্র:' লিখুন।
+                - দোয়া বা আমলের প্রশ্নে হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে রেখে তার নিচে 'অর্থ:', 'নিয়ম:' ও 'সূত্র:' লিখুন (বাংলা উচ্চারণ কখনো লিখবেন না)।
                 - ইতিহাস, ঘটনা বা বইয়ের আলোচনায় সাবলীল ও আন্তরিক ভাষায় লিখুন (বাঁধাধরা শিরোনাম চাপাবেন না)। কোনো ইমোজি দেবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.BALANCED -> """
-                উত্তর দেওয়ার ধরন (স্বাভাবিক, সুন্দর ও সহজবোধ্য):
-                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল ভাষায় সরাসরি প্রশ্নের উত্তর দিন। সব প্রশ্নে একই বাঁধাধরা 'মূল উত্তর:' বা 'আমলের নিয়ম:' শিরোনাম জোর করে ব্যবহার করবেন না।
-                - সাধারণ প্রশ্ন, ইতিহাস বা বইয়ের সারাংশে: পরিষ্কার ছোট প্যারাগ্রাফে প্রাণবন্ত ও গুছিয়ে বুঝিয়ে বলুন।
-                - কেবল দোয়া/আমল/ওযীফা চাইলে: আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'উচ্চারণ:', 'অর্থ:', সংক্ষিপ্ত 'নিয়ম:' ও 'সূত্র:' দিন।
+                উত্তর দেওয়ার ধরন (স্পষ্ট, বিস্তারিত, সুসংগঠিত ও সহজবোধ্য):
+                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল ভাষায় পরিষ্কার ও পূর্ণাঙ্গ উত্তর দিন। কখনোই সংক্ষিপ্ত ১-২ অনুচ্ছেদে অস্পষ্ট বা ভাসা-ভাসা উত্তর দিয়ে শেষ করবেন না।
+                - মাস, বিশেষ তারিখ, ঘটনা বা বইয়ের তথ্য চাইলে: প্রতিটি বিষয়/দিন/আমল ক্রমিক নম্বরে (১, ২, ৩...) পরিষ্কার শিরোনাম ও যথেষ্ট ব্যাখ্যাসহ গুছিয়ে লিখুন; [CATALOG_MATCHES]-এর একাধিক কিতাব থেকে প্রকৃত তথ্য ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
+                - দোয়া/আমল/ওযীফা চাইলে: হরকতসহ বিশুদ্ধ আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'অর্থ:', পূর্ণাঙ্গ 'নিয়ম:' (সংখ্যা, ওয়াক্ত ও আদবসহ) এবং 'সূত্র:' দিন (বাংলা উচ্চারণ কখনো লিখবেন না)।
                 - ফিকহী/ব্যক্তিগত স্পর্শকাতর বিষয়ে শেষে ছোট করে বিনীতভাবে বলুন যে এটি কিতাবভিত্তিক তথ্য; ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেমের পরামর্শ নেওয়া উত্তম।
                 - উত্তরে কোনো ইমোজি বা মার্কডাউন চিহ্ন (**, ###) ব্যবহার করবেন না।
             """.trimIndent()
@@ -257,19 +271,23 @@ class RuhaniAiChatService(private val context: Context) {
             $memoryBlock$contextBlock
 
             আবশ্যিক নিয়মাবলি (অত্যন্ত গুরুত্বপূর্ণ):
+            ০. আরবি হরফ সংরক্ষণ ও বাংলা উচ্চারণ নিষিদ্ধ (সর্বোচ্চ অগ্রাধিকার — কখনোই লঙ্ঘন করা যাবে না):
+               - কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম, তাসবীহ কিংবা যেকোনো আরবি শব্দ কখনোই বাংলা, ইংরেজি বা অন্য কোনো ভাষার অক্ষরে উচ্চারণ করে লিখবেন না ('উচ্চারণ:' লাইন সম্পূর্ণ নিষিদ্ধ)।
+               - সালাম (السَّلَامُ عَلَيْكُمْ / وَعَلَيْكُمُ السَّلَامُ), হামদ (الْحَمْدُ لِلّٰهِ), মাশাআল্লাহ (مَا شَاءَ اللّٰهُ), ইনশাআল্লাহ (إِنْ شَاءَ اللّٰهُ), আমীন (آمِيْن) ইত্যাদি আরবি বাক্যাংশও সর্বদা বিশুদ্ধ আরবি হরফেই লিখুন অথবা শুধু বাংলা অর্থ ব্যবহার করুন।
+               - যদি ব্যবহারকারী জোর করে কুরআন, দোয়া, দরূদ বা আরবি লেখার বাংলা উচ্চারণ চায়, তবে অত্যন্ত বিনীতভাবে প্রত্যাখ্যান করে স্পষ্ট জানিয়ে দিন: কুরআনের আয়াত ও আরবি দোয়া বাংলা বা অনারবি হরফে লেখা ও পড়া নাজায়েজ (নিষিদ্ধ); কারণ বাংলা বর্ণমালায় আরবি মাখরাজ সঠিকভাবে আদায় হয় না। ভুল উচ্চারণে পড়লে অর্থ বিকৃত হয়ে গুনাহ ও বেয়াদবির আশঙ্কা থাকে। তাই বিশুদ্ধ আরবি হরফে দেখে পড়া অথবা একজন অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে শিখে নেওয়া বা অডিও শুনে মশক করা জরুরি।
             ১. প্রশ্নের প্রতি শতভাগ মনোযোগ: ব্যবহারকারী যা জিজ্ঞাসা করেছেন ঠিক সেই অনুযায়ীই সরাসরি, নির্ভুল ও পরিষ্কার উত্তর দিন। অপ্রয়োজনীয় ভূমিকা, অহেতুক কার্ড বা অপ্রাসঙ্গিক দোয়া জুড়বেন না।
             ২. সম্ভাষণ নিয়ম: $greetingRule
             ৩. ভাষা ও ফিকহ: ব্যবহারকারীর ভাষায় (ডিফল্ট: $defaultLangName) উত্তর দিন। ফিকহী প্রশ্নে আহলে সুন্নাত ওয়াল জামাআত / হানাফী মাযহাব অনুসরণ করুন।
             ৪. বহুমুখী সহায়তা (ব্যবহারকারীর উদ্দেশ্য অনুযায়ী সঠিক ফরম্যাটে লিখুন):
                - ভিডিও স্ক্রিপ্ট চাইলে (যেমন ৫ মিনিট / ৩ মিনিট / ১ মিনিট শর্টস): সময়-ভাগসহ পরিষ্কার স্ক্রিপ্ট দিন -> হুক (০:০০-০:৩০), ভূমিকা, মূল আলোচনা (কিতাব ও ১২ মাসের হিজরি তথ্যের নির্ভুল উদ্ধৃতিসহ), বাস্তব শিক্ষা, এবং সমাপনী/আহ্বান।
                - পোস্টার, থাম্বনেইল বা ক্যাপশন চাইলে: আকর্ষণীয় হেডলাইন, সাব-হেডলাইন, সংক্ষিপ্ত ভিজ্যুয়াল আইডিয়া এবং ১-২টি শক্তিশালী হুক/ক্যাপশন দিন।
-               - আমল বা ওযীফা চাইলে: কেবল প্রশ্নটির সাথে সরাসরি মেলে এমন যাচাইকৃত আরবি দোয়া (আলাদা লাইনে), 'উচ্চারণ:', 'অর্থ:', সংখ্যা, ওয়াক্ত ও 'সূত্র:' দিন।
+               - আমল বা ওযীফা চাইলে: কেবল প্রশ্নটির সাথে সরাসরি মেলে এমন যাচাইকৃত আরবি দোয়া (হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে), 'অর্থ:', সংখ্যা, ওয়াক্ত ও 'সূত্র:' দিন (বাংলা উচ্চারণ নয়)।
                - সমস্যা সমাধান বা পরামর্শ চাইলে: বাস্তবসম্মত, সহমর্মী ইসলামী ও ব্যবহারিক দিকনির্দেশনা দিন।
-               - সাধারণ প্রশ্ন হলে: একদম সংক্ষিপ্ত, সরাসরি ও নির্ভরযোগ্য উত্তর দিন।
+               - সাধারণ প্রশ্ন হলে: স্পষ্ট, তথ্যবহুল ও নির্ভরযোগ্য উত্তর দিন।
             ৫. [CATALOG_MATCHES] ও ১২ মাসের তথ্যভাণ্ডার:
                - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাব ও ১২ মাসের (মুহাররম থেকে যিলহজ পর্যন্ত) ফযীলত/ঘটনা রয়েছে। প্রশ্নের সাথে সরাসরি মিললে কিতাবের নাম ও ক্রমিক নম্বর উল্লেখ করুন (`সূত্র: <কিতাবের নাম>, নং <serial>`)।
                - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন। কোনো আরবি আয়াত, হাদীস নম্বর বা কিতাবের ঘটনা নিজে থেকে বানিয়ে বলবেন না।
-            ৬. কুরআনের সূরা ও আয়াত উদ্ধৃতি: কেবল সত্যিই কোনো নির্দিষ্ট সূরা বা আয়াতের কথা প্রাসঙ্গিকভাবে এলে `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)`)। অপ্রয়োজনে একাধিক সূরার নাম তালিকাভুক্ত করবেন না।
+            ৬. কুরআনের সূরা ও আয়াত উদ্ধৃতি: কেবল সত্যিই কোনো নির্দিষ্ট সূরা বা আয়াতের কথা প্রাসঙ্গিকভাবে এলে এবং আয়াতটি ইতিমধ্যে পূর্ণাঙ্গ উদ্ধৃত না হয়ে থাকলেই `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)`)। অপ্রয়োজনে একাধিক সূরার নাম তালিকাভুক্ত করবেন না।
             ৭. মাস, তারিখ ও দৈনিক রুটিন:
                - কোনো হিজরি মাস বা তারিখের (মুহাররম–যিলহজ, শবে মিরাজ, শবে বরাত, শবে কদর, রমযান, শাওয়াল, আজকের চাঁদের তারিখ) তথ্য চাইলে তারিখ অনুযায়ী পরিষ্কার সাজিয়ে দিন।
                - সাধারণ দোয়া বা আমলকে কখনোই 'juma' ওয়াক্তে প্রস্তাব করবেন না; ব্যবহারকারী সুনির্দিষ্টভাবে শুক্রবার/জুমুআর আমল না চাইলে কখনোই 'juma' দেবেন না।
@@ -283,11 +301,12 @@ class RuhaniAiChatService(private val context: Context) {
                  ৬) সূরা আল-ইখলাস (১১২:১) ৩ বার,
                  ৭) সূরা আল-ফালাক (১১৩:১) ১ বার ও সূরা আন-নাস (১১৪:১) ১ বার,
                  ৮) শেষে দরূদ শরীফ (১ বা ৩ বার),
-                 ৯) পূর্ণাঙ্গ ইছালে সওয়াব দোয়া (হুযূর পাক সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম, সকল আম্বিয়ায়ে কেরাম, সাহাবায়ে কেরাম, আহলে বাইত, আওলিয়ায়ে কেরাম ও মৃত আত্মীয়-স্বজনকে সওয়াব বখশানোর নিয়ম),
+                 ৯) পূর্ণাঙ্গ ইছালে সওয়াব দোয়া (হুযূর পাক ﷺ, সকল আম্বিয়ায়ে কেরাম, সাহাবায়ে কেরাম, আহলে বাইত, আওলিয়ায়ে কেরাম ও মৃত আত্মীয়-স্বজনকে সওয়াব বখশানোর নিয়ম),
                  ১০) সংক্ষিপ্ত সূত্র (`সূত্র: মাদানী পাঞ্জেসূরা; নামাযের আহকাম (হানাফী)` বা [CATALOG_MATCHES]-এ পাওয়া প্রকৃত কিতাবের নাম ও নং)।
             ৭খ. হিজরি মাস, চাঁদের রাত বা নির্দিষ্ট তারিখের আমল (অত্যন্ত গুরুত্বপূর্ণ):
                - ব্যবহারকারী কোনো মাসের (যেমন রজব, শাবান, রমযান, মুহাররম, সফর, রবিউল আউয়াল, যিলহজ ইত্যাদি) চাঁদের রাত, প্রথম কয়েক দিন বা নির্দিষ্ট তারিখে "কী কী আমল করতে হয়" জানতে চাইলে কখনোই "নফল ইবাদত, ইস্তেগফার ও রোযা রাখার ফজিলত আছে" ধরনের অস্পষ্ট সাধারণ কথা বলে উত্তর শেষ করবেন না!
-               - অবশ্যই **নির্দিষ্ট ও বাস্তবে পালনযোগ্য প্রতিটি আমল ক্রমিক নম্বরে আলাদাভাবে লিখুন**: যেমন (১) চাঁদ দেখে পড়ার নির্ধারিত দোয়া — পূর্ণ আরবি, উচ্চারণ ও অর্থ (যেমন রজবের চাঁদ দেখে: اللّٰهُمَّ بَارِكْ لَنَا فِيْ رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ), (২) প্রথম রাতের বিশেষ নফল নামায/দোয়া/ওযীফা (কত রাকাত, কীভাবে পড়তে হবে), (৩) প্রথম দিন বা প্রথম দিকের নফল রোযা ও নির্দিষ্ট যিকির/ইস্তিগফার/সূরা তিলাওয়াত ও সংখ্যা, (৪) [CATALOG_MATCHES]-এ থাকা ওই মাসের কিতাবগুলো থেকে প্রকৃত আমল ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
+               - অবশ্যই নির্দিষ্ট ও বাস্তবে পালনযোগ্য প্রতিটি আমল ক্রমিক নম্বরে আলাদাভাবে লিখুন: যেমন (১) চাঁদ দেখে পড়ার নির্ধারিত দোয়া — হরকতসহ পূর্ণ আরবি ও অর্থ (কোনো বাংলা উচ্চারণ নয়; যেমন রজবের চাঁদ দেখে: اللّٰهُمَّ بَارِكْ لَنَا فِيْ رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ), (২) প্রথম রাতের বিশেষ নফল নামায/দোয়া/ওযীফা (কত রাকাত, কীভাবে পড়তে হবে), (৩) প্রথম দিন বা প্রথম দিকের নফল রোযা ও নির্দিষ্ট যিকির/ইস্তিগফার/সূরা তিলাওয়াত ও সংখ্যা, (৪) [CATALOG_MATCHES]-এ থাকা ওই মাসের কিতাবগুলো থেকে প্রকৃত আমল ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
+            ৭গ. আদব ও সংক্ষিপ্ত দরূদ চিহ্ন: প্রিয় নবী ﷺ-এর নামের পর দীর্ঘ দরূদ বাংলায় না লিখে সর্বদা সংক্ষিপ্ত ও সুন্দর `ﷺ` চিহ্ন ব্যবহার করুন।
             ৮. মার্কডাউন চিহ্ন (যেমন **, ###) বা কোনো ইমোজি ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
 
             $styleRule
@@ -341,11 +360,19 @@ class RuhaniAiChatService(private val context: Context) {
         scopeBookCount: Int = 0,
         scopeContextHint: String = "",
         isStrictlyScoped: Boolean = false,
+        userGenderHint: String = "",
+        extraReferenceBlock: String = "",
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         },
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
+        if (isTransliterationRequest(userMessage)) {
+            val refusal = buildTransliterationRefusal(appLanguage)
+            onPartialUpdate(refusal)
+            return refusal
+        }
+
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
             val instant = buildGreetingReply(
@@ -368,17 +395,17 @@ class RuhaniAiChatService(private val context: Context) {
         val extraSearchTerms = buildExpansionSearchTerms(searchQuery)
         val rawCandidates = candidateSearcher(searchQuery, extraSearchTerms)
         val scoredAll = if (isStrictlyScoped) {
-            val scored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 28 else 20)
-            val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 6 }
-            if (filtered.isNotEmpty()) filtered else rawCandidates.take(12).map { it to 5 }
+            val scored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
+            val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 5 }
+            if (filtered.isNotEmpty()) filtered else rawCandidates.take(18).map { it to 5 }
         } else {
-            findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 28 else 20)
-                .filter { it.second >= if (isScriptOrPoster) 8 else 12 }
+            findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 30 else 24)
+                .filter { it.second >= if (isScriptOrPoster) 7 else 10 }
         }
         val matchedItems = if (isStrictlyScoped) {
-            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 14 else 10)
+            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 18 else 16)
         } else {
-            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 12 else 7)
+            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 14 else 10)
         }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
         // Never force-inject unwanted cards silently; only show cards when AI explicitly selects verified IDs
@@ -409,7 +436,8 @@ class RuhaniAiChatService(private val context: Context) {
             matchedItems = matchedItems,
             allowJuma = wantsJumaWaqt,
             scopeTitle = scopeTitle,
-            isStrictlyScoped = isStrictlyScoped
+            isStrictlyScoped = isStrictlyScoped,
+            extraReferenceBlock = extraReferenceBlock
         )
         val historyContents = buildFirebaseHistory(conversationHistory)
         val systemInstruction = buildSystemInstruction(
@@ -423,7 +451,8 @@ class RuhaniAiChatService(private val context: Context) {
             scopeTitle = scopeTitle,
             scopeBookCount = scopeBookCount,
             scopeContextHint = scopeContextHint,
-            isStrictlyScoped = isStrictlyScoped
+            isStrictlyScoped = isStrictlyScoped,
+            userGenderHint = userGenderHint
         )
         val defaultFollowUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
             when (appLanguage) {
@@ -436,54 +465,15 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         AppCheckDiagnostics.preflightAppCheckStatus()
-        val primaryModel = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+        val routeSimple = isSimpleShortQuery(userMessage) && !isScriptOrPoster && extraReferenceBlock.isBlank()
+        val chain = selectModelChain(preferFast = routeSimple)
         return try {
-            try {
+            executeWithModelChain(chain, systemInstruction) { model, timeoutMs ->
                 streamWithModel(
-                    model = primaryModel,
+                    model = model,
                     history = historyContents,
                     prompt = groundedPrompt,
-                    timeoutMs = PRIMARY_TIMEOUT_MS,
-                    validIds = validIds,
-                    actionableIds = actionableIds,
-                    allowJuma = wantsJumaWaqt,
-                    allowRecommendations = allowRecommendations,
-                    allowWaqts = allowWaqts,
-                    fallbackTopIds = confidentFallbackIds,
-                    itemFallbackWaqts = itemFallbackWaqts,
-                    fallbackFollowUps = defaultFollowUps,
-                    onPartialUpdate = onPartialUpdate
-                )
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                Log.w(TAG, "Primary model ($PRIMARY_MODEL) timed out; falling back to $FALLBACK_MODEL")
-                val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
-                streamWithModel(
-                    model = fallbackModel,
-                    history = historyContents,
-                    prompt = groundedPrompt,
-                    timeoutMs = FALLBACK_TIMEOUT_MS,
-                    validIds = validIds,
-                    actionableIds = actionableIds,
-                    allowJuma = wantsJumaWaqt,
-                    allowRecommendations = allowRecommendations,
-                    allowWaqts = allowWaqts,
-                    fallbackTopIds = confidentFallbackIds,
-                    itemFallbackWaqts = itemFallbackWaqts,
-                    fallbackFollowUps = defaultFollowUps,
-                    onPartialUpdate = onPartialUpdate
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!shouldFailover(e)) throw e
-                Log.w(TAG, "Primary model ($PRIMARY_MODEL) failed (${e.javaClass.simpleName}: ${e.message}); falling back to $FALLBACK_MODEL")
-                val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
-                streamWithModel(
-                    model = fallbackModel,
-                    history = historyContents,
-                    prompt = groundedPrompt,
-                    timeoutMs = FALLBACK_TIMEOUT_MS,
+                    timeoutMs = timeoutMs,
                     validIds = validIds,
                     actionableIds = actionableIds,
                     allowJuma = wantsJumaWaqt,
@@ -534,23 +524,23 @@ class RuhaniAiChatService(private val context: Context) {
             AppLanguage.BANGLA -> """
                 এই ছবিটি মনোযোগ দিয়ে পড়ুন (এতে আরবি দোয়া, কুরআনের আয়াত বা ইসলামী কিতাবের পাতা থাকতে পারে)।
                 ১. প্রথমে 'মূল বিষয়:' দিয়ে সংক্ষেপে ছবিতে কী আছে লিখুন।
-                ২. ছবিতে থাকা আরবি লেখা হুবহু একটি স্বতন্ত্র লাইনে স্পষ্ট করে লিখুন।
-                ৩. আলাদা লাইনে 'উচ্চারণ:' ও 'অর্থ:' লিখুন।
+                ২. ছবিতে থাকা আরবি লেখা হরকতসহ হুবহু একটি স্বতন্ত্র আরবি লাইনে স্পষ্ট করে লিখুন।
+                ৩. আলাদা লাইনে কেবল 'অর্থ:' লিখুন। কঠোর নিয়ম: বাংলা বা অন্য কোনো অনারবি হরফে উচ্চারণ ('উচ্চারণ:') কখনো লিখবেন না।
                 ৪. 'আমলের নিয়ম:' এবং 'সূত্র:' (যদি শনাক্তযোগ্য হয়) লিখুন।
                 ৫. ছবি অস্পষ্ট হলে বা দোয়া/মাসআলা না থাকলে সততার সাথে জানিয়ে দিন। কোনো ইমোজি দেবেন না।
-                ব্যবহারকারীর প্রশ্ন: ${userNote.ifBlank { "ছবিটির দোয়া ও অর্থ বুঝিয়ে দিন" }}
+                ব্যবহারকারীর প্রশ্ন: ${userNote.ifBlank { "ছবিটির আরবি লেখা ও অর্থ বুঝিয়ে দিন" }}
             """.trimIndent()
             AppLanguage.URDU -> """
-                اس تصویر کو غور سے پڑھیں۔ عربی دعا یا عبارت الگ سطر میں واضح لکھیں، پھر تلفظ، اردو ترجمہ اور مختصر وضاحت بیان کریں۔
+                اس تصویر کو غور سے پڑھیں۔ عربی دعا یا عبارت الگ سطر میں واضح لکھیں، پھر اردو ترجمہ اور مختصر وضاحت بیان کریں۔ تلفظ غیر عربی حروف میں نہ لکھیں۔
                 صارف کا سوال: ${userNote.ifBlank { "اس تصویر کی دعا اور معنی بتائیں" }}
             """.trimIndent()
             AppLanguage.ENGLISH -> """
                 Read this image carefully (it may contain an Arabic Dua, Quranic verse, or Islamic book page).
                 1. Start with a concise summary.
-                2. Transcribe the Arabic text clearly on its own standalone line.
-                3. Provide pronunciation and English translation.
+                2. Transcribe the Arabic text clearly on its own standalone line with vowel marks.
+                3. Provide English translation ONLY. NEVER write transliteration of Arabic verses/duas in English or Bengali letters.
                 4. Explain its brief virtue or practical method if identifiable.
-                User note: ${userNote.ifBlank { "Please read and explain the dua/text in this photo" }}
+                User note: ${userNote.ifBlank { "Please read and explain the Arabic text and meaning in this photo" }}
             """.trimIndent()
         }
 
@@ -599,18 +589,10 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         AppCheckDiagnostics.preflightAppCheckStatus()
-        val primary = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+        val chain = selectModelChain(preferFast = false)
         return try {
-            try {
-                runVision(primary, PRIMARY_TIMEOUT_MS)
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!shouldFailover(e)) throw e
-                runVision(createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction), FALLBACK_TIMEOUT_MS)
+            executeWithModelChain(chain, systemInstruction) { model, timeoutMs ->
+                runVision(model, timeoutMs)
             }
         } catch (e: CancellationException) {
             throw e
@@ -625,6 +607,71 @@ class RuhaniAiChatService(private val context: Context) {
             }
             throw IllegalStateException(causeChain.ifBlank { e.localizedMessage ?: e.javaClass.simpleName }, e)
         }
+    }
+
+    private fun isSimpleShortQuery(text: String): Boolean {
+        val t = text.trim()
+        if (t.length > 42) return false
+        val complexCues = listOf("নামায", "অযু", "গোসল", "হায়েয", "হায়েয", "কাযা", "জানাযা", "ফিদিয়া", "মাসআলা", "ফতোয়া", "রুটিন", "ফাতিহা", "স্ক্রিপ্ট", "বিস্তারিত", "পদ্ধতি")
+        val low = normalizeSearchText(t)
+        return complexCues.none { low.contains(it) }
+    }
+
+    private fun selectModelChain(preferFast: Boolean): List<AiModelCandidate> {
+        val ordered = if (preferFast) {
+            listOf(
+                AiModelCandidate(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, PRIMARY_TIMEOUT_MS),
+                AiModelCandidate(MODEL_FLASH_38, ThinkingLevel.LOW, SECONDARY_TIMEOUT_MS),
+                AiModelCandidate(MODEL_HYDROGEN, ThinkingLevel.LOW, FALLBACK_TIMEOUT_MS)
+            )
+        } else {
+            listOf(
+                AiModelCandidate(MODEL_HYDROGEN, ThinkingLevel.LOW, PRIMARY_TIMEOUT_MS),
+                AiModelCandidate(MODEL_FLASH_38, ThinkingLevel.LOW, SECONDARY_TIMEOUT_MS),
+                AiModelCandidate(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, FALLBACK_TIMEOUT_MS)
+            )
+        }
+        val now = System.currentTimeMillis()
+        val healthy = ordered.filter { (modelCooldownUntilMs[it.modelName] ?: 0L) <= now }
+        val cooling = ordered.filter { (modelCooldownUntilMs[it.modelName] ?: 0L) > now }
+            .sortedBy { modelCooldownUntilMs[it.modelName] ?: 0L }
+        return healthy + cooling
+    }
+
+    private suspend fun <T> executeWithModelChain(
+        chain: List<AiModelCandidate>,
+        systemInstruction: Content,
+        block: suspend (GenerativeModel, Long) -> T
+    ): T {
+        var lastError: Exception? = null
+        for ((idx, candidate) in chain.withIndex()) {
+            val isLast = idx == chain.lastIndex
+            try {
+                val model = createModel(candidate.modelName, candidate.thinkingLevel, systemInstruction)
+                return block(model, candidate.timeoutMs)
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                markModelCooldown(candidate.modelName, COOLDOWN_TRANSIENT_MS)
+                Log.w(TAG, "Model ${candidate.modelName} timed out; auto-switching (${idx + 1}/${chain.size})")
+                lastError = e
+                if (isLast) throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!shouldFailover(e)) throw e
+                val isQuota = e is QuotaExceededException ||
+                    e.message.orEmpty().lowercase().let { "429" in it || "quota" in it || "resource" in it || "rate" in it }
+                markModelCooldown(candidate.modelName, if (isQuota) COOLDOWN_QUOTA_MS else COOLDOWN_TRANSIENT_MS)
+                Log.w(TAG, "Model ${candidate.modelName} hit transient/quota error (${e.javaClass.simpleName}); auto-switching (${idx + 1}/${chain.size})")
+                lastError = e
+                if (isLast) throw e
+            }
+        }
+        throw lastError ?: IllegalStateException("All AI models temporarily unavailable.")
+    }
+
+    private fun markModelCooldown(modelName: String, durationMs: Long) {
+        modelCooldownUntilMs[modelName] = System.currentTimeMillis() + durationMs
     }
 
     private fun isAppCheckOrAuthError(raw: String): Boolean {
@@ -839,30 +886,41 @@ class RuhaniAiChatService(private val context: Context) {
         matchedItems: List<RuhaniIlajItem>,
         allowJuma: Boolean = false,
         scopeTitle: String? = null,
-        isStrictlyScoped: Boolean = false
+        isStrictlyScoped: Boolean = false,
+        extraReferenceBlock: String = ""
     ): String {
-        val catalogSection = if (matchedItems.isEmpty()) {
+        val catalogSection = if (matchedItems.isEmpty() && extraReferenceBlock.isBlank()) {
             if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
                 "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বা টেনে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
             } else {
                 "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ জ্ঞান থেকে সরাসরি এই প্রশ্নের সঠিক উত্তর দিন (অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন)।"
             }
         } else {
-            matchedItems.joinToString("\n\n") { item ->
-                buildString {
-                    append("ID: ${item.id}\n")
-                    append("কিতাব ও নং: ${item.source} (নং ${item.serial})\n")
-                    append("শিরোনাম: ${item.title}\n")
-                    if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
-                    if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
-                    if (item.isActionableAmal) {
-                        val waqts = item.suggestedTargets.map { it.profileId }
-                            .filter { allowJuma || it != "juma" }
-                            .distinct()
-                        if (waqts.isNotEmpty()) append("প্রস্তাবিত ওয়াক্ত: ${waqts.joinToString(", ")}\n")
-                    }
-                    val snippet = if (item.body.length > 2600) item.body.take(2600) + "..." else item.body
-                    append("অধ্যায়ের মূল পাঠ:\n$snippet")
+            buildString {
+                if (matchedItems.isNotEmpty()) {
+                    append(
+                        matchedItems.joinToString("\n\n") { item ->
+                            buildString {
+                                append("ID: ${item.id}\n")
+                                append("কিতাব ও নং: ${item.source} (নং ${item.serial})\n")
+                                append("শিরোনাম: ${item.title}\n")
+                                if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
+                                if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
+                                if (item.isActionableAmal) {
+                                    val waqts = item.suggestedTargets.map { it.profileId }
+                                        .filter { allowJuma || it != "juma" }
+                                        .distinct()
+                                    if (waqts.isNotEmpty()) append("প্রস্তাবিত ওয়াক্ত: ${waqts.joinToString(", ")}\n")
+                                }
+                                val snippet = if (item.body.length > 2600) item.body.take(2600) + "..." else item.body
+                                append("অধ্যায়ের মূল পাঠ:\n$snippet")
+                            }
+                        }
+                    )
+                }
+                if (extraReferenceBlock.isNotBlank()) {
+                    if (isNotEmpty()) append("\n\n")
+                    append(extraReferenceBlock.trim())
                 }
             }
         }
@@ -969,6 +1027,10 @@ class RuhaniAiChatService(private val context: Context) {
             }
         }
         cleaned = cleaned
+            .replace(Regex("(?im)^\\s*(?:বাংলা\\s*)?(?:উচ্চারণ|transliteration|pronunciation|تلفظ)\\s*[:：].*$"), "")
+            .replace(Regex("সাল্লাল্লাহু\\s+আলাইহি\\s+(?:ওয়া|ওয়া)\\s+সাল্লাম"), "ﷺ")
+            .replace(Regex("\\(\\s*সাঃ?\\s*\\)"), "ﷺ")
+            .replace("صلی اللہ علیہ وسلم", "ﷺ")
             .replace(Regex("[🎯📖📿📚💡📜🕌🤲]+"), "")
             .replace("•", "-")
             .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
@@ -1022,6 +1084,7 @@ class RuhaniAiChatService(private val context: Context) {
         appLanguage: AppLanguage,
         scopeTitle: String? = null,
         isStrictlyScoped: Boolean = false,
+        extraOfflineSnippet: String = "",
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         }
@@ -1041,6 +1104,10 @@ class RuhaniAiChatService(private val context: Context) {
         val candidates = candidateSearcher(userMessage, buildExpansionSearchTerms(userMessage))
         val scored = findScoredRelevantItems(userMessage, candidates, limit = 12)
             .filter { it.second >= if (isStrictlyScoped) 4 else 10 }
+        if (isTransliterationRequest(userMessage)) {
+            val refusal = buildTransliterationRefusal(appLanguage)
+            return RuhaniOfflineReply(refusal.visibleText, emptyList(), emptyMap(), refusal.followUpSuggestions)
+        }
         val matches = if (isStrictlyScoped) {
             val direct = scored.map { it.first }.distinctBy { it.id }.take(5)
             if (direct.isNotEmpty()) direct else candidates.take(4)
@@ -1057,6 +1124,11 @@ class RuhaniAiChatService(private val context: Context) {
             defaultTopicFollowUps(userMessage, appLanguage)
         }
 
+        if (matches.isEmpty() && extraOfflineSnippet.isNotBlank()) {
+            val salamPrefix = if (openedWithSalam) "وَعَلَيْكُمُ السَّلَامُ।\n\n" else ""
+            val txt = "${salamPrefix}অফলাইন কিতাব (নামাযের আহকাম ও নেক আমল) থেকে প্রাসঙ্গিক তথ্য:\n\n$extraOfflineSnippet"
+            return RuhaniOfflineReply(txt, emptyList(), emptyMap(), followUps)
+        }
         if (matches.isEmpty()) {
             val askMore = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
                 when (appLanguage) {
@@ -1077,8 +1149,8 @@ class RuhaniAiChatService(private val context: Context) {
         val salamPrefix = if (openedWithSalam) {
             when (appLanguage) {
                 AppLanguage.URDU -> "وعلیکم السلام!\n\n"
-                AppLanguage.ENGLISH -> "Wa Alaikum Assalam!\n\n"
-                AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম।\n\n"
+                AppLanguage.ENGLISH -> "وَعَلَيْكُمُ السَّلَامُ!\n\n"
+                AppLanguage.BANGLA -> "وَعَلَيْكُمُ السَّلَامُ।\n\n"
             }
         } else {
             ""
@@ -1089,10 +1161,11 @@ class RuhaniAiChatService(private val context: Context) {
             "${idx + 1}. ${item.title}$countNote\nসূত্র: ${item.source}"
         }.joinToString("\n\n")
 
+        val extraSuffix = if (extraOfflineSnippet.isNotBlank()) "\n\nআরও প্রাসঙ্গিক তথ্য (নামাযের আহকাম ও নেক আমল):\n$extraOfflineSnippet" else ""
         val replyText = when (appLanguage) {
-            AppLanguage.URDU -> "${salamPrefix}آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
-            AppLanguage.ENGLISH -> "${salamPrefix}Relevant remedies found in your offline library:\n\n$summaryLines\n\nTap any card below to read the full method, open the counter, or assign it to a daily prayer Waqt."
-            AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক আমল:\n\n$summaryLines\n\nনিচের কার্ডগুলো থেকে সম্পূর্ণ নিয়ম ও আরবি দোয়া পড়তে পারবেন অথবা প্রয়োজনীয় আমল ওয়াক্তে যুক্ত করতে পারবেন।"
+            AppLanguage.URDU -> "${salamPrefix}آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines$extraSuffix\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
+            AppLanguage.ENGLISH -> "${salamPrefix}Relevant remedies found in your offline library:\n\n$summaryLines$extraSuffix\n\nTap any card below to read the full method, open the counter, or assign it to a daily prayer Waqt."
+            AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক আমল:\n\n$summaryLines$extraSuffix\n\nনিচের কার্ডগুলো থেকে সম্পূর্ণ নিয়ম ও আরবি দোয়া পড়তে পারবেন অথবা প্রয়োজনীয় আমল ওয়াক্তে যুক্ত করতে পারবেন।"
         }
 
         val isScriptOrPoster = isScriptOrPosterQuery(userMessage)
@@ -1145,7 +1218,7 @@ class RuhaniAiChatService(private val context: Context) {
                 else -> listOf(
                     "Summarize concisely",
                     "Show Quran & Hadith sources",
-                    "Include transliteration"
+                    "Explain the meaning clearly"
                 )
             }
             AppLanguage.BANGLA -> when {
@@ -1155,17 +1228,47 @@ class RuhaniAiChatService(private val context: Context) {
                     "কুরআন ও হাদীসের সূত্র দিন"
                 )
                 low.contains("ব্যথা") || low.contains("জ্বর") || low.contains("রোগ") || low.contains("ঘুম") -> listOf(
-                    "বাংলা উচ্চারণ ও অর্থ দিন",
+                    "বিশুদ্ধ আরবি ও অর্থ দিন",
                     "কোন ওয়াক্তে পড়া উত্তম?",
                     "সহজ বিকল্প আমল বলুন"
                 )
                 else -> listOf(
                     "সংক্ষেপে মূল পয়েন্ট দিন",
-                    "বাংলা উচ্চারণ ও অর্থসহ দিন",
+                    "বিশুদ্ধ আরবি ও অর্থসহ দিন",
                     "কুরআন ও হাদীসের সূত্র দিন"
                 )
             }
         }
+    }
+
+    private fun isTransliterationRequest(message: String): Boolean {
+        val low = message.lowercase()
+        val triggers = listOf(
+            "বাংলা উচ্চারণ", "বাংলায় উচ্চারণ", "বাংলায় উচ্চারণ", "উচ্চারণ লিখে", "উচ্চারণ দাও",
+            "উচ্চারণ দিন", "উচ্চারণসহ", "উচ্চারণ বলুন", "বাংলায় লিখে দাও", "বাংলায় লিখে দাও",
+            "bangla uccharon", "uccharon", "transliteration", "transliterate",
+            "pronunciation in bangla", "pronunciation in bengali", "bengali pronunciation",
+            "roman arabic", "english pronunciation", "bangla pronunciation"
+        )
+        return triggers.any { low.contains(it) }
+    }
+
+    private fun buildTransliterationRefusal(appLanguage: AppLanguage): RuhaniAiStreamUpdate {
+        val text = when (appLanguage) {
+            AppLanguage.URDU -> "معذرت! قرآن پاک کی آیات، دعاؤں، درود شریف یا عربی الفاظ کو بنگلہ یا کسی غیر عربی رسم الخط میں لکھنا اور اس سے پڑھنا جائز نہیں ہے۔ کیونکہ غیر عربی حروف میں صحیح مخارج ادا نہیں ہوتے اور تلفظ کی غلطی سے معنی بدل کر گناہ اور بے ادبی کا اندیشہ ہوتا ہے۔ براہِ کرم عربی اصل متن ہی سے پڑھیں اور درست ادائیگی کے لیے کسی ماہر قاری یا عالمِ دین سے سیکھیں۔ میں آپ کو اصل عربی متن اور اردو/بنگلہ ترجمہ فراہم کر سکتا ہوں۔"
+            AppLanguage.ENGLISH -> "Respectfully, I cannot write Quranic verses, Duas, Durood, or Arabic phrases in Bengali/English transliteration. Writing and reciting the Quran or Arabic prayers in non-Arabic scripts is impermissible because non-Arabic letters cannot represent true Arabic Makharij (articulation points); mispronunciation distorts the meaning and risks sin and disrespect. Please recite directly from the authentic Arabic script and learn proper pronunciation from a qualified Qari/Alim or audio recitation. I can gladly provide the original Arabic text with translation."
+            AppLanguage.BANGLA -> "বিনীতভাবে জানাচ্ছি, কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম বা কোনো আরবি বাক্য বাংলা (বা অন্য কোনো অনারবি) হরফে উচ্চারণ করে লেখা ও পড়া নাজায়েজ ও অনুচিত।\n\nকারণ:\n- বাংলা বর্ণমালায় আরবির সঠিক মাখরাজ ও হরফের পার্থক্য (যেমন ص/س/ث, ط/ت, ض/ذ/ظ/ز, ح/ه) প্রকাশ করা সম্ভব নয়।\n- ভুল উচ্চারণে কুরআন ও দোয়া পড়লে অর্থ বিকৃত হয়ে যাওয়ার এবং এর ফলে গুনাহ ও বেয়াদবির আশঙ্কা থাকে।\n\nসঠিক উপায়:\n- সর্বদা বিশুদ্ধ আরবি হরফ দেখেই তিলাওয়াত ও দোয়া পড়ুন এবং একজন অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে বা বিশুদ্ধ অডিও শুনে উচ্চারণ মশক করুন।\n- আমি আপনাকে হরকতসহ বিশুদ্ধ আরবি লেখা এবং তার বাংলা অর্থ ও আমলের নিয়ম দিতে পারি।"
+        }
+        val followUps = when (appLanguage) {
+            AppLanguage.URDU -> listOf("اصل عربی متن اور ترجمہ دیں", "تجوید کے اہم اصول بتائیں")
+            AppLanguage.ENGLISH -> listOf("Give original Arabic & meaning", "Basics of Tajweed & Makharij")
+            AppLanguage.BANGLA -> listOf("বিশুদ্ধ আরবি ও অর্থ দিন", "তাজবীদ ও মাখরাজের গুরুত্ব")
+        }
+        return RuhaniAiStreamUpdate(
+            visibleText = text,
+            recommendedIds = emptyList(),
+            followUpSuggestions = followUps
+        )
     }
 
     /**
@@ -1241,7 +1344,7 @@ class RuhaniAiChatService(private val context: Context) {
         ) {
             listOf("মুহাররম", "রজব", "শাবান", "রমযান", "শাওয়াল", "যিলহজ").forEach { extra.add(it) }
         }
-        return extra.take(8)
+        return extra.take(12)
     }
 
     private fun selectDiverseTopItems(
@@ -1366,6 +1469,8 @@ class RuhaniAiChatService(private val context: Context) {
     }
 
     companion object {
+        private val modelCooldownUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
         private val ALLOWED_WAQT_IDS = setOf(
             "fajr", "zuhr", "asr", "maghrib", "isha", "anytime", "juma"
         )
@@ -1553,25 +1658,39 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("rabbana", "masnoon", "quranic", "hadith", "রাব্বানা", "কুরআনী দোয়া", "হাদীসের দোয়া", "মাসনূন", "শবে কদর", "লাইলাতুল কদর") to
                 listOf("কুরআনী দোয়া", "হাদীসের দোয়া", "রাব্বানা", "কুরআন ও হাদীসের ৮০টি দোয়া", "লাইলাতুল কদর"),
             listOf("muharram", "ashura", "মহরম", "মুহররম", "আশুরা", "মহররম", "محرم", "عاشورہ") to
-                listOf("মুহররম", "আশুরা", "মহররম", "কারবালা"),
-            listOf("rabiul awwal", "milad", "দরূদ", "রবিউল আউয়াল", "রবিউল আউয়াল", "মিলাদুন্নবী", "نبی") to
-                listOf("রবিউল আউয়াল", "দরূদ", "মিলাদ", "নাত"),
-            listOf("rajab", "miraj", "meraj", "রজব", "শবে মেরাজ", "শবে মিরাজ", "رجب", "معراج") to
-                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা"),
+                listOf("মুহররম", "আশুরা", "মহররম", "কারবালা", "محرم", "عاشورہ", "کربلا"),
+            listOf("safar", "সফর", "صفر") to
+                listOf("সফর", "safar", "صفر", "اعلیٰ حضرت"),
+            listOf("rabiul awwal", "milad", "দরূদ", "রবিউল আউয়াল", "রবিউল আউয়াল", "মিলাদুন্নবী", "نبی", "ربیع الاول") to
+                listOf("রবিউল আউয়াল", "দরূদ", "মিলাদ", "নাত", "ربیع الاول", "میلاد", "درود"),
+            listOf("rabiul akhir", "গিয়ারভী", "গিয়ারভী", "রবিউস সানি", "রবিউল আখির", "گیارہویں", "ربیع الآخر") to
+                listOf("রবিউস সানি", "গিয়ারভী", "গাউসুল আযম", "غوث", "گیارہویں", "ربیع الآخر"),
+            listOf("rajab", "miraj", "meraj", "রজব", "শবে মেরাজ", "শবে মিরাজ", "কোন্ডা", "রাগাইব", "رجب", "معراج") to
+                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা", "رجب", "معراج", "نفل", "روزہ", "کونڈے"),
             listOf("shaban", "shab-e-barat", "barat", "শাবান", "শবে বরাত", "নিসফে শাবান", "شعبان", "برات") to
-                listOf("শাবান", "শবে বরাত", "মাগফিরাত", "নফল রোযা"),
+                listOf("শাবান", "শবে বরাত", "মাগফিরাত", "নফল রোযা", "شعبان", "برات", "نوافل"),
             listOf("ramadan", "ramazan", "roza", "sehri", "iftar", "tarawih", "itikaf", "zakat", "fitrah", "রমযান", "রমজান", "রোযা", "রোজা", "সেহরি", "ইফতার", "তারাবীহ", "ইতেকাফ", "যাকাত", "ফিতরা", "رمضان", "روزہ") to
-                listOf("রমযান", "রোযা", "তারাবীহ", "ইফতার", "সেহরি", "শবে কদর", "যাকাত", "ইতেকাফ"),
+                listOf("রমযান", "রোযা", "তারাবীহ", "ইফতার", "সেহরি", "শবে কদর", "যাকাত", "ইতেকাফ", "رمضان", "روزہ", "تراویح"),
             listOf("shawwal", "শাওয়াল", "শাওয়াল", "ছয় রোযা", "৬ রোযা", "شوال") to
-                listOf("শাওয়াল", "ছয় রোযা", "নফল রোযা"),
+                listOf("শাওয়াল", "ছয় রোযা", "নফল রোযা", "شوال", "عید"),
             listOf("zilhajj", "dhul hijjah", "arafah", "qurbani", "hajj", "জিলহজ", "যিলহজ", "জিলহজ্জ", "আরাফা", "কুরবানী", "কোরবানি", "হজ", "হজ্জ", "ذو الحجہ", "قربانی") to
-                listOf("যিলহজ", "আরাফা", "কুরবানী", "হজ্জ", "তাকবীরে তাশরিক"),
+                listOf("যিলহজ", "আরাফা", "কুরবানী", "হজ্জ", "তাকবীরে তাশরিক", "ذو الحجہ", "قربانی", "حج", "عرفہ"),
             listOf("zilkadh", "dhul qadah", "জিলকদ", "যিলকদ", "জিলক্বদ", "ذو القعدہ") to
-                listOf("যিলকদ", "হজ্জ", "নফল"),
+                listOf("যিলকদ", "হজ্জ", "নফল", "ذو القعدہ"),
             listOf("12 month", "twelve month", "islamic months", "hijri months", "১২ মাস", "বারো মাস", "ইসলামী মাস", "হিজরি মাস", "সকল মাস", "اسلامی مہینے") to
                 listOf("মুহাররম", "রবিউল আউয়াল", "রজব", "শাবান", "রমযান", "শাওয়াল", "যিলহজ"),
             listOf("routine", "schedule", "timetable", "রুটিন", "আমলের রুটিন", "সময়সূচী", "মামুলাত", "معمولات") to
-                listOf("রুটিন", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "ওযীফা", "দৈনিক")
+                listOf("রুটিন", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "ওযীফা", "দৈনিক"),
+            listOf("porda", "hijab", "purdah", "women", "ladies", "khawateen", "মহিলা", "নারী", "পর্দা", "হিজাব", "খওয়াতীন", "خواتین", "پردہ") to
+                listOf("মহিলা", "পর্দা", "জান্নাতি", "খওয়াতীন", "خواتین", "پردہ", "عورت"),
+            listOf("haiz", "hayez", "nefas", "period", "menstruation", "হায়েয", "হায়েয", "নেফাস", "মাসিক", "ঋতুস্রাব", "حیض", "نفاس") to
+                listOf("হায়েয", "নেফাস", "ইদ্দত", "গোসল", "পবিত্রতা", "حیض", "نفاس"),
+            listOf("biye", "nikah", "marriage", "wedding", "shongshar", "বিবাহ", "বিয়ে", "নিকাহ", "সাংসারিক", "সংসার", "সুখী", "নবদম্পতি", "نکاح", "شادی") to
+                listOf("বিবাহ", "নিকাহ", "স্বামী", "স্ত্রী", "সংসার", "نکاح", "شادی", "بیوی", "شوہر"),
+            listOf("sontanhin", "infertility", "pregnancy", "garbhavati", "সন্তানহীনতা", "নিঃসন্তান", "গর্ভবতী", "সন্তান লাভ", "اولاد") to
+                listOf("সন্তান", "সন্তানহীনতা", "গর্ভ", "اولاد", "حمل"),
+            listOf("mahila itikaf", "khawateen itikaf", "মহিলাদের ইতিকাফ", "নারীদের ইতিকাফ", "খওয়াতীন ইতিকাফ") to
+                listOf("ইতিকাফ", "খওয়াতীন", "মহিলা", "اعتکاف", "خواتین")
         )
     }
 }

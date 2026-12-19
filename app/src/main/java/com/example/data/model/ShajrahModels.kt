@@ -298,8 +298,29 @@ data class AppSettings(
     val socialMediaHandle: String = "",
     val hijriAmalReminderEnabled: Boolean = true,
     val lastShownHijriPopupStamp: String = "",
-    val lastCloudSyncAtMs: Long = 0L
+    val lastCloudSyncAtMs: Long = 0L,
+    val userDisplayName: String = "",
+    val userAvatarPath: String = "",
+    val userGenderMode: UserGenderMode = UserGenderMode.MALE,
+    val naykAamalReminderEnabled: Boolean = true,
+    val naykAamalReminderHour: Int = 21,
+    val naykAamalReminderMinute: Int = 0,
+    val naykAamalUseIshaOffset: Boolean = true,
+    val lastCheckInPromptDate: String = "",
+    val missedReasonHistoryJson: String = "[]",
+    val sistersPrivateLogJson: String = "{}"
 ) {
+    val sistersPrivateLog: SistersPrivateLog
+        get() = SistersPrivateLog.fromJson(sistersPrivateLogJson)
+
+    val missedCheckIns: List<MissedAmalCheckIn>
+        get() = MissedAmalCheckIn.parseList(missedReasonHistoryJson)
+
+    val excusedDatesForStreak: Set<String>
+        get() = buildSet {
+            addAll(sistersPrivateLog.pausedDates)
+            missedCheckIns.filter { it.reason.preservesStreak }.forEach { add(it.dateKey) }
+        }
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }
 
@@ -333,7 +354,11 @@ data class AmalStreakSummary(
 )
 
 object AmalStreakCalculator {
-    fun compute(history: Map<String, Int>, todayKey: String): AmalStreakSummary {
+    fun compute(
+        history: Map<String, Int>,
+        todayKey: String,
+        excusedDates: Set<String> = emptySet()
+    ): AmalStreakSummary {
         val activeDates = history.filterValues { it > 0 }.keys.sorted()
         if (activeDates.isEmpty()) {
             return AmalStreakSummary(0, 0, 0, 0)
@@ -342,28 +367,37 @@ object AmalStreakCalculator {
         val cal = java.util.Calendar.getInstance()
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
 
-        // Compute current streak ending today (or yesterday if user hasn't finished any yet today)
+        // Compute current streak ending today (or yesterday if not logged today); excused days bridge cleanly
         var currentStreak = 0
-        val startOffset = if (todayKey in activeSet) 0 else -1
+        val startOffset = if (todayKey in activeSet || todayKey in excusedDates) 0 else -1
         cal.add(java.util.Calendar.DAY_OF_YEAR, startOffset)
-        while (fmt.format(cal.time) in activeSet) {
-            currentStreak++
+        var safety = 0
+        while (safety < 400) {
+            val k = fmt.format(cal.time)
+            when {
+                k in activeSet -> currentStreak++
+                k in excusedDates -> Unit // keep streak alive without adding artificial completion
+                else -> break
+            }
             cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+            safety++
         }
 
-        // Compute best historical streak
+        // Compute best historical streak (bridging excused days)
+        val combinedDates = (activeSet + excusedDates).sorted()
         var bestStreak = 0
         var run = 0
         var prevMillis: Long? = null
-        for (dateStr in activeDates) {
+        for (dateStr in combinedDates) {
             val parsed = runCatching { fmt.parse(dateStr)?.time }.getOrNull() ?: continue
             if (prevMillis != null) {
                 val diffDays = ((parsed - prevMillis) / 86_400_000L).toInt()
-                run = if (diffDays == 1) run + 1 else 1
-            } else {
-                run = 1
+                if (diffDays != 1) run = 0
             }
-            if (run > bestStreak) bestStreak = run
+            if (dateStr in activeSet) {
+                run++
+                if (run > bestStreak) bestStreak = run
+            }
             prevMillis = parsed
         }
 

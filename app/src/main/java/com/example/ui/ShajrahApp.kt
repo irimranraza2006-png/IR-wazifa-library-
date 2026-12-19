@@ -1,9 +1,16 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,10 +90,18 @@ import com.example.ui.theme.ShajrahLiquidGlassTheme
 import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
+import com.example.data.model.AmalStreakCalculator
+import com.example.data.model.UserGenderMode
+import com.example.ui.components.MissedAmalCheckInDialog
 import com.example.ui.components.OnboardingOverlay
+import com.example.ui.components.ProfileQuickSheet
 import com.example.ui.screens.AmalStatsScreen
 import com.example.ui.screens.IslamicToolsScreen
+import com.example.ui.screens.NamazAhkamScreen
+import com.example.ui.screens.NaykAamalScreen
 import com.example.ui.screens.QiblaAndPrayerScreen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 
 private sealed interface ScreenDestination {
     data object Loading : ScreenDestination
@@ -95,6 +110,8 @@ private sealed interface ScreenDestination {
     data object RuhaniIlaj : ScreenDestination
     data object QiblaAndPrayer : ScreenDestination
     data object AmalStats : ScreenDestination
+    data object NaykAamal : ScreenDestination
+    data object NamazAhkam : ScreenDestination
     data object GlobalSearch : ScreenDestination
     data class ProfileDetail(val profileId: String) : ScreenDestination
     data class MainTabs(val tab: MainTab) : ScreenDestination
@@ -103,15 +120,22 @@ private sealed interface ScreenDestination {
 @Composable
 fun ShajrahApp(
     openTasbihOnStart: Boolean = false,
+    openNaykAamalOnStart: Boolean = false,
+    initialNaykAamalDateKey: String? = null,
+    initialNaykAamalWaqtKey: String? = null,
     viewModel: ShajrahViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val duplicateAmalAlert by viewModel.duplicateAmalAlert.collectAsStateWithLifecycle()
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
     var isLibraryBookReaderOpen by remember { mutableStateOf(false) }
+    var showProfileQuickSheet by remember { mutableStateOf(false) }
+    var showMissedCheckInDialog by remember { mutableStateOf(false) }
+    var missedCheckInEvaluatedThisSession by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(320L)
@@ -124,9 +148,60 @@ fun ShajrahApp(
         }
     }
 
+    LaunchedEffect(openNaykAamalOnStart, initialNaykAamalDateKey, initialNaykAamalWaqtKey) {
+        if (openNaykAamalOnStart) {
+            viewModel.openNaykAamal(
+                initialDateKey = initialNaykAamalDateKey,
+                initialWaqtKey = initialNaykAamalWaqtKey
+            )
+        }
+    }
+
+    LaunchedEffect(splashHoldActive, uiState.isLoading, uiState.settings.onboardingCompleted) {
+        if (!splashHoldActive && !uiState.isLoading && uiState.settings.onboardingCompleted && !missedCheckInEvaluatedThisSession) {
+            missedCheckInEvaluatedThisSession = true
+            if (viewModel.shouldShowTwoDayCheckIn(uiState.settings)) {
+                delay(1200L)
+                showMissedCheckInDialog = true
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val appContext = LocalContext.current
+    var showNotifPermissionDialog by remember { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.showMessage(
+                when (uiState.settings.language) {
+                    com.example.data.model.AppLanguage.BANGLA -> "ওয়াক্ত ও বিশেষ দিনের নোটিফিকেশন চালু হয়েছে"
+                    com.example.data.model.AppLanguage.URDU -> "اوقاتِ نماز اور خاص دنوں کی اطلاعات آن ہو گئیں"
+                    com.example.data.model.AppLanguage.ENGLISH -> "Prayer & special day notifications enabled"
+                }
+            )
+        }
+    }
+    LaunchedEffect(splashHoldActive, uiState.isLoading, uiState.settings.onboardingCompleted) {
+        if (!splashHoldActive && !uiState.isLoading && uiState.settings.onboardingCompleted &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            val prefs = appContext.getSharedPreferences("shajrah_runtime_flags", Context.MODE_PRIVATE)
+            val alreadyShown = prefs.getBoolean("notif_prompt_v22_shown", false)
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!alreadyShown && !granted) {
+                delay(700L)
+                showNotifPermissionDialog = true
+            }
         }
     }
 
@@ -160,6 +235,8 @@ fun ShajrahApp(
             uiState.showRuhaniIlaj -> ScreenDestination.RuhaniIlaj
             uiState.showQiblaScreen -> ScreenDestination.QiblaAndPrayer
             uiState.showStatsScreen -> ScreenDestination.AmalStats
+            uiState.showNaykAamalScreen -> ScreenDestination.NaykAamal
+            uiState.showNamazAhkamScreen -> ScreenDestination.NamazAhkam
             uiState.showGlobalSearch -> ScreenDestination.GlobalSearch
             uiState.selectedProfileId != null -> ScreenDestination.ProfileDetail(uiState.selectedProfileId!!)
             else -> ScreenDestination.MainTabs(uiState.activeTab)
@@ -360,6 +437,31 @@ fun ShajrahApp(
                             )
                         }
 
+                        ScreenDestination.NaykAamal -> {
+                            val catalog = remember { viewModel.naykAamalCatalog() }
+                            NaykAamalScreen(
+                                settings = uiState.settings,
+                                catalog = catalog,
+                                store = viewModel.naykAamalStoreRef(),
+                                onUpdateReminder = viewModel::updateNaykAamalReminder,
+                                onShowMessage = viewModel::showMessage,
+                                onBack = viewModel::closeNaykAamal,
+                                initialDateKey = uiState.naykAamalInitialDateKey,
+                                initialWaqtFilterKey = uiState.naykAamalInitialWaqtKey
+                            )
+                        }
+
+                        ScreenDestination.NamazAhkam -> {
+                            val catalog = remember { viewModel.namazAhkamCatalog() }
+                            NamazAhkamScreen(
+                                settings = uiState.settings,
+                                catalog = catalog,
+                                store = viewModel.namazAhkamStoreRef(),
+                                onShowMessage = viewModel::showMessage,
+                                onBack = viewModel::closeNamazAhkam
+                            )
+                        }
+
                         ScreenDestination.GlobalSearch -> {
                             BackHandler(onBack = viewModel::closeGlobalSearch)
                             SearchAndBookmarksScreen(
@@ -414,8 +516,11 @@ fun ShajrahApp(
                         }
 
                         is ScreenDestination.MainTabs -> {
-                            BackHandler(enabled = target.tab != MainTab.HOME) {
-                                viewModel.selectTab(MainTab.HOME)
+                            val handleLibraryBack = target.tab == MainTab.LIBRARY && isLibraryBookReaderOpen
+                            BackHandler(enabled = target.tab != MainTab.HOME && !handleLibraryBack) {
+                                if (!viewModel.navigateBackFromTab()) {
+                                    viewModel.selectTab(MainTab.HOME)
+                                }
                             }
                             when (target.tab) {
                                 MainTab.HOME -> {
@@ -431,6 +536,14 @@ fun ShajrahApp(
                                         onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
                                         onOpenStats = viewModel::openStatsScreen,
                                         onOpenSurahKahf = viewModel::openSurahKahf,
+                                        onOpenNaykAamal = { viewModel.openNaykAamal() },
+                                        onOpenUserProfileSheet = { showProfileQuickSheet = true },
+                                        naykAamalDoneCount = remember(uiState.settings.userGenderMode, uiState.showNaykAamalScreen) {
+                                            viewModel.naykAamalTodayProgress(uiState.settings.userGenderMode).first
+                                        },
+                                        naykAamalDailyTotal = remember(uiState.settings.userGenderMode, uiState.showNaykAamalScreen) {
+                                            viewModel.naykAamalTodayProgress(uiState.settings.userGenderMode).second
+                                        },
                                         onToggleJummahChecklistItem = viewModel::toggleJummahChecklistItem,
                                         onToggleAmalCompleted = viewModel::toggleAmalCompleted,
                                         onResumeQuran = viewModel::openQuranLastRead,
@@ -542,6 +655,9 @@ fun ShajrahApp(
                                         onDeletePersonalDua = viewModel::deletePersonalDua,
                                         onUpdateQazaCounts = viewModel::updateQazaCounts,
                                         onUpdateQuizBestScore = viewModel::updateQuizBestScore,
+                                        onOpenNaykAamal = { viewModel.openNaykAamal() },
+                                        onOpenNamazAhkam = viewModel::openNamazAhkam,
+                                        onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,
                                         onShowMessage = viewModel::showMessage
                                     )
                                 }
@@ -682,7 +798,7 @@ fun ShajrahApp(
                     )
                 }
 
-                // First-Launch 3-Step Onboarding Welcome Overlay
+                // First-Launch Single-Page Welcome Overlay
                 if (!splashHoldActive && !uiState.isLoading && !uiState.settings.onboardingCompleted) {
                     OnboardingOverlay(
                         currentLanguage = uiState.settings.language,
@@ -691,11 +807,59 @@ fun ShajrahApp(
                         customLng = uiState.settings.gpsLongitude,
                         customLocationName = uiState.settings.gpsLocationLabel,
                         elderFriendlyMode = uiState.settings.elderFriendlyMode,
+                        initialDisplayName = uiState.settings.userDisplayName,
+                        initialAvatarPath = uiState.settings.userAvatarPath,
+                        initialGenderMode = uiState.settings.userGenderMode,
+                        initialNaykAamalReminder = uiState.settings.naykAamalReminderEnabled,
+                        cloudSyncState = cloudSyncState,
+                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
                         onSelectLanguage = viewModel::syncAllLanguages,
                         onToggleElderMode = viewModel::setElderFriendlyMode,
                         onSelectCity = viewModel::selectPrayerCity,
                         onUpdateGpsLocation = viewModel::updateGpsLocation,
-                        onFinish = viewModel::completeOnboarding
+                        onFinish = viewModel::completeOnboarding,
+                        onFinishWithProfile = viewModel::completeOnboardingWithProfile
+                    )
+                }
+
+                // Quick Profile Sheet (opened from Home greeting avatar)
+                if (showProfileQuickSheet) {
+                    ProfileQuickSheet(
+                        displayName = uiState.settings.userDisplayName,
+                        avatarPath = uiState.settings.userAvatarPath,
+                        genderMode = uiState.settings.userGenderMode,
+                        language = uiState.settings.language,
+                        cloudSyncState = cloudSyncState,
+                        onSaveProfile = { name, avatar, gender ->
+                            viewModel.updateUserProfile(
+                                displayName = name,
+                                avatarPath = avatar,
+                                genderMode = gender
+                            )
+                        },
+                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+                        onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+                        onDismiss = { showProfileQuickSheet = false }
+                    )
+                }
+
+                // Gentle 2-Day Missed Amal Check-In Dialog (frequency-capped, non-judgmental)
+                if (showMissedCheckInDialog) {
+                    val todayKey = remember { AmalStreakCalculator.todayDateKey() }
+                    MissedAmalCheckInDialog(
+                        displayName = uiState.settings.userDisplayName,
+                        language = uiState.settings.language,
+                        genderMode = uiState.settings.userGenderMode,
+                        safarModeAlreadyOn = uiState.settings.safarModeEnabled,
+                        onSubmitReason = { reason, note ->
+                            viewModel.recordMissedCheckIn(todayKey, reason, note)
+                        },
+                        onEnableSafarMode = { viewModel.setSafarMode(true) },
+                        onOpenQuickDhikr = { viewModel.openFreeTasbih() },
+                        onDismiss = {
+                            viewModel.markCheckInPromptDismissed(todayKey)
+                            showMissedCheckInDialog = false
+                        }
                     )
                 }
 
@@ -707,6 +871,174 @@ fun ShajrahApp(
                             onDismissLater = viewModel::dismissUpdateForCurrentRemoteVersion
                         )
                     }
+                }
+
+                // First-Open Android 13+ Notification Permission Dialog
+                if (showNotifPermissionDialog && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val dismissAndMark = {
+                        appContext.getSharedPreferences("shajrah_runtime_flags", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("notif_prompt_v22_shown", true)
+                            .apply()
+                        showNotifPermissionDialog = false
+                    }
+                    val lang = uiState.settings.language
+                    Dialog(onDismissRequest = dismissAndMark) {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("first_open_notif_dialog"),
+                            cornerRadius = 24.dp,
+                            strongSurface = true,
+                            contentPadding = PaddingValues(20.dp)
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "ওয়াক্ত ও বিশেষ দিনের রিমাইন্ডার চালু করুন"
+                                        com.example.data.model.AppLanguage.URDU -> "اوقاتِ نماز اور خاص دنوں کی یاد دہانی آن کریں"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Enable Prayer & Special Day Reminders"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "পাঁচ ওয়াক্তের ওযীফা, জুমুআ এবং গুরুত্বপূর্ণ হিজরি উরস ও ফাতিহার দিনের সঠিক সময়ে নোটিফিকেশন পেতে অনুমতি দিন।"
+                                        com.example.data.model.AppLanguage.URDU -> "پانچ وقت کے وظائف، جمعہ اور اہم ہجری دنوں کی بروقت اطلاع کے لیے اجازت دیں۔"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Allow notifications for timely daily wazifa reminders, Jumu'ah, and important Hijri occasions."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.bodyText,
+                                    textAlign = TextAlign.Center
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = dismissAndMark,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("notif_prompt_later_btn")
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                com.example.data.model.AppLanguage.BANGLA -> "পরে"
+                                                com.example.data.model.AppLanguage.URDU -> "بعد میں"
+                                                com.example.data.model.AppLanguage.ENGLISH -> "Later"
+                                            },
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            dismissAndMark()
+                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                        modifier = Modifier
+                                            .weight(1.2f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("notif_prompt_allow_btn")
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                com.example.data.model.AppLanguage.BANGLA -> "অনুমতি দিন"
+                                                com.example.data.model.AppLanguage.URDU -> "اجازت دیں"
+                                                com.example.data.model.AppLanguage.ENGLISH -> "Allow"
+                                            },
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Duplicate Amal Alert Dialog (blocks adding duplicates already in daily/waqt profiles)
+                duplicateAmalAlert?.let { dup ->
+                    val lang = uiState.settings.language
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissDuplicateAmalAlert,
+                        modifier = Modifier.testTag("duplicate_amal_alert_dialog"),
+                        title = {
+                            Text(
+                                text = when (lang) {
+                                    com.example.data.model.AppLanguage.BANGLA -> "এই আমলটি আগে থেকেই যুক্ত আছে"
+                                    com.example.data.model.AppLanguage.URDU -> "یہ عمل پہلے سے شامل ہے"
+                                    com.example.data.model.AppLanguage.ENGLISH -> "Amal Already Added"
+                                },
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = when (lang) {
+                                    com.example.data.model.AppLanguage.BANGLA -> if (dup.sameTargetWaqt) {
+                                        "«${dup.incomingTitle}» ইতিমধ্যেই ${dup.existingProfileTitle}-এর তালিকায় যুক্ত করা রয়েছে («${dup.existingTitle}»)। তাই এটি পুনরায় যুক্ত করা হলো না।"
+                                    } else {
+                                        "«${dup.incomingTitle}» ইতিমধ্যেই আপনার ${dup.existingProfileTitle}-এর তালিকায় যুক্ত করা রয়েছে («${dup.existingTitle}»)। তাই ডুপ্লিকেট এড়াতে এটি পুনরায় যুক্ত করা হলো না।"
+                                    }
+                                    com.example.data.model.AppLanguage.URDU -> "«${dup.incomingTitle}» پہلے ہی ${dup.existingProfileTitle} میں شامل ہے («${dup.existingTitle}»)، اس لیے دوبارہ شامل نہیں کیا گیا۔"
+                                    com.example.data.model.AppLanguage.ENGLISH -> "«${dup.incomingTitle}» is already added in ${dup.existingProfileTitle} («${dup.existingTitle}»), so it was not added again."
+                                },
+                                color = colors.bodyText
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = viewModel::dismissDuplicateAmalAlert,
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("duplicate_amal_ok_btn")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "বুঝেছি"
+                                        com.example.data.model.AppLanguage.URDU -> "ٹھیک ہے"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Got it"
+                                    },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    val profileId = dup.existingProfileId
+                                    val amalId = dup.existingAmalId
+                                    viewModel.dismissDuplicateAmalAlert()
+                                    viewModel.openProfile(profileId, highlightAmalId = amalId)
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("duplicate_amal_view_btn")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "সেটি দেখুন"
+                                        com.example.data.model.AppLanguage.URDU -> "موجودہ دیکھیں"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "View Existing"
+                                    },
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        },
+                        containerColor = if (colors.isDark) colors.glassSurfaceStrong else Color.White
+                    )
                 }
 
                 SnackbarHost(

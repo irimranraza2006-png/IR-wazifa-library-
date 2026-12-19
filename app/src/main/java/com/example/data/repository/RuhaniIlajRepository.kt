@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.util.JsonReader
 import android.util.JsonToken
+import android.util.Log
 import androidx.room.withTransaction
 import com.example.data.local.RuhaniCollectionEntity
 import com.example.data.local.RuhaniItemEntity
@@ -30,20 +31,28 @@ import java.util.zip.GZIPInputStream
 class RuhaniIlajRepository(private val context: Context) {
 
     companion object {
+        private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
+        private const val BUNDLED_CATALOG_VERSION = 22
+        private const val BUNDLED_COLLECTION_COUNT = 317
+        private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v22.json"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json"
-        private const val DB_BATCH_SIZE = 400
+        private const val DB_BATCH_SIZE = 80
     }
 
     private fun openMaybeGzip(rawStream: InputStream): InputStream {
-        val buffered = BufferedInputStream(rawStream, 32 * 1024)
-        buffered.mark(2)
+        val buffered = BufferedInputStream(rawStream, 64 * 1024)
+        buffered.mark(4)
         val b1 = buffered.read()
         val b2 = buffered.read()
         buffered.reset()
-        return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered, 32 * 1024) else buffered
+        return if (b1 == 0x1f && b2 == 0x8b) {
+            BufferedInputStream(GZIPInputStream(buffered, 64 * 1024), 64 * 1024)
+        } else {
+            buffered
+        }
     }
 
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
@@ -54,23 +63,49 @@ class RuhaniIlajRepository(private val context: Context) {
     val catalogFlow: StateFlow<RuhaniIlajCatalog> = _catalogFlow.asStateFlow()
 
     suspend fun loadCatalog() = withContext(Dispatchers.IO) {
-        if (_catalogFlow.value.collections.isNotEmpty() && _catalogFlow.value.totalItemCount > 0) {
+        if (_catalogFlow.value.collections.size >= BUNDLED_COLLECTION_COUNT && _catalogFlow.value.totalItemCount > 0) {
             return@withContext
+        }
+
+        // Remove legacy synced cache so older 119-book downloads never shadow the full bundled catalog
+        runCatching {
+            val legacy = File(context.filesDir, LEGACY_SYNCED_FILE_NAME)
+            if (legacy.exists()) legacy.delete()
         }
 
         val bundledHeader = runCatching {
             openMaybeGzip(context.assets.open(ASSET_PATH)).use { peekCatalogHeader(it) }
-        }.getOrDefault(CatalogHeader())
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to peek bundled catalog header from $ASSET_PATH", err)
+        }.getOrDefault(
+            CatalogHeader(
+                version = BUNDLED_CATALOG_VERSION,
+                collectionCount = BUNDLED_COLLECTION_COUNT
+            )
+        ).let { hdr ->
+            if (hdr.collectionCount <= 0) {
+                CatalogHeader(
+                    version = maxOf(hdr.version, BUNDLED_CATALOG_VERSION),
+                    updatedAt = hdr.updatedAt,
+                    collectionCount = BUNDLED_COLLECTION_COUNT
+                )
+            } else {
+                hdr
+            }
+        }
 
         val syncedHeader = if (syncedFile.exists()) {
             runCatching {
                 openMaybeGzip(syncedFile.inputStream()).use { peekCatalogHeader(it) }
+            }.onFailure { err ->
+                Log.w(TAG, "Ignoring unreadable synced catalog cache", err)
             }.getOrNull()
         } else {
             null
         }
 
         val useSyncedSource = syncedHeader != null &&
+            syncedHeader.collectionCount >= bundledHeader.collectionCount &&
             (syncedHeader.version > bundledHeader.version ||
                 (syncedHeader.version == bundledHeader.version && syncedHeader.collectionCount > bundledHeader.collectionCount))
 
@@ -87,8 +122,9 @@ class RuhaniIlajRepository(private val context: Context) {
                 (existingMeta.version == targetVersion && existingCols.size >= targetCollectionCount))
 
         if (alreadyIndexedUpToDate) {
+            Log.i(TAG, "Loaded up-to-date catalog from Room: v${existingMeta!!.version}, ${existingCols.size} books, ${existingMeta.totalItems} items")
             _catalogFlow.value = RuhaniIlajCatalog(
-                version = existingMeta!!.version,
+                version = existingMeta.version,
                 updatedAt = existingMeta.updatedAt,
                 collections = existingCols.map { it.toDomain() },
                 items = emptyList(),
@@ -98,20 +134,31 @@ class RuhaniIlajRepository(private val context: Context) {
             return@withContext
         }
 
-        // Stream directly into Room SQLite in small batches without retaining 24,000+ item bodies in RAM
+        Log.i(TAG, "Re-indexing catalog (target v$targetVersion, $targetCollectionCount books; existing v${existingMeta?.version ?: 0}, ${existingCols.size} books)")
+
+        // Stream directly into Room SQLite in small batches without retaining full book bodies in RAM
         val indexedMeta = if (useSyncedSource) {
             runCatching {
                 openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to index synced catalog; falling back to bundled asset", err)
             }.getOrNull()
         } else {
             null
         } ?: runCatching {
             openMaybeGzip(context.assets.open(ASSET_PATH)).use { indexStreamIntoDb(it, isFromOnline = false) }
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to index bundled catalog via openMaybeGzip", err)
+        }.getOrNull() ?: runCatching {
+            GZIPInputStream(context.assets.open(ASSET_PATH), 64 * 1024).use { indexStreamIntoDb(it, isFromOnline = false) }
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to index bundled catalog via direct GZIPInputStream", err)
         }.getOrNull()
 
         val freshCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
-        _catalogFlow.value = if (indexedMeta != null && freshCols.isNotEmpty()) {
-            RuhaniIlajCatalog(
+        if (indexedMeta != null && freshCols.isNotEmpty()) {
+            Log.i(TAG, "Indexed catalog successfully: v${indexedMeta.version}, ${freshCols.size} books, ${indexedMeta.totalItems} items")
+            _catalogFlow.value = RuhaniIlajCatalog(
                 version = indexedMeta.version,
                 updatedAt = indexedMeta.updatedAt,
                 collections = freshCols.map { it.toDomain() },
@@ -120,7 +167,8 @@ class RuhaniIlajRepository(private val context: Context) {
                 isFromOnlineSync = indexedMeta.isFromOnlineSync
             )
         } else {
-            RuhaniIlajCatalog()
+            Log.e(TAG, "Catalog indexing yielded empty result! meta=$indexedMeta, cols=${freshCols.size}")
+            _catalogFlow.value = RuhaniIlajCatalog()
         }
     }
 
@@ -312,6 +360,55 @@ class RuhaniIlajRepository(private val context: Context) {
         candidatePool.values.take(85)
     }
 
+    suspend fun searchItemsInCollections(
+        collectionIds: Set<String>,
+        rawQuery: String,
+        extraTerms: List<String> = emptyList(),
+        limit: Int = 75
+    ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
+        if (collectionIds.isEmpty()) return@withContext searchItemsForAi(rawQuery, extraTerms, limit)
+        val idList = collectionIds.toList()
+        val pool = LinkedHashMap<String, RuhaniIlajItem>()
+
+        val queryTokens = (tokenizeSearch(rawQuery) + extraTerms.flatMap { tokenizeSearch(it) })
+            .distinct()
+            .sortedByDescending { it.length }
+            .take(8)
+
+        // Direct SQLite search strictly within the requested books/month (no global FTS loss!)
+        for (token in queryTokens) {
+            if (pool.size >= limit) break
+            idList.chunked(200).forEach { chunk ->
+                if (pool.size >= limit) return@forEach
+                runCatching { dao.searchLikeInCollections(chunk, token, 24) }
+                    .getOrDefault(emptyList())
+                    .forEach { entity -> pool.putIfAbsent(entity.id, entity.toDomain()) }
+            }
+        }
+
+        // Round-robin sample across ALL books in the month/scope so every book is represented
+        if (pool.size < 28) {
+            val perBookLimit = if (idList.size <= 4) 8 else if (idList.size <= 16) 4 else 2
+            for (colId in idList.take(24)) {
+                if (pool.size >= limit) break
+                runCatching { dao.getItemsByCollection(colId) }
+                    .getOrDefault(emptyList())
+                    .take(perBookLimit)
+                    .forEach { entity -> pool.putIfAbsent(entity.id, entity.toDomain()) }
+            }
+        }
+
+        if (pool.isEmpty()) {
+            idList.chunked(200).forEach { chunk ->
+                runCatching { dao.getItemsForCollections(chunk, limit) }
+                    .getOrDefault(emptyList())
+                    .forEach { entity -> pool.putIfAbsent(entity.id, entity.toDomain()) }
+            }
+        }
+
+        pool.values.take(limit)
+    }
+
     private fun tokenizeSearch(raw: String): List<String> = raw
         .replace(Regex("[\"'`*():;?!।,\\[\\]{}—–-]+"), " ")
         .split(Regex("\\s+"))
@@ -332,11 +429,20 @@ class RuhaniIlajRepository(private val context: Context) {
         var version = 1
         var updatedAt = ""
         var colCount = 0
-        JsonReader(InputStreamReader(BufferedInputStream(inputStream, 32 * 1024), Charsets.UTF_8)).use { reader ->
+        var sawVersion = false
+        var sawCols = false
+        JsonReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
             reader.beginObject()
             while (reader.hasNext()) {
+                if (sawVersion && sawCols) {
+                    // Stop early so we never scan/skip 60 MB of item bodies just to read the header
+                    break
+                }
                 when (reader.nextName()) {
-                    "version" -> version = reader.nextIntSafely(1)
+                    "version" -> {
+                        version = reader.nextIntSafely(1)
+                        sawVersion = true
+                    }
                     "updatedAt" -> updatedAt = reader.nextStringSafely()
                     "collections" -> {
                         reader.beginArray()
@@ -345,11 +451,11 @@ class RuhaniIlajRepository(private val context: Context) {
                             colCount++
                         }
                         reader.endArray()
+                        sawCols = true
                     }
                     else -> reader.skipValue()
                 }
             }
-            reader.endObject()
         }
         return CatalogHeader(version = version, updatedAt = updatedAt, collectionCount = colCount)
     }
@@ -357,13 +463,13 @@ class RuhaniIlajRepository(private val context: Context) {
     private suspend fun indexStreamIntoDb(inputStream: InputStream, isFromOnline: Boolean): RuhaniMetaEntity {
         var version = 1
         var updatedAt = ""
-        val collectionEntities = ArrayList<RuhaniCollectionEntity>(320)
+        val collectionEntities = ArrayList<RuhaniCollectionEntity>(340)
         var totalItems = 0
 
         db.withTransaction {
             dao.clearAll()
 
-            JsonReader(InputStreamReader(BufferedInputStream(inputStream, 64 * 1024), Charsets.UTF_8)).use { reader ->
+            JsonReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
                 reader.beginObject()
                 val batch = ArrayList<RuhaniItemEntity>(DB_BATCH_SIZE)
                 var colOrder = 0
