@@ -158,6 +158,7 @@ fun QuranTranslationReaderScreen(
     var bundle by remember(request) { mutableStateOf<QuranParaTranslationBundle?>(null) }
     var isLoading by remember(request) { mutableStateOf(true) }
     var controlsHidden by remember { mutableStateOf(false) }
+    var showTranslationAndTafsir by remember(request) { mutableStateOf(true) }
     var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
 
@@ -387,6 +388,7 @@ fun QuranTranslationReaderScreen(
                                 SurahTranslationIntroCard(
                                     meta = row.meta,
                                     chapter = row.chapter,
+                                    showTranslationAndTafsir = showTranslationAndTafsir,
                                     isPlayingBismillah = isBismPlaying,
                                     isPreparingBismillah = isBismPreparing,
                                     onToggleBismillahAudio = if (row.meta.surahNumber == 1) {
@@ -424,6 +426,7 @@ fun QuranTranslationReaderScreen(
                                     ayah = row.ayah,
                                     chapter = chapterMap[row.ayah.surahNumber],
                                     isBookmarked = isBookmarked,
+                                    showTranslationAndTafsir = showTranslationAndTafsir,
                                     isPlayingAudio = isThisPlaying,
                                     isPreparingAudio = isThisPreparing,
                                     onToggleAudio = {
@@ -696,39 +699,76 @@ fun QuranTranslationReaderScreen(
                     }
                 }
 
-                // Compact Independent Translation Language Switcher (Bangla / Urdu / English)
+                // Compact Independent Translation Toggle + Language Switcher (Bangla / Urdu / English)
                 Row(
                     modifier = Modifier
                         .widthIn(max = 720.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppLanguage.entries.forEach { option ->
-                        val isSelected = settings.quranLanguage == option
-                        Surface(
-                            onClick = { onSetQuranLanguage(option) },
-                            shape = CircleShape,
-                            color = if (isSelected) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.18f) else colors.glassSurfaceStrong.copy(alpha = 0.88f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) colors.primaryAccent else colors.glassBorder
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("quran_tr_lang_chip_${option.code}")
+                    Surface(
+                        onClick = { showTranslationAndTafsir = !showTranslationAndTafsir },
+                        shape = CircleShape,
+                        color = if (showTranslationAndTafsir) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f) else colors.glassSurfaceStrong.copy(alpha = 0.90f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (showTranslationAndTafsir) colors.primaryAccent else colors.glassBorder
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quran_tr_toggle_meaning_btn")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp)
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> if (showTranslationAndTafsir) "অর্থ ও তাফসীর: চালু" else "শুধু আরবি"
+                                    AppLanguage.URDU -> if (showTranslationAndTafsir) "ترجمہ و تفسیر: آن" else "صرف عربی"
+                                    AppLanguage.ENGLISH -> if (showTranslationAndTafsir) "Meaning: ON" else "Arabic Only"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (showTranslationAndTafsir) colors.primaryAccent else colors.bodyText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppLanguage.entries.forEach { option ->
+                            val isSelected = settings.quranLanguage == option
+                            Surface(
+                                onClick = {
+                                    showTranslationAndTafsir = true
+                                    onSetQuranLanguage(option)
+                                },
+                                shape = CircleShape,
+                                color = if (isSelected && showTranslationAndTafsir) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.18f) else colors.glassSurfaceStrong.copy(alpha = 0.88f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected && showTranslationAndTafsir) colors.primaryAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("quran_tr_lang_chip_${option.code}")
                             ) {
-                                Text(
-                                    text = if (option == AppLanguage.ENGLISH) "EN" else option.nativeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) colors.primaryAccent else colors.bodyText,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Text(
+                                        text = if (option == AppLanguage.ENGLISH) "EN" else option.nativeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected && showTranslationAndTafsir) colors.primaryAccent else colors.bodyText,
+                                        fontWeight = if (isSelected && showTranslationAndTafsir) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             }
                         }
                     }
@@ -825,6 +865,7 @@ fun QuranTranslationReaderScreen(
 private fun SurahTranslationIntroCard(
     meta: QuranTranslationSurahMeta,
     chapter: QuranChapter?,
+    showTranslationAndTafsir: Boolean = true,
     isPlayingBismillah: Boolean = false,
     isPreparingBismillah: Boolean = false,
     onToggleBismillahAudio: (() -> Unit)? = null,
@@ -911,8 +952,8 @@ private fun SurahTranslationIntroCard(
                 }
             }
 
-            // Surah-level Shan-e-Nuzul (strictly shown ONLY when non-empty for active language)
-            if (surahShan.isNotBlank()) {
+            // Surah-level Shan-e-Nuzul (strictly shown ONLY when non-empty and meaning toggle is ON)
+            if (showTranslationAndTafsir && surahShan.isNotBlank()) {
                 ShanENuzulBox(
                     title = strings.quranSurahShanENuzulTitle,
                     body = surahShan,
@@ -920,11 +961,11 @@ private fun SurahTranslationIntroCard(
                 )
             }
 
-            // Surah-level Tafsir Intro Button (strictly shown ONLY when Tafsir intro exists for this Surah)
+            // Surah-level Tafsir Intro Button (strictly shown ONLY when Tafsir intro exists and meaning toggle is ON)
             val hasSurahTafsirIntro = remember(meta.tafsirIntro, tafsirLang) {
                 meta.tafsirIntro?.resolveForDisplay(tafsirLang) != null
             }
-            if (hasSurahTafsirIntro) {
+            if (showTranslationAndTafsir && hasSurahTafsirIntro) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -979,7 +1020,7 @@ private fun SurahTranslationIntroCard(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (bismillahTr.isNotBlank()) {
+                    if (showTranslationAndTafsir && bismillahTr.isNotBlank()) {
                         CompositionLocalProvider(
                             LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
                         ) {
@@ -1051,6 +1092,7 @@ private fun TranslatedAyahCard(
     ayah: QuranTranslatedAyah,
     chapter: QuranChapter?,
     isBookmarked: Boolean,
+    showTranslationAndTafsir: Boolean = true,
     isPlayingAudio: Boolean = false,
     isPreparingAudio: Boolean = false,
     onToggleAudio: () -> Unit = {},
@@ -1228,28 +1270,30 @@ private fun TranslatedAyahCard(
                 }
             }
 
-            // Verbatim Kanz-ul-Iman Translation with crisp Arabic styling for honorifics & ﷺ
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ) {
-                IslamicRichText(
-                    text = translationText,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = settings.bodyFontSizeSp.sp,
-                        lineHeight = (settings.bodyFontSizeSp * 1.54f).sp
-                    ),
-                    color = colors.bodyText,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            if (showTranslationAndTafsir) {
+                // Verbatim Kanz-ul-Iman Translation with crisp Arabic styling for honorifics & ﷺ
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
+                ) {
+                    IslamicRichText(
+                        text = translationText,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = settings.bodyFontSizeSp.sp,
+                            lineHeight = (settings.bodyFontSizeSp * 1.54f).sp
+                        ),
+                        color = colors.bodyText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-            // Ayah-level Shan-e-Nuzul (strictly rendered ONLY when present — never empty!)
-            if (shanText.isNotBlank()) {
-                ShanENuzulBox(
-                    title = strings.quranShanENuzulTitle,
-                    body = shanText,
-                    isRtl = isRtlLang
-                )
+                // Ayah-level Shan-e-Nuzul (strictly rendered ONLY when present — never empty!)
+                if (shanText.isNotBlank()) {
+                    ShanENuzulBox(
+                        title = strings.quranShanENuzulTitle,
+                        body = shanText,
+                        isRtl = isRtlLang
+                    )
+                }
             }
 
             // Action row: Copy + Share + Strict language-matched Tafsir action
@@ -1342,7 +1386,7 @@ private fun TranslatedAyahCard(
                     }
                 }
 
-                if (hasTafsir && tafsirEntry != null) {
+                if (showTranslationAndTafsir && hasTafsir && tafsirEntry != null) {
                     val btnLabel = remember(tafsirEntry, tafsirLang, strings) {
                         val range = tafsirEntry.rangeFor(tafsirLang)
                         if (tafsirEntry.isGroupedFor(tafsirLang)) {
@@ -1381,7 +1425,7 @@ private fun TranslatedAyahCard(
                             )
                         }
                     }
-                } else {
+                } else if (showTranslationAndTafsir) {
                     Surface(
                         shape = CircleShape,
                         color = colors.glassSurfaceStrong,

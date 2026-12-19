@@ -87,7 +87,7 @@ object FontCatalog {
                 Font(preset.resId, FontWeight.Light),
                 Font(preset.resId, FontWeight.Normal),
                 Font(preset.resId, FontWeight.Medium),
-                Font(preset.boldResId, FontWeight.SemiBold),
+                Font(preset.resId, FontWeight.SemiBold),
                 Font(preset.boldResId, FontWeight.Bold),
                 Font(preset.boldResId, FontWeight.ExtraBold)
             )

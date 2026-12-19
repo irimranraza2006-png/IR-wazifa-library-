@@ -143,6 +143,7 @@ import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
 import com.example.data.model.RuhaniChatSessionSummary
 import com.example.data.model.RuhaniChatSourceMode
+import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajItem
 import com.example.i18n.formatDigits
 import com.example.ui.components.IslamicRichText
@@ -228,6 +229,8 @@ fun RuhaniAiChatPane(
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
     onOpenBookItem: (RuhaniIlajItem) -> Unit = {},
+    catalogCollections: List<RuhaniCollectionMeta> = emptyList(),
+    onOpenBookBySource: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onShowMessage: (String) -> Unit,
     bottomNavClearance: Dp = 0.dp,
@@ -576,6 +579,8 @@ fun RuhaniAiChatPane(
                                 onAddToWaqt = onAddToWaqt,
                                 onOpenCounter = onOpenCounter,
                                 onOpenBookItem = onOpenBookItem,
+                                catalogCollections = catalogCollections,
+                                onOpenBookBySource = onOpenBookBySource,
                                 onOpenQuranReference = onOpenQuranReference
                             )
                         }
@@ -676,26 +681,6 @@ fun RuhaniAiChatPane(
 
                     val canSend = draftInput.trim().isNotEmpty()
 
-                    if (!chatState.isGenerating) {
-                        IconButton(
-                            onClick = { launchVoiceQuestion() },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("ruhani_ai_voice_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Mic,
-                                contentDescription = when (lang) {
-                                    AppLanguage.BANGLA -> "কণ্ঠস্বরে প্রশ্ন করুন"
-                                    AppLanguage.URDU -> "آواز سے سوال کریں"
-                                    AppLanguage.ENGLISH -> "Ask by Voice"
-                                },
-                                tint = colors.mutedText,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    }
-
                     IconButton(
                         onClick = {
                             if (chatState.isGenerating) {
@@ -710,7 +695,13 @@ fun RuhaniAiChatPane(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag(if (chatState.isGenerating) "ruhani_ai_stop_btn" else "ruhani_ai_send_btn")
+                            .testTag(
+                                when {
+                                    chatState.isGenerating -> "ruhani_ai_stop_btn"
+                                    canSend -> "ruhani_ai_send_btn"
+                                    else -> "ruhani_ai_voice_btn"
+                                }
+                            )
                     ) {
                         Box(
                             modifier = Modifier
@@ -720,7 +711,7 @@ fun RuhaniAiChatPane(
                                     when {
                                         chatState.isGenerating -> colors.secondaryAccent
                                         canSend -> colors.primaryAccent
-                                        else -> colors.primaryAccent.copy(alpha = 0.85f)
+                                        else -> colors.primaryAccent.copy(alpha = 0.90f)
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -729,11 +720,19 @@ fun RuhaniAiChatPane(
                                 imageVector = when {
                                     chatState.isGenerating -> Icons.Filled.Stop
                                     canSend -> Icons.AutoMirrored.Filled.Send
-                                    else -> Icons.Filled.GraphicEq
+                                    else -> Icons.Filled.Mic
                                 },
-                                contentDescription = if (chatState.isGenerating) "Stop" else "Send",
+                                contentDescription = when {
+                                    chatState.isGenerating -> "Stop"
+                                    canSend -> "Send"
+                                    else -> when (lang) {
+                                        AppLanguage.BANGLA -> "কণ্ঠস্বরে প্রশ্ন করুন"
+                                        AppLanguage.URDU -> "آواز سے سوال کریں"
+                                        AppLanguage.ENGLISH -> "Ask by Voice"
+                                    }
+                                },
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -1648,9 +1647,87 @@ private fun isSourceCitationLine(line: String): Boolean {
         t.startsWith("Source:")
 }
 
+private data class ParsedSourceChip(
+    val label: String,
+    val collectionId: String?,
+    val serial: Int?
+)
+
+private val SOURCE_SERIAL_REGEX = Regex("(?:নং|نمبر|No\\.?|#)\\s*([০-৯٠-٩0-9]+)")
+
+private fun normalizeDigitsToAscii(raw: String): String = buildString(raw.length) {
+    for (ch in raw) {
+        when (ch) {
+            in '০'..'৯' -> append(('0' + (ch - '০')))
+            in '٠'..'٩' -> append(('0' + (ch - '٠')))
+            else -> append(ch)
+        }
+    }
+}
+
+private fun parseSourceCitationChips(
+    line: String,
+    catalogCollections: List<RuhaniCollectionMeta>
+): List<ParsedSourceChip> {
+    val body = line.removePrefix("📚")
+        .replace(Regex("^(নির্দেশনা সূত্র|নির্ভরযোগ্য সূত্র|সূত্র|حوالہ|Source)\\s*:\\s*"), "")
+        .trim()
+    if (body.isBlank()) return emptyList()
+    val segments = body.split(';', '।', '|', '\n')
+        .map { it.trim().trimEnd(',', '.', ' ') }
+        .filter { it.isNotBlank() }
+
+    return segments.map { seg ->
+        val serial = SOURCE_SERIAL_REGEX.find(seg)?.groupValues?.getOrNull(1)
+            ?.let { normalizeDigitsToAscii(it).toIntOrNull() }
+        val segClean = seg.replace(Regex("[,()\\[\\]«»\"']+"), " ").trim().lowercase()
+        val matched = if (catalogCollections.isEmpty()) {
+            null
+        } else {
+            catalogCollections.firstOrNull { col ->
+                val t = col.title.trim().lowercase()
+                t.length >= 4 && segClean.contains(t)
+            } ?: catalogCollections.firstOrNull { col ->
+                val t = col.title.trim().lowercase()
+                val shortTitle = t.substringBefore("(").substringBefore("—").substringBefore("-").trim()
+                shortTitle.length >= 6 && segClean.contains(shortTitle)
+            } ?: run {
+                // Token overlap fallback for slight Bangla spelling variants
+                val segTokens = segClean.split(Regex("\\s+")).filter { it.length >= 3 }.toSet()
+                catalogCollections.maxByOrNull { col ->
+                    val colTokens = col.title.lowercase()
+                        .replace(Regex("[,()\\[\\]—–-]+"), " ")
+                        .split(Regex("\\s+"))
+                        .filter { it.length >= 3 }
+                    if (colTokens.isEmpty()) 0
+                    else {
+                        val hits = colTokens.count { ct -> segTokens.any { st -> st.contains(ct) || ct.contains(st) } }
+                        if (hits >= 2 || (colTokens.size == 1 && hits == 1)) hits else 0
+                    }
+                }?.takeIf { col ->
+                    val colTokens = col.title.lowercase()
+                        .replace(Regex("[,()\\[\\]—–-]+"), " ")
+                        .split(Regex("\\s+"))
+                        .filter { it.length >= 3 }
+                    val hits = colTokens.count { ct -> segTokens.any { st -> st.contains(ct) || ct.contains(st) } }
+                    hits >= 2 || (colTokens.size == 1 && hits == 1)
+                }
+            }
+        }
+        ParsedSourceChip(
+            label = seg,
+            collectionId = matched?.id,
+            serial = serial
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StructuredAiReplyBody(
     text: String,
+    catalogCollections: List<RuhaniCollectionMeta> = emptyList(),
+    onOpenBookBySource: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
     onCopyArabic: (String) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -1691,9 +1768,9 @@ private fun StructuredAiReplyBody(
                                     text = line,
                                     fontFamily = fonts.arabic,
                                     fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f).sp,
-                                    lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f) * 1.55f).sp,
+                                    lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f) * 1.90f).sp,
                                     color = colors.titleText,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1718,31 +1795,103 @@ private fun StructuredAiReplyBody(
                 }
 
                 isSourceCitationLine(line) -> {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
-                        border = BorderStroke(0.8.dp, colors.secondaryAccent.copy(alpha = 0.30f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    val parsedChips = remember(line, catalogCollections) {
+                        parseSourceCitationChips(line, catalogCollections)
+                    }
+                    val hasClickable = parsedChips.any { it.collectionId != null }
+                    if (hasClickable) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = null,
-                                tint = colors.secondaryAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            IslamicRichText(
-                                text = line.removePrefix("📚").trim(),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    lineHeight = 19.sp
-                                ),
-                                color = colors.titleText,
-                                modifier = Modifier.weight(1f)
-                            )
+                            parsedChips.forEachIndexed { idx, chip ->
+                                val colId = chip.collectionId
+                                if (colId != null) {
+                                    Surface(
+                                        onClick = { onOpenBookBySource(colId, chip.serial) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                        border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.40f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("chat_source_chip_${colId}_$idx")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                contentDescription = null,
+                                                tint = colors.primaryAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = chip.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
+                                        border = BorderStroke(0.8.dp, colors.secondaryAccent.copy(alpha = 0.30f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                contentDescription = null,
+                                                tint = colors.secondaryAccent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            IslamicRichText(
+                                                text = chip.label,
+                                                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 18.sp),
+                                                color = colors.titleText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
+                            border = BorderStroke(0.8.dp, colors.secondaryAccent.copy(alpha = 0.30f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = colors.secondaryAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                IslamicRichText(
+                                    text = line.removePrefix("📚").trim(),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        lineHeight = 19.sp
+                                    ),
+                                    color = colors.titleText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -1862,6 +2011,8 @@ private fun AssistantChatBubble(
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
     onOpenBookItem: (RuhaniIlajItem) -> Unit,
+    catalogCollections: List<RuhaniCollectionMeta> = emptyList(),
+    onOpenBookBySource: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
     onOpenQuranReference: (QuranReference) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -2149,11 +2300,31 @@ private fun AssistantChatBubble(
                 } else if (message.text.isNotBlank()) {
                     StructuredAiReplyBody(
                         text = message.text,
+                        catalogCollections = catalogCollections,
+                        onOpenBookBySource = onOpenBookBySource,
                         onCopyArabic = onCopyText
                     )
                     if (!message.isStreaming) {
                         val replyQuranRefs = remember(message.id, message.text) {
-                            QuranReferenceExtractor.extractReferences(message.text).take(3)
+                            val extracted = QuranReferenceExtractor.extractReferences(message.text).toMutableList()
+                            val mentionsFatiha = message.text.contains("ফাতিহা") ||
+                                message.text.contains("ফাতেহা") ||
+                                message.text.contains("ইছালে সওয়াব") ||
+                                message.text.contains("ইছালে সাওয়াব") ||
+                                message.text.contains("فاتحہ") ||
+                                message.text.contains("ایصال ثواب")
+                            if (mentionsFatiha && extracted.any { it.surahId == 112 } && extracted.none { it.surahId == 1 }) {
+                                extracted.add(
+                                    0,
+                                    QuranReference(
+                                        surahId = 1,
+                                        surahNameBn = "সূরা ফাতিহা",
+                                        surahNameEn = "Al-Fatihah",
+                                        ayahStart = 1
+                                    )
+                                )
+                            }
+                            extracted.take(4)
                         }
                         if (replyQuranRefs.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(2.dp))

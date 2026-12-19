@@ -25,15 +25,25 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 class RuhaniIlajRepository(private val context: Context) {
 
     companion object {
-        private const val ASSET_PATH = "data/ruhani_ilaj.json"
+        private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
         private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json"
         private const val DB_BATCH_SIZE = 400
+    }
+
+    private fun openMaybeGzip(rawStream: InputStream): InputStream {
+        val buffered = BufferedInputStream(rawStream, 32 * 1024)
+        buffered.mark(2)
+        val b1 = buffered.read()
+        val b2 = buffered.read()
+        buffered.reset()
+        return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered, 32 * 1024) else buffered
     }
 
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
@@ -49,12 +59,12 @@ class RuhaniIlajRepository(private val context: Context) {
         }
 
         val bundledHeader = runCatching {
-            context.assets.open(ASSET_PATH).use { peekCatalogHeader(it) }
+            openMaybeGzip(context.assets.open(ASSET_PATH)).use { peekCatalogHeader(it) }
         }.getOrDefault(CatalogHeader())
 
         val syncedHeader = if (syncedFile.exists()) {
             runCatching {
-                syncedFile.inputStream().use { peekCatalogHeader(it) }
+                openMaybeGzip(syncedFile.inputStream()).use { peekCatalogHeader(it) }
             }.getOrNull()
         } else {
             null
@@ -91,12 +101,12 @@ class RuhaniIlajRepository(private val context: Context) {
         // Stream directly into Room SQLite in small batches without retaining 24,000+ item bodies in RAM
         val indexedMeta = if (useSyncedSource) {
             runCatching {
-                syncedFile.inputStream().use { indexStreamIntoDb(it, isFromOnline = true) }
+                openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
             }.getOrNull()
         } else {
             null
         } ?: runCatching {
-            context.assets.open(ASSET_PATH).use { indexStreamIntoDb(it, isFromOnline = false) }
+            openMaybeGzip(context.assets.open(ASSET_PATH)).use { indexStreamIntoDb(it, isFromOnline = false) }
         }.getOrNull()
 
         val freshCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
@@ -135,7 +145,7 @@ class RuhaniIlajRepository(private val context: Context) {
                         input.copyTo(output, bufferSize = 32 * 1024)
                     }
                 }
-                val header = tmpFile.inputStream().use { peekCatalogHeader(it) }
+                val header = openMaybeGzip(tmpFile.inputStream()).use { peekCatalogHeader(it) }
                 if (header.collectionCount <= 0) error("Empty remote catalog")
                 val isRemoteNewerOrLarger =
                     header.version > currentCatalog.version ||
@@ -149,7 +159,7 @@ class RuhaniIlajRepository(private val context: Context) {
                     tmpFile.copyTo(syncedFile, overwrite = true)
                     tmpFile.delete()
                 }
-                val meta = syncedFile.inputStream().use { indexStreamIntoDb(it, isFromOnline = true) }
+                val meta = openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
                 val freshCols = dao.getAllCollections()
                 _catalogFlow.value = RuhaniIlajCatalog(
                     version = meta.version,
@@ -250,14 +260,48 @@ class RuhaniIlajRepository(private val context: Context) {
         map.values.toList()
     }
 
+    private fun detectHijriMonthPrefixes(rawText: String): List<String> {
+        val t = rawText.lowercase()
+        val prefixes = mutableListOf<String>()
+        if (t.contains("মুহাররম") || t.contains("মহরম") || t.contains("আশুরা") || t.contains("কারবালা") || t.contains("muharram") || t.contains("محرم")) prefixes.add("muharram_")
+        if (t.contains("সফর") || t.contains("safar") || t.contains("صفر")) prefixes.add("safar_")
+        if (t.contains("রবিউল আউয়াল") || t.contains("রবিউল আউয়াল") || t.contains("মিলাদ") || t.contains("মীলাদ") || t.contains("ঈদে মিলাদুন্নবী") || t.contains("rabiul awwal") || t.contains("ربیع الاول")) prefixes.add("rabiul_awwal_")
+        if (t.contains("রবিউস সানি") || t.contains("রবিউল আখির") || t.contains("গিয়ারভী") || t.contains("গিয়ারভী") || t.contains("rabiul akhir") || t.contains("ربیع الآخر")) prefixes.add("rabiul_akhir_")
+        if (t.contains("জমাদিউল আউয়াল") || t.contains("জমাদিউল আউয়াল") || t.contains("jamadi awwal") || t.contains("جمادی الاول")) prefixes.add("jamadi_awwal_")
+        if (t.contains("জমাদিউস সানি") || t.contains("জমাদিউল উখরা") || t.contains("jamadi ukhra") || t.contains("جمادی الآخر")) prefixes.add("jamadi_ukhra_")
+        if (t.contains("রজব") || t.contains("মিরাজ") || t.contains("শবে মিরাজ") || t.contains("রাগাইব") || t.contains("rajab") || t.contains("رجب")) prefixes.add("rajab_")
+        if (t.contains("শাবান") || t.contains("শবে বরাত") || t.contains("বারাআত") || t.contains("shaban") || t.contains("شعبان")) prefixes.add("shaban_")
+        if (t.contains("রমযান") || t.contains("রমজান") || t.contains("তারাবীহ") || t.contains("শবে কদর") || t.contains("ইতেকাফ") || t.contains("ramadan") || t.contains("رمضان")) prefixes.add("ramadan_")
+        if (t.contains("শাওয়াল") || t.contains("শাওয়াল") || t.contains("ঈদুল ফিতর") || t.contains("shawwal") || t.contains("شوال")) prefixes.add("shawwal_")
+        if (t.contains("যিলকদ") || t.contains("জিলকদ") || t.contains("zilqad") || t.contains("ذی القعدہ")) prefixes.add("zilqad_")
+        if (t.contains("যিলহজ") || t.contains("জিলহজ") || t.contains("কুরবানি") || t.contains("কোরবানি") || t.contains("হজ") || t.contains("আরাফা") || t.contains("zilhajj") || t.contains("ذی الحجہ")) prefixes.add("zilhajj_")
+        return prefixes.distinct()
+    }
+
     suspend fun searchItemsForAi(
         rawQuery: String,
         extraTerms: List<String> = emptyList(),
         limit: Int = 14
     ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
         val candidatePool = LinkedHashMap<String, RuhaniIlajItem>()
+        val combinedText = buildString {
+            append(rawQuery)
+            if (extraTerms.isNotEmpty()) {
+                append(' ')
+                append(extraTerms.joinToString(" "))
+            }
+        }
+        val monthPrefixes = detectHijriMonthPrefixes(combinedText)
+        if (monthPrefixes.isNotEmpty()) {
+            val p1 = monthPrefixes[0]
+            val p2 = monthPrefixes.getOrNull(1) ?: p1
+            val p3 = monthPrefixes.getOrNull(2) ?: p1
+            // Front-load actual chapters from the requested Hijri month's books first!
+            runCatching { dao.getItemsForPrefixes(p1, p2, p3, 35) }.getOrDefault(emptyList())
+                .forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
+        }
         // Broad topic/story + FTS4 candidates
-        searchItems(rawQuery, limit = 40).forEach { candidatePool[it.id] = it }
+        searchItems(rawQuery, limit = 40).forEach { candidatePool.putIfAbsent(it.id, it) }
         for (term in extraTerms.distinct().take(6)) {
             if (candidatePool.size >= 85) break
             searchItems(term, limit = 18).forEach { candidatePool.putIfAbsent(it.id, it) }

@@ -406,6 +406,8 @@ internal fun FullScreenBookReader(
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit,
     onSwitchToAmalCards: (() -> Unit)? = null,
+    initialTargetSerial: Int? = null,
+    onTargetSerialConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings = LocalAppSettings.current
@@ -430,18 +432,24 @@ internal fun FullScreenBookReader(
         else chapters.indexOfFirst { it.id == lastReadItemId }
     }
 
+    // Jump directly to a cited chapter when opened from an AI source chip
+    LaunchedEffect(initialTargetSerial, chapters) {
+        val serial = initialTargetSerial ?: return@LaunchedEffect
+        if (chapters.isEmpty()) return@LaunchedEffect
+        val targetIdx = chapters.indexOfFirst { it.serial == serial }
+            .takeIf { it >= 0 }
+            ?: (serial - 1).takeIf { it in chapters.indices }
+        if (targetIdx != null) {
+            listState.scrollToItem(coverOffset + targetIdx)
+        }
+        onTargetSerialConsumed()
+    }
+
     // Current visible chapter index (0-based)
     val currentChapterIdx by remember {
         derivedStateOf {
             val raw = (listState.firstVisibleItemIndex - coverOffset).coerceAtLeast(0)
             raw.coerceAtMost((chapters.size - 1).coerceAtLeast(0))
-        }
-    }
-
-    val progressFraction by remember {
-        derivedStateOf {
-            if (chapters.isEmpty()) 0f
-            else ((currentChapterIdx + 1).toFloat() / chapters.size.toFloat()).coerceIn(0f, 1f)
         }
     }
 
@@ -503,8 +511,14 @@ internal fun FullScreenBookReader(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val cleanSubtitle = remember(currentChapter?.title, chapters.size, collection, lang) {
+                            val chTitle = currentChapter?.title?.trim().orEmpty()
+                            val hideUrduLeak = lang != AppLanguage.URDU && looksMostlyArabic(chTitle)
+                            if (chTitle.isNotBlank() && !hideUrduLeak) chTitle
+                            else bookMetaCountLabel(collection, chapters.size, lang)
+                        }
                         Text(
-                            text = currentChapter?.title ?: bookMetaCountLabel(collection, chapters.size, lang),
+                            text = cleanSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = readerTheme.muted,
                             maxLines = 1,
@@ -596,6 +610,24 @@ internal fun FullScreenBookReader(
                             contentDescription = "Bookmark",
                             tint = if (isCurrentBookmarked) readerTheme.accent else readerTheme.text,
                             modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenBookAi,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("book_reader_ai_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = when (lang) {
+                                AppLanguage.BANGLA -> "এই বই নিয়ে প্রশ্ন"
+                                AppLanguage.URDU -> "اس کتاب پر سوال"
+                                AppLanguage.ENGLISH -> "Ask AI"
+                            },
+                            tint = readerTheme.accent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -719,11 +751,12 @@ internal fun FullScreenBookReader(
                 SelectionContainer {
                     LazyColumn(
                         state = listState,
+                        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 56.dp),
                         modifier = Modifier
                             .widthIn(max = 720.dp)
                             .fillMaxSize()
-                            .testTag("full_screen_book_scroll"),
-                        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 112.dp)
+                            .navigationBarsPadding()
+                            .testTag("full_screen_book_scroll")
                     ) {
                         // Dignified Book Title Page
                         item(key = "book_title_page") {
@@ -813,17 +846,6 @@ internal fun FullScreenBookReader(
                                     )
                                     Box(modifier = Modifier.width(48.dp).height(1.dp).background(readerTheme.divider))
                                 }
-
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "যেকোনো লেখা চেপে ধরে সিলেক্ট ও কপি করতে পারবেন"
-                                        AppLanguage.URDU -> "کسی بھی تحریر کو دبا کر کاپی کیا جا سکتا ہے"
-                                        AppLanguage.ENGLISH -> "Long-press any text to select and copy"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = readerTheme.muted.copy(alpha = 0.8f),
-                                    textAlign = TextAlign.Center
-                                )
                             }
                         }
 
@@ -832,14 +854,14 @@ internal fun FullScreenBookReader(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = if (idx == 0) 6.dp else 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(top = if (idx == 0) 4.dp else 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // Subtle Chapter Header
+                                // Modest, book-authentic Chapter Header
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.Start,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = when (lang) {
@@ -847,15 +869,15 @@ internal fun FullScreenBookReader(
                                             AppLanguage.URDU -> "باب ${formatDigits(idx + 1, lang)}"
                                             AppLanguage.ENGLISH -> "Chapter ${idx + 1}"
                                         },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = readerTheme.accent,
-                                        fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = readerTheme.accent.copy(alpha = 0.85f),
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = chapter.title,
                                         style = MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = (bodySp + 3.5f).sp,
-                                            lineHeight = (bodySp * 1.65f + 4f).sp
+                                            fontSize = 17.5.sp,
+                                            lineHeight = 25.sp
                                         ),
                                         color = readerTheme.text,
                                         fontWeight = FontWeight.Bold
@@ -933,79 +955,6 @@ internal fun FullScreenBookReader(
                                         Box(modifier = Modifier.width(64.dp).height(0.8.dp).background(readerTheme.divider))
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Minimal Bottom Progress Strip + Subtle Book AI Button
-            Surface(
-                color = readerTheme.barBg,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        color = readerTheme.accent,
-                        trackColor = readerTheme.divider.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val pct = (progressFraction * 100f).toInt()
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "অধ্যায় ${formatDigits(currentChapterIdx + 1, lang)} / ${formatDigits(chapters.size, lang)}  •  ${formatDigits(pct, lang)}%"
-                                AppLanguage.URDU -> "باب ${formatDigits(currentChapterIdx + 1, lang)} / ${formatDigits(chapters.size, lang)}  •  ${formatDigits(pct, lang)}%"
-                                AppLanguage.ENGLISH -> "Ch ${currentChapterIdx + 1} / ${chapters.size}  •  $pct%"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = readerTheme.muted,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Surface(
-                            onClick = onOpenBookAi,
-                            shape = CircleShape,
-                            color = readerTheme.accent.copy(alpha = 0.14f),
-                            border = BorderStroke(0.8.dp, readerTheme.accent.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("book_reader_ai_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = readerTheme.accent,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "এই বই নিয়ে প্রশ্ন"
-                                        AppLanguage.URDU -> "اس کتاب پر سوال"
-                                        AppLanguage.ENGLISH -> "Ask AI"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = readerTheme.accent,
-                                    fontWeight = FontWeight.Bold
-                                )
                             }
                         }
                     }

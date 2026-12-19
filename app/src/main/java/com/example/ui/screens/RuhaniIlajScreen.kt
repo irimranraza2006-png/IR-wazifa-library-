@@ -261,6 +261,7 @@ fun RuhaniIlajScreen(
     var isBookPdfMode by remember { mutableStateOf(false) }
     var showBookTocDialog by remember { mutableStateOf(false) }
     var forceAmalCardMode by remember { mutableStateOf(false) }
+    var pendingTargetSerial by remember { mutableStateOf<Int?>(null) }
 
     // Multi-select batch assignment state
     var multiSelectMode by remember { mutableStateOf(false) }
@@ -772,7 +773,14 @@ fun RuhaniIlajScreen(
                         onOpenCounter = onOpenQuickCounter,
                         onOpenBookItem = { item ->
                             activeAiScope = null
+                            pendingTargetSerial = item.serial
                             openBook(item.collectionId, fromMonth = selectedMonthNumber)
+                        },
+                        catalogCollections = catalog.collections,
+                        onOpenBookBySource = { colId, serial ->
+                            activeAiScope = null
+                            pendingTargetSerial = serial
+                            openBook(colId, fromMonth = selectedMonthNumber)
                         },
                         onOpenQuranReference = onOpenQuranReference,
                         onShowMessage = onShowMessage,
@@ -816,11 +824,16 @@ fun RuhaniIlajScreen(
                             showAiChat = false
                             showSavedOnlyView = false
                             externalSearchQuery = ""
-                            selectedBookId = item.collectionId
-                            bookQuery = ""
-                            selectedCategory = RuhaniCategory.ALL
-                            multiSelectMode = false
-                            selectedBatchIds.clear()
+                            pendingTargetSerial = item.serial
+                            openBook(item.collectionId)
+                        },
+                        catalogCollections = catalog.collections,
+                        onOpenBookBySource = { colId, serial ->
+                            showAiChat = false
+                            showSavedOnlyView = false
+                            externalSearchQuery = ""
+                            pendingTargetSerial = serial
+                            openBook(colId)
                         },
                         onOpenQuranReference = onOpenQuranReference,
                         onShowMessage = onShowMessage,
@@ -857,6 +870,8 @@ fun RuhaniIlajScreen(
                                 isBookPdfMode = false
                             }
                         } else null,
+                        initialTargetSerial = pendingTargetSerial,
+                        onTargetSerialConsumed = { pendingTargetSerial = null },
                         modifier = Modifier.weight(1f)
                     )
                 }
