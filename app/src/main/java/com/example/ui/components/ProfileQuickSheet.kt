@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Face3
-import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,14 +75,26 @@ fun ProfileQuickSheet(
     var draftAvatar by remember(avatarPath) { mutableStateOf(avatarPath) }
     var draftGender by remember(genderMode) { mutableStateOf(genderMode) }
 
+    var pendingCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            AvatarStorageHelper.saveAvatarFromUri(context, uri)?.let { saved ->
-                draftAvatar = saved
-            }
+            pendingCropUri = uri
         }
+    }
+
+    pendingCropUri?.let { cropUri ->
+        ImageCropRotateDialog(
+            imageUri = cropUri,
+            language = language,
+            onCroppedSaved = { saved ->
+                draftAvatar = saved
+                pendingCropUri = null
+            },
+            onDismiss = { pendingCropUri = null }
+        )
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -292,7 +304,7 @@ fun ProfileQuickSheet(
                                     .heightIn(min = 48.dp)
                                     .testTag("profile_google_signout_btn")
                             ) {
-                                Icon(Icons.Filled.Logout, contentDescription = "Sign out", tint = colors.mutedText, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = colors.mutedText, modifier = Modifier.size(18.dp))
                             }
                         } else {
                             OutlinedButton(

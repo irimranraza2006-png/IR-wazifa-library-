@@ -102,6 +102,7 @@ import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MultiCategoryCustomAmalDialog
+import com.example.ui.components.RatingFeedbackDialog
 import com.example.ui.theme.FontCatalog
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -120,6 +121,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
@@ -225,6 +227,7 @@ fun SettingsScreen(
     onSetAmalCompletionAlertEnabled: (Boolean) -> Unit = {},
     onSetHijriAmalReminderEnabled: (Boolean) -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -237,6 +240,7 @@ fun SettingsScreen(
     var showCloudRestoreConfirm by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showReleaseNotesDialog by remember { mutableStateOf(false) }
+    var showRatingDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
@@ -2412,6 +2416,63 @@ fun SettingsScreen(
                 }
             }
 
+            // 5.8 In-App Rating & Feedback Card
+            item(key = "section_rating_feedback") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_rating_card"),
+                    cornerRadius = 20.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.36f),
+                    onClick = { showRatingDialog = true },
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF59E0B).copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "রেটিং ও মতামত দিন"
+                                    AppLanguage.URDU -> "ریٹنگ اور رائے دیں"
+                                    AppLanguage.ENGLISH -> "Rate & Send Feedback"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "অ্যাপটি কেমন লাগল জানান — সরাসরি ইমেইল বা হোয়াটসঅ্যাপে"
+                                    AppLanguage.URDU -> "ایپ کے بارے میں اپنی رائے بھیجیں"
+                                    AppLanguage.ENGLISH -> "Share your rating or suggestions via Email or WhatsApp"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
             // 6. Clean About Card
             item(key = "section_about") {
                 LiquidGlassCard(
@@ -2462,6 +2523,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showRatingDialog) {
+        val activeCityName = remember(settings.prayerCityId, settings.gpsLocationLabel, lang) {
+            settings.gpsLocationLabel.ifBlank { PrayerTimeCalculator.cityById(settings.prayerCityId).displayName(lang) }
+        }
+        RatingFeedbackDialog(
+            language = lang,
+            userName = settings.userDisplayName,
+            cityLabel = activeCityName,
+            isSignedIn = cloudSyncState.user != null,
+            onShowMessage = onShowMessage,
+            onDismiss = { showRatingDialog = false }
+        )
     }
 
     if (showMultiAmalDialog) {

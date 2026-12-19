@@ -117,5 +117,7 @@ data class RuhaniIlajCatalog(
     val collections: List<RuhaniCollectionMeta> = emptyList(),
     val items: List<RuhaniIlajItem> = emptyList(),
     val totalItemCount: Int = items.size,
-    val isFromOnlineSync: Boolean = false
+    val isFromOnlineSync: Boolean = false,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 )

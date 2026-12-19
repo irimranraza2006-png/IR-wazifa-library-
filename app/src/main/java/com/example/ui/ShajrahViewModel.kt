@@ -350,6 +350,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
                 navState.value = navState.value.copy(availableUpdate = update)
+                val lang = runCatching { repository.settingsFlow.first().language }.getOrDefault(AppLanguage.BANGLA)
+                WazifaReminderScheduler.showUpdateAvailableNotification(getApplication(), update, lang)
             }
         }
         // Observe optional Firebase Google account state; zero network calls when signed out
@@ -1534,16 +1536,25 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (navState.value.isSyncingRuhani) return
         viewModelScope.launch {
             navState.value = navState.value.copy(isSyncingRuhani = true)
+            if (ruhaniRepository.catalogFlow.value.collections.isEmpty() ||
+                ruhaniRepository.catalogFlow.value.totalItemCount == 0
+            ) {
+                ruhaniRepository.loadCatalog(forceReload = true)
+            }
             val result = ruhaniRepository.syncFromOnline()
             navState.value = navState.value.copy(isSyncingRuhani = false)
             val s = currentStrings()
             val lang = uiState.value.settings.language
+            val localLoaded = ruhaniRepository.catalogFlow.value.collections.size
             val msg = result.fold(
                 onSuccess = { added ->
                     if (added > 0) "${s.ruhaniSyncNewAddedPrefix} ${formatDigits(added, lang)}"
-                    else s.ruhaniSyncUpToDateMsg
+                    else if (localLoaded > 0) s.ruhaniSyncUpToDateMsg
+                    else s.ruhaniSyncOfflineMsg
                 },
-                onFailure = { s.ruhaniSyncOfflineMsg }
+                onFailure = {
+                    if (localLoaded > 0) s.ruhaniSyncUpToDateMsg else s.ruhaniSyncOfflineMsg
+                }
             )
             _snackbarMessages.tryEmit(msg)
         }
@@ -1825,6 +1836,46 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 withTranslation = withTranslation,
                 initialSurah = safeSurah,
                 initialAyah = ayahNumber?.takeIf { it > 0 }
+            )
+        )
+    }
+
+    fun openQuranSurahQueue(
+        surahIds: List<Int>,
+        startIndex: Int = 0,
+        withTranslation: Boolean = true,
+        initialAyah: Int? = null
+    ) {
+        val cleanQueue = surahIds.map { it.coerceIn(1, 114) }.distinct()
+        if (cleanQueue.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, cleanQueue.lastIndex)
+        val targetSurah = cleanQueue[safeIndex]
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "surah",
+                targetId = targetSurah,
+                withTranslation = withTranslation,
+                initialSurah = targetSurah,
+                initialAyah = initialAyah?.takeIf { it > 0 },
+                surahQueue = cleanQueue,
+                surahQueueIndex = safeIndex
+            )
+        )
+    }
+
+    fun jumpQuranSurahQueue(index: Int) {
+        val current = navState.value.activeQuranRequest ?: return
+        if (current.surahQueue.isEmpty()) return
+        val safeIndex = index.coerceIn(0, current.surahQueue.lastIndex)
+        val targetSurah = current.surahQueue[safeIndex]
+        navState.value = navState.value.copy(
+            activeQuranRequest = QuranReaderRequest(
+                mode = "surah",
+                targetId = targetSurah,
+                withTranslation = current.withTranslation,
+                initialSurah = targetSurah,
+                surahQueue = current.surahQueue,
+                surahQueueIndex = safeIndex
             )
         )
     }
@@ -2555,6 +2606,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val times = PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance())
                 syncAutoHanafiReminders(times)
             }
+        }
+    }
+
+    fun completeCoachTour() {
+        viewModelScope.launch {
+            repository.settingsStore.completeCoachTour()
         }
     }
 

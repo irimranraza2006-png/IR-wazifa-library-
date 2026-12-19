@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.BufferedInputStream
@@ -36,10 +38,13 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val BUNDLED_CATALOG_VERSION = 22
         private const val BUNDLED_COLLECTION_COUNT = 317
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v22.json"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v22.json.gz"
         private const val REMOTE_RAW_URL =
-            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json"
-        private const val DB_BATCH_SIZE = 80
+            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
+        private const val DB_BATCH_SIZE = 100
+        private const val DB_TXN_BATCHES = 4
+        // Shared across ViewModel & background reminder scheduler to prevent concurrent DB wipes/locks
+        private val indexMutex = Mutex()
     }
 
     private fun openMaybeGzip(rawStream: InputStream): InputStream {
@@ -56,171 +61,239 @@ class RuhaniIlajRepository(private val context: Context) {
     }
 
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
-    private val db = RuhaniLibraryDatabase.getInstance(context)
-    private val dao = db.libraryDao()
 
-    private val _catalogFlow = MutableStateFlow(RuhaniIlajCatalog())
+    @Volatile
+    private var db: RuhaniLibraryDatabase = RuhaniLibraryDatabase.getInstance(context)
+    private val dao get() = db.libraryDao()
+
+    private val _catalogFlow = MutableStateFlow(RuhaniIlajCatalog(isLoading = true))
     val catalogFlow: StateFlow<RuhaniIlajCatalog> = _catalogFlow.asStateFlow()
 
-    suspend fun loadCatalog() = withContext(Dispatchers.IO) {
-        if (_catalogFlow.value.collections.size >= BUNDLED_COLLECTION_COUNT && _catalogFlow.value.totalItemCount > 0) {
-            return@withContext
-        }
+    private fun rebuildDatabase() {
+        db = RuhaniLibraryDatabase.resetAndDeleteDatabase(context)
+    }
 
-        // Remove legacy synced cache so older 119-book downloads never shadow the full bundled catalog
-        runCatching {
-            val legacy = File(context.filesDir, LEGACY_SYNCED_FILE_NAME)
-            if (legacy.exists()) legacy.delete()
-        }
+    suspend fun loadCatalog(forceReload: Boolean = false) = withContext(Dispatchers.IO) {
+        indexMutex.withLock {
+            if (!forceReload &&
+                _catalogFlow.value.collections.size >= BUNDLED_COLLECTION_COUNT &&
+                _catalogFlow.value.totalItemCount > 0 &&
+                !_catalogFlow.value.isLoading
+            ) {
+                return@withLock
+            }
 
-        val bundledHeader = runCatching {
-            openMaybeGzip(context.assets.open(ASSET_PATH)).use { peekCatalogHeader(it) }
-        }.onFailure { err ->
-            Log.e(TAG, "Failed to peek bundled catalog header from $ASSET_PATH", err)
-        }.getOrDefault(
-            CatalogHeader(
-                version = BUNDLED_CATALOG_VERSION,
-                collectionCount = BUNDLED_COLLECTION_COUNT
-            )
-        ).let { hdr ->
-            if (hdr.collectionCount <= 0) {
+            _catalogFlow.value = _catalogFlow.value.copy(isLoading = true, errorMessage = null)
+
+            // Remove legacy synced cache so older downloads never shadow the full bundled catalog
+            runCatching {
+                listOf(LEGACY_SYNCED_FILE_NAME, "ruhani_ilaj_synced_v22.json").forEach { name ->
+                    val legacy = File(context.filesDir, name)
+                    if (legacy.exists()) legacy.delete()
+                }
+            }
+
+            val bundledHeader = runCatching {
+                openMaybeGzip(context.assets.open(ASSET_PATH)).use { peekCatalogHeader(it) }
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to peek bundled catalog header from $ASSET_PATH", err)
+            }.getOrDefault(
                 CatalogHeader(
-                    version = maxOf(hdr.version, BUNDLED_CATALOG_VERSION),
-                    updatedAt = hdr.updatedAt,
+                    version = BUNDLED_CATALOG_VERSION,
                     collectionCount = BUNDLED_COLLECTION_COUNT
                 )
-            } else {
-                hdr
+            ).let { hdr ->
+                if (hdr.collectionCount <= 0) {
+                    CatalogHeader(
+                        version = maxOf(hdr.version, BUNDLED_CATALOG_VERSION),
+                        updatedAt = hdr.updatedAt,
+                        collectionCount = BUNDLED_COLLECTION_COUNT
+                    )
+                } else {
+                    hdr
+                }
             }
-        }
 
-        val syncedHeader = if (syncedFile.exists()) {
-            runCatching {
-                openMaybeGzip(syncedFile.inputStream()).use { peekCatalogHeader(it) }
-            }.onFailure { err ->
-                Log.w(TAG, "Ignoring unreadable synced catalog cache", err)
-            }.getOrNull()
-        } else {
-            null
-        }
+            val syncedHeader = if (syncedFile.exists()) {
+                runCatching {
+                    openMaybeGzip(syncedFile.inputStream()).use { peekCatalogHeader(it) }
+                }.onFailure { err ->
+                    Log.w(TAG, "Ignoring unreadable synced catalog cache", err)
+                    runCatching { syncedFile.delete() }
+                }.getOrNull()
+            } else {
+                null
+            }
 
-        val useSyncedSource = syncedHeader != null &&
-            syncedHeader.collectionCount >= bundledHeader.collectionCount &&
-            (syncedHeader.version > bundledHeader.version ||
-                (syncedHeader.version == bundledHeader.version && syncedHeader.collectionCount > bundledHeader.collectionCount))
+            val useSyncedSource = syncedHeader != null &&
+                syncedHeader.collectionCount >= bundledHeader.collectionCount &&
+                (syncedHeader.version > bundledHeader.version ||
+                    (syncedHeader.version == bundledHeader.version && syncedHeader.collectionCount > bundledHeader.collectionCount))
 
-        val targetVersion = if (useSyncedSource) syncedHeader!!.version else bundledHeader.version
-        val targetCollectionCount = if (useSyncedSource) syncedHeader!!.collectionCount else bundledHeader.collectionCount
+            val targetVersion = if (useSyncedSource) syncedHeader.version else bundledHeader.version
+            val targetCollectionCount = if (useSyncedSource) syncedHeader.collectionCount else bundledHeader.collectionCount
 
-        val existingMeta = runCatching { dao.getMeta() }.getOrNull()
-        val existingCols = if (existingMeta != null) runCatching { dao.getAllCollections() }.getOrDefault(emptyList()) else emptyList()
+            val existingMeta = runCatching { dao.getMeta() }.getOrNull()
+            val existingCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
 
-        val alreadyIndexedUpToDate = existingMeta != null &&
-            existingMeta.totalItems > 0 &&
-            existingCols.size >= targetCollectionCount &&
-            (existingMeta.version > targetVersion ||
-                (existingMeta.version == targetVersion && existingCols.size >= targetCollectionCount))
+            // Immediately show cached collections while verifying/re-indexing items so UI never flashes 0 books
+            if (existingCols.isNotEmpty() && _catalogFlow.value.collections.isEmpty()) {
+                _catalogFlow.value = RuhaniIlajCatalog(
+                    version = existingMeta?.version ?: targetVersion,
+                    updatedAt = existingMeta?.updatedAt.orEmpty(),
+                    collections = existingCols.map { it.toDomain() },
+                    items = emptyList(),
+                    totalItemCount = existingMeta?.totalItems ?: 0,
+                    isFromOnlineSync = existingMeta?.isFromOnlineSync ?: false,
+                    isLoading = existingMeta == null || existingMeta.totalItems <= 0
+                )
+            }
 
-        if (alreadyIndexedUpToDate) {
-            Log.i(TAG, "Loaded up-to-date catalog from Room: v${existingMeta!!.version}, ${existingCols.size} books, ${existingMeta.totalItems} items")
-            _catalogFlow.value = RuhaniIlajCatalog(
-                version = existingMeta.version,
-                updatedAt = existingMeta.updatedAt,
-                collections = existingCols.map { it.toDomain() },
-                items = emptyList(),
-                totalItemCount = existingMeta.totalItems,
-                isFromOnlineSync = existingMeta.isFromOnlineSync
-            )
-            return@withContext
-        }
+            val alreadyIndexedUpToDate = !forceReload &&
+                existingMeta != null &&
+                existingMeta.totalItems > 0 &&
+                existingCols.size >= targetCollectionCount &&
+                existingMeta.version >= targetVersion
 
-        Log.i(TAG, "Re-indexing catalog (target v$targetVersion, $targetCollectionCount books; existing v${existingMeta?.version ?: 0}, ${existingCols.size} books)")
+            if (alreadyIndexedUpToDate && existingMeta != null) {
+                Log.i(TAG, "Loaded up-to-date catalog from Room: v${existingMeta.version}, ${existingCols.size} books, ${existingMeta.totalItems} items")
+                _catalogFlow.value = RuhaniIlajCatalog(
+                    version = existingMeta.version,
+                    updatedAt = existingMeta.updatedAt,
+                    collections = existingCols.map { it.toDomain() },
+                    items = emptyList(),
+                    totalItemCount = existingMeta.totalItems,
+                    isFromOnlineSync = existingMeta.isFromOnlineSync,
+                    isLoading = false,
+                    errorMessage = null
+                )
+                return@withLock
+            }
 
-        // Stream directly into Room SQLite in small batches without retaining full book bodies in RAM
-        val indexedMeta = if (useSyncedSource) {
-            runCatching {
-                openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
-            }.onFailure { err ->
-                Log.e(TAG, "Failed to index synced catalog; falling back to bundled asset", err)
-            }.getOrNull()
-        } else {
-            null
-        } ?: runCatching {
-            openMaybeGzip(context.assets.open(ASSET_PATH)).use { indexStreamIntoDb(it, isFromOnline = false) }
-        }.onFailure { err ->
-            Log.e(TAG, "Failed to index bundled catalog via openMaybeGzip", err)
-        }.getOrNull() ?: runCatching {
-            GZIPInputStream(context.assets.open(ASSET_PATH), 64 * 1024).use { indexStreamIntoDb(it, isFromOnline = false) }
-        }.onFailure { err ->
-            Log.e(TAG, "Failed to index bundled catalog via direct GZIPInputStream", err)
-        }.getOrNull()
+            Log.i(TAG, "Indexing catalog (target v$targetVersion, $targetCollectionCount books; existing v${existingMeta?.version ?: 0}, ${existingCols.size} books)")
 
-        val freshCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
-        if (indexedMeta != null && freshCols.isNotEmpty()) {
-            Log.i(TAG, "Indexed catalog successfully: v${indexedMeta.version}, ${freshCols.size} books, ${indexedMeta.totalItems} items")
-            _catalogFlow.value = RuhaniIlajCatalog(
-                version = indexedMeta.version,
-                updatedAt = indexedMeta.updatedAt,
-                collections = freshCols.map { it.toDomain() },
-                items = emptyList(),
-                totalItemCount = indexedMeta.totalItems,
-                isFromOnlineSync = indexedMeta.isFromOnlineSync
-            )
-        } else {
-            Log.e(TAG, "Catalog indexing yielded empty result! meta=$indexedMeta, cols=${freshCols.size}")
-            _catalogFlow.value = RuhaniIlajCatalog()
+            var lastError: String? = null
+            var indexedMeta: RuhaniMetaEntity? = null
+
+            if (useSyncedSource) {
+                indexedMeta = runCatching {
+                    openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to index synced catalog; falling back to bundled asset", err)
+                    lastError = err.message
+                }.getOrNull()
+            }
+
+            if (indexedMeta == null) {
+                indexedMeta = runCatching {
+                    openMaybeGzip(context.assets.open(ASSET_PATH)).use { indexStreamIntoDb(it, isFromOnline = false) }
+                }.onFailure { err ->
+                    Log.e(TAG, "Attempt 1 failed to index bundled catalog; rebuilding DB", err)
+                    lastError = err.message
+                }.getOrNull()
+            }
+
+            // Self-heal: if SQLite/FTS4 failed due to corruption/upgrade conflict, recreate DB cleanly and retry once
+            if (indexedMeta == null) {
+                rebuildDatabase()
+                indexedMeta = runCatching {
+                    GZIPInputStream(context.assets.open(ASSET_PATH), 64 * 1024).use { indexStreamIntoDb(it, isFromOnline = false) }
+                }.onFailure { err ->
+                    Log.e(TAG, "Attempt 2 after DB rebuild failed to index bundled catalog", err)
+                    lastError = err.message ?: err.javaClass.simpleName
+                }.getOrNull()
+            }
+
+            val freshCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
+            if (indexedMeta != null && freshCols.isNotEmpty()) {
+                Log.i(TAG, "Indexed catalog successfully: v${indexedMeta.version}, ${freshCols.size} books, ${indexedMeta.totalItems} items")
+                _catalogFlow.value = RuhaniIlajCatalog(
+                    version = indexedMeta.version,
+                    updatedAt = indexedMeta.updatedAt,
+                    collections = freshCols.map { it.toDomain() },
+                    items = emptyList(),
+                    totalItemCount = indexedMeta.totalItems,
+                    isFromOnlineSync = indexedMeta.isFromOnlineSync,
+                    isLoading = false,
+                    errorMessage = null
+                )
+            } else {
+                Log.e(TAG, "Catalog indexing yielded empty result! meta=$indexedMeta, cols=${freshCols.size}, err=$lastError")
+                val fallbackCols = if (freshCols.isNotEmpty()) {
+                    freshCols.map { it.toDomain() }
+                } else {
+                    // Last-resort fast read of just the 114 KB collections array so books still appear
+                    runCatching {
+                        openMaybeGzip(context.assets.open(ASSET_PATH)).use { readCollectionsOnly(it) }
+                    }.getOrDefault(emptyList())
+                }
+                _catalogFlow.value = RuhaniIlajCatalog(
+                    version = bundledHeader.version,
+                    updatedAt = bundledHeader.updatedAt,
+                    collections = fallbackCols,
+                    items = emptyList(),
+                    totalItemCount = indexedMeta?.totalItems ?: 0,
+                    isFromOnlineSync = false,
+                    isLoading = false,
+                    errorMessage = if (fallbackCols.isEmpty()) (lastError ?: "Catalog failed to load") else null
+                )
+            }
         }
     }
 
     suspend fun syncFromOnline(): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val currentCatalog = _catalogFlow.value
-            val currentCount = currentCatalog.totalItemCount
-            val conn = (URL(REMOTE_RAW_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 15_000
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
-            }
-            val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.tmp")
-            try {
-                if (conn.responseCode !in 200..299) {
-                    error("HTTP ${conn.responseCode}")
+        indexMutex.withLock {
+            runCatching {
+                val currentCatalog = _catalogFlow.value
+                val currentCount = currentCatalog.totalItemCount
+                val conn = (URL(REMOTE_RAW_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 20_000
+                    setRequestProperty("Accept", "application/octet-stream, application/json")
+                    setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
                 }
-                conn.inputStream.use { input ->
-                    tmpFile.outputStream().use { output ->
-                        input.copyTo(output, bufferSize = 32 * 1024)
+                val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.tmp")
+                try {
+                    if (conn.responseCode !in 200..299) {
+                        error("HTTP ${conn.responseCode}")
                     }
-                }
-                val header = openMaybeGzip(tmpFile.inputStream()).use { peekCatalogHeader(it) }
-                if (header.collectionCount <= 0) error("Empty remote catalog")
-                val isRemoteNewerOrLarger =
-                    header.version > currentCatalog.version ||
-                        (header.version == currentCatalog.version && header.collectionCount > currentCatalog.collections.size)
-                if (!isRemoteNewerOrLarger) {
+                    conn.inputStream.use { input ->
+                        tmpFile.outputStream().use { output ->
+                            input.copyTo(output, bufferSize = 32 * 1024)
+                        }
+                    }
+                    val header = openMaybeGzip(tmpFile.inputStream()).use { peekCatalogHeader(it) }
+                    if (header.collectionCount <= 0) error("Empty remote catalog")
+                    val isRemoteNewerOrLarger =
+                        header.version > currentCatalog.version ||
+                            (header.version == currentCatalog.version && header.collectionCount > currentCatalog.collections.size)
+                    if (!isRemoteNewerOrLarger) {
+                        tmpFile.delete()
+                        return@runCatching 0
+                    }
+                    if (syncedFile.exists()) syncedFile.delete()
+                    if (!tmpFile.renameTo(syncedFile)) {
+                        tmpFile.copyTo(syncedFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                    val meta = openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
+                    val freshCols = dao.getAllCollections()
+                    _catalogFlow.value = RuhaniIlajCatalog(
+                        version = meta.version,
+                        updatedAt = meta.updatedAt,
+                        collections = freshCols.map { it.toDomain() },
+                        items = emptyList(),
+                        totalItemCount = meta.totalItems,
+                        isFromOnlineSync = true,
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                    (meta.totalItems - currentCount).coerceAtLeast(0)
+                } finally {
                     tmpFile.delete()
-                    return@runCatching 0
+                    conn.disconnect()
                 }
-                if (syncedFile.exists()) syncedFile.delete()
-                if (!tmpFile.renameTo(syncedFile)) {
-                    tmpFile.copyTo(syncedFile, overwrite = true)
-                    tmpFile.delete()
-                }
-                val meta = openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
-                val freshCols = dao.getAllCollections()
-                _catalogFlow.value = RuhaniIlajCatalog(
-                    version = meta.version,
-                    updatedAt = meta.updatedAt,
-                    collections = freshCols.map { it.toDomain() },
-                    items = emptyList(),
-                    totalItemCount = meta.totalItems,
-                    isFromOnlineSync = true
-                )
-                (meta.totalItems - currentCount).coerceAtLeast(0)
-            } finally {
-                tmpFile.delete()
-                conn.disconnect()
             }
         }
     }
@@ -460,77 +533,118 @@ class RuhaniIlajRepository(private val context: Context) {
         return CatalogHeader(version = version, updatedAt = updatedAt, collectionCount = colCount)
     }
 
+    private fun readCollectionsOnly(inputStream: InputStream): List<RuhaniCollectionMeta> {
+        val out = ArrayList<RuhaniCollectionMeta>(340)
+        var colOrder = 0
+        JsonReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "collections" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            out.add(readCollectionEntity(reader, colOrder++).toDomain())
+                        }
+                        reader.endArray()
+                        break
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+        }
+        return out
+    }
+
     private suspend fun indexStreamIntoDb(inputStream: InputStream, isFromOnline: Boolean): RuhaniMetaEntity {
         var version = 1
         var updatedAt = ""
         val collectionEntities = ArrayList<RuhaniCollectionEntity>(340)
         var totalItems = 0
 
+        // Clear existing data in a quick standalone transaction
         db.withTransaction {
             dao.clearAll()
+        }
 
-            JsonReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
-                reader.beginObject()
-                val batch = ArrayList<RuhaniItemEntity>(DB_BATCH_SIZE)
-                var colOrder = 0
-                while (reader.hasNext()) {
-                    when (reader.nextName()) {
-                        "version" -> version = reader.nextIntSafely(1)
-                        "updatedAt" -> updatedAt = reader.nextStringSafely()
-                        "collections" -> {
-                            reader.beginArray()
-                            while (reader.hasNext()) {
-                                collectionEntities.add(readCollectionEntity(reader, colOrder++))
-                            }
-                            reader.endArray()
-                            if (collectionEntities.isNotEmpty()) {
+        JsonReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
+            reader.beginObject()
+            val pendingChunk = ArrayList<RuhaniItemEntity>(DB_BATCH_SIZE * DB_TXN_BATCHES)
+            var colOrder = 0
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "version" -> version = reader.nextIntSafely(1)
+                    "updatedAt" -> updatedAt = reader.nextStringSafely()
+                    "collections" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            collectionEntities.add(readCollectionEntity(reader, colOrder++))
+                        }
+                        reader.endArray()
+                        if (collectionEntities.isNotEmpty()) {
+                            db.withTransaction {
                                 dao.insertCollections(collectionEntities)
                             }
+                            // Immediately publish ALL book covers to UI (< 50ms) while items index in background
+                            _catalogFlow.value = RuhaniIlajCatalog(
+                                version = version,
+                                updatedAt = updatedAt,
+                                collections = collectionEntities.map { it.toDomain() },
+                                items = emptyList(),
+                                totalItemCount = 0,
+                                isFromOnlineSync = isFromOnline,
+                                isLoading = true,
+                                errorMessage = null
+                            )
                         }
-                        "items" -> {
-                            reader.beginArray()
-                            var fallbackSerial = 1
-                            while (reader.hasNext()) {
-                                val entity = readItemEntity(reader, fallbackSerial)
-                                fallbackSerial++
-                                if (entity != null) {
-                                    batch.add(entity)
-                                    totalItems++
-                                    if (batch.size >= DB_BATCH_SIZE) {
-                                        dao.insertItems(batch.toList())
-                                        batch.clear()
+                    }
+                    "items" -> {
+                        reader.beginArray()
+                        var fallbackSerial = 1
+                        while (reader.hasNext()) {
+                            val entity = readItemEntity(reader, fallbackSerial)
+                            fallbackSerial++
+                            if (entity != null) {
+                                pendingChunk.add(entity)
+                                totalItems++
+                                if (pendingChunk.size >= DB_BATCH_SIZE * DB_TXN_BATCHES) {
+                                    val snapshot = pendingChunk.toList()
+                                    pendingChunk.clear()
+                                    db.withTransaction {
+                                        snapshot.chunked(DB_BATCH_SIZE).forEach { sub ->
+                                            dao.insertItems(sub)
+                                        }
                                     }
                                 }
                             }
-                            if (batch.isNotEmpty()) {
-                                dao.insertItems(batch.toList())
-                                batch.clear()
-                            }
-                            reader.endArray()
                         }
-                        else -> reader.skipValue()
+                        if (pendingChunk.isNotEmpty()) {
+                            val snapshot = pendingChunk.toList()
+                            pendingChunk.clear()
+                            db.withTransaction {
+                                snapshot.chunked(DB_BATCH_SIZE).forEach { sub ->
+                                    dao.insertItems(sub)
+                                }
+                            }
+                        }
+                        reader.endArray()
                     }
+                    else -> reader.skipValue()
                 }
-                reader.endObject()
             }
-
-            val meta = RuhaniMetaEntity(
-                key = "catalog_meta",
-                version = version,
-                updatedAt = updatedAt,
-                totalItems = totalItems,
-                isFromOnlineSync = isFromOnline
-            )
-            dao.upsertMeta(meta)
+            reader.endObject()
         }
 
-        return RuhaniMetaEntity(
+        val meta = RuhaniMetaEntity(
             key = "catalog_meta",
             version = version,
             updatedAt = updatedAt,
             totalItems = totalItems,
             isFromOnlineSync = isFromOnline
         )
+        db.withTransaction {
+            dao.upsertMeta(meta)
+        }
+        return meta
     }
 
     private fun readCollectionEntity(reader: JsonReader, sortOrder: Int): RuhaniCollectionEntity {

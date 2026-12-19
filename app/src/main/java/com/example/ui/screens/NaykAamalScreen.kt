@@ -262,47 +262,47 @@ fun NaykAamalScreen(
             }
         }
 
-        // Compact Nightly Reminder Strip
-        LiquidGlassCard(
+        // Slim Single-Line Nightly Reminder Strip
+        Surface(
+            shape = CircleShape,
+            color = colors.glassSurface,
+            border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.7f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            cornerRadius = 18.dp,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 2.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.NotificationsActive,
                     contentDescription = null,
                     tint = if (settings.naykAamalReminderEnabled) colors.doneAccent else colors.mutedText,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (settings.naykAamalUseIshaOffset) {
-                            "রাতের রিমাইন্ডার: এশার ১ ঘণ্টা পর"
-                        } else {
-                            String.format(
-                                Locale.US,
-                                "রাতের রিমাইন্ডার: %02d:%02d",
-                                settings.naykAamalReminderHour,
-                                settings.naykAamalReminderMinute
-                            )
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (settings.naykAamalUseIshaOffset) "সময় বদলাতে ঘড়ি আইকনে ট্যাপ করুন" else "কাস্টম সময় চালু আছে",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText
-                    )
-                }
+                Text(
+                    text = if (settings.naykAamalUseIshaOffset) {
+                        "রাতের রিমাইন্ডার: এশার ১ ঘণ্টা পর"
+                    } else {
+                        String.format(
+                            Locale.US,
+                            "রাতের রিমাইন্ডার: %02d:%02d",
+                            settings.naykAamalReminderHour,
+                            settings.naykAamalReminderMinute
+                        )
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(
                     onClick = {
                         TimePickerDialog(
@@ -320,7 +320,12 @@ fun NaykAamalScreen(
                         .size(48.dp)
                         .testTag("nayk_aamal_pick_time_btn")
                 ) {
-                    Icon(Icons.Filled.Schedule, contentDescription = "Set reminder time", tint = colors.primaryAccent)
+                    Icon(
+                        Icons.Filled.Schedule,
+                        contentDescription = "Set reminder time",
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Switch(
                     checked = settings.naykAamalReminderEnabled,
@@ -997,63 +1002,31 @@ private fun NaykAamalQuestionCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (answer == NaykAamalAnswer.DONE) {
-                        colors.doneAccent
-                    } else {
-                        colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
-                    },
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = formatDigits(item.number, language),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (answer == NaykAamalAnswer.DONE) Color.White else colors.primaryAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = formatDigits(item.number, language),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (answer == NaykAamalAnswer.DONE) colors.doneAccent else colors.primaryAccent.copy(alpha = 0.85f),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 2.dp, end = 2.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = item.text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (softExempt) colors.mutedText else colors.titleText,
                         lineHeight = 22.sp
                     )
-                    val shownBadges = waqtBadges.filter { it != NaykAamalWaqt.ANYTIME }.take(3)
-                    if (shownBadges.isNotEmpty() || softExempt) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            shownBadges.forEach { w ->
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)
-                                ) {
-                                    Text(
-                                        text = w.shortBn,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            if (softExempt) {
-                                Text(
-                                    text = "ওজরকালীন যিকির ও দরূদ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.secondaryAccent,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
+                    if (softExempt) {
+                        Text(
+                            text = "ওজরকালীন যিকির ও দরূদ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondaryAccent,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
                 if (onPinWaqt != null) {
+                    val isPinned = waqtBadges.any { it in NaykAamalWaqt.PINNABLE_WAQTS }
                     IconButton(
                         onClick = onPinWaqt,
                         modifier = Modifier
@@ -1063,8 +1036,8 @@ private fun NaykAamalQuestionCard(
                         Icon(
                             imageVector = Icons.Filled.PushPin,
                             contentDescription = "ওয়াক্তে পিন করুন",
-                            tint = if (waqtBadges.any { it in NaykAamalWaqt.PINNABLE_WAQTS }) colors.primaryAccent else colors.mutedText,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (isPinned) colors.primaryAccent else colors.mutedText.copy(alpha = 0.42f),
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -1072,16 +1045,16 @@ private fun NaykAamalQuestionCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val doneSelected = answer == NaykAamalAnswer.DONE
                 Surface(
                     onClick = onMarkDone,
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (doneSelected) colors.doneAccent else colors.glassSurface,
+                    shape = CircleShape,
+                    color = if (doneSelected) colors.doneAccent else colors.glassSurface.copy(alpha = 0.65f),
                     border = BorderStroke(
                         1.dp,
-                        if (doneSelected) colors.doneAccent else colors.glassBorder
+                        if (doneSelected) colors.doneAccent else colors.glassBorder.copy(alpha = 0.55f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1096,14 +1069,15 @@ private fun NaykAamalQuestionCard(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "করেছি",
-                            tint = if (doneSelected) Color.White else colors.doneAccent,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (doneSelected) Color.White else colors.doneAccent.copy(alpha = 0.85f),
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "করেছি",
+                            style = MaterialTheme.typography.labelLarge,
                             color = if (doneSelected) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = if (doneSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -1112,11 +1086,11 @@ private fun NaykAamalQuestionCard(
                 val missedTint = Color(0xFFD97706)
                 Surface(
                     onClick = onMarkMissed,
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (missedSelected) missedTint else colors.glassSurface,
+                    shape = CircleShape,
+                    color = if (missedSelected) missedTint else colors.glassSurface.copy(alpha = 0.65f),
                     border = BorderStroke(
                         1.dp,
-                        if (missedSelected) missedTint else colors.glassBorder
+                        if (missedSelected) missedTint else colors.glassBorder.copy(alpha = 0.55f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1131,14 +1105,15 @@ private fun NaykAamalQuestionCard(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "করিনি",
-                            tint = if (missedSelected) Color.White else missedTint,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (missedSelected) Color.White else missedTint.copy(alpha = 0.80f),
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "করিনি",
+                            style = MaterialTheme.typography.labelLarge,
                             color = if (missedSelected) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = if (missedSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }

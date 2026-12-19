@@ -261,6 +261,8 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
     abstract fun libraryDao(): RuhaniLibraryDao
 
     companion object {
+        private const val DB_NAME = "ruhani_library_fts.db"
+
         @Volatile
         private var INSTANCE: RuhaniLibraryDatabase? = null
 
@@ -269,9 +271,26 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     RuhaniLibraryDatabase::class.java,
-                    "ruhani_library_fts.db"
+                    DB_NAME
                 )
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(true)
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+
+        fun resetAndDeleteDatabase(context: Context): RuhaniLibraryDatabase {
+            return synchronized(this) {
+                runCatching { INSTANCE?.close() }
+                INSTANCE = null
+                val appCtx = context.applicationContext
+                runCatching { appCtx.deleteDatabase(DB_NAME) }
+                Room.databaseBuilder(
+                    appCtx,
+                    RuhaniLibraryDatabase::class.java,
+                    DB_NAME
+                )
+                    .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }
             }

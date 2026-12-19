@@ -1738,7 +1738,80 @@ fun RuhaniIlajScreen(
 
                         if (displayedBooks.isEmpty()) {
                             item(key = "bookshelf_empty_filter") {
-                                EmptyRuhaniSearchCard(strings.noResultsFound)
+                                if (!isFilteringBooks && catalog.isLoading) {
+                                    LiquidGlassCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        cornerRadius = 20.dp,
+                                        contentPadding = PaddingValues(20.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = colors.primaryAccent,
+                                                strokeWidth = 2.5.dp,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.BANGLA -> "লাইব্রেরির কিতাবসমূহ প্রস্তুত হচ্ছে..."
+                                                    AppLanguage.URDU -> "لائبریری کی کتب تیار ہو رہی ہیں..."
+                                                    AppLanguage.ENGLISH -> "Preparing library books..."
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                } else if (!isFilteringBooks && catalog.collections.isEmpty()) {
+                                    LiquidGlassCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        cornerRadius = 20.dp,
+                                        contentPadding = PaddingValues(20.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.BANGLA -> "কিতাব লোড করা যায়নি, আবার চেষ্টা করুন"
+                                                    AppLanguage.URDU -> "کتب لوڈ نہ ہو سکیں، دوبارہ کوشش کریں"
+                                                    AppLanguage.ENGLISH -> "Could not load books. Please retry."
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Button(
+                                                onClick = onSyncOnline,
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("library_retry_load_btn")
+                                            ) {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "পুনরায় লোড করুন"
+                                                        AppLanguage.URDU -> "دوبارہ لوڈ کریں"
+                                                        AppLanguage.ENGLISH -> "Retry Loading"
+                                                    },
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    EmptyRuhaniSearchCard(strings.noResultsFound)
+                                }
                             }
                         } else {
                             itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { rowIdx, rowItems ->

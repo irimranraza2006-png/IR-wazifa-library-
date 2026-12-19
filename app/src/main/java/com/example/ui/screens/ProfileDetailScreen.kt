@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -95,6 +97,7 @@ import com.example.ui.theme.LocalStrings
 
 import androidx.compose.ui.platform.LocalContext
 import com.example.ui.components.performHapticTap
+import com.example.util.SurahLinkResolver
 
 @Composable
 fun ProfileDetailScreen(
@@ -123,6 +126,7 @@ fun ProfileDetailScreen(
     onOpenShajra: () -> Unit = {},
     onSetWazifaLanguage: (com.example.data.model.AppLanguage) -> Unit = {},
     onTogglePinAmal: (String) -> Unit = {},
+    onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -253,10 +257,10 @@ fun ProfileDetailScreen(
             contentPadding = PaddingValues(
                 start = 14.dp,
                 end = 14.dp,
-                top = 4.dp,
+                top = 8.dp,
                 bottom = 136.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(settings.cardDensity.spacingDp.dp)
+            verticalArrangement = Arrangement.spacedBy((settings.cardDensity.spacingDp + 2).dp)
         ) {
             // Single-language selector for amal translation & virtue (independent of UI language)
             item(key = "wazifa_lang_strip") {
@@ -384,7 +388,8 @@ fun ProfileDetailScreen(
                             showAddEditDialog = true
                         },
                         onDeleteCustom = { pendingDeleteAmalId = amal.id },
-                        onOpenShajra = onOpenShajra
+                        onOpenShajra = onOpenShajra,
+                        onOpenSurahQueue = onOpenSurahQueue
                     )
                 }
             }
@@ -449,30 +454,25 @@ fun ProfileDetailScreen(
                 }
             }
 
-            profile.sections.forEachIndexed { sectionIndex, section ->
+            profile.sections.forEach { section ->
                 item(key = "sec_${section.id}") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(top = 12.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f)
-                            ) {
-                                Text(
-                                    text = "${strings.quranStepPrefix} ${formatDigits(sectionIndex + 1, language)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(18.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primaryAccent)
+                            )
                             IslamicRichText(
                                 text = section.title.get(language),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -486,7 +486,7 @@ fun ProfileDetailScreen(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText,
-                                modifier = Modifier.padding(start = 4.dp)
+                                modifier = Modifier.padding(start = 11.dp)
                             )
                         }
                     }
@@ -514,7 +514,8 @@ fun ProfileDetailScreen(
                         onDeleteCustom = {
                             pendingDeleteAmalId = amal.id
                         },
-                        onOpenShajra = onOpenShajra
+                        onOpenShajra = onOpenShajra,
+                        onOpenSurahQueue = onOpenSurahQueue
                     )
                 }
             }
@@ -640,7 +641,8 @@ private fun AmalGlassCard(
     onOpenFocusSurah: () -> Unit,
     onEditCustom: () -> Unit,
     onDeleteCustom: () -> Unit,
-    onOpenShajra: () -> Unit = {}
+    onOpenShajra: () -> Unit = {},
+    onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> }
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -698,22 +700,14 @@ private fun AmalGlassCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     if (amal.serial.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f))
-                                .border(1.dp, colors.primaryAccent.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = formatDigits(amal.serial, language),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = formatDigits(amal.serial, language),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     Column(
@@ -730,18 +724,21 @@ private fun AmalGlassCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val countBadgeText = amal.countLabel.get(language)
-                            if (countBadgeText.isNotBlank()) {
+                            val hideDuplicateCount = amal.hasCounter && countBadgeText.length <= 12
+                            if (countBadgeText.isNotBlank() && !hideDuplicateCount) {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f))
-                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = countBadgeText,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -777,8 +774,8 @@ private fun AmalGlassCard(
                         Icon(
                             imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                             contentDescription = if (isPinned) "Unpin" else "Pin",
-                            tint = if (isPinned) colors.primaryAccent else colors.mutedText,
-                            modifier = Modifier.size(19.dp)
+                            tint = if (isPinned) colors.primaryAccent else colors.mutedText.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
@@ -1026,6 +1023,91 @@ private fun AmalGlassCard(
                                     }
                                     if (ayah.number < amal.ayahs.size) {
                                         HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Direct Sequential Surah Reading Action Bar (when amal references Quran Surahs)
+            val surahLinks = remember(amal.id) { SurahLinkResolver.linksFor(amal.id) }
+            if (surahLinks.isNotEmpty()) {
+                val allSurahIds = remember(surahLinks) { surahLinks.map { it.surahNumber } }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = {
+                            onOpenSurahQueue(allSurahIds, 0, surahLinks.first().startAyah)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.primaryAccent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("read_surah_queue_btn_${amal.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (surahLinks.size > 1) {
+                                    when (settings.language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "এই সূরাগুলো পড়ুন (${formatDigits(surahLinks.size, settings.language)}টি)"
+                                        com.example.data.model.AppLanguage.URDU -> "یہ سورتیں پڑھیں (${formatDigits(surahLinks.size, settings.language)})"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Read These Surahs (${surahLinks.size})"
+                                    }
+                                } else {
+                                    when (settings.language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "${surahLinks.first().label(settings.language)} পড়ুন"
+                                        com.example.data.model.AppLanguage.URDU -> "${surahLinks.first().label(settings.language)} پڑھیں"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Read ${surahLinks.first().label(settings.language)}"
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (surahLinks.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            surahLinks.forEachIndexed { idx, link ->
+                                Surface(
+                                    onClick = { onOpenSurahQueue(allSurahIds, idx, link.startAyah) },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.32f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("read_surah_chip_${amal.id}_${link.surahNumber}")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    ) {
+                                        Text(
+                                            text = link.label(settings.language),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }

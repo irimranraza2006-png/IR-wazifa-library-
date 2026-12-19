@@ -130,7 +130,7 @@ object HijriDateAmalEngine {
                 6 to "৬ই রজব (খাজা গরীব নওয়ায রহ. উরস ও ফাতিহা): ঈসালে সওয়াব, দরূদ ও নফল ইবাদত",
                 27 to "২৭শে রজব (পবিত্র শবে মিরাজ): রাত্রিজাগরণ, নফল নামায, দরূদ ও ২৭শে রজবের রোযা"
             ),
-            defaultMonthNoteBn = "পবিত্র রজব মাসে বেশি বেশি তাসবীহ-ইস্তিগফার, নফল রোযা ও 'আল্লাহুম্মা বারিক লানা ফী রজবা' দোয়া পাঠ করুন।",
+            defaultMonthNoteBn = "পবিত্র রজব মাসে বেশি বেশি তাসবীহ-ইস্তিগফার, নফল রোযা ও اللَّهُمَّ بَارِكْ لَنَا فِي رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ দোয়া পাঠ করুন।",
             defaultMonthNoteUr = "ماہِ رجب میں کثرت سے استغفار، نفلی روزے اور رجب و شعبان میں برکت کی دعا پڑھیں۔",
             defaultMonthNoteEn = "Sacred month of Rajab: recite Istighfar abundantly and ask Allah for blessings in Rajab & Sha'ban.",
             defaultWaqtId = "isha"

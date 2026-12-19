@@ -96,6 +96,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.ShareCardPayload
 import com.example.ui.components.StructuredProseView
+import com.example.ui.components.SurahQueueBanner
 import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
@@ -154,6 +155,7 @@ fun QuranTranslationReaderScreen(
     onSetTafsirLanguage: (AppLanguage) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onSaveSocialHandle: (String) -> Unit = {},
+    onJumpQueueIndex: (Int) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -553,7 +555,17 @@ fun QuranTranslationReaderScreen(
                         }
                     }
 
-                    // Bottom Previous / Next Para or Surah continuous navigation
+                    // Bottom Sequential Surah Queue Banner OR Prev/Next Para/Surah navigation
+                    if (request.surahQueue.size > 1) {
+                        item(key = "tr_surah_queue_bar") {
+                            SurahQueueBanner(
+                                request = request,
+                                onJumpIndex = onJumpQueueIndex,
+                                onFinish = onClose,
+                                modifier = Modifier.navigationBarsPadding()
+                            )
+                        }
+                    }
                     item(key = "tr_prev_next_nav") {
                         LiquidGlassCard(
                             modifier = Modifier

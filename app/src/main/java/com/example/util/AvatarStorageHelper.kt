@@ -3,6 +3,10 @@ package com.example.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -32,21 +36,143 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalLiquidGlassColors
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
 
 object AvatarStorageHelper {
     private const val AVATAR_FILE_NAME = "profile_avatar.jpg"
-    private const val TARGET_SIZE_PX = 256
+    private const val TARGET_SIZE_PX = 512
+    private const val MAX_DECODE_DIM = 1280
+
+    fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int = MAX_DECODE_DIM): Bitmap? {
+        return runCatching {
+            val orientation = readExifOrientation(context, uri)
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            val origW = boundsOpts.outWidth
+            val origH = boundsOpts.outHeight
+            if (origW <= 0 || origH <= 0) return null
+
+            var sampleSize = 1
+            while ((origW / sampleSize) > maxDim * 2 || (origH / sampleSize) > maxDim * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                else -> Unit
+            }
+
+            if (matrix.isIdentity) {
+                decoded
+            } else {
+                val transformed = Bitmap.createBitmap(
+                    decoded,
+                    0,
+                    0,
+                    decoded.width,
+                    decoded.height,
+                    matrix,
+                    true
+                )
+                if (transformed !== decoded) decoded.recycle()
+                transformed
+            }
+        }.getOrNull()
+    }
+
+    private fun readExifOrientation(context: Context, uri: Uri): Int {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    }
+
+    fun rotateBitmap90(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    /**
+     * Crops the square center viewport from [source] taking user [zoom] (>= 1f) and pan offsets
+     * ([offsetXPx], [offsetYPx] measured relative to [viewportPx]) and saves as upright 512x512 JPEG.
+     */
+    fun saveCroppedAvatar(
+        context: Context,
+        source: Bitmap,
+        zoom: Float,
+        offsetXPx: Float,
+        offsetYPx: Float,
+        viewportPx: Float
+    ): String? {
+        return runCatching {
+            val safeViewport = viewportPx.coerceAtLeast(1f)
+            val out = Bitmap.createBitmap(TARGET_SIZE_PX, TARGET_SIZE_PX, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawColor(android.graphics.Color.BLACK)
+
+            val srcW = source.width.toFloat().coerceAtLeast(1f)
+            val srcH = source.height.toFloat().coerceAtLeast(1f)
+            val baseScale = max(safeViewport / srcW, safeViewport / srcH)
+            val totalScale = baseScale * zoom.coerceIn(1f, 5f)
+            val exportRatio = TARGET_SIZE_PX.toFloat() / safeViewport
+
+            val matrix = Matrix().apply {
+                postTranslate(-srcW / 2f, -srcH / 2f)
+                postScale(totalScale * exportRatio, totalScale * exportRatio)
+                postTranslate(
+                    TARGET_SIZE_PX / 2f + offsetXPx * exportRatio,
+                    TARGET_SIZE_PX / 2f + offsetYPx * exportRatio
+                )
+            }
+
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(source, matrix, paint)
+
+            val dest = File(context.filesDir, AVATAR_FILE_NAME)
+            FileOutputStream(dest).use { stream ->
+                out.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+            }
+            out.recycle()
+            dest.absolutePath
+        }.getOrNull()
+    }
 
     fun saveAvatarFromUri(context: Context, uri: Uri): String? {
         return runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: return null
-
-            val side = minOf(raw.width, raw.height).coerceAtLeast(1)
-            val startX = ((raw.width - side) / 2).coerceAtLeast(0)
-            val startY = ((raw.height - side) / 2).coerceAtLeast(0)
-            val cropped = Bitmap.createBitmap(raw, startX, startY, side, side)
+            val upright = decodeOrientedBitmap(context, uri) ?: return null
+            val side = min(upright.width, upright.height).coerceAtLeast(1)
+            val startX = ((upright.width - side) / 2).coerceAtLeast(0)
+            val startY = ((upright.height - side) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(upright, startX, startY, side, side)
             val scaled = if (side != TARGET_SIZE_PX) {
                 Bitmap.createScaledBitmap(cropped, TARGET_SIZE_PX, TARGET_SIZE_PX, true)
             } else {
@@ -55,11 +181,11 @@ object AvatarStorageHelper {
 
             val dest = File(context.filesDir, AVATAR_FILE_NAME)
             FileOutputStream(dest).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
             }
             if (scaled !== cropped) scaled.recycle()
-            if (cropped !== raw) cropped.recycle()
-            raw.recycle()
+            if (cropped !== upright) cropped.recycle()
+            upright.recycle()
             dest.absolutePath
         }.getOrNull()
     }

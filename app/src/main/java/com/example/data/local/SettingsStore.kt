@@ -116,6 +116,8 @@ class SettingsStore(private val context: Context) {
         val RUHANI_BOOKMARKS_JSON = stringPreferencesKey("ruhani_bookmarks_json")
         val RUHANI_NOTES_JSON = stringPreferencesKey("ruhani_notes_json")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val LAST_ONBOARDING_VERSION = intPreferencesKey("last_onboarding_version")
+        val LAST_COACH_TOUR_VERSION = intPreferencesKey("last_coach_tour_version")
         val ELDER_FRIENDLY_MODE = booleanPreferencesKey("elder_friendly_mode")
         val VOLUME_BUTTON_TASBIH = booleanPreferencesKey("volume_button_tasbih")
         val SAFAR_MODE_ENABLED = booleanPreferencesKey("safar_mode_enabled")
@@ -252,6 +254,8 @@ class SettingsStore(private val context: Context) {
             ruhaniNotes = parseStringStringMap(prefs[Keys.RUHANI_NOTES_JSON]),
             ruhaniBookLastRead = parseStringStringMap(prefs[Keys.RUHANI_BOOK_LAST_READ_JSON]),
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            lastOnboardingVersion = prefs[Keys.LAST_ONBOARDING_VERSION] ?: 0,
+            lastCoachTourVersion = prefs[Keys.LAST_COACH_TOUR_VERSION] ?: 0,
             elderFriendlyMode = prefs[Keys.ELDER_FRIENDLY_MODE] ?: false,
             volumeButtonTasbih = false,
             safarModeEnabled = prefs[Keys.SAFAR_MODE_ENABLED] ?: false,
@@ -804,7 +808,16 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun completeOnboarding() {
-        context.shajrahDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = true }
+        context.shajrahDataStore.edit {
+            it[Keys.ONBOARDING_COMPLETED] = true
+            it[Keys.LAST_ONBOARDING_VERSION] = com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
+        }
+    }
+
+    suspend fun completeCoachTour() {
+        context.shajrahDataStore.edit {
+            it[Keys.LAST_COACH_TOUR_VERSION] = com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
+        }
     }
 
     suspend fun updateUserProfile(
@@ -1061,7 +1074,11 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun resetOnboarding() {
-        context.shajrahDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = false }
+        context.shajrahDataStore.edit {
+            it[Keys.ONBOARDING_COMPLETED] = false
+            it[Keys.LAST_ONBOARDING_VERSION] = 0
+            it[Keys.LAST_COACH_TOUR_VERSION] = 0
+        }
     }
 
     suspend fun syncAllWaqtRemindersFromMinutes(

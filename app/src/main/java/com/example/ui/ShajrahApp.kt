@@ -157,8 +157,11 @@ fun ShajrahApp(
         }
     }
 
-    LaunchedEffect(splashHoldActive, uiState.isLoading, uiState.settings.onboardingCompleted) {
-        if (!splashHoldActive && !uiState.isLoading && uiState.settings.onboardingCompleted && !missedCheckInEvaluatedThisSession) {
+    val onboardingAndTourDone = uiState.settings.onboardingCompleted &&
+        uiState.settings.lastOnboardingVersion >= com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION &&
+        uiState.settings.lastCoachTourVersion >= com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
+    LaunchedEffect(splashHoldActive, uiState.isLoading, onboardingAndTourDone) {
+        if (!splashHoldActive && !uiState.isLoading && onboardingAndTourDone && !missedCheckInEvaluatedThisSession) {
             missedCheckInEvaluatedThisSession = true
             if (viewModel.shouldShowTwoDayCheckIn(uiState.settings)) {
                 delay(1200L)
@@ -188,8 +191,8 @@ fun ShajrahApp(
             )
         }
     }
-    LaunchedEffect(splashHoldActive, uiState.isLoading, uiState.settings.onboardingCompleted) {
-        if (!splashHoldActive && !uiState.isLoading && uiState.settings.onboardingCompleted &&
+    LaunchedEffect(splashHoldActive, uiState.isLoading, onboardingAndTourDone) {
+        if (!splashHoldActive && !uiState.isLoading && onboardingAndTourDone &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
             val prefs = appContext.getSharedPreferences("shajrah_runtime_flags", Context.MODE_PRIVATE)
@@ -311,6 +314,7 @@ fun ShajrahApp(
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                     },
                                     onSaveSocialHandle = viewModel::setSocialMediaHandle,
+                                    onJumpQueueIndex = viewModel::jumpQuranSurahQueue,
                                     onClose = viewModel::closeQuranReader
                                 )
                             } else {
@@ -345,6 +349,7 @@ fun ShajrahApp(
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                     },
+                                    onJumpQueueIndex = viewModel::jumpQuranSurahQueue,
                                     onClose = viewModel::closeQuranReader
                                 )
                             }
@@ -510,7 +515,15 @@ fun ShajrahApp(
                                     onDeleteCustomAmal = viewModel::deleteCustomAmal,
                                     onOpenShajra = viewModel::openShajra,
                                     onSetWazifaLanguage = viewModel::setWazifaLanguage,
-                                    onTogglePinAmal = viewModel::togglePinnedAmal
+                                    onTogglePinAmal = viewModel::togglePinnedAmal,
+                                    onOpenSurahQueue = { surahIds, startIndex, initialAyah ->
+                                        viewModel.openQuranSurahQueue(
+                                            surahIds = surahIds,
+                                            startIndex = startIndex,
+                                            withTranslation = true,
+                                            initialAyah = initialAyah
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -723,7 +736,8 @@ fun ShajrahApp(
                                         onSetAmalSwipeAutoReset = viewModel::setAmalSwipeAutoReset,
                                         onSetAmalCompletionAlertEnabled = viewModel::setAmalCompletionAlertEnabled,
                                         onSetHijriAmalReminderEnabled = viewModel::setHijriAmalReminderEnabled,
-                                        onReopenOnboarding = viewModel::reopenOnboarding
+                                        onReopenOnboarding = viewModel::reopenOnboarding,
+                                        onShowMessage = viewModel::showMessage
                                     )
                                 }
                             }
@@ -798,8 +812,10 @@ fun ShajrahApp(
                     )
                 }
 
-                // First-Launch Single-Page Welcome Overlay
-                if (!splashHoldActive && !uiState.isLoading && !uiState.settings.onboardingCompleted) {
+                // First-Launch AND Update-Aware Single-Page Welcome Overlay (preserves all existing user data)
+                val needsOnboarding = !uiState.settings.onboardingCompleted ||
+                    uiState.settings.lastOnboardingVersion < com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
+                if (!splashHoldActive && !uiState.isLoading && needsOnboarding) {
                     OnboardingOverlay(
                         currentLanguage = uiState.settings.language,
                         currentCityId = uiState.settings.prayerCityId,
@@ -819,6 +835,18 @@ fun ShajrahApp(
                         onUpdateGpsLocation = viewModel::updateGpsLocation,
                         onFinish = viewModel::completeOnboarding,
                         onFinishWithProfile = viewModel::completeOnboardingWithProfile
+                    )
+                }
+
+                // Arrow-Guided Coach-Mark Walkthrough Tour (runs once after onboarding completes for this version)
+                val needsCoachTour = !needsOnboarding &&
+                    uiState.settings.lastCoachTourVersion < com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
+                if (!splashHoldActive && !uiState.isLoading && needsCoachTour &&
+                    destination is ScreenDestination.MainTabs && uiState.activeTab == MainTab.HOME
+                ) {
+                    com.example.ui.components.AppWalkthroughOverlay(
+                        language = uiState.settings.language,
+                        onFinish = viewModel::completeCoachTour
                     )
                 }
 
@@ -864,7 +892,7 @@ fun ShajrahApp(
                 }
 
                 // Non-Annoying Version-Aware Update Prompt (only shown when remoteVersionCode > installed versionCode)
-                if (!splashHoldActive && !uiState.isLoading && uiState.settings.onboardingCompleted) {
+                if (!splashHoldActive && !uiState.isLoading && onboardingAndTourDone) {
                     uiState.visibleUpdatePrompt?.let { updateInfo ->
                         UpdateAvailableDialog(
                             updateInfo = updateInfo,

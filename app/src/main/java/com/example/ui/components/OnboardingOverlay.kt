@@ -124,14 +124,26 @@ fun OnboardingOverlay(
         }
     }
 
+    var pendingCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            AvatarStorageHelper.saveAvatarFromUri(context, uri)?.let { saved ->
-                avatarPath = saved
-            }
+            pendingCropUri = uri
         }
+    }
+
+    pendingCropUri?.let { cropUri ->
+        ImageCropRotateDialog(
+            imageUri = cropUri,
+            language = currentLanguage,
+            onCroppedSaved = { saved ->
+                avatarPath = saved
+                pendingCropUri = null
+            },
+            onDismiss = { pendingCropUri = null }
+        )
     }
 
     val selectedCity = remember(currentCityId) { PrayerTimeCalculator.cityById(currentCityId) }

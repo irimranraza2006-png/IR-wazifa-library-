@@ -118,6 +118,7 @@ import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.util.QuranAudioPlayer
 import com.example.ui.components.QuranTafsirModalSheet
+import com.example.ui.components.SurahQueueBanner
 import com.example.ui.components.TafsirSheetRequest
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
@@ -160,6 +161,7 @@ fun QuranReaderScreen(
     onSetEyeComfortMode: (com.example.data.model.EyeComfortMode) -> Unit = {},
     onJumpToPage: (Int) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
+    onJumpQueueIndex: (Int) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -793,7 +795,7 @@ fun QuranReaderScreen(
             }
         }
 
-        // Compact Bottom Mini-Pill Navigator + Quick Font Zoom Controls
+        // Compact Bottom Mini-Pill Navigator + Optional Sequential Surah Queue Banner
         AnimatedVisibility(
             visible = !controlsHidden && currentPage != null,
             enter = fadeIn() + slideInVertically { it },
@@ -807,6 +809,18 @@ fun QuranReaderScreen(
             val canPrev = curIdx > 0
             val canNext = curIdx < pages.lastIndex
             val effectiveFontSp = (settings.arabicFontSizeSp * pinchZoomScale).toInt()
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (request.surahQueue.size > 1) {
+                    SurahQueueBanner(
+                        request = request,
+                        onJumpIndex = onJumpQueueIndex,
+                        onFinish = onClose,
+                        modifier = Modifier.widthIn(max = 560.dp)
+                    )
+                }
             Surface(
                 shape = CircleShape,
                 color = colors.glassSurfaceStrong,
@@ -930,6 +944,7 @@ fun QuranReaderScreen(
                         }
                     }
                 }
+            }
             }
         }
 

@@ -77,6 +77,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -84,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -93,6 +95,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -101,6 +108,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
@@ -327,12 +335,108 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
-    val isHeroCollapsed by remember {
+    val density = LocalDensity.current
+    val maxCollapsePx = remember(density, uiState.settings.showHomeQuickTools) {
+        with(density) { (if (uiState.settings.showHomeQuickTools) 210.dp else 132.dp).toPx() }
+    }
+    var collapsePx by remember { mutableFloatStateOf(0f) }
+    val collapseFraction by remember(maxCollapsePx) {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 1 ||
-                (listState.firstVisibleItemIndex == 1 && listState.firstVisibleItemScrollOffset > 140)
+            if (maxCollapsePx <= 0f) 0f else (collapsePx / maxCollapsePx).coerceIn(0f, 1f)
         }
     }
+    // Separate smooth stages: greeting tucks away gently first, then Hero Panel folds to ~half-height and stays pinned
+    val greetingFold = (collapseFraction / 0.38f).coerceIn(0f, 1f)
+    val heroFold = ((collapseFraction - 0.14f) / 0.86f).coerceIn(0f, 1f)
+
+    val heroNestedScroll = remember(maxCollapsePx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                if (dy < 0f && collapsePx < maxCollapsePx) {
+                    val prev = collapsePx
+                    collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
+                    val consumed = prev - collapsePx // negative
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val dy = available.y
+                if (dy > 0f && collapsePx > 0f) {
+                    val prev = collapsePx
+                    collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
+                    val used = prev - collapsePx // positive
+                    return Offset(0f, used)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val goldAccent = Color(0xFFF5C451)
+    val paletteGlow = when (uiState.settings.accentPalette) {
+        com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFF6EE7B7)
+        com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF5EEAD4)
+        com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFDE68A)
+        com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFF7DD3FC)
+    }
+    val heroGradientColors = remember(
+        currentWaqt,
+        uiState.settings.dynamicWaqtAtmosphere,
+        uiState.settings.accentPalette,
+        colors.isDark
+    ) {
+        if (!colors.isDark) {
+            if (uiState.settings.dynamicWaqtAtmosphere) {
+                when (currentWaqt) {
+                    "fajr" -> listOf(Color(0xFF0E7490), Color(0xFF0284C7), Color(0xFF38BDF8))
+                    "asr" -> listOf(Color(0xFF1D4ED8), Color(0xFF0369A1), Color(0xFFD97706))
+                    "maghrib" -> listOf(Color(0xFF7C2D12), Color(0xFF9D174D), Color(0xFF1D4ED8))
+                    "isha" -> listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0284C7))
+                    else -> when (uiState.settings.accentPalette) {
+                        com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
+                        com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
+                        com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
+                        com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                    }
+                }
+            } else {
+                when (uiState.settings.accentPalette) {
+                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
+                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
+                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                }
+            }
+        } else if (uiState.settings.dynamicWaqtAtmosphere) {
+            when (currentWaqt) {
+                "fajr" -> listOf(Color(0xFF0A2233), Color(0xFF114B5F), Color(0xFF1F7A8C))
+                "asr" -> listOf(Color(0xFF1E293B), Color(0xFF3F3D56), Color(0xFF9A6A38))
+                "maghrib" -> listOf(Color(0xFF1B1933), Color(0xFF4A2545), Color(0xFF8C4A32))
+                "isha" -> listOf(Color(0xFF050D1A), Color(0xFF0A1D37), Color(0xFF143559))
+                else -> when (uiState.settings.accentPalette) {
+                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
+                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
+                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+                }
+            }
+        } else {
+            when (uiState.settings.accentPalette) {
+                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
+                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
+                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
+                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+            }
+        }
+    }
+    val cyanGleam = paletteGlow
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -341,93 +445,35 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .nestedScroll(heroNestedScroll),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        AnimatedVisibility(
-            visible = isHeroCollapsed,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxWidth()
-        ) {
-            Surface(
-                onClick = onOpenQiblaAndPrayer,
-                shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
-                color = colors.glassSurfaceStrong,
-                border = BorderStroke(0.8.dp, colors.glassBorder),
-                shadowElevation = 4.dp,
+            // SINGLE PINNED COLLAPSIBLE HEADER: Greeting gently tucks away, and the REAL Hero Panel folds to ~half-height
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 680.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .heightIn(min = 48.dp)
-                    .testTag("home_sticky_compact_hero")
+                    .padding(start = 16.dp, end = 16.dp, top = lerp(8.dp, 4.dp, heroFold), bottom = lerp(4.dp, 6.dp, heroFold))
             ) {
-                Row(
+                // Minimal Identity Strip + Active Waqt Pill (smoothly collapses out as user scrolls)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val targetH = (placeable.height * (1f - greetingFold)).toInt().coerceAtLeast(0)
+                            layout(placeable.width, targetH) {
+                                placeable.placeRelative(0, -(placeable.height - targetH) / 2)
+                            }
+                        }
+                        .graphicsLayer { alpha = (1f - greetingFold * 1.4f).coerceIn(0f, 1f) }
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Mosque,
-                        contentDescription = null,
-                        tint = colors.primaryAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${waqtDisplayName(nextWaqt.waqtId, language)} • ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = homeLocationLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 110.dp)
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.13f),
-                        border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Top Minimal Identity Strip + Active Waqt Pill
-            item(key = "minimal_brand_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                            .padding(horizontal = 2.dp, vertical = 4.dp)
                             .testTag("home_minimal_brand_header"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -449,25 +495,46 @@ fun HomeScreen(
                                     displayName = uiState.settings.userDisplayName,
                                     size = 40.dp
                                 )
-                                Column {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     val trimmedName = uiState.settings.userDisplayName.trim()
-                                    Text(
-                                        text = if (trimmedName.isNotBlank()) {
-                                            when (language) {
-                                                AppLanguage.BANGLA -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
-                                                AppLanguage.URDU -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
-                                                AppLanguage.ENGLISH -> "السَّلَامُ عَلَيْكُمْ، $trimmedName"
+                                    if (trimmedName.isNotBlank()) {
+                                        // Isolated BiDi layout so Arabic salam and LTR name never invert comma or order
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                Text(
+                                                    text = "السَّلَامُ عَلَيْكُمْ",
+                                                    fontFamily = fonts.arabic,
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.titleText,
+                                                    maxLines = 1
+                                                )
                                             }
-                                        } else {
-                                            "IR Wazifa Library"
-                                        },
-                                        fontFamily = if (trimmedName.isNotBlank()) fonts.bangla else fonts.english,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.titleText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                            Text(
+                                                text = ", $trimmedName",
+                                                fontFamily = fonts.english,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.titleText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "IR Wazifa Library",
+                                            fontFamily = fonts.english,
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.titleText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -529,104 +596,28 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
 
-                    if (specialDayNote != null) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.38f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = colors.secondaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = specialDayNote,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                Spacer(modifier = Modifier.height(lerp(6.dp, 0.dp, greetingFold)))
 
-            // SANCTUARY HERO PANEL AT THE VERY TOP: Location + Next Waqt + Progress Ring + Streak + Quick Tools
-            item(key = "home_today_focus_hub") {
-                val heroShape = RoundedCornerShape(26.dp)
-                val goldAccent = Color(0xFFF5C451)
-                val paletteGlow = when (uiState.settings.accentPalette) {
-                    com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFF6EE7B7)
-                    com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF5EEAD4)
-                    com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFDE68A)
-                    com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFF7DD3FC)
+                // THE REAL SANCTUARY HERO PANEL: Smoothly folds to ~half-height and stays pinned right at the top
+                val heroCorner = lerp(26.dp, 20.dp, heroFold)
+                val heroShape = RoundedCornerShape(heroCorner)
+                val heroPaddingH = lerp(16.dp, 14.dp, heroFold)
+                val heroPaddingV = lerp(15.dp, 10.dp, heroFold)
+                val ringSize = lerp(78.dp, 54.dp, heroFold)
+                val progressText = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}"
+                val progressFontSize = if (progressText.length >= 6) {
+                    lerp(10.5.sp, 9.sp, heroFold)
+                } else {
+                    lerp(12.sp, 9.5.sp, heroFold)
                 }
-                val heroGradientColors = remember(
-                    currentWaqt,
-                    uiState.settings.dynamicWaqtAtmosphere,
-                    uiState.settings.accentPalette,
-                    colors.isDark
-                ) {
-                    if (!colors.isDark) {
-                        if (uiState.settings.dynamicWaqtAtmosphere) {
-                            when (currentWaqt) {
-                                "fajr" -> listOf(Color(0xFF0E7490), Color(0xFF0284C7), Color(0xFF38BDF8))
-                                "asr" -> listOf(Color(0xFF1D4ED8), Color(0xFF0369A1), Color(0xFFD97706))
-                                "maghrib" -> listOf(Color(0xFF7C2D12), Color(0xFF9D174D), Color(0xFF1D4ED8))
-                                "isha" -> listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0284C7))
-                                else -> when (uiState.settings.accentPalette) {
-                                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
-                                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
-                                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
-                                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
-                                }
-                            }
-                        } else {
-                            when (uiState.settings.accentPalette) {
-                                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
-                                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
-                                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
-                                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
-                            }
-                        }
-                    } else if (uiState.settings.dynamicWaqtAtmosphere) {
-                        when (currentWaqt) {
-                            "fajr" -> listOf(Color(0xFF0A2233), Color(0xFF114B5F), Color(0xFF1F7A8C))
-                            "asr" -> listOf(Color(0xFF1E293B), Color(0xFF3F3D56), Color(0xFF9A6A38))
-                            "maghrib" -> listOf(Color(0xFF1B1933), Color(0xFF4A2545), Color(0xFF8C4A32))
-                            "isha" -> listOf(Color(0xFF050D1A), Color(0xFF0A1D37), Color(0xFF143559))
-                            else -> when (uiState.settings.accentPalette) {
-                                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
-                                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
-                                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
-                            }
-                        }
-                    } else {
-                        when (uiState.settings.accentPalette) {
-                            com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
-                            com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
-                            com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                            com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
-                        }
-                    }
-                }
-                val cyanGleam = paletteGlow
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(
-                            elevation = if (colors.isDark) 10.dp else 6.dp,
+                            elevation = if (colors.isDark) lerp(10.dp, 8.dp, heroFold) else lerp(6.dp, 5.dp, heroFold),
                             shape = heroShape,
                             ambientColor = colors.primaryAccent.copy(alpha = 0.25f),
                             spotColor = colors.primaryAccent.copy(alpha = 0.30f)
@@ -687,79 +678,96 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = heroPaddingH, vertical = heroPaddingV)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Surface(
-                                onClick = onOpenQiblaAndPrayer,
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.13f),
-                                border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
-                                modifier = Modifier.weight(1f, fill = false)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.LocationOn,
-                                        contentDescription = null,
-                                        tint = goldAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = homeLocationLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFF0F9FF),
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                        // Top Row (Location + Streak) — folds away cleanly as Hero becomes compact
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clipToBounds()
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
+                                    layout(placeable.width, targetH) {
+                                        placeable.placeRelative(0, 0)
+                                    }
                                 }
-                            }
-
-                            if (uiState.settings.showHomeStreak) {
-                                Spacer(modifier = Modifier.width(8.dp))
-
+                                .graphicsLayer { alpha = (1f - heroFold * 1.45f).coerceIn(0f, 1f) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Surface(
-                                    onClick = onOpenStats,
+                                    onClick = onOpenQiblaAndPrayer,
                                     shape = CircleShape,
-                                    color = Color(0xFFE67E22).copy(alpha = 0.24f),
-                                    border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
-                                    modifier = Modifier.testTag("home_streak_pill")
+                                    color = Color.White.copy(alpha = 0.13f),
+                                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
+                                    modifier = Modifier.weight(1f, fill = false)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.LocalFireDepartment,
-                                            contentDescription = "Streak",
-                                            tint = Color(0xFFFBBF24),
-                                            modifier = Modifier.size(15.dp)
+                                            imageVector = Icons.Filled.LocationOn,
+                                            contentDescription = null,
+                                            tint = goldAccent,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
-                                                AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
-                                                AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
-                                            },
+                                            text = homeLocationLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFFEF3C7),
-                                            fontWeight = FontWeight.Bold
+                                            color = Color(0xFFF0F9FF),
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                    }
+                                }
+
+                                if (uiState.settings.showHomeStreak) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    Surface(
+                                        onClick = onOpenStats,
+                                        shape = CircleShape,
+                                        color = Color(0xFFE67E22).copy(alpha = 0.24f),
+                                        border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
+                                        modifier = Modifier.testTag("home_streak_pill")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocalFireDepartment,
+                                                contentDescription = "Streak",
+                                                tint = Color(0xFFFBBF24),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
+                                                    AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
+                                                    AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFFEF3C7),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        // CORE ROW (always visible — smoothly compacts from full to ~half height)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -769,7 +777,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onOpenQiblaAndPrayer() },
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(lerp(4.dp, 2.dp, heroFold))
                             ) {
                                 Text(
                                     text = when (language) {
@@ -785,37 +793,61 @@ fun HomeScreen(
                                 )
                                 Text(
                                     text = "${waqtDisplayName(nextWaqt.waqtId, language)}  ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = lerp(21.sp, 18.sp, heroFold)),
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                // Compact location caption appears cleanly when folded
+                                if (heroFold > 0.35f) {
+                                    Text(
+                                        text = homeLocationLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color(0xFFBAE6FD).copy(alpha = ((heroFold - 0.35f) / 0.65f).coerceIn(0f, 1f)),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 if (uiState.settings.showHomeSehriIftar) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clipToBounds()
+                                            .layout { measurable, constraints ->
+                                                val placeable = measurable.measure(constraints)
+                                                val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
+                                                layout(placeable.width, targetH) {
+                                                    placeable.placeRelative(0, 0)
+                                                }
+                                            }
+                                            .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
                                     ) {
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFBAE6FD),
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFFDE68A),
-                                            maxLines = 1
-                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                    AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                    AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFBAE6FD),
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                    AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                    AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFFDE68A),
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -828,182 +860,160 @@ fun HomeScreen(
                             ) {
                                 CircularProgressRing(
                                     progress = todayProgressRatio,
-                                    modifier = Modifier.size(72.dp),
-                                    strokeWidth = 6.5.dp,
+                                    modifier = Modifier.size(ringSize),
+                                    strokeWidth = lerp(5.5.dp, 4.5.dp, heroFold),
                                     trackColor = Color.White.copy(alpha = 0.16f),
                                     progressColor = cyanGleam,
                                     secondaryColor = goldAccent
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    ) {
                                         Text(
-                                            text = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            text = progressText,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = progressFontSize),
                                             color = Color.White,
-                                            fontWeight = FontWeight.ExtraBold
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
                                         )
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "আমল"
-                                                AppLanguage.URDU -> "عمل"
-                                                AppLanguage.ENGLISH -> "Done"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                            color = Color(0xFFBAE6FD)
-                                        )
+                                        if (heroFold < 0.72f) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "আমল"
+                                                    AppLanguage.URDU -> "عمل"
+                                                    AppLanguage.ENGLISH -> "Done"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = Color(0xFFBAE6FD).copy(alpha = (1f - heroFold * 1.4f).coerceIn(0f, 1f)),
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        // Quick Tools Row — folds away cleanly when Hero collapses to half-height
                         if (uiState.settings.showHomeQuickTools) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clipToBounds()
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
+                                        layout(placeable.width, targetH) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    }
+                                    .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
                             ) {
-                                HeroQuickActionTile(
-                                    icon = Icons.Filled.Explore,
-                                    label = when (language) {
-                                        AppLanguage.BANGLA -> "কিবলা ও সময়"
-                                        AppLanguage.URDU -> "قبلہ و اوقات"
-                                        AppLanguage.ENGLISH -> "Qibla"
-                                    },
-                                    iconTint = cyanGleam,
-                                    onClick = onOpenQiblaAndPrayer,
-                                    testTag = "home_quick_qibla_btn",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HeroQuickActionTile(
-                                    icon = Icons.Filled.AutoAwesome,
-                                    label = when (language) {
-                                        AppLanguage.BANGLA -> "এআই চ্যাট"
-                                        AppLanguage.URDU -> "AI چیٹ"
-                                        AppLanguage.ENGLISH -> "AI Chat"
-                                    },
-                                    iconTint = goldAccent,
-                                    onClick = { onOpenRuhaniAiChat("") },
-                                    testTag = "home_quick_ai_btn",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HeroQuickActionTile(
-                                    icon = Icons.Filled.TouchApp,
-                                    label = when (language) {
-                                        AppLanguage.BANGLA -> "তাসবীহ"
-                                        AppLanguage.URDU -> "تسبیح"
-                                        AppLanguage.ENGLISH -> "Tasbih"
-                                    },
-                                    iconTint = Color(0xFF6EE7B7),
-                                    onClick = onOpenFreeTasbih,
-                                    testTag = "home_quick_tasbih_btn",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HeroQuickActionTile(
-                                    icon = Icons.Filled.BarChart,
-                                    label = when (language) {
-                                        AppLanguage.BANGLA -> "রিপোর্ট"
-                                        AppLanguage.URDU -> "رپورٹ"
-                                        AppLanguage.ENGLISH -> "Report"
-                                    },
-                                    iconTint = Color(0xFFFBBF24),
-                                    onClick = onOpenStats,
-                                    testTag = "home_quick_stats_btn",
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        HeroQuickActionTile(
+                                            icon = Icons.Filled.Explore,
+                                            label = when (language) {
+                                                AppLanguage.BANGLA -> "কিবলা ও সময়"
+                                                AppLanguage.URDU -> "قبلہ و اوقات"
+                                                AppLanguage.ENGLISH -> "Qibla"
+                                            },
+                                            iconTint = cyanGleam,
+                                            onClick = onOpenQiblaAndPrayer,
+                                            testTag = "home_quick_qibla_btn",
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        HeroQuickActionTile(
+                                            icon = Icons.Filled.AutoAwesome,
+                                            label = when (language) {
+                                                AppLanguage.BANGLA -> "এআই চ্যাট"
+                                                AppLanguage.URDU -> "AI چیٹ"
+                                                AppLanguage.ENGLISH -> "AI Chat"
+                                            },
+                                            iconTint = goldAccent,
+                                            onClick = { onOpenRuhaniAiChat("") },
+                                            testTag = "home_quick_ai_btn",
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        HeroQuickActionTile(
+                                            icon = Icons.Filled.TouchApp,
+                                            label = when (language) {
+                                                AppLanguage.BANGLA -> "তাসবীহ"
+                                                AppLanguage.URDU -> "تسبیح"
+                                                AppLanguage.ENGLISH -> "Tasbih"
+                                            },
+                                            iconTint = Color(0xFF6EE7B7),
+                                            onClick = onOpenFreeTasbih,
+                                            testTag = "home_quick_tasbih_btn",
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        HeroQuickActionTile(
+                                            icon = Icons.Filled.BarChart,
+                                            label = when (language) {
+                                                AppLanguage.BANGLA -> "রিপোর্ট"
+                                                AppLanguage.URDU -> "رپورٹ"
+                                                AppLanguage.ENGLISH -> "Report"
+                                            },
+                                            iconTint = Color(0xFFFBBF24),
+                                            onClick = onOpenStats,
+                                            testTag = "home_quick_stats_btn",
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // DAILY AMALS GRID: Fajr -> Isha -> Anytime + Juma
-            // Compact Daily Nayk Aamal Card (strictly neutral — zero private status shown on Home)
-            item(key = "home_nayk_aamal_card") {
-                val isFemaleDeck = uiState.settings.userGenderMode == UserGenderMode.FEMALE
-                val monthlyOpen = remember(nowCalendar) {
-                    val day = nowCalendar.get(Calendar.DAY_OF_MONTH)
-                    val maxDay = nowCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-                    day >= 29 || day == maxDay
-                }
-                val totalForDeck = if (naykAamalDailyTotal > 0) naykAamalDailyTotal else if (isFemaleDeck) 47 else 56
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_nayk_aamal_card"),
-                    cornerRadius = 20.dp,
-                    borderColor = colors.primaryAccent.copy(alpha = 0.35f),
-                    onClick = onOpenNaykAamal,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 680.dp)
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (specialDayNote != null) {
+                item(key = "home_special_day_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.38f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.CheckCircle,
+                                imageVector = Icons.Filled.AutoAwesome,
                                 contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(24.dp)
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(16.dp)
                             )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isFemaleDeck) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (fridayNow) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.secondaryAccent.copy(alpha = 0.18f)
-                                    ) {
-                                        Text(
-                                            text = "সাপ্তাহিক",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                            color = colors.secondaryAccent,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                        )
-                                    }
-                                } else if (monthlyOpen) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.primaryAccent.copy(alpha = 0.18f)
-                                    ) {
-                                        Text(
-                                            text = "মাসিক",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                            color = colors.primaryAccent,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                        )
-                                    }
-                                }
-                            }
                             Text(
-                                text = "আজকের হিসাব: ${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} সম্পন্ন",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText
+                                text = specialDayNote,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open Nayk Aamal",
-                            tint = colors.primaryAccent
-                        )
                     }
                 }
             }
@@ -1225,6 +1235,97 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+            }
+
+            // Compact Daily Nayk Aamal Card — placed BELOW the 6 daily Waqt cards per user preference
+            item(key = "home_nayk_aamal_card") {
+                val isFemaleDeck = uiState.settings.userGenderMode == UserGenderMode.FEMALE
+                val monthlyOpen = remember(nowCalendar) {
+                    val day = nowCalendar.get(Calendar.DAY_OF_MONTH)
+                    val maxDay = nowCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+                    day >= 29 || day == maxDay
+                }
+                val totalForDeck = if (naykAamalDailyTotal > 0) naykAamalDailyTotal else if (isFemaleDeck) 47 else 56
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_nayk_aamal_card"),
+                    cornerRadius = 20.dp,
+                    borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                    onClick = onOpenNaykAamal,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isFemaleDeck) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (fridayNow) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.secondaryAccent.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "সাপ্তাহিক",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = colors.secondaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                        )
+                                    }
+                                } else if (monthlyOpen) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.primaryAccent.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "মাসিক",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "আজকের হিসাব: ${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} সম্পন্ন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open Nayk Aamal",
+                            tint = colors.primaryAccent
+                        )
                     }
                 }
             }

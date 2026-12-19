@@ -198,7 +198,9 @@ data class QuranReaderRequest(
     val withTranslation: Boolean = false,
     val initialPage: Int? = null,
     val initialSurah: Int? = null,
-    val initialAyah: Int? = null
+    val initialAyah: Int? = null,
+    val surahQueue: List<Int> = emptyList(),
+    val surahQueueIndex: Int = 0
 )
 
 data class QuranSearchResult(

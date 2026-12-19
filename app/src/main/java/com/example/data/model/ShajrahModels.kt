@@ -308,8 +308,15 @@ data class AppSettings(
     val naykAamalUseIshaOffset: Boolean = true,
     val lastCheckInPromptDate: String = "",
     val missedReasonHistoryJson: String = "[]",
-    val sistersPrivateLogJson: String = "{}"
+    val sistersPrivateLogJson: String = "{}",
+    val lastOnboardingVersion: Int = 0,
+    val lastCoachTourVersion: Int = 0
 ) {
+    companion object {
+        const val CURRENT_ONBOARDING_VERSION = 25
+        const val CURRENT_COACH_TOUR_VERSION = 25
+    }
+
     val sistersPrivateLog: SistersPrivateLog
         get() = SistersPrivateLog.fromJson(sistersPrivateLogJson)
 

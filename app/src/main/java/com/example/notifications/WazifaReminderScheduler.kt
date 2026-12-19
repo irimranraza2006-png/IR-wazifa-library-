@@ -9,12 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.NaykAamalStore
 import com.example.data.local.SettingsStore
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.data.model.AppUpdateInfo
 import com.example.data.model.NaykAamalWaqt
 import com.example.data.model.UserGenderMode
 import com.example.data.repository.RuhaniIlajRepository
@@ -606,5 +608,79 @@ object WazifaReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private const val UPDATE_PREFS = "ir_wazifa_update_prefs"
+    private const val KEY_LAST_NOTIFIED_UPDATE_CODE = "last_notified_update_code"
+    private const val NOTIFICATION_ID_UPDATE = 2099
+
+    /**
+     * Fires a local update notification ONCE per release code, STRICTLY on older installs.
+     * Users already on the latest versionCode or matching versionName never receive this alert.
+     */
+    fun showUpdateAvailableNotification(
+        context: Context,
+        updateInfo: AppUpdateInfo,
+        language: AppLanguage
+    ) {
+        if (updateInfo.latestVersionCode <= BuildConfig.VERSION_CODE) return
+        if (updateInfo.latestVersionName.trim().equals(BuildConfig.VERSION_NAME.trim(), ignoreCase = true)) return
+
+        val prefs = context.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+        val lastNotified = prefs.getInt(KEY_LAST_NOTIFIED_UPDATE_CODE, 0)
+        if (lastNotified >= updateInfo.latestVersionCode) return
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val strings = AppStrings.forLanguage(language)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                strings.reminderNotificationChannelName,
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = strings.reminderNotificationChannelDesc }
+            nm.createNotificationChannel(channel)
+        }
+
+        val title = when (language) {
+            AppLanguage.BANGLA -> "নতুন আপডেট পাওয়া গেছে (v${updateInfo.latestVersionName})"
+            AppLanguage.URDU -> "نیا اپ ڈیٹ دستیاب ہے (v${updateInfo.latestVersionName})"
+            AppLanguage.ENGLISH -> "Update Available (v${updateInfo.latestVersionName})"
+        }
+        val notes = updateInfo.releaseNotes.get(language).take(140)
+        val body = if (notes.isNotBlank()) notes else when (language) {
+            AppLanguage.BANGLA -> "নতুন ফিচার ও উন্নতি পেতে অ্যাপটি আপডেট করুন।"
+            AppLanguage.URDU -> "نئے فیچرز کے لیے ایپ اپ ڈیٹ کریں۔"
+            AppLanguage.ENGLISH -> "Tap to open the app and install the latest update."
+        }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_UPDATE,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notified = runCatching {
+            nm.notify(
+                NOTIFICATION_ID_UPDATE,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+                    .build()
+            )
+            true
+        }.getOrDefault(false)
+
+        if (notified) {
+            prefs.edit().putInt(KEY_LAST_NOTIFIED_UPDATE_CODE, updateInfo.latestVersionCode).apply()
+        }
     }
 }
