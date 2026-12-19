@@ -231,6 +231,7 @@ fun RuhaniIlajScreen(
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onSaveSocialHandle: (String) -> Unit = {},
     onShowMessage: (String) -> Unit,
+    onFullScreenReaderChanged: (Boolean) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -259,6 +260,7 @@ fun RuhaniIlajScreen(
     var showBookFontControls by remember { mutableStateOf(false) }
     var isBookPdfMode by remember { mutableStateOf(false) }
     var showBookTocDialog by remember { mutableStateOf(false) }
+    var forceAmalCardMode by remember { mutableStateOf(false) }
 
     // Multi-select batch assignment state
     var multiSelectMode by remember { mutableStateOf(false) }
@@ -325,6 +327,8 @@ fun RuhaniIlajScreen(
         selectedCategory = RuhaniCategory.ALL
         bookBookmarksOnly = false
         showDuroodIntro = false
+        forceAmalCardMode = isAmalCollectionId(colId)
+        isBookPdfMode = !isAmalCollectionId(colId)
         multiSelectMode = false
         selectedBatchIds.clear()
     }
@@ -335,6 +339,7 @@ fun RuhaniIlajScreen(
         selectedCategory = RuhaniCategory.ALL
         bookBookmarksOnly = false
         showDuroodIntro = false
+        forceAmalCardMode = false
         multiSelectMode = false
         selectedBatchIds.clear()
         if (cameFromMonthNumber != null) {
@@ -352,8 +357,17 @@ fun RuhaniIlajScreen(
 
     val isInScopedAi = activeAiScope != null
     val isInIsolatedBook = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId != null
+    val isReadingFullScreenBook = isInIsolatedBook && selectedBookMeta != null &&
+        (!isAmalCollectionId(selectedBookId!!) || !forceAmalCardMode)
     val isInMonthDetail = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && selectedMonthNumber != null
     val isInExternalSearch = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && selectedMonthNumber == null && externalSearchQuery.isNotBlank()
+
+    LaunchedEffect(isReadingFullScreenBook) {
+        onFullScreenReaderChanged(isReadingFullScreenBook)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onFullScreenReaderChanged(false) }
+    }
 
     val isAtEmbeddedRoot = isEmbeddedTab &&
         !isInScopedAi &&
@@ -440,7 +454,7 @@ fun RuhaniIlajScreen(
                 .widthIn(max = 720.dp)
                 .fillMaxSize()
         ) {
-            if (!showAiChat && !isInScopedAi) {
+            if (!showAiChat && !isInScopedAi && !isReadingFullScreenBook) {
             // Clean Minimal Top App Bar
             Row(
                 modifier = Modifier
@@ -815,7 +829,39 @@ fun RuhaniIlajScreen(
                     )
                 }
 
-                // 2. ISOLATED SINGLE-BOOK READER (Strict per-book view, zero cross-book mixing)
+                // 2A. FULL-SCREEN DISTRACTION-FREE BOOK READER (Default for all real books; vertical scroll + selectable text!)
+                isReadingFullScreenBook && selectedBookMeta != null -> {
+                    val activeBookId = selectedBookId!!
+                    FullScreenBookReader(
+                        collection = selectedBookMeta,
+                        chapters = bookAllItems,
+                        lastReadItemId = bookLastReadMap[activeBookId],
+                        bookmarkedIds = ruhaniBookmarks,
+                        lang = lang,
+                        onSetBodySize = onSetBodySize,
+                        onToggleBookmark = { itemId ->
+                            onSaveBookLastRead(activeBookId, itemId)
+                            onToggleRuhaniBookmark(itemId)
+                        },
+                        onSaveLastRead = { itemId ->
+                            onSaveBookLastRead(activeBookId, itemId)
+                        },
+                        onOpenBookAi = {
+                            openScopedAi(buildBookAiScope(selectedBookMeta, lang))
+                        },
+                        onShowMessage = onShowMessage,
+                        onBack = { exitOpenedBook() },
+                        onSwitchToAmalCards = if (isAmalCollectionId(activeBookId)) {
+                            {
+                                forceAmalCardMode = true
+                                isBookPdfMode = false
+                            }
+                        } else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // 2B. ISOLATED AMAL/WAZAIF COLLECTION VIEW (for dua/wazifa books with Waqt + Counter tools)
                 selectedBookId != null && selectedBookMeta != null -> {
                     val activeBookId = selectedBookId!!
                     val activeBookChips = remember(activeBookId) { quickChipsForBook(activeBookId) }
@@ -941,13 +987,21 @@ fun RuhaniIlajScreen(
                             )
                         }
 
-                        // Cards vs Book / PDF Reading Mode toggle + TOC quick-jump button
+                        // Cards vs Full-Screen Book Reader toggle + TOC quick-jump button
                         item(key = "book_view_mode_toggle_row") {
                             BookReadingModeToggleRow(
                                 isBookPdfMode = isBookPdfMode,
                                 itemCount = filteredBookItems.size,
                                 lang = lang,
-                                onSelectMode = { isBookPdfMode = it },
+                                onSelectMode = { wantsBook ->
+                                    if (wantsBook) {
+                                        forceAmalCardMode = false
+                                        isBookPdfMode = true
+                                    } else {
+                                        forceAmalCardMode = true
+                                        isBookPdfMode = false
+                                    }
+                                },
                                 onOpenToc = { showBookTocDialog = true }
                             )
                         }
@@ -1523,19 +1577,10 @@ fun RuhaniIlajScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    rowItems.forEachIndexed { colIdx, col ->
-                                        val serialNum = rowIdx * 2 + colIdx + 1
-                                        val accent = when ((serialNum - 1) % 3) {
-                                            0 -> colors.primaryAccent
-                                            1 -> colors.doneAccent
-                                            else -> colors.secondaryAccent
-                                        }
-                                        CompactBookGridCard(
-                                            serialNumber = serialNum,
+                                    rowItems.forEach { col ->
+                                        PortraitBookCoverCard(
                                             collection = col,
                                             itemCount = itemCountByBook[col.id] ?: col.count,
-                                            accentColor = accent,
-                                            icon = bookIconFor(col.id),
                                             lang = lang,
                                             onOpenBook = { openBook(col.id, fromMonth = activeMonth) },
                                             modifier = Modifier.weight(1f)
@@ -1571,14 +1616,10 @@ fun RuhaniIlajScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    rowItems.forEachIndexed { colIdx, col ->
-                                        val serialNum = rowIdx * 2 + colIdx + 1
-                                        CompactBookGridCard(
-                                            serialNumber = serialNum,
+                                    rowItems.forEach { col ->
+                                        PortraitBookCoverCard(
                                             collection = col,
                                             itemCount = itemCountByBook[col.id] ?: col.count,
-                                            accentColor = colors.secondaryAccent,
-                                            icon = bookIconFor(col.id),
                                             lang = lang,
                                             onOpenBook = { openBook(col.id, fromMonth = activeMonth) },
                                             modifier = Modifier.weight(1f)
@@ -1639,11 +1680,6 @@ fun RuhaniIlajScreen(
                                         AppLanguage.BANGLA -> "হিজরি ১২ মাস"
                                         AppLanguage.URDU -> "ہجری ۱۲ مہینے"
                                         AppLanguage.ENGLISH -> "12 Hijri Months"
-                                    },
-                                    countBadge = when (lang) {
-                                        AppLanguage.BANGLA -> "৪×৩ গ্রিড"
-                                        AppLanguage.URDU -> "۴×۳ گرڈ"
-                                        AppLanguage.ENGLISH -> "4×3 Grid"
                                     }
                                 )
                             }
@@ -1695,19 +1731,10 @@ fun RuhaniIlajScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    rowItems.forEachIndexed { colIdx, col ->
-                                        val serialNum = rowIdx * 2 + colIdx + 1
-                                        val accent = when ((serialNum - 1) % 3) {
-                                            0 -> colors.primaryAccent
-                                            1 -> colors.doneAccent
-                                            else -> colors.secondaryAccent
-                                        }
-                                        CompactBookGridCard(
-                                            serialNumber = serialNum,
+                                    rowItems.forEach { col ->
+                                        PortraitBookCoverCard(
                                             collection = col,
                                             itemCount = itemCountByBook[col.id] ?: col.count,
-                                            accentColor = accent,
-                                            icon = bookIconFor(col.id),
                                             lang = lang,
                                             onOpenBook = { openBook(col.id, fromMonth = null) },
                                             modifier = Modifier.weight(1f)

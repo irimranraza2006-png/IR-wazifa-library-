@@ -430,15 +430,19 @@ private fun HijriMonthGridTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Text(
-                    text = arabicMonthNameFor(month),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = accent.copy(alpha = 0.90f),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                ) {
+                    Text(
+                        text = arabicMonthNameFor(month),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
+                        color = accent.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 Text(
                     text = shortMonthLabelFor(month, lang),
                     style = MaterialTheme.typography.labelSmall.copy(

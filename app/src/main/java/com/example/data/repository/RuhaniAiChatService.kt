@@ -35,8 +35,8 @@ import kotlinx.coroutines.withTimeout
 private const val TAG = "RuhaniAiChatService"
 private const val PRIMARY_MODEL = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 28_000L
-private const val FALLBACK_TIMEOUT_MS = 38_000L
+private const val PRIMARY_TIMEOUT_MS = 18_000L
+private const val FALLBACK_TIMEOUT_MS = 28_000L
 
 data class RuhaniAiStreamUpdate(
     val visibleText: String,
@@ -225,26 +225,24 @@ class RuhaniAiChatService(private val context: Context) {
         val styleRule = when (responseStyle) {
             RuhaniAiResponseStyle.CONCISE -> """
                 উত্তর দেওয়ার ধরন (সংক্ষিপ্ত মোড):
-                - সর্বোচ্চ ৪-৬টি সংক্ষিপ্ত পয়েন্টে একদম কাজের উত্তর দিন।
-                - আরবি দোয়া থাকলে সেটি আলাদা এক লাইনে রাখুন, তার নিচে 'উচ্চারণ:' ও 'অর্থ:' সংক্ষেপে দিন।
-                - শেষে 'সূত্র:' ও ১ লাইনের সহযোগিতামূলক প্রশ্ন দিন। অপ্রয়োজনীয় ভূমিকা ও কোনো ইমোজি ব্যবহার করবেন না।
+                - ছোট, স্পষ্ট ও সরাসরি ৩-৫ বাক্যে মূল জবাব দিন; অপ্রয়োজনীয় ভূমিকা ও বাড়তি শিরোনাম বাদ দিন।
+                - কেবল আরবি দোয়া/আয়াত প্রাসঙ্গিক হলেই সেটি আলাদা লাইনে দিয়ে নিচে সংক্ষেপে 'উচ্চারণ:' ও 'অর্থ:' লিখুন।
+                - সূত্র থাকলে শেষে ১ লাইনে 'সূত্র:' দিন। কোনো ইমোজি দেবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.DETAILED -> """
-                উত্তর দেওয়ার ধরন (বিস্তারিত মাসআলা ও সূত্র মোড):
-                - 'মূল উত্তর:' দিয়ে সরাসরি প্রশ্নের উত্তর শুরু করুন।
-                - 'আরবি দোয়া / আয়াত:' (প্রযোজ্য হলে) pure Arabic-এ আলাদা লাইনে লিখুন, এরপর আলাদা লাইনে 'উচ্চারণ:' ও 'অর্থ:' দিন।
-                - 'বিস্তারিত নিয়ম ও মাসআলা:' অংশে ধাপে ধাপে হানাফী ফিকহের ফরয, ওয়াজিব, সুন্নাত, সংখ্যা ও ওয়াক্ত উল্লেখ করুন।
-                - 'সূত্র:' অংশে কিতাব, সূরা-আয়াত বা হাদীস গ্রন্থের নাম উল্লেখ করুন। কোনো ইমোজি দেবেন না।
+                উত্তর দেওয়ার ধরন (বিস্তারিত ও তথ্যবহুল মোড):
+                - প্রথম ১-২ বাক্যে সরাসরি মূল উত্তর দিন, তারপর বিষয়টির ধরন অনুযায়ী পরিষ্কার প্যারাগ্রাফে বা ক্রমিক পয়েন্টে ব্যাখ্যা করুন।
+                - ফিকহী/মাসায়েলের প্রশ্নে হানাফী মাযহাবের ফরয, ওয়াজিব, সুন্নাত ও শর্তাবলী স্পষ্ট করুন।
+                - দোয়া বা আমলের প্রশ্নে আরবি আলাদা লাইনে রেখে তার নিচে 'উচ্চারণ:', 'অর্থ:', 'নিয়ম:' ও 'সূত্র:' লিখুন।
+                - ইতিহাস, ঘটনা বা বইয়ের আলোচনায় সাবলীল ও আন্তরিক ভাষায় লিখুন (বাঁধাধরা শিরোনাম চাপাবেন না)। কোনো ইমোজি দেবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.BALANCED -> """
-                উত্তর দেওয়ার ধরন (সহজ, সুন্দর ও পরামর্শমূলক):
-                - 'মূল উত্তর:' প্রথম ১-২ বাক্যেই ব্যবহারকারীর আসল প্রশ্নের স্পষ্ট ও সরাসরি জবাব দিন।
-                - প্রাসঙ্গিক আরবি দোয়া/আয়াত থাকলে সেটি আলাদা একটি স্বতন্ত্র লাইনে শুধু আরবি টেক্সট হিসেবে লিখুন, এবং তার পরের লাইনগুলোতে লিখুন:
-                  উচ্চারণ: ...
-                  অর্থ: ...
-                - 'আমলের নিয়ম:' (বা 'মাসআলা:') ১., ২., ৩. দিয়ে পরিষ্কার ধাপে কী করতে হবে, কতবার পড়তে হবে ও কোন ওয়াক্তে পড়া উত্তম তা লিখুন।
-                - 'সূত্র:' কিতাবের নাম বা কুরআন/হাদীস সূত্র সংক্ষেপে দিন।
-                - জটিল শারীরিক অসুস্থতায় সংক্ষেপে 'সতর্কতা:' হিসেবে অভিজ্ঞ ডাক্তারের পরামর্শ নেওয়ার কথা বলুন। উত্তরে কোনো ইমোজি বা বুলেট চিহ্ন ব্যবহার করবেন না।
+                উত্তর দেওয়ার ধরন (স্বাভাবিক, সুন্দর ও সহজবোধ্য):
+                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল ভাষায় সরাসরি প্রশ্নের উত্তর দিন। সব প্রশ্নে একই বাঁধাধরা 'মূল উত্তর:' বা 'আমলের নিয়ম:' শিরোনাম জোর করে ব্যবহার করবেন না।
+                - সাধারণ প্রশ্ন, ইতিহাস বা বইয়ের সারাংশে: পরিষ্কার ছোট প্যারাগ্রাফে প্রাণবন্ত ও গুছিয়ে বুঝিয়ে বলুন।
+                - কেবল দোয়া/আমল/ওযীফা চাইলে: আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'উচ্চারণ:', 'অর্থ:', সংক্ষিপ্ত 'নিয়ম:' ও 'সূত্র:' দিন।
+                - ফিকহী/ব্যক্তিগত স্পর্শকাতর বিষয়ে শেষে ছোট করে বিনীতভাবে বলুন যে এটি কিতাবভিত্তিক তথ্য; ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেমের পরামর্শ নেওয়া উত্তম।
+                - উত্তরে কোনো ইমোজি বা মার্কডাউন চিহ্ন (**, ###) ব্যবহার করবেন না।
             """.trimIndent()
         }
 
@@ -368,12 +366,8 @@ class RuhaniAiChatService(private val context: Context) {
             selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 12 else 7)
         }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
-        val topScore = scoredAll.firstOrNull()?.second ?: 0
-        val confidentFallbackIds = if (allowRecommendations && topScore >= 22) {
-            matchedItems.filter { it.isActionableAmal }.take(2).map { it.id }
-        } else {
-            emptyList()
-        }
+        // Never force-inject unwanted cards silently; only show cards when AI explicitly selects verified IDs
+        val confidentFallbackIds = emptyList<String>()
         val wantsJumaWaqt = isJumaQuery(userMessage)
         val actionableIds = if (allowWaqts) {
             matchedItems.filter { it.isActionableAmal }.map { it.id }.toSet()
@@ -852,8 +846,8 @@ class RuhaniAiChatService(private val context: Context) {
                             .distinct()
                         if (waqts.isNotEmpty()) append("প্রস্তাবিত ওয়াক্ত: ${waqts.joinToString(", ")}\n")
                     }
-                    val snippet = if (item.body.length > 1400) item.body.take(1400) + "..." else item.body
-                    append("বিস্তারিত ও উদাহরণ: $snippet")
+                    val snippet = if (item.body.length > 2600) item.body.take(2600) + "..." else item.body
+                    append("অধ্যায়ের মূল পাঠ:\n$snippet")
                 }
             }
         }

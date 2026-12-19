@@ -111,6 +111,7 @@ fun ShajrahApp(
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
+    var isLibraryBookReaderOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(320L)
@@ -494,6 +495,7 @@ fun ShajrahApp(
                                         },
                                         onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                         onShowMessage = viewModel::showMessage,
+                                        onFullScreenReaderChanged = { isLibraryBookReaderOpen = it },
                                         onClose = { viewModel.selectTab(MainTab.HOME) }
                                     )
                                 }
@@ -615,7 +617,8 @@ fun ShajrahApp(
 
                 // Floating Liquid Glass Bottom Navigation Bar on top-level tabs (auto-hides when keyboard opens)
                 val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                if (destination is ScreenDestination.MainTabs && !isImeVisible) {
+                val hideNavForBookReader = uiState.activeTab == MainTab.LIBRARY && isLibraryBookReaderOpen
+                if (destination is ScreenDestination.MainTabs && !isImeVisible && !hideNavForBookReader) {
                     FloatingGlassNavBar(
                         activeTab = uiState.activeTab,
                         onSelectTab = viewModel::selectTab,
