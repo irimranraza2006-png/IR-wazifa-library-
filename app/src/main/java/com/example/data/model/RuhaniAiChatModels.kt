@@ -53,3 +53,13 @@ data class RuhaniAiChatUiState(
     val isOnlineAvailable: Boolean = true,
     val responseStyle: RuhaniAiResponseStyle = RuhaniAiResponseStyle.BALANCED
 )
+
+data class RuhaniAiScope(
+    val key: String,
+    val title: String,
+    val subtitle: String = "",
+    val allowedCollectionIds: Set<String> = emptySet(),
+    val contextHint: String = "",
+    val starterPrompts: List<String> = emptyList()
+)
+

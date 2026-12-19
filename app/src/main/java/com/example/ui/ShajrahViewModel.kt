@@ -30,6 +30,7 @@ import com.example.data.model.AiUserMemoryItem
 import com.example.data.model.QuranVerse
 import com.example.data.model.RuhaniAiChatUiState
 import com.example.data.model.RuhaniAiResponseStyle
+import com.example.data.model.RuhaniAiScope
 import com.example.data.model.RuhaniChatMessage
 import com.example.data.model.RuhaniChatRole
 import com.example.data.model.RuhaniChatSessionSummary
@@ -186,9 +187,18 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         RuhaniAiChatUiState(isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady())
     )
     val ruhaniAiChatState: StateFlow<RuhaniAiChatUiState> = _ruhaniAiChat.asStateFlow()
+    private val scopedMessagesByKey = mutableMapOf<String, List<RuhaniChatMessage>>()
+    private val _scopedAiChat = MutableStateFlow(
+        RuhaniAiChatUiState(
+            activeSessionId = "scoped",
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+        )
+    )
+    val scopedAiChatState: StateFlow<RuhaniAiChatUiState> = _scopedAiChat.asStateFlow()
     private val _cloudSyncState = MutableStateFlow(CloudSyncUiState())
     val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
     private var aiChatJob: Job? = null
+    private var scopedAiChatJob: Job? = null
 
     private val navState = MutableStateFlow(NavUiState())
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -774,6 +784,258 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             isGenerating = false
         )
         viewModelScope.launch { persistAiChatSessions() }
+    }
+
+    fun openScopedAiChat(scope: RuhaniAiScope) {
+        scopedAiChatJob?.cancel()
+        scopedAiChatJob = null
+        val saved = scopedMessagesByKey[scope.key].orEmpty().map {
+            if (it.isStreaming) it.copy(isStreaming = false) else it
+        }
+        scopedMessagesByKey[scope.key] = saved
+        _scopedAiChat.value = RuhaniAiChatUiState(
+            activeSessionId = scope.key,
+            messages = saved,
+            userMemories = _ruhaniAiChat.value.userMemories,
+            isGenerating = false,
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady(),
+            responseStyle = _ruhaniAiChat.value.responseStyle
+        )
+    }
+
+    fun setScopedAiResponseStyle(style: RuhaniAiResponseStyle) {
+        _scopedAiChat.value = _scopedAiChat.value.copy(responseStyle = style)
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(responseStyle = style)
+    }
+
+    private fun updateScopedAssistantMessage(
+        scopeKey: String,
+        messageId: String,
+        transform: (RuhaniChatMessage) -> RuhaniChatMessage
+    ) {
+        val current = scopedMessagesByKey[scopeKey].orEmpty()
+        val updated = current.map { msg -> if (msg.id == messageId) transform(msg) else msg }
+        scopedMessagesByKey[scopeKey] = updated
+        if (_scopedAiChat.value.activeSessionId == scopeKey) {
+            _scopedAiChat.value = _scopedAiChat.value.copy(messages = updated)
+        }
+    }
+
+    private suspend fun searchScopedItems(
+        scope: RuhaniAiScope,
+        query: String,
+        extraTerms: List<String>
+    ): List<RuhaniIlajItem> {
+        val allowed = scope.allowedCollectionIds
+        if (allowed.isEmpty()) {
+            return ruhaniRepository.searchItemsForAi(query, extraTerms)
+        }
+        val pool = LinkedHashMap<String, RuhaniIlajItem>()
+        if (allowed.size == 1) {
+            val onlyBookId = allowed.first()
+            val allBookItems = ruhaniRepository.getItemsForBook(onlyBookId)
+            val terms = (listOf(query) + extraTerms)
+                .flatMap { it.split(Regex("\\s+")) }
+                .map { it.trim().lowercase() }
+                .filter { it.length >= 2 }
+                .distinct()
+            val matched = if (terms.isEmpty()) {
+                allBookItems
+            } else {
+                allBookItems.filter { item ->
+                    val hay = "${item.title} ${item.body} ${item.arabic} ${item.keywords.joinToString(" ")}".lowercase()
+                    terms.any { hay.contains(it) }
+                }
+            }
+            matched.forEach { pool[it.id] = it }
+            if (pool.size < 16) {
+                allBookItems.take(24).forEach { pool.putIfAbsent(it.id, it) }
+            }
+            return pool.values.take(60)
+        }
+
+        // Multi-book scope (e.g., a specific Hijri month): filter strictly to allowed books
+        val fts = ruhaniRepository.searchItemsForAi(query, extraTerms, limit = 60)
+            .filter { it.collectionId in allowed }
+        fts.forEach { pool[it.id] = it }
+        if (pool.size < 18) {
+            for (colId in allowed.take(10)) {
+                if (pool.size >= 48) break
+                ruhaniRepository.getItemsForBook(colId).take(5).forEach { pool.putIfAbsent(it.id, it) }
+            }
+        }
+        return pool.values.take(75)
+    }
+
+    fun sendScopedAiMessage(rawMessage: String, scope: RuhaniAiScope) {
+        val text = rawMessage.trim()
+        if (text.isEmpty() || _scopedAiChat.value.isGenerating) return
+
+        val catalog = uiState.value.ruhaniCatalog
+        val lang = uiState.value.settings.language
+        val priorHistory = scopedMessagesByKey[scope.key].orEmpty()
+        val currentStyle = _scopedAiChat.value.responseStyle
+        val onlineNow = ruhaniAiChatService.isOnlineAiReady()
+
+        val userMsg = RuhaniChatMessage(
+            id = "su_${UUID.randomUUID()}",
+            role = RuhaniChatRole.USER,
+            text = text
+        )
+        val assistantId = "sa_${UUID.randomUUID()}"
+        val placeholder = RuhaniChatMessage(
+            id = assistantId,
+            role = RuhaniChatRole.ASSISTANT,
+            text = "",
+            isStreaming = true,
+            sourceMode = if (onlineNow) RuhaniChatSourceMode.ONLINE_AI else RuhaniChatSourceMode.OFFLINE_LIBRARY
+        )
+        val updatedMessages = priorHistory + userMsg + placeholder
+        scopedMessagesByKey[scope.key] = updatedMessages
+        _scopedAiChat.value = _scopedAiChat.value.copy(
+            activeSessionId = scope.key,
+            messages = updatedMessages,
+            isGenerating = true,
+            isOnlineAvailable = onlineNow
+        )
+
+        scopedAiChatJob?.cancel()
+        scopedAiChatJob = viewModelScope.launch {
+            if (!onlineNow) {
+                val offlineReply = withContext(Dispatchers.IO) {
+                    ruhaniAiChatService.buildOfflineConversationalReply(
+                        userMessage = text,
+                        catalog = catalog,
+                        appLanguage = lang,
+                        scopeTitle = scope.title,
+                        isStrictlyScoped = true,
+                        candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) }
+                    )
+                }
+                updateScopedAssistantMessage(scope.key, assistantId) { msg ->
+                    msg.copy(
+                        text = offlineReply.text,
+                        recommendedItemIds = offlineReply.recommendedIds,
+                        recommendedWaqts = offlineReply.recommendedWaqts,
+                        followUpSuggestions = offlineReply.followUpSuggestions,
+                        isStreaming = false,
+                        sourceMode = RuhaniChatSourceMode.OFFLINE_LIBRARY,
+                        errorDetail = null
+                    )
+                }
+                if (_scopedAiChat.value.activeSessionId == scope.key) {
+                    _scopedAiChat.value = _scopedAiChat.value.copy(isGenerating = false)
+                }
+                return@launch
+            }
+
+            try {
+                val finalUpdate = ruhaniAiChatService.streamOnlineReply(
+                    userMessage = text,
+                    conversationHistory = priorHistory,
+                    catalog = catalog,
+                    appLanguage = lang,
+                    responseStyle = currentStyle,
+                    userMemories = emptyList(),
+                    scopeTitle = scope.title,
+                    scopeBookCount = scope.allowedCollectionIds.size.coerceAtLeast(1),
+                    scopeContextHint = scope.contextHint,
+                    isStrictlyScoped = true,
+                    candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) },
+                    onPartialUpdate = { partial ->
+                        updateScopedAssistantMessage(scope.key, assistantId) { msg ->
+                            msg.copy(
+                                text = partial.visibleText,
+                                recommendedItemIds = partial.recommendedIds,
+                                recommendedWaqts = partial.recommendedWaqts,
+                                followUpSuggestions = partial.followUpSuggestions,
+                                isStreaming = true,
+                                sourceMode = RuhaniChatSourceMode.ONLINE_AI
+                            )
+                        }
+                    }
+                )
+                updateScopedAssistantMessage(scope.key, assistantId) { msg ->
+                    msg.copy(
+                        text = finalUpdate.visibleText,
+                        recommendedItemIds = finalUpdate.recommendedIds,
+                        recommendedWaqts = finalUpdate.recommendedWaqts,
+                        followUpSuggestions = finalUpdate.followUpSuggestions,
+                        isStreaming = false,
+                        sourceMode = RuhaniChatSourceMode.ONLINE_AI,
+                        errorDetail = null
+                    )
+                }
+            } catch (ce: CancellationException) {
+                updateScopedAssistantMessage(scope.key, assistantId) { it.copy(isStreaming = false) }
+                throw ce
+            } catch (e: Exception) {
+                val offlineBackup = withContext(Dispatchers.IO) {
+                    ruhaniAiChatService.buildOfflineConversationalReply(
+                        userMessage = text,
+                        catalog = catalog,
+                        appLanguage = lang,
+                        scopeTitle = scope.title,
+                        isStrictlyScoped = true,
+                        candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) }
+                    )
+                }
+                val errMsg = e.localizedMessage?.take(440) ?: e.javaClass.simpleName
+                updateScopedAssistantMessage(scope.key, assistantId) { msg ->
+                    msg.copy(
+                        text = if (msg.text.isNotBlank()) msg.text else offlineBackup.text,
+                        recommendedItemIds = if (msg.recommendedItemIds.isNotEmpty()) msg.recommendedItemIds else offlineBackup.recommendedIds,
+                        recommendedWaqts = if (msg.recommendedWaqts.isNotEmpty()) msg.recommendedWaqts else offlineBackup.recommendedWaqts,
+                        followUpSuggestions = if (msg.followUpSuggestions.isNotEmpty()) msg.followUpSuggestions else offlineBackup.followUpSuggestions,
+                        isStreaming = false,
+                        sourceMode = RuhaniChatSourceMode.ERROR_WITH_FALLBACK,
+                        errorDetail = errMsg
+                    )
+                }
+            } finally {
+                if (_scopedAiChat.value.activeSessionId == scope.key) {
+                    _scopedAiChat.value = _scopedAiChat.value.copy(
+                        isGenerating = false,
+                        isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopScopedAiGeneration(scopeKey: String) {
+        scopedAiChatJob?.cancel()
+        scopedAiChatJob = null
+        val updated = scopedMessagesByKey[scopeKey].orEmpty().map {
+            if (it.isStreaming) it.copy(isStreaming = false) else it
+        }
+        scopedMessagesByKey[scopeKey] = updated
+        if (_scopedAiChat.value.activeSessionId == scopeKey) {
+            _scopedAiChat.value = _scopedAiChat.value.copy(messages = updated, isGenerating = false)
+        }
+    }
+
+    fun retryLastScopedAiMessage(scope: RuhaniAiScope) {
+        val lastUser = scopedMessagesByKey[scope.key].orEmpty().lastOrNull { it.role == RuhaniChatRole.USER }?.text ?: return
+        val current = scopedMessagesByKey[scope.key].orEmpty().toMutableList()
+        while (current.isNotEmpty() && current.last().role == RuhaniChatRole.ASSISTANT) {
+            current.removeAt(current.lastIndex)
+        }
+        if (current.isNotEmpty() && current.last().role == RuhaniChatRole.USER) {
+            current.removeAt(current.lastIndex)
+        }
+        scopedMessagesByKey[scope.key] = current
+        _scopedAiChat.value = _scopedAiChat.value.copy(messages = current, isGenerating = false)
+        sendScopedAiMessage(lastUser, scope)
+    }
+
+    fun clearScopedAiChat(scopeKey: String) {
+        scopedAiChatJob?.cancel()
+        scopedAiChatJob = null
+        scopedMessagesByKey.remove(scopeKey)
+        if (_scopedAiChat.value.activeSessionId == scopeKey) {
+            _scopedAiChat.value = _scopedAiChat.value.copy(messages = emptyList(), isGenerating = false)
+        }
     }
 
     fun clearRuhaniAiChat() {

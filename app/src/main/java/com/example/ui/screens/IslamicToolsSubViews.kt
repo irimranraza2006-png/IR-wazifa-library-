@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -49,10 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalStreakCalculator
@@ -152,15 +155,19 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                             )
                         }
                     }
-                    Text(
-                        text = entry.arabic,
-                        fontFamily = fonts.arabic,
-                        fontSize = 23.sp,
-                        lineHeight = 36.sp,
-                        color = colors.titleText,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = entry.arabic,
+                            fontFamily = fonts.arabic,
+                            fontSize = 23.sp,
+                            lineHeight = 42.sp,
+                            color = colors.titleText,
+                            textAlign = TextAlign.Right,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                        )
+                    }
                     Text(
                         text = "উচ্চারণ: ${entry.pronunciationBn}",
                         style = MaterialTheme.typography.bodySmall,
@@ -525,13 +532,17 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
                             color = colors.mutedText
                         )
                     }
-                    Text(
-                        text = entry.arabic,
-                        fontFamily = fonts.arabic,
-                        fontSize = 22.sp,
-                        color = colors.primaryAccent,
-                        fontWeight = FontWeight.Bold
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = entry.arabic,
+                            fontFamily = fonts.arabic,
+                            fontSize = 22.sp,
+                            lineHeight = 40.sp,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -920,7 +931,19 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(k.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
-                        Text(k.arabic, fontFamily = fonts.arabic, fontSize = 22.sp, lineHeight = 36.sp, color = colors.titleText, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = k.arabic,
+                                fontFamily = fonts.arabic,
+                                fontSize = 22.sp,
+                                lineHeight = 40.sp,
+                                color = colors.titleText,
+                                textAlign = TextAlign.Right,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                            )
+                        }
                         Text("উচ্চারণ: ${k.pronunciationBn}", style = MaterialTheme.typography.bodySmall, color = colors.primaryAccent)
                         Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
                     }
@@ -937,7 +960,19 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${step.stepNumber}. ${step.titleBn}", style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
                         if (step.arabic.isNotBlank()) {
-                            Text(step.arabic, fontFamily = fonts.arabic, fontSize = 21.sp, lineHeight = 34.sp, color = colors.titleText, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = step.arabic,
+                                    fontFamily = fonts.arabic,
+                                    fontSize = 21.sp,
+                                    lineHeight = 39.sp,
+                                    color = colors.titleText,
+                                    textAlign = TextAlign.Right,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                )
+                            }
                         }
                         Text(step.detailBn, style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
                     }

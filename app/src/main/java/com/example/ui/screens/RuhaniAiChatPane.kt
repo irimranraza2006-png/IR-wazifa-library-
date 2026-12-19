@@ -205,6 +205,10 @@ fun RuhaniAiChatPane(
     totalLibraryCount: Int,
     totalBooksCount: Int = 119,
     showLibrarySwitch: Boolean = true,
+    scopeTitle: String? = null,
+    scopeSubtitle: String? = null,
+    customStarterPrompts: List<String>? = null,
+    hideDrawerAndLibrary: Boolean = false,
     onOpenLibrary: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onSendMessage: (String) -> Unit,
@@ -388,30 +392,56 @@ fun RuhaniAiChatPane(
                     }
                 }
 
-                Surface(
-                    onClick = { showDrawer = !showDrawer },
-                    shape = CircleShape,
-                    color = colors.glassSurface,
-                    border = BorderStroke(1.dp, colors.glassBorder),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("ai_drawer_menu_btn")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Menu,
-                            contentDescription = when (lang) {
-                                AppLanguage.BANGLA -> "মেনু ও ইতিহাস"
-                                AppLanguage.URDU -> "مینو اور ہسٹری"
-                                AppLanguage.ENGLISH -> "Menu and History"
-                            },
-                            tint = colors.titleText,
-                            modifier = Modifier.size(21.dp)
-                        )
+                if (!hideDrawerAndLibrary) {
+                    Surface(
+                        onClick = { showDrawer = !showDrawer },
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ai_drawer_menu_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Menu,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "মেনু ও ইতিহাস"
+                                    AppLanguage.URDU -> "مینو اور ہسٹری"
+                                    AppLanguage.ENGLISH -> "Menu and History"
+                                },
+                                tint = colors.titleText,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                 }
 
-                if (showLibrarySwitch) {
+                if (!scopeTitle.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = scopeTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!scopeSubtitle.isNullOrBlank()) {
+                            Text(
+                                text = scopeSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else if (showLibrarySwitch && !hideDrawerAndLibrary) {
                     Surface(
                         onClick = onOpenLibrary,
                         shape = CircleShape,
@@ -445,6 +475,7 @@ fun RuhaniAiChatPane(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.weight(1f))
                 } else {
                     Text(
                         text = strings.ruhaniModeAiChat,
@@ -452,11 +483,10 @@ fun RuhaniAiChatPane(
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 Surface(
                     onClick = onStartNewChat,
@@ -492,7 +522,9 @@ fun RuhaniAiChatPane(
                         AiWelcomeSection(
                             isOnline = chatState.isOnlineAvailable,
                             totalLibraryCount = totalLibraryCount,
-                            starters = starterPromptsFor(lang),
+                            scopeTitle = scopeTitle,
+                            scopeSubtitle = scopeSubtitle,
+                            starters = if (!customStarterPrompts.isNullOrEmpty()) customStarterPrompts else starterPromptsFor(lang),
                             onPickStarter = { prompt -> onSendMessage(prompt) }
                         )
                     }
@@ -1453,6 +1485,8 @@ private fun AiUserMemorySheet(
 private fun AiWelcomeSection(
     isOnline: Boolean,
     totalLibraryCount: Int,
+    scopeTitle: String? = null,
+    scopeSubtitle: String? = null,
     starters: List<String>,
     onPickStarter: (String) -> Unit
 ) {
@@ -1484,11 +1518,13 @@ private fun AiWelcomeSection(
         }
 
         Text(
-            text = strings.ruhaniAiWelcomeTitle,
+            text = if (!scopeTitle.isNullOrBlank()) scopeTitle else strings.ruhaniAiWelcomeTitle,
             style = MaterialTheme.typography.headlineSmall,
             color = colors.titleText,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
 
         val badgeColor = if (isOnline) colors.doneAccent else colors.secondaryAccent
@@ -1503,7 +1539,11 @@ private fun AiWelcomeSection(
                 modifier = Modifier.size(14.dp)
             )
             Text(
-                text = "${if (isOnline) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge}, ${formatDigits(totalLibraryCount, lang)} ${strings.amalsCountSuffix}",
+                text = if (!scopeSubtitle.isNullOrBlank()) {
+                    scopeSubtitle
+                } else {
+                    "${if (isOnline) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge}, ${formatDigits(totalLibraryCount, lang)} ${strings.amalsCountSuffix}"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.mutedText,
                 fontWeight = FontWeight.Medium
@@ -2025,28 +2065,86 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Streaming placeholder (serene Durood Sharif prompt) or structured reply body
+                // Streaming placeholder — prominent serene Arabic Durood Sharif reading card
                 if (message.isStreaming && message.text.isBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    val fonts = LocalAppFonts.current
+                    val duroodPairs = remember {
+                        listOf(
+                            "صَلُّوا عَلَى الْحَبِيبِ ﷺ" to "صَلَّى اللّٰهُ تَعَالٰى عَلٰى مُحَمَّدٍ",
+                            "صَلَّى اللّٰهُ تَعَالٰى عَلَيْهِ وَآلِهِ وَسَلَّمَ" to "عَلَيْهِ الصَّلَاةُ وَالسَّلَامُ",
+                            "اللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ" to "وَعَلٰى آلِ مُحَمَّدٍ وَسَلِّمْ"
+                        )
+                    }
+                    var duroodIndex by remember { mutableStateOf(0) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(3400L)
+                            duroodIndex = (duroodIndex + 1) % duroodPairs.size
+                        }
+                    }
+                    val (topArabic, bottomArabic) = duroodPairs[duroodIndex]
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = 6.dp)
                             .testTag("chat_durood_loading")
                     ) {
-                        CircularProgressIndicator(
-                            color = colors.primaryAccent,
-                            strokeWidth = 2.2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = strings.ruhaniAiThinkingText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = topArabic,
+                                    fontFamily = fonts.arabic,
+                                    fontSize = 24.sp,
+                                    lineHeight = 42.sp,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = bottomArabic,
+                                    fontFamily = fonts.arabic,
+                                    fontSize = 20.sp,
+                                    lineHeight = 36.sp,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = colors.primaryAccent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "দরূদ শরীফ পড়ুন — উত্তর প্রস্তুত হচ্ছে..."
+                                        AppLanguage.URDU -> "درود شریف پڑھیں — جواب تیار ہو رہا ہے..."
+                                        AppLanguage.ENGLISH -> "Recite Durood Sharif — preparing your reply..."
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.mutedText,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 } else if (message.text.isNotBlank()) {
                     StructuredAiReplyBody(
@@ -2298,7 +2396,7 @@ private fun ChatRecommendedRemedyCard(
                             text = item.arabic,
                             fontFamily = fonts.arabic,
                             fontSize = (settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f).sp,
-                            lineHeight = ((settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f) * 1.5f).sp,
+                            lineHeight = ((settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f) * 1.80f).sp,
                             color = colors.titleText,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,

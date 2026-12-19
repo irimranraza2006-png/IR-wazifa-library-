@@ -2001,16 +2001,21 @@ private fun HijriDateAmalPopupDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             if (item.arabic.isNotBlank()) {
-                                Text(
-                                    text = item.arabic.take(120),
-                                    fontFamily = fonts.arabic,
-                                    fontSize = 17.sp,
-                                    color = colors.primaryAccent,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = item.arabic.take(120),
+                                        fontFamily = fonts.arabic,
+                                        fontSize = 17.sp,
+                                        lineHeight = 32.sp,
+                                        color = colors.primaryAccent,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Right,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp)
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

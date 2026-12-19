@@ -396,14 +396,17 @@ fun SearchAndBookmarksScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         if (rItem.arabic.isNotBlank()) {
-                                            Text(
-                                                text = rItem.arabic,
-                                                fontFamily = fonts.arabic,
-                                                fontSize = 15.sp,
-                                                color = colors.primaryAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                Text(
+                                                    text = rItem.arabic,
+                                                    fontFamily = fonts.arabic,
+                                                    fontSize = 15.sp,
+                                                    lineHeight = 28.sp,
+                                                    color = colors.primaryAccent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                     IslamicRichText(
@@ -669,7 +672,7 @@ private fun WazifaBookmarkOrSearchCard(
                         text = previewArabic,
                         fontFamily = fonts.arabic,
                         fontSize = 20.sp,
-                        lineHeight = 34.sp,
+                        lineHeight = 37.sp,
                         color = colors.titleText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

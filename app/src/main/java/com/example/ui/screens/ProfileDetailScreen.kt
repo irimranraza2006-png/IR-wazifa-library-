@@ -860,7 +860,7 @@ private fun AmalGlassCard(
                                         text = block.bismillah,
                                         fontFamily = fonts.arabic,
                                         fontSize = (settings.arabicFontSizeSp - 3f).coerceAtLeast(17f).sp,
-                                        lineHeight = (settings.arabicFontSizeSp * 1.55f).sp,
+                                        lineHeight = (settings.arabicFontSizeSp * 1.82f).sp,
                                         color = colors.primaryAccent,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()

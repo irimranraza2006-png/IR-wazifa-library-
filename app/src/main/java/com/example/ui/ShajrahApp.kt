@@ -107,6 +107,7 @@ fun ShajrahApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
+    val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
@@ -304,6 +305,13 @@ fun ShajrahApp(
                                 onClearAiMemories = viewModel::clearAiUserMemories,
                                 onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
                                 onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
+                                scopedAiChatState = scopedAiChatState,
+                                onOpenScopedAi = viewModel::openScopedAiChat,
+                                onSendScopedAiMessage = viewModel::sendScopedAiMessage,
+                                onStopScopedAiGeneration = viewModel::stopScopedAiGeneration,
+                                onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
+                                onClearScopedAiChat = viewModel::clearScopedAiChat,
+                                onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
                                 onLoadBookItems = viewModel::loadRuhaniBookItems,
                                 onSearchItems = viewModel::searchRuhaniItems,
                                 onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
@@ -461,6 +469,13 @@ fun ShajrahApp(
                                         onClearAiMemories = viewModel::clearAiUserMemories,
                                         onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
                                         onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
+                                        scopedAiChatState = scopedAiChatState,
+                                        onOpenScopedAi = viewModel::openScopedAiChat,
+                                        onSendScopedAiMessage = viewModel::sendScopedAiMessage,
+                                        onStopScopedAiGeneration = viewModel::stopScopedAiGeneration,
+                                        onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
+                                        onClearScopedAiChat = viewModel::clearScopedAiChat,
+                                        onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
                                         onLoadBookItems = viewModel::loadRuhaniBookItems,
                                         onSearchItems = viewModel::searchRuhaniItems,
                                         onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,

@@ -1027,15 +1027,28 @@ private fun HafeziManuscriptLine(
     val allowWrap = remember(lineWidthPx, maxLineWidthPx, forceSingleLine) {
         !forceSingleLine && lineWidthPx > (maxLineWidthPx * 0.95f)
     }
-    val resolvedTextAlign = remember(isCentered, allowWrap, lineWidthPx, maxLineWidthPx) {
-        when {
-            isCentered || allowWrap -> TextAlign.Center
-            lineWidthPx >= maxLineWidthPx * 0.76f -> TextAlign.Justify
-            else -> TextAlign.Start
+    // Group each word token with its immediately following ayah-end medallion, preserving exact global indices
+    val lineUnits = remember(tokens) {
+        val units = mutableListOf<List<Pair<HafeziToken, Int>>>()
+        var i = 0
+        while (i < tokens.size) {
+            val cur = tokens[i]
+            if (!cur.isAyahEnd && i + 1 < tokens.size && tokens[i + 1].isAyahEnd) {
+                units.add(listOf(cur to i, tokens[i + 1] to (i + 1)))
+                i += 2
+            } else {
+                units.add(listOf(cur to i))
+                i += 1
+            }
         }
+        units
+    }
+    // Use true edge-to-edge RTL word distribution for normal Mushaf lines so lines NEVER look pushed to the right!
+    val useTrueFullWidthJustify = remember(isCentered, allowWrap, lineUnits, lineWidthPx, maxLineWidthPx) {
+        !isCentered && !allowWrap && lineUnits.size >= 2 && lineWidthPx >= (maxLineWidthPx * 0.42f) && lineWidthPx <= (maxLineWidthPx * 1.02f)
     }
 
-    val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.80f)
+    val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.90f)
     val medallionSizeSp = remember(pageFontSp) { (pageFontSp * 1.06f).coerceIn(17f, 32f) }
 
     val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
@@ -1072,44 +1085,6 @@ private fun HafeziManuscriptLine(
         }
     }
 
-    val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
-        buildAnnotatedString {
-            tokens.forEachIndexed { idx, tk ->
-                if (tk.isAyahEnd) {
-                    append("\u00A0")
-                    appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
-                    if (idx < tokens.lastIndex) append(" ")
-                } else if (tapToTranslateEnabled) {
-                    withLink(
-                        LinkAnnotation.Clickable(
-                            tag = "${tk.verse.verseKey}_$idx",
-                            styles = TextLinkStyles(
-                                style = SpanStyle(color = palette.inkColor),
-                                pressedStyle = SpanStyle(
-                                    color = palette.accentInk,
-                                    background = palette.medallionFill
-                                )
-                            ),
-                            linkInteractionListener = { onTapVerse(tk.verse) }
-                        )
-                    ) {
-                        append(tk.text)
-                    }
-                    if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
-                        append(" ")
-                    }
-                } else {
-                    withStyle(SpanStyle(color = palette.inkColor)) {
-                        append(tk.text)
-                    }
-                    if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
-                        append(" ")
-                    }
-                }
-            }
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1127,18 +1102,106 @@ private fun HafeziManuscriptLine(
         contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Text(
-                text = annotatedLine,
-                inlineContent = inlineContent,
-                fontFamily = fonts.arabic,
-                fontSize = pageFontSp.sp,
-                lineHeight = safeLineHeightSp.sp,
-                color = palette.inkColor,
-                textAlign = resolvedTextAlign,
-                maxLines = if (allowWrap) Int.MAX_VALUE else 1,
-                softWrap = allowWrap,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (useTrueFullWidthJustify) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    lineUnits.forEachIndexed { unitIdx, unitTokens ->
+                        val unitText = remember(unitTokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+                            buildAnnotatedString {
+                                unitTokens.forEachIndexed { ti, (tk, globalIdx) ->
+                                    if (tk.isAyahEnd) {
+                                        append("\u00A0")
+                                        appendInlineContent("hm_${tk.verse.verseKey}_$globalIdx", "۝")
+                                    } else if (tapToTranslateEnabled) {
+                                        withLink(
+                                            LinkAnnotation.Clickable(
+                                                tag = "${tk.verse.verseKey}_u${unitIdx}_$ti",
+                                                styles = TextLinkStyles(
+                                                    style = SpanStyle(color = palette.inkColor),
+                                                    pressedStyle = SpanStyle(
+                                                        color = palette.accentInk,
+                                                        background = palette.medallionFill
+                                                    )
+                                                ),
+                                                linkInteractionListener = { onTapVerse(tk.verse) }
+                                            )
+                                        ) {
+                                            append(tk.text)
+                                        }
+                                    } else {
+                                        withStyle(SpanStyle(color = palette.inkColor)) {
+                                            append(tk.text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = unitText,
+                            inlineContent = inlineContent,
+                            fontFamily = fonts.arabic,
+                            fontSize = pageFontSp.sp,
+                            lineHeight = safeLineHeightSp.sp,
+                            color = palette.inkColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+                    buildAnnotatedString {
+                        tokens.forEachIndexed { idx, tk ->
+                            if (tk.isAyahEnd) {
+                                append("\u00A0")
+                                appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
+                                if (idx < tokens.lastIndex) append(" ")
+                            } else if (tapToTranslateEnabled) {
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "${tk.verse.verseKey}_$idx",
+                                        styles = TextLinkStyles(
+                                            style = SpanStyle(color = palette.inkColor),
+                                            pressedStyle = SpanStyle(
+                                                color = palette.accentInk,
+                                                background = palette.medallionFill
+                                            )
+                                        ),
+                                        linkInteractionListener = { onTapVerse(tk.verse) }
+                                    )
+                                ) {
+                                    append(tk.text)
+                                }
+                                if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                                    append(" ")
+                                }
+                            } else {
+                                withStyle(SpanStyle(color = palette.inkColor)) {
+                                    append(tk.text)
+                                }
+                                if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
+                                    append(" ")
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = annotatedLine,
+                    inlineContent = inlineContent,
+                    fontFamily = fonts.arabic,
+                    fontSize = pageFontSp.sp,
+                    lineHeight = safeLineHeightSp.sp,
+                    color = palette.inkColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (allowWrap) Int.MAX_VALUE else 1,
+                    softWrap = allowWrap,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

@@ -120,28 +120,53 @@ class RuhaniAiChatService(private val context: Context) {
         intent: UserQueryIntent,
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
-        userMemories: List<AiUserMemoryItem> = emptyList()
+        userMemories: List<AiUserMemoryItem> = emptyList(),
+        scopeTitle: String? = null,
+        isStrictlyScoped: Boolean = false
     ): RuhaniAiStreamUpdate {
         val bookCount = catalog.collections.size.coerceAtLeast(1)
         val itemCount = catalog.totalItemCount
-        val memoryHint = if (userMemories.isNotEmpty() && appLanguage == AppLanguage.BANGLA) {
+        val memoryHint = if (!isStrictlyScoped && userMemories.isNotEmpty() && appLanguage == AppLanguage.BANGLA) {
             "\n\nআমি আপনার সংরক্ষিত মেমোরি (${userMemories.size}টি তথ্য) মনে রেখেই উত্তর দেব।"
         } else {
             ""
         }
-        val text = when (intent) {
-            UserQueryIntent.PURE_SALAM -> when (appLanguage) {
-                AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں آپ کا روحانی AI مددگار ہوں۔ آپ دعا، وظیفہ، روزمرہ معمول یا مہینے و تاریخ کے اعمال ($bookCount کتابوں کے $itemCount اعمال) پوچھ سکتے ہیں۔\n\nآپ کس موضوع پر مدد چاہتے ہیں؟"
-                AppLanguage.ENGLISH -> "Wa Alaikum Assalam Wa Rahmatullahi Wa Barakatuh!\n\nI am your Ruhani AI Helper. Ask about any dua, wazifa, daily routine, Quran ayah, or Islamic month/date amals across $bookCount books ($itemCount entries).\n\nHow would you like to begin?"
-                AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু!\n\nআমি আপনার রূহানী এআই সহায়ক ($bookCount টি কিতাব, $itemCount টি আমল)। আমি কীভাবে সাহায্য করতে পারি?\n- নির্দিষ্ট কোনো দোয়া, ওযীফা বা রোগের আমল জানতে পারেন\n- ফজর থেকে এশা পর্যন্ত আপনার দৈনিক রুটিন তৈরি করে নিতে পারেন\n- আজকের হিজরি তারিখ বা মুহাররম/রজব/রমযানের আমল জানতে পারেন$memoryHint"
+        val text = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            when (intent) {
+                UserQueryIntent.PURE_SALAM -> when (appLanguage) {
+                    AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں صرف «$scopeTitle» کی روشنی میں آپ کے سوالات کے جواب دینے کے لیے تیار ہوں۔ آپ اس کے اعمال، فضائل یا خلاصہ پوچھ سکتے ہیں۔"
+                    AppLanguage.ENGLISH -> "Wa Alaikum Assalam!\n\nI am focused strictly on \"$scopeTitle\". Ask about its amals, virtues, dates, summary, or script ideas."
+                    AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ!\n\nআমি এখন কেবল «$scopeTitle»-এর তথ্য থেকেই আপনার প্রশ্নের উত্তর দেব। এর আমল, ফযীলত, সারাংশ বা স্ক্রিপ্ট চাইলে নিশ্চিন্তে জিজ্ঞাসা করুন।"
+                }
+                else -> when (appLanguage) {
+                    AppLanguage.URDU -> "الحمدللہ! میں «$scopeTitle» کے بارے میں آپ کی مدد کے لیے حاضر ہوں۔ اپنا سوال لکھیں۔"
+                    AppLanguage.ENGLISH -> "Alhamdulillah, I am ready to answer strictly from \"$scopeTitle\". What would you like to know?"
+                    AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, ভালো আছি! «$scopeTitle» সম্পর্কে কী জানতে চান লিখুন।"
+                }
             }
-            else -> when (appLanguage) {
-                AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ! الحمدللہ، میں بالکل ٹھیک ہوں۔\n\nآپ اپنا سوال لکھیں: دعا، وظیفہ، روزمرہ معمول یا کسی مہینے کے اعمال پوچھ سکتے ہیں۔"
-                AppLanguage.ENGLISH -> "Assalamu Alaikum! Alhamdulillah, I am ready to help.\n\nShare your question, or tell me about your schedule so I can build a custom daily amal routine for you."
-                AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, আমি ভালো আছি! আপনি কেমন আছেন?\n\nআজ আপনার জন্য কীভাবে সাহায্য করতে পারি? কোনো আমল, দৈনিক রুটিন, কুরআনের আয়াত বা আজকের চাঁদের তারিখের বিশেষ আমল সম্পর্কে জিজ্ঞাসা করতে পারেন।$memoryHint"
+        } else {
+            when (intent) {
+                UserQueryIntent.PURE_SALAM -> when (appLanguage) {
+                    AppLanguage.URDU -> "وعلیکم السلام ورحمۃ اللہ وبرکاتہ!\n\nمیں آپ کا روحانی AI مددگار ہوں۔ آپ دعا، وظیفہ، روزمرہ معمول یا مہینے و تاریخ کے اعمال ($bookCount کتابوں کے $itemCount اعمال) پوچھ سکتے ہیں۔\n\nآپ کس موضوع پر مدد چاہتے ہیں؟"
+                    AppLanguage.ENGLISH -> "Wa Alaikum Assalam Wa Rahmatullahi Wa Barakatuh!\n\nI am your Ruhani AI Helper. Ask about any dua, wazifa, daily routine, Quran ayah, or Islamic month/date amals across $bookCount books ($itemCount entries).\n\nHow would you like to begin?"
+                    AppLanguage.BANGLA -> "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহি ওয়া বারাকাতুহু!\n\nআমি আপনার রূহানী এআই সহায়ক ($bookCount টি কিতাব, $itemCount টি আমল)। আমি কীভাবে সাহায্য করতে পারি?\n- নির্দিষ্ট কোনো দোয়া, ওযীফা বা রোগের আমল জানতে পারেন\n- ফজর থেকে এশা পর্যন্ত আপনার দৈনিক রুটিন তৈরি করে নিতে পারেন\n- আজকের হিজরি তারিখ বা মুহাররম/রজব/রমযানের আমল জানতে পারেন$memoryHint"
+                }
+                else -> when (appLanguage) {
+                    AppLanguage.URDU -> "السلام علیکم ورحمۃ اللہ! الحمدللہ، میں بالکل ٹھیک ہوں۔\n\nآپ اپنا سوال لکھیں: دعا، وظیفہ، روزمرہ معمول یا کسی مہینے کے اعمال پوچھ سکتے ہیں۔"
+                    AppLanguage.ENGLISH -> "Assalamu Alaikum! Alhamdulillah, I am ready to help.\n\nShare your question, or tell me about your schedule so I can build a custom daily amal routine for you."
+                    AppLanguage.BANGLA -> "আলহামদুলিল্লাহ, আমি ভালো আছি! আপনি কেমন আছেন?\n\nআজ আপনার জন্য কীভাবে সাহায্য করতে পারি? কোনো আমল, দৈনিক রুটিন, কুরআনের আয়াত বা আজকের চাঁদের তারিখের বিশেষ আমল সম্পর্কে জিজ্ঞাসা করতে পারেন।$memoryHint"
+                }
             }
         }
-        val suggestions = defaultTopicFollowUps(query = "", lang = appLanguage)
+        val suggestions = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            when (appLanguage) {
+                AppLanguage.URDU -> listOf("اس کا خلاصہ بتائیں", "اہم اعمال کیا ہیں؟")
+                AppLanguage.ENGLISH -> listOf("Summarize key points", "What are the main amals?")
+                AppLanguage.BANGLA -> listOf("মূল বিষয়গুলো সংক্ষেপে বলুন", "এর প্রধান আমলগুলো কী কী?")
+            }
+        } else {
+            defaultTopicFollowUps(query = "", lang = appLanguage)
+        }
         return RuhaniAiStreamUpdate(
             visibleText = text,
             recommendedIds = emptyList(),
@@ -156,7 +181,11 @@ class RuhaniAiChatService(private val context: Context) {
         userOpenedWithSalam: Boolean,
         userMemories: List<AiUserMemoryItem> = emptyList(),
         hijriContextSummary: String = "",
-        routineSummary: String = ""
+        routineSummary: String = "",
+        scopeTitle: String? = null,
+        scopeBookCount: Int = 0,
+        scopeContextHint: String = "",
+        isStrictlyScoped: Boolean = false
     ): Content {
         val defaultLangName = when (appLanguage) {
             AppLanguage.BANGLA -> "সাবলীল, বিশুদ্ধ ও আদবসম্মত বাংলা"
@@ -178,11 +207,18 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val contextBlock = buildString {
-            if (hijriContextSummary.isNotBlank()) {
-                append("\nবর্তমান হিজরি তারিখ প্রসঙ্গ: $hijriContextSummary")
-            }
-            if (routineSummary.isNotBlank()) {
-                append("\nব্যবহারকারীর দৈনিক ওয়াক্ত প্রসঙ্গ: $routineSummary")
+            if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+                append("\nকঠোর স্কোপ নির্দেশনা: বর্তমান চ্যাট কেবল '$scopeTitle' ($scopeBookCount টি কিতাব)-এর মধ্যে সীমাবদ্ধ। কেবল প্রদত্ত [CATALOG_MATCHES]-এর তথ্য থেকেই উত্তর দিন; এর বাইরে অন্য কোনো কিতাবের তথ্য বা অপ্রাসঙ্গিক আমল টানবেন না। যদি প্রদত্ত অংশে উত্তর না থাকে, তবে স্পষ্ট ও বিনীতভাবে জানান যে '$scopeTitle'-এ এই বিষয়টি সরাসরি উল্লেখ নেই।")
+                if (scopeContextHint.isNotBlank()) {
+                    append("\nস্কোপ প্রসঙ্গ: $scopeContextHint")
+                }
+            } else {
+                if (hijriContextSummary.isNotBlank()) {
+                    append("\nবর্তমান হিজরি তারিখ প্রসঙ্গ: $hijriContextSummary")
+                }
+                if (routineSummary.isNotBlank()) {
+                    append("\nব্যবহারকারীর দৈনিক ওয়াক্ত প্রসঙ্গ: $routineSummary")
+                }
             }
         }
 
@@ -212,8 +248,14 @@ class RuhaniAiChatService(private val context: Context) {
             """.trimIndent()
         }
 
+        val introLine = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            "আপনি \"রূহানী এআই সহায়ক\" — বর্তমানে কেবল '$scopeTitle' ($scopeBookCount টি কিতাব)-এর ওপর বিশেষায়িত ও সীমাবদ্ধ সহকারী।"
+        } else {
+            "আপনি \"রূহানী এআই সহায়ক\", IR Wazifa Library অ্যাপের (${catalog.collections.size}টি ইসলামী কিতাব ও ১২ মাসের হিজরি তথ্যভাণ্ডারসহ ${catalog.totalItemCount}টি এন্ট্রি) বুদ্ধিমান, পরিষ্কার ও নির্ভরযোগ্য সহকারী।"
+        }
+
         val instructions = """
-            আপনি "রূহানী এআই সহায়ক", IR Wazifa Library অ্যাপের (${catalog.collections.size}টি ইসলামী কিতাব ও ১২ মাসের হিজরি তথ্যভাণ্ডারসহ ${catalog.totalItemCount}টি এন্ট্রি) বুদ্ধিমান, পরিষ্কার ও নির্ভরযোগ্য সহকারী।
+            $introLine
             $memoryBlock$contextBlock
 
             আবশ্যিক নিয়মাবলি (অত্যন্ত গুরুত্বপূর্ণ):
@@ -282,6 +324,10 @@ class RuhaniAiChatService(private val context: Context) {
         userMemories: List<AiUserMemoryItem> = emptyList(),
         hijriContextSummary: String = "",
         routineSummary: String = "",
+        scopeTitle: String? = null,
+        scopeBookCount: Int = 0,
+        scopeContextHint: String = "",
+        isStrictlyScoped: Boolean = false,
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         },
@@ -289,7 +335,14 @@ class RuhaniAiChatService(private val context: Context) {
     ): RuhaniAiStreamUpdate {
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
-            val instant = buildGreetingReply(intent, catalog, appLanguage, userMemories)
+            val instant = buildGreetingReply(
+                intent = intent,
+                catalog = catalog,
+                appLanguage = appLanguage,
+                userMemories = userMemories,
+                scopeTitle = scopeTitle,
+                isStrictlyScoped = isStrictlyScoped
+            )
             onPartialUpdate(instant)
             return instant
         }
@@ -301,9 +354,19 @@ class RuhaniAiChatService(private val context: Context) {
         val searchQuery = buildFocusedSearchQuery(userMessage, conversationHistory)
         val extraSearchTerms = buildExpansionSearchTerms(searchQuery)
         val rawCandidates = candidateSearcher(searchQuery, extraSearchTerms)
-        val scoredAll = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 28 else 20)
-            .filter { it.second >= if (isScriptOrPoster) 8 else 12 }
-        val matchedItems = selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 12 else 7)
+        val scoredAll = if (isStrictlyScoped) {
+            val scored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 28 else 20)
+            val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 6 }
+            if (filtered.isNotEmpty()) filtered else rawCandidates.take(12).map { it to 5 }
+        } else {
+            findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 28 else 20)
+                .filter { it.second >= if (isScriptOrPoster) 8 else 12 }
+        }
+        val matchedItems = if (isStrictlyScoped) {
+            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 14 else 10)
+        } else {
+            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 12 else 7)
+        }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
         val topScore = scoredAll.firstOrNull()?.second ?: 0
         val confidentFallbackIds = if (allowRecommendations && topScore >= 22) {
@@ -332,7 +395,13 @@ class RuhaniAiChatService(private val context: Context) {
             emptyMap()
         }
 
-        val groundedPrompt = buildGroundedUserPrompt(userMessage, matchedItems, wantsJumaWaqt)
+        val groundedPrompt = buildGroundedUserPrompt(
+            userMessage = userMessage,
+            matchedItems = matchedItems,
+            allowJuma = wantsJumaWaqt,
+            scopeTitle = scopeTitle,
+            isStrictlyScoped = isStrictlyScoped
+        )
         val historyContents = buildFirebaseHistory(conversationHistory)
         val systemInstruction = buildSystemInstruction(
             catalog = catalog,
@@ -341,9 +410,21 @@ class RuhaniAiChatService(private val context: Context) {
             userOpenedWithSalam = openedWithSalam,
             userMemories = userMemories,
             hijriContextSummary = hijriContextSummary,
-            routineSummary = routineSummary
+            routineSummary = routineSummary,
+            scopeTitle = scopeTitle,
+            scopeBookCount = scopeBookCount,
+            scopeContextHint = scopeContextHint,
+            isStrictlyScoped = isStrictlyScoped
         )
-        val defaultFollowUps = defaultTopicFollowUps(searchQuery, appLanguage).take(2)
+        val defaultFollowUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            when (appLanguage) {
+                AppLanguage.URDU -> listOf("مزید تفصیل بتائیں", "اس کا خلاصہ دیں")
+                AppLanguage.ENGLISH -> listOf("Explain in more detail", "Give a short summary")
+                AppLanguage.BANGLA -> listOf("আরও বিস্তারিত বলুন", "সংক্ষিপ্ত সারাংশ দিন")
+            }
+        } else {
+            defaultTopicFollowUps(searchQuery, appLanguage).take(2)
+        }
 
         AppCheckDiagnostics.preflightAppCheckStatus()
         val primaryModel = createModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
@@ -747,10 +828,16 @@ class RuhaniAiChatService(private val context: Context) {
     private fun buildGroundedUserPrompt(
         userMessage: String,
         matchedItems: List<RuhaniIlajItem>,
-        allowJuma: Boolean = false
+        allowJuma: Boolean = false,
+        scopeTitle: String? = null,
+        isStrictlyScoped: Boolean = false
     ): String {
         val catalogSection = if (matchedItems.isEmpty()) {
-            "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ জ্ঞান থেকে সরাসরি এই প্রশ্নের সঠিক উত্তর দিন (অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন)।"
+            if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+                "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বা টেনে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
+            } else {
+                "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ জ্ঞান থেকে সরাসরি এই প্রশ্নের সঠিক উত্তর দিন (অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন)।"
+            }
         } else {
             matchedItems.joinToString("\n\n") { item ->
                 buildString {
@@ -771,8 +858,14 @@ class RuhaniAiChatService(private val context: Context) {
             }
         }
 
+        val scopeNote = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            "\n(কঠোর স্কোপ: কেবল '$scopeTitle' থেকে উত্তর দিন)"
+        } else {
+            ""
+        }
+
         return """
-            বর্তমান প্রশ্ন (শুধু এটিরই উত্তর দিন):
+            বর্তমান প্রশ্ন (শুধু এটিরই উত্তর দিন):$scopeNote
             $userMessage
 
             [CATALOG_MATCHES]
@@ -918,27 +1011,56 @@ class RuhaniAiChatService(private val context: Context) {
         userMessage: String,
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
+        scopeTitle: String? = null,
+        isStrictlyScoped: Boolean = false,
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         }
     ): RuhaniOfflineReply {
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
-            val g = buildGreetingReply(intent, catalog, appLanguage)
+            val g = buildGreetingReply(
+                intent = intent,
+                catalog = catalog,
+                appLanguage = appLanguage,
+                scopeTitle = scopeTitle,
+                isStrictlyScoped = isStrictlyScoped
+            )
             return RuhaniOfflineReply(g.visibleText, emptyList(), emptyMap(), g.followUpSuggestions)
         }
 
         val candidates = candidateSearcher(userMessage, buildExpansionSearchTerms(userMessage))
         val scored = findScoredRelevantItems(userMessage, candidates, limit = 12)
-            .filter { it.second >= 10 }
-        val matches = selectDiverseTopItems(scored, limit = 5)
-        val followUps = defaultTopicFollowUps(userMessage, appLanguage)
+            .filter { it.second >= if (isStrictlyScoped) 4 else 10 }
+        val matches = if (isStrictlyScoped) {
+            val direct = scored.map { it.first }.distinctBy { it.id }.take(5)
+            if (direct.isNotEmpty()) direct else candidates.take(4)
+        } else {
+            selectDiverseTopItems(scored, limit = 5)
+        }
+        val followUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+            when (appLanguage) {
+                AppLanguage.URDU -> listOf("اہم اعمال کیا ہیں؟", "خلاصہ بتائیں")
+                AppLanguage.ENGLISH -> listOf("What are the main amals?", "Summarize key points")
+                AppLanguage.BANGLA -> listOf("মূল বিষয়গুলো কী কী?", "সংক্ষিপ্ত সারাংশ দিন")
+            }
+        } else {
+            defaultTopicFollowUps(userMessage, appLanguage)
+        }
 
         if (matches.isEmpty()) {
-            val askMore = when (appLanguage) {
-                AppLanguage.URDU -> "آف لائن کتابوں میں اس سوال سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم مزید واضح الفاظ میں پوچھیں یا آن لائن موڈ میں تفصیلی جواب حاصل کریں۔"
-                AppLanguage.ENGLISH -> "No exact match was found offline in the bundled books. Try clearer keywords (e.g., Wudu, Ghusl, Namaz, Janaza, headache, fever, sleep, rizq) or use Online AI for full Q&A."
-                AppLanguage.BANGLA -> "অফলাইন কিতাবগুলোতে এই বিষয়ে সরাসরি কোনো এন্ট্রি পাওয়া যায়নি। দয়া করে আরও সুনির্দিষ্ট শব্দে প্রশ্ন লিখুন অথবা বিস্তারিত মাসআলা, রুটিন ও তারিখের আমলের জন্য ইন্টারনেট চালু করে অনলাইন এআই ব্যবহার করুন।\n\n(যেমন: অযু, গোসল, নামায, জানাযা, কাযা, মাথা ব্যথা, জ্বর, ঘুম, ঋণ মুক্তি, রিজিক, মুহাররম বা রজব।)"
+            val askMore = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
+                when (appLanguage) {
+                    AppLanguage.URDU -> "«$scopeTitle» میں اس سوال سے متعلق کوئی براہِ راست عمل نہیں ملا۔"
+                    AppLanguage.ENGLISH -> "No matching entry was found inside \"$scopeTitle\" for this query."
+                    AppLanguage.BANGLA -> "«$scopeTitle»-এর ভেতরে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি।"
+                }
+            } else {
+                when (appLanguage) {
+                    AppLanguage.URDU -> "آف لائن کتابوں میں اس سوال سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم مزید واضح الفاظ میں پوچھیں یا آن لائن موڈ میں تفصیلی جواب حاصل کریں۔"
+                    AppLanguage.ENGLISH -> "No exact match was found offline in the bundled books. Try clearer keywords (e.g., Wudu, Ghusl, Namaz, Janaza, headache, fever, sleep, rizq) or use Online AI for full Q&A."
+                    AppLanguage.BANGLA -> "অফলাইন কিতাবগুলোতে এই বিষয়ে সরাসরি কোনো এন্ট্রি পাওয়া যায়নি। দয়া করে আরও সুনির্দিষ্ট শব্দে প্রশ্ন লিখুন অথবা বিস্তারিত মাসআলা, রুটিন ও তারিখের আমলের জন্য ইন্টারনেট চালু করে অনলাইন এআই ব্যবহার করুন।\n\n(যেমন: অযু, গোসল, নামায, জানাযা, কাযা, মাথা ব্যথা, জ্বর, ঘুম, ঋণ মুক্তি, রিজিক, মুহাররম বা রজব।)"
+                }
             }
             return RuhaniOfflineReply(askMore, emptyList(), emptyMap(), followUps)
         }
