@@ -35,10 +35,10 @@ class RuhaniIlajRepository(private val context: Context) {
     companion object {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
-        private const val BUNDLED_CATALOG_VERSION = 22
-        private const val BUNDLED_COLLECTION_COUNT = 317
+        private const val BUNDLED_CATALOG_VERSION = 24
+        private const val BUNDLED_COLLECTION_COUNT = 310
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v22.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v24.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val DB_BATCH_SIZE = 100
@@ -87,7 +87,12 @@ class RuhaniIlajRepository(private val context: Context) {
 
             // Remove legacy synced cache so older downloads never shadow the full bundled catalog
             runCatching {
-                listOf(LEGACY_SYNCED_FILE_NAME, "ruhani_ilaj_synced_v22.json").forEach { name ->
+                listOf(
+                    LEGACY_SYNCED_FILE_NAME,
+                    "ruhani_ilaj_synced_v22.json",
+                    "ruhani_ilaj_synced_v22.json.gz",
+                    "ruhani_ilaj_synced_v23.json.gz"
+                ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
                 }
@@ -320,13 +325,21 @@ class RuhaniIlajRepository(private val context: Context) {
         val tokens = tokenizeSearch(q)
         val collected = LinkedHashMap<String, RuhaniIlajItem>()
 
-        // 1. Fast FTS4 Unicode61 search
+        // 1. Fast FTS4 Unicode61 search: exact token matches first, then prefix matches
         if (tokens.isNotEmpty()) {
-            val ftsAndQuery = tokens.joinToString(" ") { "${escapeFtsToken(it)}*" }
-            runCatching { dao.searchFts(ftsAndQuery, limit) }.getOrDefault(emptyList())
+            val ftsExactAndQuery = tokens.joinToString(" ") { escapeFtsToken(it) }
+            runCatching { dao.searchFts(ftsExactAndQuery, limit) }.getOrDefault(emptyList())
                 .forEach { entity -> collected[entity.id] = entity.toDomain() }
 
-            if (collected.size < limit / 2 && tokens.size > 1) {
+            if (collected.size < limit) {
+                val ftsAndQuery = tokens.joinToString(" ") { "${escapeFtsToken(it)}*" }
+                runCatching { dao.searchFts(ftsAndQuery, limit) }.getOrDefault(emptyList())
+                    .forEach { entity ->
+                        if (collected.size < limit) collected.putIfAbsent(entity.id, entity.toDomain())
+                    }
+            }
+
+            if (collected.size < limit && tokens.size > 1) {
                 val ftsOrQuery = tokens.joinToString(" OR ") { "${escapeFtsToken(it)}*" }
                 runCatching { dao.searchFts(ftsOrQuery, limit) }.getOrDefault(emptyList())
                     .forEach { entity ->
@@ -335,14 +348,19 @@ class RuhaniIlajRepository(private val context: Context) {
             }
         }
 
-        // 2. Substring LIKE fallback for Bangla/Arabic compound suffixes & inflections
-        if (collected.size < limit) {
-            val primaryToken = tokens.maxByOrNull { it.length } ?: q
-            runCatching { dao.searchLikeSingle(primaryToken, limit * 2) }.getOrDefault(emptyList())
+        // 2. Substring LIKE search across core tokens (and Bangla NFD/NFC variants) so compound words & exact matches always appear
+        val likeCandidates = tokens.flatMap { tok ->
+            listOf(tok, toBanglaDecomposedVariants(tok)).distinct()
+        }.distinct()
+        for (tok in likeCandidates.take(4)) {
+            if (collected.size >= limit) break
+            runCatching { dao.searchLikeSingle(tok, limit) }.getOrDefault(emptyList())
                 .forEach { entity ->
-                    val domain = entity.toDomain()
-                    if (tokens.size <= 1 || domain.matchesQuery(q)) {
-                        collected.putIfAbsent(domain.id, domain)
+                    if (collected.size < limit) {
+                        val domain = entity.toDomain()
+                        if (tokens.size <= 1 || domain.matchesQuery(q)) {
+                            collected.putIfAbsent(domain.id, domain)
+                        }
                     }
                 }
         }
@@ -421,16 +439,16 @@ class RuhaniIlajRepository(private val context: Context) {
             runCatching { dao.getItemsForPrefixes(p1, p2, p3, 35) }.getOrDefault(emptyList())
                 .forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
         }
-        // Broad topic/story + FTS4 candidates
-        searchItems(rawQuery, limit = 40).forEach { candidatePool.putIfAbsent(it.id, it) }
-        for (term in extraTerms.distinct().take(6)) {
-            if (candidatePool.size >= 85) break
-            searchItems(term, limit = 18).forEach { candidatePool.putIfAbsent(it.id, it) }
+        // Broad topic/story + FTS4/LIKE candidates with core tokens & synonym expansions
+        searchItems(rawQuery, limit = 45).forEach { candidatePool.putIfAbsent(it.id, it) }
+        for (term in extraTerms.distinct().take(8)) {
+            if (candidatePool.size >= 110) break
+            searchItems(term, limit = 30).forEach { candidatePool.putIfAbsent(it.id, it) }
         }
         if (candidatePool.size < limit) {
             dao.getFallbackSampleItems().forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
         }
-        candidatePool.values.take(85)
+        candidatePool.values.take(110)
     }
 
     suspend fun searchItemsInCollections(
@@ -482,15 +500,51 @@ class RuhaniIlajRepository(private val context: Context) {
         pool.values.take(limit)
     }
 
-    private fun tokenizeSearch(raw: String): List<String> = raw
-        .replace(Regex("[\"'`*():;?!।,\\[\\]{}—–-]+"), " ")
-        .split(Regex("\\s+"))
-        .map { it.trim() }
-        .filter { it.length >= 2 }
-        .distinct()
+    private fun normalizeBanglaQuery(raw: String): String = raw
+        .replace("য়", "য়")
+        .replace("ড়", "ড়")
+        .replace("ঢ়", "ঢ়")
+        .replace("নামাজ", "নামায")
+        .replace("দোয়া", "দোয়া")
+        .replace("ওজু", "অযু")
+        .replace("অজু", "অযু")
+        .replace("ওযু", "অযু")
+        .replace("জানাজা", "জানাযা")
+        .replace("কাজা", "কাযা")
+        .replace("জাদু", "যাদু")
+        .replace("বদনজর", "বদনযর")
+
+    private fun toBanglaDecomposedVariants(raw: String): String = raw
+        .replace("য়", "য়")
+        .replace("ড়", "ড়")
+        .replace("ঢ়", "ঢ়")
+
+    private fun tokenizeSearch(raw: String): List<String> {
+        val allTokens = normalizeBanglaQuery(raw)
+            .replace(Regex("[\"'`*():;?!।,\\[\\]{}—–-]+"), " ")
+            .split(Regex("\\s+"))
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinct()
+        val substantive = allTokens.filter { it.lowercase() !in SEARCH_STOP_WORDS }
+        return if (substantive.isNotEmpty()) substantive else allTokens
+    }
 
     private fun escapeFtsToken(token: String): String =
         token.replace("\"", "")
+
+    private val SEARCH_STOP_WORDS = setOf(
+        "আমার", "আমি", "আমরা", "আপনি", "আপনার", "তুমি", "তোমার", "তা", "সে", "এটা", "ওটা", "সেটা",
+        "কি", "কী", "কীভাবে", "কিভাবে", "কেন", "কখন", "কোথায়", "কোথায়", "কত", "কোনো", "কোন", "কোনটি",
+        "আছে", "হবে", "হয়", "হয়", "হয়ে", "হয়ে", "হচ্ছে", "হয়েছে", "হয়েছে",
+        "করব", "করতে", "করে", "করা", "করার", "পড়ব", "পড়ব", "পড়তে", "পড়তে", "পড়ে", "পড়ে",
+        "পড়া", "পড়া", "পড়ার", "পড়ার", "পড়ুন", "পড়ুন", "হওয়ার", "হওয়ার",
+        "বলুন", "বলো", "বলেন", "দিন", "দেন", "দাও", "জানান", "জানা", "জানতে", "চাই", "পারি", "পারে",
+        "আমল", "দোয়া", "দোয়া", "ওযীফা", "অজিফা", "ওজিফা", "ওযিফা", "চিকিৎসা", "রূহানী", "রুহানী", "রোগ", "সমস্যা", "বিষয়", "বিষয়",
+        "খুব", "অনেক", "থেকে", "জন্য", "লাগে", "নাই", "নেই", "নাকি", "বা", "এবং", "ও", "এর", "একটা", "একটি",
+        "amar", "ami", "ki", "kono", "ache", "bolun", "din", "amal", "dua", "wazifa", "kivabe",
+        "the", "for", "and", "with", "have", "please", "need", "help", "can", "you", "what", "how", "is", "are"
+    )
 
     private data class CatalogHeader(
         val version: Int = 1,

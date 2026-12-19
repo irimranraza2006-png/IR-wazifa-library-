@@ -46,25 +46,30 @@ data class RuhaniIlajItem(
         get() = arabic.isNotBlank() || countTarget > 1
 
     private val normalizedArabic: String by lazy { stripArabicDiacritics(arabic) }
-    private val normalizedBody: String by lazy { stripArabicDiacritics(body) }
+    private val normalizedBody: String by lazy { stripArabicDiacritics(normalizeBanglaText(body)) }
+    private val normalizedTitle: String by lazy { normalizeBanglaText(title) }
+    private val normalizedSource: String by lazy { normalizeBanglaText(source) }
+    private val normalizedKeywords: List<String> by lazy { keywords.map { normalizeBanglaText(it) } }
 
     fun matchesQuery(rawQuery: String): Boolean {
-        val q = rawQuery.trim()
+        val q = normalizeBanglaText(rawQuery.trim())
         if (q.isEmpty()) return true
         val normQ = stripArabicDiacritics(q)
-        val tokens = q.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
-        if (tokens.isEmpty()) return true
+        val rawTokens = q.replace(PUNCT_REGEX, " ")
+            .split(WHITESPACE_REGEX)
+            .filter { it.length >= 2 }
+        val substantive = rawTokens.filter { it.lowercase() !in QUERY_STOP_WORDS }
+        val tokens = if (substantive.isNotEmpty()) substantive else rawTokens.ifEmpty { listOf(q) }
 
-        // Match full phrase OR all space-separated tokens across title/arabic/body/source/keywords
         fun matchesToken(tok: String): Boolean {
             val normTok = stripArabicDiacritics(tok)
-            return title.contains(tok, ignoreCase = true) ||
-                body.contains(tok, ignoreCase = true) ||
+            return normalizedTitle.contains(tok, ignoreCase = true) ||
+                normalizedBody.contains(tok, ignoreCase = true) ||
                 arabic.contains(tok, ignoreCase = true) ||
                 (normTok.isNotBlank() && (normalizedArabic.contains(normTok, ignoreCase = true) ||
                     normalizedBody.contains(normTok, ignoreCase = true))) ||
-                source.contains(tok, ignoreCase = true) ||
-                keywords.any { it.contains(tok, ignoreCase = true) }
+                normalizedSource.contains(tok, ignoreCase = true) ||
+                normalizedKeywords.any { it.contains(tok, ignoreCase = true) }
         }
 
         if (matchesToken(q) || (normQ.isNotBlank() && normalizedArabic.contains(normQ, ignoreCase = true))) {
@@ -104,10 +109,33 @@ data class RuhaniIlajItem(
 
     companion object {
         private val WHITESPACE_REGEX = Regex("\\s+")
+        private val PUNCT_REGEX = Regex("[\"'`*():;?!।,\\[\\]{}—–-]+")
         private val ARABIC_DIACRITICS_REGEX = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]")
+        private val QUERY_STOP_WORDS = setOf(
+            "আমার", "আমি", "আমরা", "আপনি", "আপনার", "তুমি", "তোমার",
+            "কি", "কী", "কীভাবে", "কিভাবে", "কেন", "কখন", "কোথায়", "কত", "কোনো", "কোন",
+            "আছে", "হবে", "হয়", "হয়ে", "করব", "করতে", "করে", "করা", "করার",
+            "পড়া", "পড়ার", "পড়ব", "পড়তে", "পড়ে", "পড়ুন", "হওয়ার",
+            "বলুন", "বলো", "বলেন", "দিন", "দেন", "দাও", "জানান", "জানতে", "চাই",
+            "আমল", "দোয়া", "ওযীফা", "অজিফা", "ওজিফা", "ওযিফা", "চিকিৎসা", "রূহানী", "রুহানী", "রোগ", "সমস্যা",
+            "খুব", "অনেক", "থেকে", "জন্য", "লাগে", "নাই", "নেই", "বা", "এবং", "ও", "এর", "একটা", "একটি"
+        )
 
         fun stripArabicDiacritics(input: String): String =
             ARABIC_DIACRITICS_REGEX.replace(input, "")
+
+        fun normalizeBanglaText(input: String): String = input
+            .replace("য়", "য়")
+            .replace("ড়", "ড়")
+            .replace("ঢ়", "ঢ়")
+            .replace("নামাজ", "নামায")
+            .replace("দোয়া", "দোয়া")
+            .replace("ওজু", "অযু")
+            .replace("অজু", "অযু")
+            .replace("জানাজা", "জানাযা")
+            .replace("কাজা", "কাযা")
+            .replace("জাদু", "যাদু")
+            .replace("বদনজর", "বদনযর")
     }
 }
 

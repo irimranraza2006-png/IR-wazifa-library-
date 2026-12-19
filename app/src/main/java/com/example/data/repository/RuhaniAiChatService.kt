@@ -251,10 +251,11 @@ class RuhaniAiChatService(private val context: Context) {
                 - ইতিহাস, ঘটনা বা বইয়ের আলোচনায় সাবলীল ও আন্তরিক ভাষায় লিখুন (বাঁধাধরা শিরোনাম চাপাবেন না)। কোনো ইমোজি দেবেন না।
             """.trimIndent()
             RuhaniAiResponseStyle.BALANCED -> """
-                উত্তর দেওয়ার ধরন (স্পষ্ট, বিস্তারিত, সুসংগঠিত ও সহজবোধ্য):
-                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল ভাষায় পরিষ্কার ও পূর্ণাঙ্গ উত্তর দিন। কখনোই সংক্ষিপ্ত ১-২ অনুচ্ছেদে অস্পষ্ট বা ভাসা-ভাসা উত্তর দিয়ে শেষ করবেন না।
-                - মাস, বিশেষ তারিখ, ঘটনা বা বইয়ের তথ্য চাইলে: প্রতিটি বিষয়/দিন/আমল ক্রমিক নম্বরে (১, ২, ৩...) পরিষ্কার শিরোনাম ও যথেষ্ট ব্যাখ্যাসহ গুছিয়ে লিখুন; [CATALOG_MATCHES]-এর একাধিক কিতাব থেকে প্রকৃত তথ্য ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
-                - দোয়া/আমল/ওযীফা চাইলে: হরকতসহ বিশুদ্ধ আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'অর্থ:', পূর্ণাঙ্গ 'নিয়ম:' (সংখ্যা, ওয়াক্ত ও আদবসহ) এবং 'সূত্র:' দিন (বাংলা উচ্চারণ কখনো লিখবেন না)।
+                উত্তর দেওয়ার ধরন (স্পষ্ট, আন্তরিক, সুসংগঠিত ও সহজবোধ্য):
+                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল, সুন্দর ও হৃদয়স্পর্শী বাংলায় পরিষ্কার পূর্ণাঙ্গ উত্তর দিন। কখনোই সংক্ষিপ্ত ১-২ অনুচ্ছেদে অস্পষ্ট বা ভাসা-ভাসা উত্তর দিয়ে শেষ করবেন না।
+                - শুরুতে ১ লাইনে মূল উত্তরটি স্পষ্ট করে বলুন, তারপর প্রাসঙ্গিক বিষয়গুলো ক্রমিক নম্বরে (১, ২, ৩...) পরিষ্কার শিরোনাম ও সহজ ভাষায় সাজিয়ে লিখুন।
+                - দোয়া/আমল/ওযীফা চাইলে: হরকতসহ বিশুদ্ধ আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'অর্থ:', পূর্ণাঙ্গ 'নিয়ম:' (সংখ্যা, ওয়াক্ত, সতর্কতা ও আদবসহ) এবং সঠিক কিতাবের নামসহ 'সূত্র:' দিন (বাংলা উচ্চারণ কখনো লিখবেন না)।
+                - মাস, বিশেষ তারিখ, ঘটনা বা বইয়ের তথ্য চাইলে: [CATALOG_MATCHES]-এর একাধিক কিতাব থেকে প্রকৃত তথ্য ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন; কিতাবের কোনো অস্পষ্ট OCR সংখ্যা বা ত্রুটিপূর্ণ চিহ্ন কখনোই উত্তরে কপি করবেন না।
                 - ফিকহী/ব্যক্তিগত স্পর্শকাতর বিষয়ে শেষে ছোট করে বিনীতভাবে বলুন যে এটি কিতাবভিত্তিক তথ্য; ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেমের পরামর্শ নেওয়া উত্তম।
                 - উত্তরে কোনো ইমোজি বা মার্কডাউন চিহ্ন (**, ###) ব্যবহার করবেন না।
             """.trimIndent()
@@ -399,13 +400,14 @@ class RuhaniAiChatService(private val context: Context) {
             val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 5 }
             if (filtered.isNotEmpty()) filtered else rawCandidates.take(18).map { it to 5 }
         } else {
-            findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 30 else 24)
-                .filter { it.second >= if (isScriptOrPoster) 7 else 10 }
+            val rawScored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
+            val strict = rawScored.filter { it.second >= 7 }
+            if (strict.isNotEmpty()) strict else rawScored.filter { it.second >= 4 }
         }
         val matchedItems = if (isStrictlyScoped) {
             scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 18 else 16)
         } else {
-            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 14 else 10)
+            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 14 else 12)
         }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
         // Never force-inject unwanted cards silently; only show cards when AI explicitly selects verified IDs
@@ -1031,7 +1033,7 @@ class RuhaniAiChatService(private val context: Context) {
             .replace(Regex("সাল্লাল্লাহু\\s+আলাইহি\\s+(?:ওয়া|ওয়া)\\s+সাল্লাম"), "ﷺ")
             .replace(Regex("\\(\\s*সাঃ?\\s*\\)"), "ﷺ")
             .replace("صلی اللہ علیہ وسلم", "ﷺ")
-            .replace(Regex("[🎯📖📿📚💡📜🕌🤲]+"), "")
+            .replace(Regex("[🎯📖📿📚💡📜🕌🤲■‼‽£€₹¥\\uFFFD]+"), "")
             .replace("•", "-")
             .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
             .replace(Regex("(?m)^#{1,4}\\s+"), "")
@@ -1102,8 +1104,9 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val candidates = candidateSearcher(userMessage, buildExpansionSearchTerms(userMessage))
-        val scored = findScoredRelevantItems(userMessage, candidates, limit = 12)
-            .filter { it.second >= if (isStrictlyScoped) 4 else 10 }
+        val rawScored = findScoredRelevantItems(userMessage, candidates, limit = 14)
+        val scored = rawScored.filter { it.second >= if (isStrictlyScoped) 4 else 7 }
+            .ifEmpty { rawScored.filter { it.second >= 4 } }
         if (isTransliterationRequest(userMessage)) {
             val refusal = buildTransliterationRefusal(appLanguage)
             return RuhaniOfflineReply(refusal.visibleText, emptyList(), emptyMap(), refusal.followUpSuggestions)
@@ -1301,6 +1304,11 @@ class RuhaniAiChatService(private val context: Context) {
             .replace("জাদু", "যাদু")
             .replace("বদনজর", "বদনযর")
             .replace("কিডনি", "কিডনী")
+            .replace("ইয়াসিন", "ইয়াসীন")
+            .replace("মিরাজ", "মেরাজ")
+            .replace("বদশুগুনি", "বদশুগুনী")
+            .replace("ফয়জানে", "ফয়যানে")
+            .replace("আরবাইন", "আরবাঈন")
     }
 
     private fun containsWholeWord(haystack: String, token: String): Boolean {
@@ -1479,7 +1487,10 @@ class RuhaniAiChatService(private val context: Context) {
             "asma_wazaif",
             "rog_chikitsa",
             "osustho_abid",
+            "gharelu_ilaj",
             "panj_surah",
+            "adaab_e_dua",
+            "durood_fazail",
             "namaz_ahkam",
             "quran_hadith_duas",
             "islami_mahino_fazail",
@@ -1545,9 +1556,10 @@ class RuhaniAiChatService(private val context: Context) {
         private val STOP_WORDS = setOf(
             "আমার", "আমি", "আমরা", "আপনি", "আপনার", "তুমি", "তোমার", "তা", "সে", "এটা", "ওটা", "সেটা",
             "কি", "কী", "কীভাবে", "কিভাবে", "কেন", "কখন", "কোথায়", "কত", "কোনো", "কোন", "কোনটি",
-            "আছে", "হবে", "হয়", "হয়ে", "হচ্ছে", "হয়েছে", "করব", "করতে", "করে", "করা", "পড়ব", "পড়তে", "পড়ে",
+            "আছে", "হবে", "হয়", "হয়ে", "হচ্ছে", "হয়েছে", "করব", "করতে", "করে", "করা", "করার",
+            "পড়ব", "পড়তে", "পড়ে", "পড়া", "পড়ার", "পড়ুন", "হওয়ার",
             "বলুন", "বলো", "বলেন", "দিন", "দেন", "দাও", "জানান", "জানা", "জানতে", "চাই", "পারি", "পারে",
-            "আমল", "দোয়া", "ওযীফা", "অজিফা", "চিকিৎসা", "রূহানী", "রোগ", "সমস্যা", "বিষয়", "মাসআলা",
+            "আমল", "দোয়া", "ওযীফা", "অজিফা", "ওযিফা", "চিকিৎসা", "রূহানী", "রুহানী", "রোগ", "সমস্যা", "বিষয়", "মাসআলা",
             "খুব", "অনেক", "থেকে", "জন্য", "লাগে", "নাই", "নেই", "নাকি", "বা", "এবং", "ও", "এর", "একটা", "একটি",
             "সালাম", "আসসালামু", "আলাইকুম", "ওয়ালাইকুম", "কেমন", "আছেন", "ভালো", "হ্যালো", "হাই", "ভাই", "দয়া",
             "amar", "ami", "ki", "kono", "ache", "bolun", "din", "amal", "dua", "wazifa", "kivabe", "koto",
@@ -1587,8 +1599,8 @@ class RuhaniAiChatService(private val context: Context) {
                 listOf("ক্যান্সার", "cancer"),
             listOf("bp", "blood pressure", "pressure", "diabetes", "sugar", "cholesterol", "ব্লাড প্রেসার", "রক্তচাপ", "ডায়াবেটিস", "কোলেস্টেরল") to
                 listOf("ব্লাড প্রেসার", "ডায়াবেটিস", "কোলেস্টেরল"),
-            listOf("chul", "hair", "tak", "bald", "চুল", "টাক", "بال") to
-                listOf("চুল", "টাক", "hair fall"),
+            listOf("chul", "hair", "tak", "bald", "চুল", "চুলের", "চুল পড়া", "চুল ঝরা", "টাক", "بال") to
+                listOf("চুল", "মাথার চুল", "চুল ঝরে পড়া", "টাক", "ঘরোয়া চিকিৎসা"),
             listOf("smriti", "memory", "medha", "porikkha", "exam", "hifz", "স্মরণশক্তি", "স্মৃতিশক্তি", "মেধা", "পরীক্ষা", "হিফজ", "ভুলে") to
                 listOf("স্মরণশক্তি", "স্মৃতিশক্তি", "পরীক্ষা", "মেধাশক্তি"),
             listOf("swami", "stri", "husband", "wife", "bou", "family", "love", "স্বামী", "স্ত্রী", "ভালোবাসা", "ভালবাসা", "ঝগড়া", "সংসার") to
@@ -1690,7 +1702,15 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("sontanhin", "infertility", "pregnancy", "garbhavati", "সন্তানহীনতা", "নিঃসন্তান", "গর্ভবতী", "সন্তান লাভ", "اولاد") to
                 listOf("সন্তান", "সন্তানহীনতা", "গর্ভ", "اولاد", "حمل"),
             listOf("mahila itikaf", "khawateen itikaf", "মহিলাদের ইতিকাফ", "নারীদের ইতিকাফ", "খওয়াতীন ইতিকাফ") to
-                listOf("ইতিকাফ", "খওয়াতীন", "মহিলা", "اعتکاف", "خواتین")
+                listOf("ইতিকাফ", "খওয়াতীন", "মহিলা", "اعتکاف", "خواتین"),
+            listOf("yasin", "yaseen", "ইয়াসীন", "ইয়াসিন", "ইয়াসিন", "ইয়াসীন", "يس") to
+                listOf("ইয়াসীন", "ইয়াসিন", "ফয়যানে ইয়াসিন", "সূরা ইয়াসীন"),
+            listOf("gause azam", "ghous e pak", "boropir", "jilani", "গাউসে আযম", "গাউসুল আযম", "বড়পীর", "জিলানী") to
+                listOf("গাউসে আযম", "বড়পীর", "জিলানী", "গিয়ারভী"),
+            listOf("badshuguni", "kusangskar", "oshubho", "বদশুগুনী", "কুসংস্কার", "অশুভ", "কুলক্ষণ") to
+                listOf("বদশুগুনী", "সফর", "কুসংস্কার"),
+            listOf("arbaeen", "আরবাঈন", "আরবায়িন", "মালফুযাত") to
+                listOf("আরবাঈন", "আরবায়িন", "মালফুযাত")
         )
     }
 }

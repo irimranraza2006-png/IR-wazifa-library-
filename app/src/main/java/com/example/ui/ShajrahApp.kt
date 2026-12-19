@@ -83,6 +83,13 @@ import com.example.ui.screens.SearchAndBookmarksScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShajraAaliyaScreen
 import com.example.ui.screens.SurahFocusOverlay
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
@@ -254,19 +261,20 @@ fun ShajrahApp(
                 ) { target ->
                     when (target) {
                         ScreenDestination.Loading -> {
+                            val fonts = LocalAppFonts.current
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 32.dp)
+                                    .padding(horizontal = 28.dp)
                                     .testTag("splash_screen"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 BrandLogoSquircle(
-                                    size = 116.dp,
+                                    size = 112.dp,
                                     modifier = Modifier.testTag("splash_brand_logo")
                                 )
-                                Spacer(modifier = Modifier.height(22.dp))
+                                Spacer(modifier = Modifier.height(20.dp))
                                 Text(
                                     text = strings.appTitle,
                                     style = MaterialTheme.typography.headlineMedium,
@@ -281,7 +289,45 @@ fun ShajrahApp(
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
                                 )
-                                Spacer(modifier = Modifier.height(28.dp))
+                                Spacer(modifier = Modifier.height(22.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = "صَلُّوا عَلَى الْحَبِيبِ",
+                                                fontFamily = fonts.arabic,
+                                                fontSize = 22.sp,
+                                                lineHeight = 36.sp,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Text(
+                                                text = "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
+                                                fontFamily = fonts.arabic,
+                                                fontSize = 18.sp,
+                                                lineHeight = 32.sp,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(22.dp))
                                 CircularProgressIndicator(
                                     color = colors.primaryAccent,
                                     strokeWidth = 3.dp,

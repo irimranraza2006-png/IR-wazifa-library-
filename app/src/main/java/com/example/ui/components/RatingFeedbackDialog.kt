@@ -21,12 +21,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +35,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,8 +68,9 @@ import java.util.Locale
 
 private const val FEEDBACK_PREFS = "ir_wazifa_feedback_prefs"
 private const val KEY_FEEDBACK_HISTORY = "feedback_history_json"
-private const val KEY_SHEET_WEBHOOK_URL = "google_sheet_webhook_url"
 private const val DEVELOPER_EMAIL = "irimranraza2006@gmail.com"
+private const val GOOGLE_SHEET_WEB_APP_URL =
+    "https://script.google.com/macros/s/AKfycbxMNzF09R98XpwExD6ICeh2Qu9iF40zGuTq8BvFgwMjM700S60day3KyPGqauuNKw4/exec"
 
 @Composable
 fun RatingFeedbackDialog(
@@ -85,14 +86,6 @@ fun RatingFeedbackDialog(
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE) }
 
-    var rating by remember { mutableIntStateOf(5) }
-    var selectedCategory by remember { mutableStateOf("মতামত") }
-    var nameInput by remember { mutableStateOf(userName) }
-    var comment by remember { mutableStateOf("") }
-    var showWebhookField by remember { mutableStateOf(false) }
-    var webhookUrl by remember { mutableStateOf(prefs.getString(KEY_SHEET_WEBHOOK_URL, "").orEmpty()) }
-    var isSending by remember { mutableStateOf(false) }
-
     val categories = remember(language) {
         when (language) {
             AppLanguage.BANGLA -> listOf("মতামত", "ফিচার প্রস্তাব", "ভুল/বানান", "নতুন বই")
@@ -100,6 +93,12 @@ fun RatingFeedbackDialog(
             AppLanguage.ENGLISH -> listOf("Feedback", "Feature Idea", "Bug/Typo", "Book Request")
         }
     }
+
+    var rating by remember { mutableIntStateOf(5) }
+    var selectedCategory by remember(categories) { mutableStateOf(categories.first()) }
+    var nameInput by remember { mutableStateOf(userName) }
+    var comment by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
 
     fun buildPayloadSummary(): String {
         val status = if (isSignedIn) "Signed-In" else "Guest"
@@ -135,13 +134,10 @@ fun RatingFeedbackDialog(
         arr.put(entry)
         prefs.edit()
             .putString(KEY_FEEDBACK_HISTORY, arr.toString())
-            .putString(KEY_SHEET_WEBHOOK_URL, webhookUrl.trim())
             .apply()
     }
 
-    suspend fun postToSheetIfConfigured(): Boolean {
-        val endpoint = webhookUrl.trim()
-        if (!endpoint.startsWith("https://")) return false
+    suspend fun postToSheet(): Boolean {
         return withContext(Dispatchers.IO) {
             runCatching {
                 val payload = JSONObject().apply {
@@ -155,17 +151,22 @@ fun RatingFeedbackDialog(
                     put("appVersion", BuildConfig.VERSION_NAME)
                     put("versionCode", BuildConfig.VERSION_CODE)
                 }.toString()
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(GOOGLE_SHEET_WEB_APP_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 8000
-                    readTimeout = 8000
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    doInput = true
                     doOutput = true
+                    instanceFollowRedirects = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "application/json")
                 }
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                     writer.write(payload)
+                    writer.flush()
                 }
                 val code = conn.responseCode
+                runCatching { conn.inputStream?.bufferedReader()?.use { it.readText() } }
                 conn.disconnect()
                 code in 200..399
             }.getOrDefault(false)
@@ -314,42 +315,19 @@ fun RatingFeedbackDialog(
                     color = colors.mutedText
                 )
 
-                TextButton(
-                    onClick = { showWebhookField = !showWebhookField },
-                    modifier = Modifier.align(Alignment.Start)
-                ) {
-                    Text(
-                        text = if (showWebhookField) "Google Sheet সংযোগ লুকান" else "Google Sheet অটো-সংরক্ষণ (ঐচ্ছিক)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.primaryAccent
-                    )
-                }
-
-                if (showWebhookField) {
-                    OutlinedTextField(
-                        value = webhookUrl,
-                        onValueChange = { webhookUrl = it },
-                        label = { Text("Apps Script Webhook URL (https://...)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Primary: Send via Email (and auto-POST to Google Sheet if URL is configured)
+                // Primary: Automatic Google Sheet submission with graceful offline Email fallback
                 Button(
                     onClick = {
                         if (isSending) return@Button
                         isSending = true
                         saveLocally()
                         scope.launch {
-                            val posted = postToSheetIfConfigured()
+                            val posted = postToSheet()
                             isSending = false
                             if (posted) {
                                 onShowMessage(
                                     when (language) {
-                                        AppLanguage.BANGLA -> "ধন্যবাদ! আপনার রেটিং ও মতামত সংরক্ষিত হয়েছে।"
+                                        AppLanguage.BANGLA -> "ধন্যবাদ! আপনার রেটিং ও মতামত সফলভাবে সংরক্ষিত হয়েছে।"
                                         AppLanguage.URDU -> "شکریہ! آپ کی ریٹنگ اور رائے محفوظ ہوگئی۔"
                                         AppLanguage.ENGLISH -> "Thank you! Your rating and feedback were saved."
                                     }
@@ -365,15 +343,16 @@ fun RatingFeedbackDialog(
                                 runCatching { context.startActivity(mailIntent) }
                                 onShowMessage(
                                     when (language) {
-                                        AppLanguage.BANGLA -> "মতামত সংরক্ষিত হয়েছে — ইমেইলে পাঠাতে সম্পন্ন করুন।"
+                                        AppLanguage.BANGLA -> "অফলাইনে সংরক্ষিত হয়েছে — ইমেইলে পাঠাতে সম্পন্ন করুন।"
                                         AppLanguage.URDU -> "رائے محفوظ ہوگئی — ای میل سے بھیج دیں۔"
-                                        AppLanguage.ENGLISH -> "Feedback saved — send via email app to finish."
+                                        AppLanguage.ENGLISH -> "Saved offline — send via email app to finish."
                                     }
                                 )
                                 onDismiss()
                             }
                         }
                     },
+                    enabled = !isSending,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
@@ -382,15 +361,31 @@ fun RatingFeedbackDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .testTag("rating_submit_email_btn")
+                        .testTag("rating_submit_btn")
                 ) {
-                    Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                    if (isSending) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isSending) "পাঠানো হচ্ছে..." else when (language) {
-                            AppLanguage.BANGLA -> "ইমেইল / শিটে পাঠান"
-                            AppLanguage.URDU -> "ای میل / شیٹ پر بھیجیں"
-                            AppLanguage.ENGLISH -> "Send via Email / Sheet"
+                        text = if (isSending) {
+                            when (language) {
+                                AppLanguage.BANGLA -> "পাঠানো হচ্ছে..."
+                                AppLanguage.URDU -> "بھیجا جا رہا ہے..."
+                                AppLanguage.ENGLISH -> "Sending..."
+                            }
+                        } else {
+                            when (language) {
+                                AppLanguage.BANGLA -> "রেটিং ও মতামত পাঠান"
+                                AppLanguage.URDU -> "ریٹنگ اور رائے ارسال کریں"
+                                AppLanguage.ENGLISH -> "Submit Feedback"
+                            }
                         },
                         fontWeight = FontWeight.Bold
                     )
@@ -406,7 +401,13 @@ fun RatingFeedbackDialog(
                             Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$msg")
                         ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                         runCatching { context.startActivity(waIntent) }
-                        onShowMessage("ধন্যবাদ! হোয়াটসঅ্যাপে পাঠাতে সম্পন্ন করুন।")
+                        onShowMessage(
+                            when (language) {
+                                AppLanguage.BANGLA -> "ধন্যবাদ! হোয়াটসঅ্যাপে পাঠাতে সম্পন্ন করুন।"
+                                AppLanguage.URDU -> "شکریہ! واٹس ایپ سے ارسال کریں۔"
+                                AppLanguage.ENGLISH -> "Thank you! Send via WhatsApp to finish."
+                            }
+                        )
                         onDismiss()
                     },
                     shape = CircleShape,

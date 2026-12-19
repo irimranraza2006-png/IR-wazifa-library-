@@ -2697,6 +2697,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private fun buildCrossBookReferenceBlock(query: String, gender: UserGenderMode): String {
         val clean = query.trim()
         if (clean.length < 2) return ""
+        val normClean = clean.lowercase()
+            .replace("য়", "য়")
+            .replace("ড়", "ড়")
+            .replace("ঢ়", "ঢ়")
         return runCatching {
             val namazHits = namazAhkamStore.search(
                 query = clean,
@@ -2704,14 +2708,17 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 includeOtherBook = true,
                 limit = 4
             )
-            val tokens = clean.lowercase()
+            val tokens = normClean
                 .replace(Regex("[?,!।:;\"'()\\[\\]\\-]+"), " ")
                 .split(Regex("\\s+"))
-                .filter { it.length >= 3 }
+                .filter { it.length >= 2 }
             val deck = naykAamalStore.loadCatalog().deckFor(gender)
             val naykHits = if (tokens.isEmpty()) emptyList() else {
                 deck.items.mapNotNull { item ->
                     val hay = item.text.lowercase()
+                        .replace("য়", "য়")
+                        .replace("ড়", "ড়")
+                        .replace("ঢ়", "ঢ়")
                     val score = tokens.count { hay.contains(it) }
                     if (score > 0) item to score else null
                 }
@@ -2719,7 +2726,34 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     .take(4)
                     .map { it.first }
             }
-            if (namazHits.isEmpty() && naykHits.isEmpty()) return@runCatching ""
+
+            // Shajra-e-Aliya Razawiyyah Qadiriyyah context when requested
+            val wantsShajra = listOf("শাজারা", "সজরা", "শাজরা", "shajra", "কাদেরীয়া", "কাদেরিয়া", "মাশায়েখ")
+                .any { normClean.contains(it) }
+            val shajraDoc = uiState.value.shajraDocument
+
+            // Hijri month / special-date amals from HijriDateAmalEngine
+            val monthPairs = listOf(
+                1 to listOf("মুহাররম", "মহরম", "আশুরা", "muharram", "ashura"),
+                2 to listOf("সফর", "safar"),
+                3 to listOf("রবিউল আউয়াল", "মিলাদ", "rabiul awwal"),
+                4 to listOf("রবিউস সানি", "রবিউল আখির", "গিয়ারভী", "rabiul akhir"),
+                5 to listOf("জমাদিউল আউয়াল", "জুমাদাল উলা", "jamadi"),
+                6 to listOf("জমাদিউস সানি", "জমাদিউল উখরা"),
+                7 to listOf("রজব", "মিরাজ", "মেরাজ", "rajab"),
+                8 to listOf("শাবান", "শবে বরাত", "shaban"),
+                9 to listOf("রমযান", "রমজান", "শবে কদর", "তারাবীহ", "ramadan"),
+                10 to listOf("শাওয়াল", "ঈদুল ফিতর", "shawwal"),
+                11 to listOf("যিলকদ", "জিলকদ", "zilqad"),
+                12 to listOf("যিলহজ", "জিলহজ", "কুরবানী", "কোরবানী", "আরাফা", "হজ্জ", "zilhajj")
+            )
+            val matchedMonths = monthPairs.mapNotNull { (m, cues) ->
+                if (cues.any { normClean.contains(it) }) m else null
+            }.distinct().take(2)
+
+            if (namazHits.isEmpty() && naykHits.isEmpty() && !wantsShajra && matchedMonths.isEmpty()) {
+                return@runCatching ""
+            }
             buildString {
                 if (namazHits.isNotEmpty()) {
                     append("নামাযের আহকাম ও মাসায়েল (হানাফী) কিতাব:\n")
@@ -2732,6 +2766,23 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     append("নেক আমল পুস্তিকা (${deck.title}):\n")
                     naykHits.forEach { item ->
                         append("• #${item.number} (${item.stage}): ${item.text.take(300)}\n")
+                    }
+                }
+                if (wantsShajra && shajraDoc != null) {
+                    if (isNotEmpty()) append("\n")
+                    append("শাজারা-এ-আলিয়া কাদেরীয়া রযভীয়া (${shajraDoc.couplets.size}টি বয়েত):\n")
+                    shajraDoc.couplets.take(8).forEach { c ->
+                        val preview = c.bn.ifBlank { c.ur }.take(180)
+                        append("• বয়েত ${c.number}: $preview\n")
+                    }
+                }
+                matchedMonths.forEach { m ->
+                    val guide = com.example.util.HijriDateAmalEngine.guideForMonth(m)
+                    if (isNotEmpty()) append("\n")
+                    append("ইসলামী মাস গাইড (${guide.titleBn} — ${guide.titleUr}):\n")
+                    append("• মূল আমল: ${guide.noteBn}\n")
+                    guide.specialDaysBn.forEach { (day, label) ->
+                        append("• তারিখ $day: $label\n")
                     }
                 }
             }.trim()

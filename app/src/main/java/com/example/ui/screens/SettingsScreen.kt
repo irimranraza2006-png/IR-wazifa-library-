@@ -2459,9 +2459,9 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.BANGLA -> "অ্যাপটি কেমন লাগল জানান — সরাসরি ইমেইল বা হোয়াটসঅ্যাপে"
-                                    AppLanguage.URDU -> "ایپ کے بارے میں اپنی رائے بھیجیں"
-                                    AppLanguage.ENGLISH -> "Share your rating or suggestions via Email or WhatsApp"
+                                    AppLanguage.BANGLA -> "অ্যাপটি কেমন লাগল জানান — সরাসরি মতামত ও পরামর্শ পাঠান"
+                                    AppLanguage.URDU -> "ایپ کے بارے میں اپنی رائے براہِ راست ارسال کریں"
+                                    AppLanguage.ENGLISH -> "Share your rating or suggestions directly"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText,
