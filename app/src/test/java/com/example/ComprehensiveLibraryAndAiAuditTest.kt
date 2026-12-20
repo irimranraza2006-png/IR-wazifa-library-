@@ -19,7 +19,7 @@ import java.util.zip.GZIPInputStream
 
 /**
  * Real-catalog audit suite executed directly against app/src/main/assets/data/ruhani_ilaj.json.gz.
- * Zero mock data: validates all 312 collections, 5,299 entries, 12-month coverage, Bahar-e-Shariat Vol 1
+ * Zero mock data: validates all 320 collections, 5,501 entries, 12-month coverage, Bahar-e-Shariat Vol 1
  * integrity, absence of fabricated Vol 2/3 data, and 20 diverse multilingual retrieval + verification cases.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -87,9 +87,9 @@ class ComprehensiveLibraryAndAiAuditTest {
     @Test
     fun `real bundled catalog has zero duplicates full sector coverage and accurate bahar vol 1`() {
         val cat = loadRealBundledCatalog()
-        assertEquals(26, cat.version)
-        assertEquals(312, cat.collections.size)
-        assertEquals(5299, cat.items.size)
+        assertEquals(27, cat.version)
+        assertEquals(320, cat.collections.size)
+        assertEquals(5501, cat.items.size)
 
         // Zero duplicate collection IDs, titles, or item IDs
         assertEquals(cat.collections.size, cat.collections.map { it.id }.toSet().size)

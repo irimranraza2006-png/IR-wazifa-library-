@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.shajrahaliyah.qrzatx"
     minSdk = 24
     targetSdk = 36
-    versionCode = (project.findProperty("APP_VERSION_CODE")?.toString()?.toIntOrNull() ?: 38)
-    versionName = (project.findProperty("APP_VERSION_NAME")?.toString() ?: "2.6.0")
+    versionCode = (project.findProperty("APP_VERSION_CODE")?.toString()?.toIntOrNull() ?: 100)
+    versionName = (project.findProperty("APP_VERSION_NAME")?.toString() ?: "2.7.0")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

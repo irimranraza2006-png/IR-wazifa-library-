@@ -35,10 +35,10 @@ class RuhaniIlajRepository(private val context: Context) {
     companion object {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
-        private const val BUNDLED_CATALOG_VERSION = 26
-        private const val BUNDLED_COLLECTION_COUNT = 312
+        private const val BUNDLED_CATALOG_VERSION = 27
+        private const val BUNDLED_COLLECTION_COUNT = 320
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v26.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v27.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =

@@ -26,7 +26,8 @@ data class VerifiedCitation(
 
 data class SourceVerificationReport(
     val status: SourceVerificationStatus,
-    val citations: List<VerifiedCitation>
+    val citations: List<VerifiedCitation>,
+    val unverifiedNumericCitations: List<String> = emptyList()
 ) {
     fun badgeLabel(lang: AppLanguage): String = when (status) {
         SourceVerificationStatus.VERIFIED_EXACT -> when (lang) {
@@ -87,8 +88,45 @@ object AiSourceVerifier {
 
     internal fun isSummaryTranslationCollection(collectionId: String, sourceLabel: String): Boolean {
         if (collectionId.startsWith("bahar_e_shariat_bn_")) return true
+        if (collectionId.startsWith("hadith_note_")) return true
         val lower = sourceLabel.lowercase()
-        return lower.contains("অনুবাদ") || lower.contains("সংক্ষিপ্ত") || lower.contains("translated")
+        return lower.contains("অনুবাদ") || lower.contains("সংক্ষিপ্ত") || lower.contains("সারসংক্ষেপ") || lower.contains("translated")
+    }
+
+    private val CITATION_NUMBER_PATTERNS = listOf(
+        Regex("(?:পৃষ্ঠা|পৃ\\.?|page|p\\.|صفحہ)\\s*[:\\-]?\\s*([0-9০-৯٠-٩]{1,5})", RegexOption.IGNORE_CASE),
+        Regex("(?:হাদিস\\s*নং|হাদীস\\s*নং|হাদিস|হাদীস|hadith\\s*(?:no\\.?|#)?|حدیث\\s*(?:نمبر)?)\\s*[:\\-]?\\s*([0-9০-৯٠-٩]{1,6})", RegexOption.IGNORE_CASE)
+    )
+
+    private fun normalizeDigitsToAscii(raw: String): String = buildString(raw.length) {
+        for (ch in raw) {
+            when (ch) {
+                in '০'..'৯' -> append(('0' + (ch - '০')))
+                in '٠'..'٩' -> append(('0' + (ch - '٠')))
+                else -> append(ch)
+            }
+        }
+    }
+
+    internal fun findUnverifiedNumericCitations(
+        replyText: String,
+        sourceCorpus: String
+    ): List<String> {
+        if (replyText.isBlank()) return emptyList()
+        val corpusAsciiDigits = normalizeDigitsToAscii(sourceCorpus)
+        val unverified = linkedSetOf<String>()
+        for (pattern in CITATION_NUMBER_PATTERNS) {
+            for (match in pattern.findAll(replyText)) {
+                val rawNum = match.groupValues.getOrNull(1).orEmpty().trim()
+                if (rawNum.isEmpty()) continue
+                val asciiNum = normalizeDigitsToAscii(rawNum)
+                val regex = Regex("(?<!\\d)${Regex.escape(asciiNum)}(?!\\d)")
+                if (!regex.containsMatchIn(corpusAsciiDigits)) {
+                    unverified.add(match.value.trim())
+                }
+            }
+        }
+        return unverified.toList()
     }
 
     fun verifyReply(
@@ -96,10 +134,14 @@ object AiSourceVerifier {
         recommendedItems: List<RuhaniIlajItem>,
         collections: List<RuhaniCollectionMeta>
     ): SourceVerificationReport {
+        val unverifiedFromEmpty = if (recommendedItems.isEmpty()) {
+            findUnverifiedNumericCitations(replyText, "")
+        } else emptyList()
         if (recommendedItems.isEmpty()) {
             return SourceVerificationReport(
                 status = SourceVerificationStatus.UNVERIFIED_CAUTION,
-                citations = emptyList()
+                citations = emptyList(),
+                unverifiedNumericCitations = unverifiedFromEmpty
             )
         }
 
@@ -159,11 +201,20 @@ object AiSourceVerifier {
         val topScore = topCitation?.overlapScore ?: 0
         val topHasQuoteText = topCitation != null &&
             (topCitation.originalArabicOrUrduSnippet.isNotBlank() || topCitation.originalTextSnippet.isNotBlank())
-        val status = when {
+        val sourceCorpus = recommendedItems.joinToString("\n") {
+            "${it.title} ${it.source} ${it.serial} ${it.body} ${it.arabic}"
+        }
+        val unverifiedNumeric = findUnverifiedNumericCitations(replyText, sourceCorpus)
+        val rawStatus = when {
             topScore >= 40 && topHasQuoteText && !topCitation!!.isTranslatedSummary -> SourceVerificationStatus.VERIFIED_EXACT
             topScore >= 40 && topHasQuoteText && topCitation!!.isTranslatedSummary -> SourceVerificationStatus.VERIFIED_SUMMARY
             topScore >= 15 && topHasQuoteText -> SourceVerificationStatus.PARTIAL_SUPPORT
             else -> SourceVerificationStatus.UNVERIFIED_CAUTION
+        }
+        val status = if (unverifiedNumeric.isNotEmpty() && rawStatus == SourceVerificationStatus.VERIFIED_EXACT) {
+            SourceVerificationStatus.PARTIAL_SUPPORT
+        } else {
+            rawStatus
         }
 
         val relevantCitations = if (status == SourceVerificationStatus.UNVERIFIED_CAUTION) {
@@ -174,7 +225,8 @@ object AiSourceVerifier {
 
         return SourceVerificationReport(
             status = status,
-            citations = relevantCitations
+            citations = relevantCitations,
+            unverifiedNumericCitations = unverifiedNumeric
         )
     }
 }

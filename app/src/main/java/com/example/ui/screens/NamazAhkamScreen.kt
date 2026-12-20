@@ -123,7 +123,7 @@ fun NamazAhkamScreen(
     val searchHits = remember(searchQuery, selectedGender) {
         val q = searchQuery.trim()
         if (q.length >= 2) {
-            store.search(q, preferredGender = selectedGender, includeOtherBook = true, limit = 30)
+            store.search(q, preferredGender = selectedGender, includeOtherBook = false, limit = 30)
         } else {
             emptyList()
         }
@@ -425,48 +425,14 @@ fun NamazAhkamScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "হানাফী ফিকহ • পুরুষ ও মহিলা আলাদা কিতাব",
+                        text = if (selectedGender == UserGenderMode.FEMALE) {
+                            "হানাফী ফিকহ • মহিলাদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                        } else {
+                            "হানাফী ফিকহ • পুরুষদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
-                }
-            }
-
-            // Gender Book Switcher
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 680.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    UserGenderMode.MALE to "পুরুষদের কিতাব (${formatDigits(catalog.male.chapters.size, lang)})",
-                    UserGenderMode.FEMALE to "মহিলাদের কিতাব (${formatDigits(catalog.female.chapters.size, lang)})"
-                ).forEach { (gender, label) ->
-                    val selected = selectedGender == gender
-                    Surface(
-                        onClick = { selectedGender = gender },
-                        shape = CircleShape,
-                        color = if (selected) colors.primaryAccent else colors.glassSurface,
-                        border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("namaz_book_tab_${gender.key}")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else colors.titleText,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
                 }
             }
 
@@ -474,7 +440,15 @@ fun NamazAhkamScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("অযু, গোসল, জানাযা, কাযা, হায়েয, ফিদিয়া খুঁজুন...") },
+                placeholder = {
+                    Text(
+                        if (selectedGender == UserGenderMode.FEMALE) {
+                            "অযু, গোসল, নামায, পর্দা, হায়েয, কাযা খুঁজুন..."
+                        } else {
+                            "অযু, গোসল, নামায, জুমুআ, জানাযা, কাযা খুঁজুন..."
+                        }
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = colors.primaryAccent) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {

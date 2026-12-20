@@ -258,7 +258,8 @@ data class SistersPrivateLog(
     val ramadanQazaFastsTotal: Int = 0,
     val ramadanQazaFastsCompleted: Int = 0,
     val ghuslReminderPending: Boolean = false,
-    val lastEndDate: String = ""
+    val lastEndDate: String = "",
+    val ghuslChecklistDone: Set<String> = emptySet()
 ) {
     val ramadanQazaRemaining: Int
         get() = (ramadanQazaFastsTotal - ramadanQazaFastsCompleted).coerceAtLeast(0)
@@ -267,10 +268,11 @@ data class SistersPrivateLog(
         put("pauseActive", pauseActive)
         put("pauseStartDate", pauseStartDate)
         put("pausedDates", JSONArray(pausedDates.toList()))
-        put("ramadanQazaFastsTotal", ramadanQazaFastsTotal)
-        put("ramadanQazaFastsCompleted", ramadanQazaFastsCompleted)
+        put("ramadanQazaFastsTotal", ramadanQazaFastsTotal.coerceAtLeast(0))
+        put("ramadanQazaFastsCompleted", ramadanQazaFastsCompleted.coerceIn(0, ramadanQazaFastsTotal.coerceAtLeast(0)))
         put("ghuslReminderPending", ghuslReminderPending)
         put("lastEndDate", lastEndDate)
+        put("ghuslChecklistDone", JSONArray(ghuslChecklistDone.toList()))
     }.toString()
 
     companion object {
@@ -286,14 +288,25 @@ data class SistersPrivateLog(
                         if (d.isNotBlank()) dates.add(d)
                     }
                 }
+                val ghuslArr = o.optJSONArray("ghuslChecklistDone")
+                val ghuslDone = mutableSetOf<String>()
+                if (ghuslArr != null) {
+                    for (i in 0 until ghuslArr.length()) {
+                        val id = ghuslArr.optString(i)
+                        if (id.isNotBlank()) ghuslDone.add(id)
+                    }
+                }
+                val total = o.optInt("ramadanQazaFastsTotal", 0).coerceAtLeast(0)
+                val completed = o.optInt("ramadanQazaFastsCompleted", 0).coerceIn(0, total)
                 SistersPrivateLog(
                     pauseActive = o.optBoolean("pauseActive", false),
                     pauseStartDate = o.optString("pauseStartDate"),
                     pausedDates = dates,
-                    ramadanQazaFastsTotal = o.optInt("ramadanQazaFastsTotal", 0).coerceAtLeast(0),
-                    ramadanQazaFastsCompleted = o.optInt("ramadanQazaFastsCompleted", 0).coerceAtLeast(0),
+                    ramadanQazaFastsTotal = total,
+                    ramadanQazaFastsCompleted = completed,
                     ghuslReminderPending = o.optBoolean("ghuslReminderPending", false),
-                    lastEndDate = o.optString("lastEndDate")
+                    lastEndDate = o.optString("lastEndDate"),
+                    ghuslChecklistDone = ghuslDone
                 )
             }.getOrDefault(SistersPrivateLog())
         }

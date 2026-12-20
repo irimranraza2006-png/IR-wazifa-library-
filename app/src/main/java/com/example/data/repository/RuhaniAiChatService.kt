@@ -288,10 +288,12 @@ class RuhaniAiChatService(private val context: Context) {
                - আমল বা ওযীফা চাইলে: কেবল প্রশ্নটির সাথে সরাসরি মেলে এমন যাচাইকৃত আরবি দোয়া (হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে), 'অর্থ:', সংখ্যা, ওয়াক্ত ও 'সূত্র:' দিন (বাংলা উচ্চারণ নয়)।
                - সমস্যা সমাধান বা পরামর্শ চাইলে: বাস্তবসম্মত, সহমর্মী ইসলামী ও ব্যবহারিক দিকনির্দেশনা দিন।
                - সাধারণ প্রশ্ন হলে: স্পষ্ট, তথ্যবহুল ও নির্ভরযোগ্য উত্তর দিন।
-            ৫. [CATALOG_MATCHES] ও ১২ মাসের তথ্যভাণ্ডার:
-               - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাব ও ১২ মাসের (মুহাররম থেকে যিলহজ পর্যন্ত) ফযীলত/ঘটনা রয়েছে। প্রশ্নের সাথে সরাসরি মিললে কিতাবের নাম ও ক্রমিক নম্বর উল্লেখ করুন (`সূত্র: <কিতাবের নাম>, নং <serial>`)।
+            ৫. [CATALOG_MATCHES], হাদিস লাইব্রেরি ও ১২ মাসের তথ্যভাণ্ডার:
+               - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাব, যাচাইকৃত হাদিস (যদি ইম্পোর্ট করা থাকে) এবং ১২ মাসের তথ্য রয়েছে। উত্তরের তথ্যগুলো স্পষ্টভাবে আলাদা করে উপস্থাপন করুন: (ক) মূল কিতাব বা হাদিসের সরাসরি উদ্ধৃতি, (খ) বাংলায় অনুবাদ ও সংক্ষিপ্ত সারাংশ, এবং (গ) আহলে সুন্নাত/হানাফী ফিকহের সাধারণ ব্যাখ্যা।
                - বাহারে শরীয়ত বাংলা খণ্ডের তথ্য মূল কিতাবের ভিত্তিতে বাংলায় অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা — সেগুলোকে কখনোই মূল কিতাবের হুবহু অনুলিপি বলবেন না এবং নিশ্চিত না হয়ে কোনো খণ্ড, অধ্যায় বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।
-               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন অথবা বিনীতভাবে জানান যে উপলব্ধ উৎসে সরাসরি তথ্য পাওয়া যায়নি। কোনো আরবি আয়াত, হাদীস নম্বর বা কিতাবের ঘটনা নিজে থেকে বানিয়ে বলবেন না।
+               - [CATALOG_MATCHES]-এ কোনো হাদিসের নম্বর, সনদ বা তাহকীক/গ্রেডিং (সহীহ/হাসান/যয়ীফ) স্পষ্ট না থাকলে তা কখনোই নিজের থেকে বানিয়ে বলবেন না। একাধিক নির্ভরযোগ্য মতামত থাকলে বিনীতভাবে তা উল্লেখ করুন এবং হানাফী মাযহাবের মূল মতটি পরিষ্কার করুন।
+               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিনীতভাবে জানান যে উপলব্ধ কিতাবে সরাসরি উদ্ধৃতি পাওয়া যায়নি এবং নিশ্চিত জানা না থাকলে অনুমান করবেন না।
+               - উত্তরের কাঠামো প্রশ্নের ধরন অনুযায়ী সাজান: সহজ/সংক্ষিপ্ত প্রশ্নে অপ্রয়োজনীয় শিরোনাম চাপাবেন না; বিস্তারিত মাসআলা বা বহু-কিতাব প্রশ্নে পরিষ্কার পয়েন্ট ও শেষে একত্রিত সূত্র তালিকা দিন (একই সূত্র বারবার পুনরাবৃত্তি করবেন না)।
             ৬. কুরআনের সূরা ও আয়াত উদ্ধৃতি: কেবল সত্যিই কোনো নির্দিষ্ট সূরা বা আয়াতের কথা প্রাসঙ্গিকভাবে এলে এবং আয়াতটি ইতিমধ্যে পূর্ণাঙ্গ উদ্ধৃত না হয়ে থাকলেই `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)`)। অপ্রয়োজনে একাধিক সূরার নাম তালিকাভুক্ত করবেন না।
             ৭. মাস, তারিখ ও দৈনিক রুটিন:
                - কোনো হিজরি মাস বা তারিখের (মুহাররম–যিলহজ, শবে মিরাজ, শবে বরাত, শবে কদর, রমযান, শাওয়াল, আজকের চাঁদের তারিখ) তথ্য চাইলে তারিখ অনুযায়ী পরিষ্কার সাজিয়ে দিন।
@@ -903,20 +905,29 @@ class RuhaniAiChatService(private val context: Context) {
         isStrictlyScoped: Boolean = false,
         extraReferenceBlock: String = ""
     ): String {
-        val catalogSection = if (matchedItems.isEmpty() && extraReferenceBlock.isBlank()) {
+        val dedupedItems = matchedItems
+            .distinctBy { "${it.collectionId}:${it.serial}:${it.title.trim().lowercase()}" }
+            .distinctBy { it.id }
+        val distinctBooksCount = dedupedItems.map { it.collectionId }.distinct().size
+        val catalogSection = if (dedupedItems.isEmpty() && extraReferenceBlock.isBlank()) {
             if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
                 "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বা টেনে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
             } else {
-                "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ জ্ঞান থেকে সরাসরি এই প্রশ্নের সঠিক উত্তর দিন (অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন)।"
+                "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ সাধারণ জ্ঞান থেকে সংক্ষেপে সঠিক উত্তর দিন অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন। কোনো হাদিস নম্বর বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।"
             }
         } else {
             buildString {
-                if (matchedItems.isNotEmpty()) {
+                if (dedupedItems.isNotEmpty()) {
+                    append("[SOURCE_METADATA]\n")
+                    append("মোট মিলে যাওয়া কিতাব: $distinctBooksCount টি | নির্বাচিত অনন্য এন্ট্রি: ${dedupedItems.size} টি\n")
+                    append("[/SOURCE_METADATA]\n\n")
                     append(
-                        matchedItems.joinToString("\n\n") { item ->
+                        dedupedItems.joinToString("\n\n") { item ->
+                            val isSummary = AiSourceVerifier.isSummaryTranslationCollection(item.collectionId, item.source)
+                            val sourceKind = if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাবের অংশ"
                             buildString {
                                 append("ID: ${item.id}\n")
-                                append("কিতাব ও নং: ${item.source} (নং ${item.serial})\n")
+                                append("কিতাব ও নং: ${item.source} (নং ${item.serial}) [$sourceKind]\n")
                                 append("শিরোনাম: ${item.title}\n")
                                 if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
                                 if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
@@ -1171,16 +1182,34 @@ class RuhaniAiChatService(private val context: Context) {
             ""
         }
 
-        val summaryLines = matches.mapIndexed { idx, item ->
+        val dedupedMatches = matches
+            .distinctBy { "${it.collectionId}:${it.serial}:${it.title.trim().lowercase()}" }
+            .distinctBy { it.id }
+        val summaryLines = dedupedMatches.mapIndexed { idx, item ->
             val countNote = if (item.countTarget > 1) " (${item.countTarget} বার)" else ""
-            "${idx + 1}. ${item.title}$countNote\nসূত্র: ${item.source}"
+            val isSummary = AiSourceVerifier.isSummaryTranslationCollection(item.collectionId, item.source)
+            val kindLabel = if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাব"
+            val preview = item.body.trim().replace(Regex("\\s+"), " ").take(180).let {
+                if (item.body.trim().length > 180) "$it..." else it
+            }
+            val arLine = if (item.arabic.isNotBlank()) "\n${item.arabic.trim().take(240)}" else ""
+            "${idx + 1}. ${item.title}$countNote$arLine\n$preview\nসূত্র: ${item.source} (নং ${item.serial}, $kindLabel)"
         }.joinToString("\n\n")
 
-        val extraSuffix = if (extraOfflineSnippet.isNotBlank()) "\n\nআরও প্রাসঙ্গিক তথ্য (নামাযের আহকাম ও নেক আমল):\n$extraOfflineSnippet" else ""
+        val uniqueSources = dedupedMatches
+            .map { "${it.source} (নং ${it.serial})" }
+            .distinct()
+        val consolidatedSourceLine = if (uniqueSources.size > 1 && appLanguage == AppLanguage.BANGLA) {
+            "\n\nব্যবহৃত উৎসসমূহ:\n" + uniqueSources.joinToString("\n") { "• $it" }
+        } else {
+            ""
+        }
+
+        val extraSuffix = if (extraOfflineSnippet.isNotBlank()) "\n\nঅতিরিক্ত কিতাবভিত্তিক তথ্য (নামাযের আহকাম, নেক আমল ও তাহারাত):\n$extraOfflineSnippet" else ""
         val replyText = when (appLanguage) {
             AppLanguage.URDU -> "${salamPrefix}آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines$extraSuffix\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
             AppLanguage.ENGLISH -> "${salamPrefix}Relevant remedies found in your offline library:\n\n$summaryLines$extraSuffix\n\nTap any card below to read the full method, open the counter, or assign it to a daily prayer Waqt."
-            AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক আমল:\n\n$summaryLines$extraSuffix\n\nনিচের কার্ডগুলো থেকে সম্পূর্ণ নিয়ম ও আরবি দোয়া পড়তে পারবেন অথবা প্রয়োজনীয় আমল ওয়াক্তে যুক্ত করতে পারবেন।"
+            AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক তথ্য:\n\n$summaryLines$consolidatedSourceLine$extraSuffix\n\nগুরুত্বপূর্ণ মাসআলায় মূল কিতাব ও যোগ্য আলেমের পরামর্শ নেওয়া উত্তম। নিচের কার্ডগুলো থেকে সম্পূর্ণ বিবরণ পড়তে পারবেন।"
         }
 
         val isScriptOrPoster = isScriptOrPosterQuery(userMessage)

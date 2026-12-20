@@ -715,8 +715,13 @@ fun CalculatorsHubSubView(
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("হানাফি ফিকহি নোট (সতর্কতা)", style = MaterialTheme.typography.titleSmall, color = colors.titleText, fontWeight = FontWeight.Bold)
+                            val isFemaleQazaMode = LocalAppSettings.current.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
                             Text(
-                                text = "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• মা-বোনদের হায়েজ ও নিফাসকালীন নামাজ মাফ — অ্যাপ কখনো অনুমান করে কোনো দিন বাদ দেয় না; সন্দেহ হলে বিজ্ঞ আলেম/মুফতির পরামর্শ নিন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।",
+                                text = if (isFemaleQazaMode) {
+                                    "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• হায়েজ ও নিফাসকালীন নামাজ মাফ — অ্যাপ কখনো অনুমান করে কোনো দিন বাদ দেয় না; সন্দেহ হলে বিজ্ঞ আলেম/মুফতির পরামর্শ নিন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
+                                } else {
+                                    "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• সন্দেহ বা দীর্ঘমেয়াদী কাজা হিসাবের ক্ষেত্রে বিজ্ঞ আলেম/মুফতির পরামর্শ নিয়ে ব্যালেন্স নির্ধারণ করুন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText
                             )

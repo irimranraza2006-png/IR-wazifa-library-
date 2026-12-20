@@ -2932,6 +2932,22 @@ private fun SourceVerificationPanel(
                 color = colors.mutedText
             )
 
+            if (report.unverifiedNumericCitations.isNotEmpty()) {
+                val joinedRefs = report.unverifiedNumericCitations.take(4).joinToString(", ")
+                val unverifiedWarning = when (lang) {
+                    AppLanguage.BANGLA -> "সতর্কতা: নিচের নম্বরগুলো সংযুক্ত উৎসে সরাসরি মেলেনি ($joinedRefs)। চূড়ান্ত নিশ্চিতের জন্য মূল কিতাব দেখুন।"
+                    AppLanguage.URDU -> "تنبیہ: یہ حوالے منسلک ماخذ میں براہِ راست نہیں ملے ($joinedRefs)۔ اصل کتاب سے تصدیق کریں۔"
+                    AppLanguage.ENGLISH -> "Caution: These numbers were not found in the attached excerpts ($joinedRefs). Confirm with the original book."
+                }
+                Text(
+                    text = unverifiedWarning,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("ai_unverified_numeric_warning")
+                )
+            }
+
             AnimatedVisibility(visible = showQuotes && report.citations.isNotEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

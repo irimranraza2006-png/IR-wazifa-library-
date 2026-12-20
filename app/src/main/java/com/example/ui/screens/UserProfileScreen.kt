@@ -691,7 +691,11 @@ fun UserProfileScreen(
                                         IconButton(
                                             onClick = {
                                                 onUpdateSistersPrivateLog { cur ->
-                                                    cur.copy(ramadanQazaFastsTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0))
+                                                    val nextTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0)
+                                                    cur.copy(
+                                                        ramadanQazaFastsTotal = nextTotal,
+                                                        ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted.coerceAtMost(nextTotal)
+                                                    )
                                                 }
                                             },
                                             modifier = Modifier.size(48.dp)
@@ -736,7 +740,8 @@ fun UserProfileScreen(
                                         IconButton(
                                             onClick = {
                                                 onUpdateSistersPrivateLog { cur ->
-                                                    cur.copy(ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted + 1)
+                                                    val nextDone = (cur.ramadanQazaFastsCompleted + 1).coerceAtMost(cur.ramadanQazaFastsTotal)
+                                                    cur.copy(ramadanQazaFastsCompleted = nextDone)
                                                 }
                                             },
                                             modifier = Modifier.size(48.dp)

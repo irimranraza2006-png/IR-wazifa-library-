@@ -95,7 +95,7 @@ class NamazAhkamStore(private val context: Context) {
     fun search(
         query: String,
         preferredGender: UserGenderMode? = null,
-        includeOtherBook: Boolean = true,
+        includeOtherBook: Boolean = false,
         limit: Int = 12
     ): List<NamazAhkamSearchHit> {
         val clean = normalizeForSearch(query)

@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -232,13 +233,19 @@ fun IslamicToolsScreen(
                     onNewBestScore = onUpdateQuizBestScore
                 )
                 IslamicToolSubView.ESSENTIAL_GUIDES -> EssentialGuidesSubView(onShowMessage = onShowMessage)
-                IslamicToolSubView.SISTERS_PRIVATE -> SistersPrivateSubView(
-                    log = settings.sistersPrivateLog,
-                    onUpdateLog = onUpdateSistersPrivateLog,
-                    onOpenWomenBooks = { onOpenRuhaniSearch("খাওয়াতীন") },
-                    onOpenTaharahKitab = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
-                    onShowMessage = onShowMessage
-                )
+                IslamicToolSubView.SISTERS_PRIVATE -> {
+                    if (settings.userGenderMode == UserGenderMode.FEMALE) {
+                        SistersPrivateSubView(
+                            log = settings.sistersPrivateLog,
+                            onUpdateLog = onUpdateSistersPrivateLog,
+                            onOpenWomenBooks = { onOpenRuhaniSearch("খাওয়াতীন") },
+                            onOpenTaharahKitab = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
+                            onShowMessage = onShowMessage
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { activeSubView = IslamicToolSubView.NONE }
+                    }
+                }
                 IslamicToolSubView.TAHARAH_KITAB -> TaharahKitabView(
                     onShowMessage = onShowMessage
                 )
@@ -1250,7 +1257,6 @@ private fun SistersPrivateSubView(
 ) {
     val colors = LocalLiquidGlassColors.current
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-    val ghuslChecked = remember { mutableStateMapOf<String, Boolean>() }
 
     LazyColumn(
         modifier = Modifier
@@ -1369,9 +1375,18 @@ private fun SistersPrivateSubView(
                         fontWeight = FontWeight.Bold
                     )
                     TaharahKitabBank.GHUSL_FARD_CHECKLIST.forEach { (itemId, label) ->
-                        val isDone = ghuslChecked[itemId] == true
+                        val isDone = itemId in log.ghuslChecklistDone
                         Surface(
-                            onClick = { ghuslChecked[itemId] = !isDone },
+                            onClick = {
+                                onUpdateLog { cur ->
+                                    val next = if (itemId in cur.ghuslChecklistDone) {
+                                        cur.ghuslChecklistDone - itemId
+                                    } else {
+                                        cur.ghuslChecklistDone + itemId
+                                    }
+                                    cur.copy(ghuslChecklistDone = next)
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = if (isDone) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurface,
                             border = BorderStroke(0.8.dp, if (isDone) colors.doneAccent.copy(alpha = 0.4f) else colors.glassBorder),
@@ -1482,7 +1497,11 @@ private fun SistersPrivateSubView(
                             IconButton(
                                 onClick = {
                                     onUpdateLog { cur ->
-                                        cur.copy(ramadanQazaFastsTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0))
+                                        val nextTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0)
+                                        cur.copy(
+                                            ramadanQazaFastsTotal = nextTotal,
+                                            ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted.coerceAtMost(nextTotal)
+                                        )
                                     }
                                 },
                                 modifier = Modifier.size(48.dp).testTag("sisters_qaza_total_minus")
@@ -1517,7 +1536,8 @@ private fun SistersPrivateSubView(
                             IconButton(
                                 onClick = {
                                     onUpdateLog { cur ->
-                                        cur.copy(ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted + 1)
+                                        val nextDone = (cur.ramadanQazaFastsCompleted + 1).coerceAtMost(cur.ramadanQazaFastsTotal)
+                                        cur.copy(ramadanQazaFastsCompleted = nextDone)
                                     }
                                 },
                                 modifier = Modifier.size(48.dp).testTag("sisters_qaza_done_plus")

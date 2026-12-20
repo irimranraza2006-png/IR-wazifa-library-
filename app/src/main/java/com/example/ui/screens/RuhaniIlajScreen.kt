@@ -1708,25 +1708,28 @@ fun RuhaniIlajScreen(
                 else -> {
                     val trimmedSearch = shelfQuery.trim()
                     val isFilteringBooks = trimmedSearch.isNotEmpty()
-                    val activeSector = selectedSector
                     val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
-                    val coreBooks = remember(catalog.collections) {
-                        coreNonMonthlyBooks(catalog.collections)
+                    val genderAllowedCollections = remember(catalog.collections, settings.userGenderMode) {
+                        catalog.collections.filter { isBookAllowedForGender(it, settings.userGenderMode) }
                     }
-                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, activeSector, catalog.collections, coreBooks) {
+                    val activeSector = selectedSector?.takeUnless { !isFemaleMode && it == LibrarySector.WOMEN }
+                    val coreBooks = remember(genderAllowedCollections) {
+                        coreNonMonthlyBooks(genderAllowedCollections)
+                    }
+                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, activeSector, genderAllowedCollections, coreBooks) {
                         when {
-                            isFilteringBooks -> catalog.collections.filter { col ->
+                            isFilteringBooks -> genderAllowedCollections.filter { col ->
                                 col.title.contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
                             }
-                            activeSector != null -> booksForSector(activeSector, catalog.collections)
+                            activeSector != null -> booksForSector(activeSector, genderAllowedCollections)
                             else -> coreBooks
                         }
                     }
                     val bookRows = remember(displayedBooks) { displayedBooks.chunked(2) }
-                    val currentMonthBookCount = remember(currentHijriMonth, catalog.collections) {
-                        dedicatedBooksForMonth(currentHijriMonth, catalog.collections).size
+                    val currentMonthBookCount = remember(currentHijriMonth, genderAllowedCollections) {
+                        dedicatedBooksForMonth(currentHijriMonth, genderAllowedCollections).size
                     }
 
                     if (showBaharComingSoon) {
@@ -1781,7 +1784,7 @@ fun RuhaniIlajScreen(
                                     }
                                 }
                             }
-                            if (activeSector == LibrarySector.WOMEN || activeSector == LibrarySector.NAMAZ_MASALA) {
+                            if (isFemaleMode && (activeSector == LibrarySector.WOMEN || activeSector == LibrarySector.NAMAZ_MASALA)) {
                                 item(key = "sector_namaz_guide_banner") {
                                     WomenNamazGuideBanner(
                                         lang = lang,
@@ -1789,7 +1792,7 @@ fun RuhaniIlajScreen(
                                     )
                                 }
                             }
-                            if (activeSector == LibrarySector.WOMEN) {
+                            if (isFemaleMode && activeSector == LibrarySector.WOMEN) {
                                 item(key = "sector_women_private_shortcut") {
                                     val rose = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFBE185D)
                                     Surface(

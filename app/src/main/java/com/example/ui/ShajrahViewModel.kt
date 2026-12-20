@@ -99,6 +99,7 @@ import com.example.data.model.NaykAamalCatalog
 import com.example.data.model.NaykAamalFrequency
 import com.example.data.model.SistersPrivateLog
 import com.example.data.model.UserGenderMode
+import com.example.ui.screens.isBookAllowedForGender
 import com.example.util.AmalLinkHelper
 import com.example.util.DuplicateAmalMatch
 import com.example.util.DailyPrayerTimes
@@ -771,7 +772,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         catalog = catalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
-                        candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
+                        candidateSearcher = { q, extras ->
+                            filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
+                        }
                     )
                 }
                 updateAssistantMessage(assistantId) { msg ->
@@ -809,7 +812,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     routineSummary = routineSummary,
                     userGenderHint = genderHint,
                     extraReferenceBlock = crossBookRef,
-                    candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) },
+                    candidateSearcher = { q, extras ->
+                        filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
+                    },
                     onPartialUpdate = { partial ->
                         updateAssistantMessage(assistantId) { msg ->
                             msg.copy(
@@ -849,7 +854,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         catalog = catalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
-                        candidateSearcher = { q, extras -> ruhaniRepository.searchItemsForAi(q, extras) }
+                        candidateSearcher = { q, extras ->
+                            filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
+                        }
                     )
                 }
                 val errMsg = e.localizedMessage?.take(440) ?: e.javaClass.simpleName
@@ -1069,9 +1076,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         query: String,
         extraTerms: List<String>
     ): List<RuhaniIlajItem> {
+        val currentGender = uiState.value.settings.userGenderMode
+        val catalog = uiState.value.ruhaniCatalog
         val allowed = scope.allowedCollectionIds
         if (allowed.isEmpty()) {
-            return ruhaniRepository.searchItemsForAi(query, extraTerms)
+            return filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(query, extraTerms), catalog, currentGender)
         }
         val pool = LinkedHashMap<String, RuhaniIlajItem>()
         if (allowed.size == 1) {
@@ -2926,17 +2935,25 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openLibrarySector(sectorKey: String) {
+        val effectiveSectorKey = if (
+            sectorKey == "women" && uiState.value.settings.userGenderMode == UserGenderMode.MALE
+        ) {
+            "namaz_masala"
+        } else {
+            sectorKey
+        }
         navState.value = navState.value.copy(
             activeTab = MainTab.LIBRARY,
             showUserProfileScreen = false,
             showRuhaniIlaj = false,
             showNaykAamalScreen = false,
             showNamazAhkamScreen = false,
+            showHadithLibraryScreen = false,
             showQiblaScreen = false,
             showStatsScreen = false,
             showShajraScreen = false,
             selectedProfileId = null,
-            ruhaniInitialSectorKey = sectorKey
+            ruhaniInitialSectorKey = effectiveSectorKey
         )
     }
 
@@ -2958,7 +2975,26 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun naykAamalCatalog(): NaykAamalCatalog = naykAamalStore.loadCatalog()
 
-    private fun buildCrossBookReferenceBlock(query: String, gender: UserGenderMode): String {
+    private fun filterAiCandidatesForGender(
+        items: List<RuhaniIlajItem>,
+        catalog: RuhaniIlajCatalog,
+        gender: UserGenderMode
+    ): List<RuhaniIlajItem> {
+        if (gender == UserGenderMode.FEMALE) return items
+        val collectionMap = catalog.collections.associateBy { it.id }
+        return items.filter { item ->
+            val col = collectionMap[item.collectionId]
+            if (col != null) {
+                isBookAllowedForGender(col, gender)
+            } else {
+                val idLow = "${item.collectionId} ${item.source}".lowercase()
+                listOf("khawateen", "aurat", "mahila", "islami_bheno", "jannati_auratein", "gharelo_jhagron", "naam_rakhnay")
+                    .none { idLow.contains(it) }
+            }
+        }
+    }
+
+    private suspend fun buildCrossBookReferenceBlock(query: String, gender: UserGenderMode): String {
         val clean = query.trim()
         if (clean.length < 2) return ""
         val normClean = clean.lowercase()
@@ -2969,9 +3005,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val namazHits = namazAhkamStore.search(
                 query = clean,
                 preferredGender = gender,
-                includeOtherBook = true,
+                includeOtherBook = false,
                 limit = 4
             )
+            val hadithHits = runCatching {
+                hadithLibraryRepository.searchVerifiedEntries(clean).take(4)
+            }.getOrDefault(emptyList())
+            val asksAboutHadith = listOf("হাদিস", "হাদীস", "hadith", "হাদিস শরীফ", "বুখারী", "মুসলিম", "তিরমিযী", "আবু দাউদ", "মিশকাত", "সুনান")
+                .any { normClean.contains(it) }
             val tokens = normClean
                 .replace(Regex("[?,!।:;\"'()\\[\\]\\-]+"), " ")
                 .split(Regex("\\s+"))
@@ -3030,11 +3071,35 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     .map { it.first }
             }
 
-            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && !wantsShajra && matchedMonths.isEmpty()) {
+            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && hadithHits.isEmpty() && !asksAboutHadith && !wantsShajra && matchedMonths.isEmpty()) {
                 return@runCatching ""
             }
             buildString {
+                if (hadithHits.isNotEmpty()) {
+                    append("যাচাইকৃত হাদিস লাইব্রেরি এন্ট্রি (সরাসরি ইম্পোর্টকৃত):\n")
+                    hadithHits.forEach { h ->
+                        val volPage = listOfNotNull(
+                            h.volume.takeIf { it.isNotBlank() }?.let { "খণ্ড $it" },
+                            h.page.takeIf { it.isNotBlank() }?.let { "পৃষ্ঠা $it" }
+                        ).joinToString(", ")
+                        val meta = buildString {
+                            append(h.collectionNameBn.ifBlank { h.collectionId })
+                            if (h.hadithNumber.isNotBlank()) append(", হাদিস নং ${h.hadithNumber}")
+                            if (volPage.isNotBlank()) append(", $volPage")
+                            if (h.chapterId.isNotBlank()) append(", অধ্যায়: ${h.chapterId}")
+                            if (h.babId.isNotBlank()) append(", বাব: ${h.babId}")
+                            if (h.grading.isNotBlank()) append(", তাহকীক: ${h.grading}${h.gradingSource.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}")
+                        }
+                        append("• [$meta]\n")
+                        if (h.arabicText.isNotBlank()) append("  মূল আরবি: ${h.arabicText.take(400)}\n")
+                        val tr = h.banglaTranslation.ifBlank { h.urduTranslation }
+                        if (tr.isNotBlank()) append("  অনুবাদ: ${tr.take(420)}\n")
+                    }
+                } else if (asksAboutHadith) {
+                    append("হাদিস লাইব্রেরি স্ট্যাটাস: এই ডিভাইসে এখনো কোনো যাচাইকৃত মূল হাদিস গ্রন্থ ইম্পোর্ট করা হয়নি। তাই নিশ্চিত না হয়ে কোনো হাদিস নম্বর, সনদ বা তাহকীক/গ্রেডিং বানিয়ে লিখবেন না; প্রয়োজন হলে বিনীতভাবে তা জানিয়ে দিন।\n")
+                }
                 if (taharahHits.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
                     append("কাপড় পাক ও তাহারাত কিতাব (পৃথক রিসালা):\n")
                     taharahHits.forEach { rule ->
                         append("• [${rule.titleBn}]: ${rule.summaryBn} (${rule.stepsBn.joinToString(" | ").take(380)}) [সূত্র: ${rule.sourceBn}]\n")
@@ -3557,6 +3622,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         hadithLibraryRepository.observeEntriesForBab(collectionId, chapterId, babId)
 
     fun autoCheckMissedWaqts(prayerTimes: DailyPrayerTimes) {
+        val currentSettings = uiState.value.settings
+        if (shouldSkipAutoMissedDuringFemalePause(
+                genderMode = currentSettings.userGenderMode,
+                pauseActive = currentSettings.sistersPrivateLog.pauseActive
+            )
+        ) {
+            return
+        }
         viewModelScope.launch {
             val now = Calendar.getInstance()
             val curMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
@@ -3573,6 +3646,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 waqtEndMinutes = endMap
             )
         }
+    }
+
+    companion object {
+        internal fun shouldSkipAutoMissedDuringFemalePause(
+            genderMode: UserGenderMode,
+            pauseActive: Boolean
+        ): Boolean = genderMode == UserGenderMode.FEMALE && pauseActive
     }
 
     fun setFardStatus(

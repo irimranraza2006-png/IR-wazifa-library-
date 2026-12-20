@@ -57,7 +57,8 @@ internal enum class LibrarySector(val key: String) {
     WAZAIF_DUA("wazaif_dua"),
     REMEDIES("remedies"),
     MONTHLY_12("monthly_12"),
-    BAHAR_E_SHARIAT("bahar_e_shariat");
+    BAHAR_E_SHARIAT("bahar_e_shariat"),
+    HADITH_NOTES("hadith_notes");
 
     companion object {
         fun fromKey(key: String?): LibrarySector? =
@@ -88,6 +89,14 @@ internal fun isWomenCollection(col: RuhaniCollectionMeta): Boolean {
     return WOMEN_KEYWORDS.any { it in text }
 }
 
+internal fun isBookAllowedForGender(
+    col: RuhaniCollectionMeta,
+    genderMode: UserGenderMode
+): Boolean = when (genderMode) {
+    UserGenderMode.FEMALE -> true
+    UserGenderMode.MALE -> !isWomenCollection(col)
+}
+
 internal fun orderedLibrarySectors(genderMode: UserGenderMode): List<LibrarySector> =
     if (genderMode == UserGenderMode.FEMALE) {
         listOf(
@@ -96,21 +105,25 @@ internal fun orderedLibrarySectors(genderMode: UserGenderMode): List<LibrarySect
             LibrarySector.WAZAIF_DUA,
             LibrarySector.REMEDIES,
             LibrarySector.MONTHLY_12,
-            LibrarySector.BAHAR_E_SHARIAT
+            LibrarySector.BAHAR_E_SHARIAT,
+            LibrarySector.HADITH_NOTES
         )
     } else {
         listOf(
             LibrarySector.NAMAZ_MASALA,
             LibrarySector.WAZAIF_DUA,
             LibrarySector.REMEDIES,
-            LibrarySector.WOMEN,
             LibrarySector.MONTHLY_12,
-            LibrarySector.BAHAR_E_SHARIAT
+            LibrarySector.BAHAR_E_SHARIAT,
+            LibrarySector.HADITH_NOTES
         )
     }
 
 internal fun isBaharEShariatCollection(col: RuhaniCollectionMeta): Boolean =
     col.id.startsWith("bahar_e_shariat_")
+
+internal fun isHadithNotesCollection(col: RuhaniCollectionMeta): Boolean =
+    col.id.startsWith("hadith_note_")
 
 internal fun booksForSector(
     sector: LibrarySector,
@@ -125,13 +138,15 @@ internal fun booksForSector(
             it.id !in NAMAZ_MASALA_IDS &&
                 it.id !in REMEDIES_IDS &&
                 !isWomenCollection(it) &&
-                !isBaharEShariatCollection(it)
+                !isBaharEShariatCollection(it) &&
+                !isHadithNotesCollection(it)
         }
     }
     LibrarySector.MONTHLY_12 -> collections.filter { col ->
         ALL_MONTHLY_PREFIXES.any { col.id.startsWith(it) }
     }
     LibrarySector.BAHAR_E_SHARIAT -> collections.filter { isBaharEShariatCollection(it) }
+    LibrarySector.HADITH_NOTES -> collections.filter { isHadithNotesCollection(it) }
 }
 
 internal fun sectorTitleFor(sector: LibrarySector, lang: AppLanguage): String = when (sector) {
@@ -164,6 +179,11 @@ internal fun sectorTitleFor(sector: LibrarySector, lang: AppLanguage): String = 
         AppLanguage.BANGLA -> "বাহারে শরীয়ত"
         AppLanguage.URDU -> "بہارِ شریعت"
         AppLanguage.ENGLISH -> "Bahar-e-Shariat"
+    }
+    LibrarySector.HADITH_NOTES -> when (lang) {
+        AppLanguage.BANGLA -> "হাদিস নোটস"
+        AppLanguage.URDU -> "حدیث نوٹس"
+        AppLanguage.ENGLISH -> "Hadith Notes"
     }
 }
 
@@ -226,6 +246,15 @@ private fun visualForSector(
             subtitleEn = "Vol 1 Full • 2-3 Soon",
             badgeOverrideBn = "খণ্ড ১ পূর্ণ",
             badgeOverrideEn = "Vol 1 Full"
+        )
+        LibrarySector.HADITH_NOTES -> SectorVisual(
+            startColor = if (isRose) Color(0xFF0F766E) else Color(0xFF0369A1),
+            endColor = if (isRose) Color(0xFF134E4A) else Color(0xFF0C4A6E),
+            icon = Icons.Filled.MenuBook,
+            subtitleBn = "বাংলা ও উর্দু সারসংক্ষেপ",
+            subtitleEn = "Bengali & Urdu notes",
+            badgeOverrideBn = "৪টি কিতাব",
+            badgeOverrideEn = "4 Books"
         )
     }
 }
