@@ -78,7 +78,9 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                         }
                         waqtId.startsWith(WazifaReminderScheduler.FOLLOWUP_PREFIX) -> {
                             val baseWaqt = waqtId.removePrefix(WazifaReminderScheduler.FOLLOWUP_PREFIX)
-                            showSmartFollowUpNotification(appContext, baseWaqt, settings, isExcusedPause)
+                            if (settings.postPrayerZikrReminderEnabled) {
+                                showSmartFollowUpNotification(appContext, baseWaqt, settings, isExcusedPause)
+                            }
                         }
                         waqtId == WazifaReminderScheduler.WAQT_HIJRI_TODAY ||
                             waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW -> {
@@ -88,6 +90,28 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                                     settings = settings,
                                     isTomorrow = waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW
                                 )
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_TAHAJJUD -> {
+                            if (settings.tahajjudReminderEnabled) {
+                                showRoutineNotification(appContext, waqtId, settings, isExcusedPause)
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_MAKRUH_SUNRISE ||
+                            waqtId == WazifaReminderScheduler.WAQT_MAKRUH_ZAWAL ||
+                            waqtId == WazifaReminderScheduler.WAQT_MAKRUH_SUNSET -> {
+                            if (settings.makruhAlertEnabled) {
+                                showRoutineNotification(appContext, waqtId, settings, isExcusedPause)
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_NIGHT_SURAHS -> {
+                            if (settings.nightSurahsReminderEnabled) {
+                                showRoutineNotification(appContext, waqtId, settings, isExcusedPause)
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_EARLY_SLEEP -> {
+                            if (settings.earlySleepReminderEnabled) {
+                                showRoutineNotification(appContext, waqtId, settings, isExcusedPause)
                             }
                         }
                         else -> {
@@ -140,7 +164,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
 
         val notificationId = if (isTomorrow) 2008 else 2007
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -232,11 +256,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val body = coreBody + summarySuffix
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (naykWaqt != null && pendingItems.isNotEmpty()) {
-                putExtra(WazifaReminderScheduler.EXTRA_OPEN_NAYK_AAMAL, true)
-                putExtra(WazifaReminderScheduler.EXTRA_NAYK_AAMAL_WAQT, naykWaqt.key)
-            }
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE, waqtId)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -275,38 +296,46 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             )
         }.getOrDefault(emptyList())
 
-        // Smart auto-silence: if already completed, do NOT disturb the user!
-        if (pending.isEmpty()) return
-
+        // Smart auto-silence: if Nayk Aamal reminders are enabled and already completed, skip only if there is nothing pending
         val lang = settings.language
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannel(nm, AppStrings.forLanguage(lang))
 
-        val title = when (lang) {
-            AppLanguage.BANGLA -> "${naykWaqt.shortBn} ওয়াক্তের ${pending.size}টি আমল এখনো বাকি"
-            AppLanguage.URDU -> "${naykWaqt.shortBn} کے ${pending.size} اعمال ابھی باقی ہیں"
-            AppLanguage.ENGLISH -> "${pending.size} Nayk Aamal items still pending for ${naykWaqt.shortBn}"
-        }
-        val body = if (isExcusedPause) {
+        val pendingSuffix = if (pending.isNotEmpty() && settings.naykAamalReminderEnabled) {
+            val sample = pending.take(2).joinToString(" • ") { it.text.trim().take(36) }
             when (lang) {
-                AppLanguage.BANGLA -> "সময় করে যিকির, দরূদ ও এই ওয়াক্তের নেক আমলগুলো দেখে পূরণ করে নিন।"
-                AppLanguage.URDU -> "وقت نکال کر ذکر، درود اور اس وقت کے نیک اعمال درج کر لیں۔"
-                AppLanguage.ENGLISH -> "When ready, spend a quiet moment in Zikr/Durood and check off your items."
+                AppLanguage.BANGLA -> "\nবাকি নেক আমল (${pending.size}টি): $sample"
+                AppLanguage.URDU -> "\nباقی نیک اعمال (${pending.size}): $sample"
+                AppLanguage.ENGLISH -> "\nPending Nayk Aamal (${pending.size}): $sample"
             }
         } else {
-            val sample = pending.take(2).joinToString(" • ") { it.text.trim().take(38) }
+            ""
+        }
+
+        val title = when (lang) {
+            AppLanguage.BANGLA -> "${naykWaqt.shortBn} পরের যিকির ও ওযিফার সময়"
+            AppLanguage.URDU -> "${naykWaqt.shortBn} کے بعد ذکر و وظیفہ کا وقت"
+            AppLanguage.ENGLISH -> "Post-${naykWaqt.shortBn} Zikr & Wazifa Check-In"
+        }
+        val baseBody = if (isExcusedPause) {
             when (lang) {
-                AppLanguage.BANGLA -> "ওয়াক্ত শেষ হওয়ার আগে টুকে নিন: $sample"
-                AppLanguage.URDU -> "وقت ختم ہونے سے پہلے مکمل کر لیں: $sample"
-                AppLanguage.ENGLISH -> "Complete before Waqt ends: $sample"
+                AppLanguage.BANGLA -> "নীরব বিরতিতেও শান্তভাবে তাসবীহ, দরূদ শরীফ ও ইস্তিগফারের মাধ্যমে ওয়াক্তের বরকত নিন।"
+                AppLanguage.URDU -> "وقفہ کے دوران بھی تسبیح، درود شریف اور استغفار سے وقت کو بابرکت بنائیں۔"
+                AppLanguage.ENGLISH -> "Spend a quiet moment in Tasbih, Durood Sharif, and Istighfar."
+            }
+        } else {
+            when (lang) {
+                AppLanguage.BANGLA -> "${naykWaqt.shortBn} নামাযের ৩৫ মিনিট হয়েছে — নামাযের পরের তাসবীহ, দরূদ ও মাসনূন ওযিফা পড়ে নিন।"
+                AppLanguage.URDU -> "${naykWaqt.shortBn} کے ۳۵ منٹ ہو چکے — تسبیحات، درود اور مسنون وظائف پڑھ لیں۔"
+                AppLanguage.ENGLISH -> "35 minutes after ${naykWaqt.shortBn} — recite your post-salah Tasbih, Durood, and daily wazifa."
             }
         }
+        val body = baseBody + pendingSuffix
 
         val notifId = 2020 + naykWaqt.ordinal
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(WazifaReminderScheduler.EXTRA_OPEN_NAYK_AAMAL, true)
-            putExtra(WazifaReminderScheduler.EXTRA_NAYK_AAMAL_WAQT, naykWaqt.key)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE, waqtId)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -356,7 +385,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         }
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(WazifaReminderScheduler.EXTRA_OPEN_NAYK_AAMAL, true)
             putExtra(WazifaReminderScheduler.EXTRA_NAYK_AAMAL_DATE, yKey)
         }
@@ -391,25 +420,25 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         ensureChannel(nm, AppStrings.forLanguage(lang))
 
         val title = when (lang) {
-            AppLanguage.BANGLA -> "আজকের নেক আমলের হিসাব করে নিন"
+            AppLanguage.BANGLA -> "আজকের নেক আমলের হিসাব করুন"
             AppLanguage.URDU -> "آج کے نیک اعمال کا جائزہ لے لیں"
-            AppLanguage.ENGLISH -> "Time for your nightly Nayk Aamal check-in"
+            AppLanguage.ENGLISH -> "Review today's Nayk Aamal"
         }
         val body = if (isExcusedPause) {
             when (lang) {
-                AppLanguage.BANGLA -> "আজকের যিকির, দরূদ শরীফ ও নেক আমলগুলো (✓ / ✕) টুকে নিন এবং শান্ত মনে দোয়া করুন।"
+                AppLanguage.BANGLA -> "আজকের যিকির, দরূদ শরীফ ও নেক আমলগুলো পর্যালোচনা করুন এবং আপনার আমলের হিসাব সম্পন্ন করুন।"
                 AppLanguage.URDU -> "آج کے ذکر، درود اور نیک اعمال (✓ / ✕) درج کر لیں اور دعا کریں۔"
-                AppLanguage.ENGLISH -> "Check off today's Zikr, Durood, and daily Nayk Aamal before sleeping."
+                AppLanguage.ENGLISH -> "Review today's Zikr, Durood, and daily Nayk Aamal and complete your check-in."
             }
         } else {
             when (lang) {
-                AppLanguage.BANGLA -> "ঘুমানোর আগে শান্ত মনে আজকের নেক আমলগুলো (✓ / ✕) টুকে নিন ও দোয়া করুন।"
+                AppLanguage.BANGLA -> "আজকের দিনের নেক আমলগুলো পর্যালোচনা করুন এবং আপনার আমলের হিসাব সম্পন্ন করুন।"
                 AppLanguage.URDU -> "سونے سے پہلے آج کے نیک اعمال (✓ / ✕) درج کر لیں اور دعا کریں۔"
-                AppLanguage.ENGLISH -> "Before sleeping, review today's Nayk Aamal checklist and make Dua."
+                AppLanguage.ENGLISH -> "Review today's Nayk Aamal and complete your daily accountability check-in."
             }
         }
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(WazifaReminderScheduler.EXTRA_OPEN_NAYK_AAMAL, true)
         }
         val pendingIntent = PendingIntent.getActivity(
@@ -421,6 +450,137 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         notifySafe(
             nm,
             2010,
+            NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+        )
+    }
+
+    private fun showRoutineNotification(
+        context: Context,
+        waqtId: String,
+        settings: AppSettings,
+        isExcusedPause: Boolean
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val lang = settings.language
+        ensureChannel(nm, AppStrings.forLanguage(lang))
+
+        val (notifId, title, body) = when (waqtId) {
+            WazifaReminderScheduler.WAQT_TAHAJJUD -> Triple(
+                2031,
+                when (lang) {
+                    AppLanguage.BANGLA -> "তাহাজ্জুদ ও রাতের শেষ ভাগের মুবারক সময়"
+                    AppLanguage.URDU -> "تہجد اور رات کے آخری حصے کا بابرکت وقت"
+                    AppLanguage.ENGLISH -> "Blessed Tahajjud Time"
+                },
+                if (isExcusedPause) {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "শেষ রাতে আল্লাহর রহমত বর্ষিত হয় — শান্তভাবে যিকির, দরূদ ও মনের দোয়া করুন।"
+                        AppLanguage.URDU -> "رات کے آخری حصے میں ذکر، درود اور دعا کے ذریعے اللہ کا قرب حاصل کریں۔"
+                        AppLanguage.ENGLISH -> "Allah's mercy descends in the last third of the night — engage in Zikr and heartfelt Dua."
+                    }
+                } else {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "সুবহে সাদিকের আগে তাহাজ্জুদ, ইস্তিগফার ও কবুলিয়াতের দোয়ার উত্তম সময় এখন।"
+                        AppLanguage.URDU -> "فجر سے پہلے تہجد، استغفار اور قبولیتِ دعا کا بہترین وقت ہے۔"
+                        AppLanguage.ENGLISH -> "Pre-dawn hours — rise for Tahajjud, Istighfar, and accepted Dua before Fajr."
+                    }
+                }
+            )
+            WazifaReminderScheduler.WAQT_MAKRUH_SUNRISE -> Triple(
+                2032,
+                when (lang) {
+                    AppLanguage.BANGLA -> "নিষিদ্ধ/মাকরূহ সময়: সূর্যোদয় (~১৫ মিনিট)"
+                    AppLanguage.URDU -> "مکروہ وقت: طلوعِ آفتاب (~۱۵ منٹ)"
+                    AppLanguage.ENGLISH -> "Forbidden Prayer Time: Sunrise (~15 min)"
+                },
+                when (lang) {
+                    AppLanguage.BANGLA -> "এখন সূর্যোদয়ের মাকরূহ সময় চলছে — নামায ও সিজদা থেকে বিরত থাকুন, যিকির ও দরূদ পড়ুন। ইশরাকের পর নফল পড়বেন।"
+                    AppLanguage.URDU -> "طلوعِ آفتاب کا مکروہ وقت ہے — نماز سے رکیں اور ذکر و درود میں مشغول رہیں۔"
+                    AppLanguage.ENGLISH -> "Sunrise forbidden window (~15 min) — pause salah; keep reciting Zikr & Durood until Ishraq."
+                }
+            )
+            WazifaReminderScheduler.WAQT_MAKRUH_ZAWAL -> Triple(
+                2033,
+                when (lang) {
+                    AppLanguage.BANGLA -> "নিষিদ্ধ/মাকরূহ সময়: দ্বিপ্রহর / যাওয়াল"
+                    AppLanguage.URDU -> "مکروہ وقت: نصف النہار / زوال"
+                    AppLanguage.ENGLISH -> "Forbidden Prayer Time: Solar Noon (Zawal)"
+                },
+                when (lang) {
+                    AppLanguage.BANGLA -> "সূর্য ঠিক মাথার উপরে — যাওয়ালের এই সামান্য সময়ে নামায মাকরূহ। যিকির ও দরূদে থাকুন, যাওয়ালের পর যোহর পড়ুন।"
+                    AppLanguage.URDU -> "زوال کا وقت شروع ہے — اس مختصر وقت میں نماز مکروہ ہے۔ ذکر و درود پڑھیں۔"
+                    AppLanguage.ENGLISH -> "Solar zenith (Zawal) window — avoid salah briefly until Zuhr enters."
+                }
+            )
+            WazifaReminderScheduler.WAQT_MAKRUH_SUNSET -> Triple(
+                2034,
+                when (lang) {
+                    AppLanguage.BANGLA -> "মাকরূহ সময়: সূর্যাস্তের পূর্ব (~১৫ মিনিট)"
+                    AppLanguage.URDU -> "مکروہ وقت: غروبِ آفتاب سے پہلے (~۱۵ منٹ)"
+                    AppLanguage.ENGLISH -> "Makruh Time: Pre-Sunset (~15 min)"
+                },
+                when (lang) {
+                    AppLanguage.BANGLA -> "সূর্য হলুদ বর্ণ ধারণ করে অস্ত যাচ্ছে — এ সময় নফল বা পূর্বের কাযা পড়া মাকরূহ (কেবল ঐ দিনের আসর বাকি থাকলে আদায়যোগ্য)। তাসবীহ ও দরূদে থাকুন।"
+                    AppLanguage.URDU -> "غروبِ آفتاب سے پہلے کا مکروہ وقت ہے — نفل و قضا سے رکیں؛ ذکر و درود میں رہیں۔"
+                    AppLanguage.ENGLISH -> "Pre-sunset Makruh window — avoid optional/Qaza prayers (only today's Asr if missed); stay in Zikr."
+                }
+            )
+            WazifaReminderScheduler.WAQT_NIGHT_SURAHS -> Triple(
+                2035,
+                when (lang) {
+                    AppLanguage.BANGLA -> "রাতের মাসনূন সূরাসমূহ তিলাওয়াতের সময়"
+                    AppLanguage.URDU -> "رات کی مسنون سورتوں کی تلاوت کا وقت"
+                    AppLanguage.ENGLISH -> "Night Sunnah Surahs Reminder"
+                },
+                if (isExcusedPause) {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "ঘুমানোর আগে মাসনূন যিকির, তিন কুল (দোয়ার নিয়তে) ও আয়াতুল কুরসী শুনে/স্মরণ করে দরূদ পড়ুন।"
+                        AppLanguage.URDU -> "سونے سے پہلے مسنون اذکار، درود شریف اور استغفار کا اہتمام کریں۔"
+                        AppLanguage.ENGLISH -> "Before sleep, recite bedtime Zikr, Istighfar, and Durood Sharif."
+                    }
+                } else {
+                    when (lang) {
+                        AppLanguage.BANGLA -> "ঘুমানোর আগে সূরা মুলক (কবরের আযাব থেকে রক্ষা), সূরা ওয়াক্বিয়াহ (রিযিক) ও সূরা বাকারার শেষ ২ আয়াত তিলাওয়াত করুন।"
+                        AppLanguage.URDU -> "سونے سے پہلے سورہ ملک، سورہ واقعہ اور سورہ بقرہ کی آخری دو آیات کی تلاوت فرمائیں۔"
+                        AppLanguage.ENGLISH -> "Before sleep, recite Surah Al-Mulk, Surah Al-Waqiah, and the last 2 ayahs of Al-Baqarah."
+                    }
+                }
+            )
+            else -> Triple(
+                2036,
+                when (lang) {
+                    AppLanguage.BANGLA -> "সুন্নাত অনুযায়ী তাড়াতাড়ি ঘুমানোর সময়"
+                    AppLanguage.URDU -> "سنت کے مطابق جلدی سونے کا وقت"
+                    AppLanguage.ENGLISH -> "Early Sunnah Sleep Reminder"
+                },
+                when (lang) {
+                    AppLanguage.BANGLA -> "অযু করে, বিছানা ঝেড়ে, মাসনূন দোয়া ও তাসবীহে ফাতিমী পড়ে এখনই বিশ্রামে যান — তাহাজ্জুদ ও ফজরে সতেজ উঠতে পারবেন ইনশাআল্লাহ।"
+                    AppLanguage.URDU -> "وضو کر کے، تسبیح فاطمی اور سونے کی دعا پڑھ کر آرام فرمائیں تاکہ فجر و تہجد میں آسانی ہو۔"
+                    AppLanguage.ENGLISH -> "Make Wudu, recite Tasbih Fatimi & sleep Dua, and rest early so you wake refreshed for Tahajjud & Fajr."
+                }
+            )
+        }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        notifySafe(
+            nm,
+            notifId,
             NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
@@ -465,12 +625,24 @@ object WazifaReminderScheduler {
     const val WAQT_HIJRI_TOMORROW = "hijri_tomorrow"
     const val WAQT_NAYK_AAMAL = "nayk_aamal_night"
     const val WAQT_NAYK_AAMAL_YESTERDAY = "nayk_aamal_yesterday"
+    const val WAQT_TAHAJJUD = "tahajjud"
+    const val WAQT_MAKRUH_SUNRISE = "makruh_sunrise"
+    const val WAQT_MAKRUH_ZAWAL = "makruh_zawal"
+    const val WAQT_MAKRUH_SUNSET = "makruh_sunset"
+    const val WAQT_NIGHT_SURAHS = "night_surahs"
+    const val WAQT_EARLY_SLEEP = "early_sleep"
     const val FOLLOWUP_PREFIX = "followup_"
+    const val EXTRA_OPEN_WAQT_PROFILE = "extra_open_waqt_profile"
     const val EXTRA_OPEN_NAYK_AAMAL = "extra_open_nayk_aamal"
     const val EXTRA_NAYK_AAMAL_DATE = "extra_nayk_aamal_date"
     const val EXTRA_NAYK_AAMAL_WAQT = "extra_nayk_aamal_waqt"
 
     fun syncAllReminders(context: Context, settings: AppSettings) {
+        val city = PrayerTimeCalculator.cityById(settings.prayerCityId)
+        val lat = settings.gpsLatitude ?: city.latitude
+        val lng = settings.gpsLongitude ?: city.longitude
+        val times = PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance())
+
         val waqtEntries = listOf(
             Triple("fajr", settings.fajrReminderEnabled, settings.fajrReminderHour to settings.fajrReminderMinute),
             Triple("zuhr", settings.zuhrReminderEnabled, settings.zuhrReminderHour to settings.zuhrReminderMinute),
@@ -482,11 +654,11 @@ object WazifaReminderScheduler {
         waqtEntries.forEach { (waqtId, enabled, time) ->
             updateSingleReminder(context, waqtId, enabled, time.first, time.second)
             if (waqtId != "juma") {
-                val followMin = (time.first * 60 + time.second + 45).coerceAtMost(23 * 60 + 50)
+                val followMin = (time.first * 60 + time.second + 35).coerceAtMost(23 * 60 + 50)
                 updateSingleReminder(
                     context = context,
                     waqtId = "$FOLLOWUP_PREFIX$waqtId",
-                    enabled = enabled && settings.naykAamalReminderEnabled,
+                    enabled = enabled && settings.postPrayerZikrReminderEnabled,
                     hour = followMin / 60,
                     minute = followMin % 60
                 )
@@ -498,13 +670,33 @@ object WazifaReminderScheduler {
         // Morning "Yesterday's Pending Nayk Aamal" check at 08:30
         updateSingleReminder(context, WAQT_NAYK_AAMAL_YESTERDAY, settings.naykAamalReminderEnabled, 8, 30)
 
-        // Nightly Nayk Aamal self-accountability reminder (Isha + 60 min or user custom time)
+        // Tahajjud last-third start alert
+        val tahajjudMin = ((times.tahajjudStartMinutes % 1440) + 1440) % 1440
+        updateSingleReminder(
+            context = context,
+            waqtId = WAQT_TAHAJJUD,
+            enabled = settings.tahajjudReminderEnabled,
+            hour = tahajjudMin / 60,
+            minute = tahajjudMin % 60
+        )
+
+        // 3 Makruh / Forbidden Prayer Time alerts (Sunrise, Zawal, Pre-Sunset)
+        val sunriseMakruhMin = times.sunriseMinutes.coerceIn(0, 23 * 60 + 59)
+        val zawalMakruhMin = (times.zuhrMinutes - 8).coerceIn(0, 23 * 60 + 59)
+        val sunsetMakruhMin = (times.maghribMinutes - 15).coerceIn(0, 23 * 60 + 59)
+        updateSingleReminder(context, WAQT_MAKRUH_SUNRISE, settings.makruhAlertEnabled, sunriseMakruhMin / 60, sunriseMakruhMin % 60)
+        updateSingleReminder(context, WAQT_MAKRUH_ZAWAL, settings.makruhAlertEnabled, zawalMakruhMin / 60, zawalMakruhMin % 60)
+        updateSingleReminder(context, WAQT_MAKRUH_SUNSET, settings.makruhAlertEnabled, sunsetMakruhMin / 60, sunsetMakruhMin % 60)
+
+        // Night Surahs (Isha + 25 min) & Early Sunnah Sleep (Isha + 120 min, capped before midnight)
+        val nightSurahMin = (times.ishaMinutes + 25).coerceAtMost(23 * 60 + 40)
+        val earlySleepMin = (times.ishaMinutes + 120).coerceAtMost(23 * 60 + 50)
+        updateSingleReminder(context, WAQT_NIGHT_SURAHS, settings.nightSurahsReminderEnabled, nightSurahMin / 60, nightSurahMin % 60)
+        updateSingleReminder(context, WAQT_EARLY_SLEEP, settings.earlySleepReminderEnabled, earlySleepMin / 60, earlySleepMin % 60)
+
+        // Nightly Nayk Aamal self-accountability reminder (at least 9:00 PM / Isha + 60 min, or user custom time)
         val (nightHour, nightMinute) = if (settings.naykAamalUseIshaOffset) {
-            val city = PrayerTimeCalculator.cityById(settings.prayerCityId)
-            val lat = settings.gpsLatitude ?: city.latitude
-            val lng = settings.gpsLongitude ?: city.longitude
-            val times = PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance())
-            val targetMin = (times.ishaMinutes + 60).coerceAtMost(23 * 60 + 45)
+            val targetMin = maxOf(times.ishaMinutes + 60, 21 * 60).coerceAtMost(23 * 60 + 45)
             (targetMin / 60) to (targetMin % 60)
         } else {
             settings.naykAamalReminderHour to settings.naykAamalReminderMinute
@@ -594,6 +786,12 @@ object WazifaReminderScheduler {
             "${FOLLOWUP_PREFIX}asr" -> 1023
             "${FOLLOWUP_PREFIX}maghrib" -> 1024
             "${FOLLOWUP_PREFIX}isha" -> 1025
+            WAQT_TAHAJJUD -> 1031
+            WAQT_MAKRUH_SUNRISE -> 1032
+            WAQT_MAKRUH_ZAWAL -> 1033
+            WAQT_MAKRUH_SUNSET -> 1034
+            WAQT_NIGHT_SURAHS -> 1035
+            WAQT_EARLY_SLEEP -> 1036
             else -> 1001
         }
         val intent = Intent(context, WazifaReminderReceiver::class.java).apply {
@@ -654,7 +852,7 @@ object WazifaReminderScheduler {
         }
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

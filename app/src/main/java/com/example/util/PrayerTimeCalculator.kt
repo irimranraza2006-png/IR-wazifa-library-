@@ -78,11 +78,32 @@ data class DailyPrayerTimes(
             return startFromMidnight
         }
 
-    fun isInForbiddenTime(nowCalendar: Calendar = Calendar.getInstance()): Boolean {
+    fun isInForbiddenTime(nowCalendar: Calendar = Calendar.getInstance()): Boolean =
+        activeForbiddenWindow(nowCalendar) != null
+
+    fun activeForbiddenWindow(nowCalendar: Calendar = Calendar.getInstance()): ActiveForbiddenWindow? {
         val nowMins = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
-        return (nowMins in sunriseForbiddenStart..sunriseForbiddenEnd) ||
-            (nowMins in zawalForbiddenStart until zawalForbiddenEnd) ||
-            (nowMins in sunsetForbiddenStart until sunsetForbiddenEnd)
+        return when {
+            nowMins in sunriseForbiddenStart..sunriseForbiddenEnd -> ActiveForbiddenWindow(
+                type = ForbiddenTimeType.SUNRISE,
+                startMinutes = sunriseForbiddenStart,
+                endMinutes = sunriseForbiddenEnd,
+                remainingMinutes = (sunriseForbiddenEnd - nowMins).coerceAtLeast(1)
+            )
+            nowMins in zawalForbiddenStart until zawalForbiddenEnd -> ActiveForbiddenWindow(
+                type = ForbiddenTimeType.ZAWAL,
+                startMinutes = zawalForbiddenStart,
+                endMinutes = zawalForbiddenEnd,
+                remainingMinutes = (zawalForbiddenEnd - nowMins).coerceAtLeast(1)
+            )
+            nowMins in sunsetForbiddenStart until sunsetForbiddenEnd -> ActiveForbiddenWindow(
+                type = ForbiddenTimeType.SUNSET,
+                startMinutes = sunsetForbiddenStart,
+                endMinutes = sunsetForbiddenEnd,
+                remainingMinutes = (sunsetForbiddenEnd - nowMins).coerceAtLeast(1)
+            )
+            else -> null
+        }
     }
 
     fun nextWaqtInfo(nowCalendar: Calendar = Calendar.getInstance()): NextPrayerInfo {
@@ -126,6 +147,19 @@ data class DailyPrayerTimes(
 data class NextPrayerInfo(
     val waqtId: String,
     val targetMinutes: Int,
+    val remainingMinutes: Int
+)
+
+enum class ForbiddenTimeType {
+    SUNRISE,
+    ZAWAL,
+    SUNSET
+}
+
+data class ActiveForbiddenWindow(
+    val type: ForbiddenTimeType,
+    val startMinutes: Int,
+    val endMinutes: Int,
     val remainingMinutes: Int
 )
 

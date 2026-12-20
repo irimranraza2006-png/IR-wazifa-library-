@@ -73,6 +73,7 @@ import com.example.ui.components.FreeTasbihSheet
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.TasbihCounterSheet
+import com.example.ui.screens.HadithLibraryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileDetailScreen
 import com.example.ui.screens.QuranHomeScreen
@@ -99,14 +100,19 @@ import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.UserGenderMode
+import com.example.BuildConfig
 import com.example.ui.components.MissedAmalCheckInDialog
 import com.example.ui.components.OnboardingOverlay
-import com.example.ui.components.ProfileQuickSheet
+import com.example.ui.components.RatingFeedbackDialog
+import com.example.ui.components.RatingPromptPolicy
+import com.example.ui.components.WhatsNewDialog
 import com.example.ui.screens.AmalStatsScreen
 import com.example.ui.screens.IslamicToolsScreen
 import com.example.ui.screens.NamazAhkamScreen
 import com.example.ui.screens.NaykAamalScreen
 import com.example.ui.screens.QiblaAndPrayerScreen
+import com.example.ui.screens.UserProfileScreen
+import com.example.util.PrayerTimeCalculator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 
@@ -119,6 +125,8 @@ private sealed interface ScreenDestination {
     data object AmalStats : ScreenDestination
     data object NaykAamal : ScreenDestination
     data object NamazAhkam : ScreenDestination
+    data object HadithLibrary : ScreenDestination
+    data object UserProfile : ScreenDestination
     data object GlobalSearch : ScreenDestination
     data class ProfileDetail(val profileId: String) : ScreenDestination
     data class MainTabs(val tab: MainTab) : ScreenDestination
@@ -130,6 +138,8 @@ fun ShajrahApp(
     openNaykAamalOnStart: Boolean = false,
     initialNaykAamalDateKey: String? = null,
     initialNaykAamalWaqtKey: String? = null,
+    initialWaqtProfileId: String? = null,
+    notificationLaunchToken: Int = 0,
     viewModel: ShajrahViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -137,26 +147,41 @@ fun ShajrahApp(
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val isCheckingContentUpdate by viewModel.isCheckingContentUpdate.collectAsStateWithLifecycle()
+    val contentUpdateStatus by viewModel.contentUpdateStatus.collectAsStateWithLifecycle()
+    val todayNamazLogs by viewModel.todayNamazLogsFlow.collectAsStateWithLifecycle()
+    val todayNaflLog by viewModel.todayNaflLogFlow.collectAsStateWithLifecycle()
+    val qazaTransactions by viewModel.qazaTransactionsFlow.collectAsStateWithLifecycle()
+    val hadithBookmarks by viewModel.hadithBookmarksFlow.collectAsStateWithLifecycle()
+    val hadithReadingStates by viewModel.hadithReadingStatesFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var splashHoldActive by remember { mutableStateOf(true) }
+    var appUnlockedThisSession by remember { mutableStateOf(false) }
     var isLibraryBookReaderOpen by remember { mutableStateOf(false) }
-    var showProfileQuickSheet by remember { mutableStateOf(false) }
+    var showExitRatingDialog by remember { mutableStateOf(false) }
     var showMissedCheckInDialog by remember { mutableStateOf(false) }
     var missedCheckInEvaluatedThisSession by remember { mutableStateOf(false) }
+    val sessionStartMs = remember { System.currentTimeMillis() }
 
     LaunchedEffect(Unit) {
         delay(320L)
         splashHoldActive = false
     }
 
-    LaunchedEffect(openTasbihOnStart) {
+    LaunchedEffect(openTasbihOnStart, notificationLaunchToken) {
         if (openTasbihOnStart) {
             viewModel.openFreeTasbih()
         }
     }
 
-    LaunchedEffect(openNaykAamalOnStart, initialNaykAamalDateKey, initialNaykAamalWaqtKey) {
-        if (openNaykAamalOnStart) {
+    LaunchedEffect(initialWaqtProfileId, notificationLaunchToken) {
+        if (!initialWaqtProfileId.isNullOrBlank()) {
+            viewModel.openProfile(initialWaqtProfileId)
+        }
+    }
+
+    LaunchedEffect(openNaykAamalOnStart, initialNaykAamalDateKey, initialNaykAamalWaqtKey, notificationLaunchToken) {
+        if (openNaykAamalOnStart && initialWaqtProfileId.isNullOrBlank()) {
             viewModel.openNaykAamal(
                 initialDateKey = initialNaykAamalDateKey,
                 initialWaqtKey = initialNaykAamalWaqtKey
@@ -247,6 +272,8 @@ fun ShajrahApp(
             uiState.showStatsScreen -> ScreenDestination.AmalStats
             uiState.showNaykAamalScreen -> ScreenDestination.NaykAamal
             uiState.showNamazAhkamScreen -> ScreenDestination.NamazAhkam
+            uiState.showHadithLibraryScreen -> ScreenDestination.HadithLibrary
+            uiState.showUserProfileScreen -> ScreenDestination.UserProfile
             uiState.showGlobalSearch -> ScreenDestination.GlobalSearch
             uiState.selectedProfileId != null -> ScreenDestination.ProfileDetail(uiState.selectedProfileId!!)
             else -> ScreenDestination.MainTabs(uiState.activeTab)
@@ -459,6 +486,13 @@ fun ShajrahApp(
                                 },
                                 onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                 onShowMessage = viewModel::showMessage,
+                                initialSectorKey = uiState.ruhaniInitialSectorKey,
+                                onInitialSectorConsumed = viewModel::consumeInitialLibrarySector,
+                                initialBookId = uiState.ruhaniInitialBookId,
+                                initialTargetSerial = uiState.ruhaniInitialSerial,
+                                onInitialBookTargetConsumed = viewModel::consumeInitialRuhaniBookTarget,
+                                onOpenNamazAhkam = viewModel::openNamazAhkam,
+                                onOpenUserProfile = viewModel::openUserProfile,
                                 onClose = viewModel::closeRuhaniIlaj
                             )
                         }
@@ -480,12 +514,7 @@ fun ShajrahApp(
                         }
 
                         ScreenDestination.AmalStats -> {
-                            AmalStatsScreen(
-                                profiles = uiState.profiles,
-                                progressMap = uiState.progressMap,
-                                dailyHistory = uiState.settings.dailyAmalHistory,
-                                onClose = viewModel::closeStatsScreen
-                            )
+                            AmalStatsRoute(viewModel = viewModel, uiState = uiState)
                         }
 
                         ScreenDestination.NaykAamal -> {
@@ -513,6 +542,44 @@ fun ShajrahApp(
                             )
                         }
 
+                        ScreenDestination.HadithLibrary -> {
+                            HadithLibraryRoute(viewModel = viewModel)
+                        }
+
+                        ScreenDestination.UserProfile -> {
+                            UserProfileScreen(
+                                settings = uiState.settings,
+                                cloudSyncState = cloudSyncState,
+                                onSaveProfile = { name, avatar, gender, phone, email ->
+                                    viewModel.updateUserProfile(
+                                        displayName = name,
+                                        avatarPath = avatar,
+                                        genderMode = gender,
+                                        phoneNumber = phone,
+                                        email = email
+                                    )
+                                },
+                                onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,
+                                onOpenLocationSettings = {
+                                    viewModel.closeUserProfile()
+                                    viewModel.openQiblaScreen()
+                                },
+                                onOpenNaykAamal = {
+                                    viewModel.openNaykAamal()
+                                },
+                                onOpenWomenLibrary = {
+                                    viewModel.openLibrarySector("women")
+                                },
+                                onOpenNamazAhkam = {
+                                    viewModel.openNamazAhkam()
+                                },
+                                onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+                                onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+                                onShowMessage = viewModel::showMessage,
+                                onBack = viewModel::closeUserProfile
+                            )
+                        }
+
                         ScreenDestination.GlobalSearch -> {
                             BackHandler(onBack = viewModel::closeGlobalSearch)
                             SearchAndBookmarksScreen(
@@ -528,6 +595,10 @@ fun ShajrahApp(
                                 onOpenRuhaniSearch = { q ->
                                     viewModel.closeGlobalSearch()
                                     viewModel.openRuhaniIlaj(q)
+                                },
+                                onOpenRuhaniItem = { rItem ->
+                                    viewModel.closeGlobalSearch()
+                                    viewModel.openRuhaniBookAt(rItem.collectionId, rItem.serial)
                                 },
                                 onOpenRuhaniAiChat = { q ->
                                     viewModel.closeGlobalSearch()
@@ -569,16 +640,35 @@ fun ShajrahApp(
                                             withTranslation = true,
                                             initialAyah = initialAyah
                                         )
-                                    }
+                                    },
+                                    namazLog = todayNamazLogs.firstOrNull { it.waqtId == profile.id },
+                                    naflLog = todayNaflLog,
+                                    onSetFardStatus = { status -> viewModel.setFardStatus(profile.id, status) },
+                                    onToggleSunnahCategory = { isMuakkadah, rakats, done ->
+                                        viewModel.toggleSunnahCategory(profile.id, isMuakkadah, rakats, done)
+                                    },
+                                    onSetWitrStatus = { status -> viewModel.setWitrStatus(status) },
+                                    onAdjustNafl = { dRakats, dPrayers -> viewModel.adjustTodayNafl(dRakats, dPrayers) }
                                 )
                             }
                         }
 
                         is ScreenDestination.MainTabs -> {
                             val handleLibraryBack = target.tab == MainTab.LIBRARY && isLibraryBookReaderOpen
+                            val anyOverlayOpen = showExitRatingDialog || showMissedCheckInDialog || showNotifPermissionDialog ||
+                                uiState.showFreeTasbih || uiState.activeCounterAmalId != null || uiState.focusSurahAmalId != null ||
+                                duplicateAmalAlert != null
                             BackHandler(enabled = target.tab != MainTab.HOME && !handleLibraryBack) {
                                 if (!viewModel.navigateBackFromTab()) {
                                     viewModel.selectTab(MainTab.HOME)
+                                }
+                            }
+                            BackHandler(enabled = target.tab == MainTab.HOME && onboardingAndTourDone && !anyOverlayOpen) {
+                                if (RatingPromptPolicy.shouldShowOnExit(appContext, sessionStartMs)) {
+                                    RatingPromptPolicy.markExitPromptShown(appContext)
+                                    showExitRatingDialog = true
+                                } else {
+                                    (appContext as? Activity)?.finish()
                                 }
                             }
                             when (target.tab) {
@@ -596,7 +686,11 @@ fun ShajrahApp(
                                         onOpenStats = viewModel::openStatsScreen,
                                         onOpenSurahKahf = viewModel::openSurahKahf,
                                         onOpenNaykAamal = { viewModel.openNaykAamal() },
-                                        onOpenUserProfileSheet = { showProfileQuickSheet = true },
+                                        onOpenGenderLibrary = {
+                                            val key = if (uiState.settings.userGenderMode == UserGenderMode.FEMALE) "women" else "namaz_masala"
+                                            viewModel.openLibrarySector(key)
+                                        },
+                                        onOpenUserProfileSheet = viewModel::openUserProfile,
                                         naykAamalDoneCount = remember(uiState.settings.userGenderMode, uiState.showNaykAamalScreen) {
                                             viewModel.naykAamalTodayProgress(uiState.settings.userGenderMode).first
                                         },
@@ -611,64 +705,17 @@ fun ShajrahApp(
                                         onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                         onMarkHijriPopupShown = viewModel::markHijriPopupShown,
                                         onLoadHijriPlans = viewModel::loadHijriDateAmalPlans,
+                                        todayNamazLogs = todayNamazLogs,
+                                        onAutoCheckMissedWaqts = viewModel::autoCheckMissedWaqts,
                                         onShowMessage = viewModel::showMessage
                                     )
                                 }
 
                                 MainTab.LIBRARY -> {
-                                    RuhaniIlajScreen(
-                                        catalog = uiState.ruhaniCatalog,
-                                        profiles = uiState.profiles,
-                                        customAmals = uiState.customAmals,
-                                        ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
-                                        ruhaniNotes = uiState.settings.ruhaniNotes,
-                                        bookLastReadMap = uiState.settings.ruhaniBookLastRead,
-                                        isSyncingOnline = uiState.isSyncingRuhani,
-                                        initialQuery = "",
-                                        initialAiChatMode = false,
-                                        isEmbeddedTab = true,
-                                        aiChatState = ruhaniAiChatState,
-                                        onSendAiMessage = viewModel::sendRuhaniAiMessage,
-                                        onSendAiImageMessage = viewModel::sendRuhaniAiImageMessage,
-                                        onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
-                                        onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
-                                        onClearAiChat = viewModel::startNewAiChatSession,
-                                        onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
-                                        onSwitchAiSession = viewModel::switchAiChatSession,
-                                        onRenameAiSession = viewModel::renameAiChatSession,
-                                        onDeleteAiSession = viewModel::deleteAiChatSession,
-                                        onAddAiMemory = viewModel::addAiUserMemory,
-                                        onDeleteAiMemory = viewModel::deleteAiUserMemory,
-                                        onClearAiMemories = viewModel::clearAiUserMemories,
-                                        onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
-                                        onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
-                                        scopedAiChatState = scopedAiChatState,
-                                        onOpenScopedAi = viewModel::openScopedAiChat,
-                                        onSendScopedAiMessage = viewModel::sendScopedAiMessage,
-                                        onStopScopedAiGeneration = viewModel::stopScopedAiGeneration,
-                                        onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
-                                        onClearScopedAiChat = viewModel::clearScopedAiChat,
-                                        onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
-                                        onLoadBookItems = viewModel::loadRuhaniBookItems,
-                                        onSearchItems = viewModel::searchRuhaniItems,
-                                        onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
-                                        onSyncOnline = viewModel::syncRuhaniIlajOnline,
-                                        onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
-                                        onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
-                                        onToggleRuhaniBookmark = viewModel::toggleRuhaniBookmark,
-                                        onSaveRuhaniNote = viewModel::saveRuhaniNote,
-                                        onSaveBookLastRead = viewModel::saveRuhaniBookLastRead,
-                                        onStepArabicSize = viewModel::stepArabicFontSize,
-                                        onSetBodySize = viewModel::setBodyFontSize,
-                                        onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
-                                        onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
-                                        onOpenQuranReference = { ref ->
-                                            viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
-                                        },
-                                        onSaveSocialHandle = viewModel::setSocialMediaHandle,
-                                        onShowMessage = viewModel::showMessage,
-                                        onFullScreenReaderChanged = { isLibraryBookReaderOpen = it },
-                                        onClose = { viewModel.selectTab(MainTab.HOME) }
+                                    LibraryTabRoute(
+                                        viewModel = viewModel,
+                                        uiState = uiState,
+                                        onFullScreenReaderChanged = { isLibraryBookReaderOpen = it }
                                     )
                                 }
 
@@ -688,103 +735,11 @@ fun ShajrahApp(
                                 }
 
                                 MainTab.TOOLS -> {
-                                    IslamicToolsScreen(
-                                        profiles = uiState.profiles,
-                                        dailyBookmarkIds = uiState.bookmarkIds,
-                                        quranBookmarks = uiState.quran.bookmarks,
-                                        quranChapters = uiState.quran.chapters,
-                                        onLoadRuhaniItemsByIds = viewModel::loadRuhaniItemsByIds,
-                                        ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
-                                        ruhaniNotes = uiState.settings.ruhaniNotes,
-                                        chillaItems = uiState.settings.chillaItems,
-                                        personalDuas = uiState.settings.personalDuas,
-                                        qazaCounts = uiState.settings.qazaCounts,
-                                        quizBestScore = uiState.settings.quizBestScore,
-                                        onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
-                                        onOpenAmalStats = viewModel::openStatsScreen,
-                                        onOpenGlobalSearch = viewModel::openGlobalSearch,
-                                        onOpenQuranBookmark = viewModel::openQuranBookmark,
-                                        onOpenDailyProfile = { id -> viewModel.openProfile(id) },
-                                        onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
-                                        onAddChilla = viewModel::addChillaItem,
-                                        onToggleChillaToday = viewModel::toggleChillaToday,
-                                        onDeleteChilla = viewModel::deleteChillaItem,
-                                        onAddPersonalDua = viewModel::addPersonalDua,
-                                        onTogglePersonalDuaToday = viewModel::togglePersonalDuaPrayed,
-                                        onDeletePersonalDua = viewModel::deletePersonalDua,
-                                        onUpdateQazaCounts = viewModel::updateQazaCounts,
-                                        onUpdateQuizBestScore = viewModel::updateQuizBestScore,
-                                        onOpenNaykAamal = { viewModel.openNaykAamal() },
-                                        onOpenNamazAhkam = viewModel::openNamazAhkam,
-                                        onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,
-                                        onShowMessage = viewModel::showMessage
-                                    )
+                                    ToolsTabRoute(viewModel = viewModel, uiState = uiState)
                                 }
 
                                 MainTab.SETTINGS -> {
-                                    SettingsScreen(
-                                        settings = uiState.settings,
-                                        profiles = uiState.profiles,
-                                        customAmals = uiState.customAmals,
-                                        onSetThemeMode = viewModel::setThemeMode,
-                                        onSetEyeComfortMode = viewModel::setEyeComfortMode,
-                                        onSetThemeAndEyeComfort = viewModel::setThemeAndEyeComfort,
-                                        onSetAccentPalette = viewModel::setAccentPalette,
-                                        onSetHomeWaqtCardStyle = viewModel::setHomeWaqtCardStyle,
-                                        onSetShowHomeStreak = viewModel::setShowHomeStreak,
-                                        onSetShowHomeSehriIftar = viewModel::setShowHomeSehriIftar,
-                                        onSetShowHomeQuickTools = viewModel::setShowHomeQuickTools,
-                                        onSetDynamicWaqtAtmosphere = viewModel::setDynamicWaqtAtmosphere,
-                                        onSetLanguage = viewModel::setLanguage,
-                                        onSetShajraLanguage = viewModel::setShajraLanguage,
-                                        onSetQuranLanguage = viewModel::setQuranLanguage,
-                                        onSetTafsirLanguage = viewModel::setTafsirLanguage,
-                                        onSetWazifaLanguage = viewModel::setWazifaLanguage,
-                                        onSyncAllLanguages = viewModel::syncAllLanguages,
-                                        onSetLiquidGlassBlur = viewModel::setLiquidGlassBlur,
-                                        onSetBackgroundAnimation = viewModel::setBackgroundAnimation,
-                                        onSetCardDensity = viewModel::setCardDensity,
-                                        onSetCardSizeScale = viewModel::setCardSizeScale,
-                                        onSetTextBoxSizeScale = viewModel::setTextBoxSizeScale,
-                                        onSelectFont = viewModel::selectFont,
-                                        onResetFontToDefault = viewModel::resetFontToDefault,
-                                        onImportUploadedFontForSlot = viewModel::importUploadedFontForSlot,
-                                        onDeleteUploadedFont = viewModel::deleteUploadedFont,
-                                        onSetQuranReadingMode = viewModel::setQuranReadingMode,
-                                        onSetArabicSize = viewModel::setArabicFontSize,
-                                        onSetBodySize = viewModel::setBodyFontSize,
-                                        onSetArabicLineHeight = viewModel::setArabicLineHeight,
-                                        onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
-                                        onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
-                                        onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
-                                        onApplyReadingPreset = viewModel::applyReadingPreset,
-                                        onResetLayoutSizes = viewModel::resetLayoutSizes,
-                                        onSaveMultiCategoryCustomAmal = viewModel::saveMultiCategoryCustomAmal,
-                                        onDeleteCustomAmal = viewModel::deleteCustomAmal,
-                                        onSetHaptic = viewModel::setHapticEnabled,
-                                        onSetKeepScreenAwake = viewModel::setKeepScreenAwake,
-                                        onSetElderFriendlyMode = viewModel::setElderFriendlyMode,
-                                        onSetResetMode = viewModel::setDailyResetMode,
-                                        onSetWaqtReminder = viewModel::setWaqtReminder,
-                                        onResetTodayProgress = viewModel::resetTodayProgress,
-                                        cloudSyncState = cloudSyncState,
-                                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
-                                        onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
-                                        onSyncNowToCloud = viewModel::syncNowToCloud,
-                                        onRestoreFromCloud = viewModel::restoreFromCloud,
-                                        onCheckUpdates = viewModel::checkForUpdatesManually,
-                                        onSelectPrayerCity = viewModel::selectPrayerCity,
-                                        onUpdateGpsLocation = viewModel::updateGpsLocation,
-                                        onSetHijriDayOffset = viewModel::setHijriDayOffset,
-                                        onSetHijriNewDayAtMaghrib = viewModel::setHijriNewDayAtMaghrib,
-                                        onSetAutoBangladeshMoonSync = viewModel::setAutoBangladeshMoonSync,
-                                        onRefreshBangladeshMoonSync = viewModel::refreshBangladeshMoonSync,
-                                        onSetAmalSwipeAutoReset = viewModel::setAmalSwipeAutoReset,
-                                        onSetAmalCompletionAlertEnabled = viewModel::setAmalCompletionAlertEnabled,
-                                        onSetHijriAmalReminderEnabled = viewModel::setHijriAmalReminderEnabled,
-                                        onReopenOnboarding = viewModel::reopenOnboarding,
-                                        onShowMessage = viewModel::showMessage
-                                    )
+                                    SettingsTabRoute(viewModel = viewModel, uiState = uiState)
                                 }
                             }
                         }
@@ -871,6 +826,7 @@ fun ShajrahApp(
                         elderFriendlyMode = uiState.settings.elderFriendlyMode,
                         initialDisplayName = uiState.settings.userDisplayName,
                         initialAvatarPath = uiState.settings.userAvatarPath,
+                        initialPhoneNumber = uiState.settings.userPhoneNumber,
                         initialGenderMode = uiState.settings.userGenderMode,
                         initialNaykAamalReminder = uiState.settings.naykAamalReminderEnabled,
                         cloudSyncState = cloudSyncState,
@@ -884,7 +840,7 @@ fun ShajrahApp(
                     )
                 }
 
-                // Arrow-Guided Coach-Mark Walkthrough Tour (runs once after onboarding completes for this version)
+                // Arrow-Guided Interactive In-App Walkthrough Tour (runs once after onboarding completes for first-time installs)
                 val needsCoachTour = !needsOnboarding &&
                     uiState.settings.lastCoachTourVersion < com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
                 if (!splashHoldActive && !uiState.isLoading && needsCoachTour &&
@@ -892,28 +848,46 @@ fun ShajrahApp(
                 ) {
                     com.example.ui.components.AppWalkthroughOverlay(
                         language = uiState.settings.language,
+                        onOpenFajrDemo = {
+                            viewModel.completeCoachTour()
+                            viewModel.openProfile("fajr")
+                        },
                         onFinish = viewModel::completeCoachTour
                     )
                 }
 
-                // Quick Profile Sheet (opened from Home greeting avatar)
-                if (showProfileQuickSheet) {
-                    ProfileQuickSheet(
-                        displayName = uiState.settings.userDisplayName,
-                        avatarPath = uiState.settings.userAvatarPath,
-                        genderMode = uiState.settings.userGenderMode,
+                // Smart "What's New" Update Demo Dialog (shown once per future versionCode when Welcome revision didn't bump)
+                val showWhatsNew = !splashHoldActive && !uiState.isLoading && onboardingAndTourDone &&
+                    uiState.settings.lastSeenWhatsNewVersionCode < BuildConfig.VERSION_CODE &&
+                    !showMissedCheckInDialog && !showExitRatingDialog
+                if (showWhatsNew) {
+                    WhatsNewDialog(
                         language = uiState.settings.language,
-                        cloudSyncState = cloudSyncState,
-                        onSaveProfile = { name, avatar, gender ->
-                            viewModel.updateUserProfile(
-                                displayName = name,
-                                avatarPath = avatar,
-                                genderMode = gender
-                            )
-                        },
-                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
-                        onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
-                        onDismiss = { showProfileQuickSheet = false }
+                        onDismiss = { viewModel.markWhatsNewSeen(BuildConfig.VERSION_CODE) }
+                    )
+                }
+
+                // Occasional Smart Exit Rating Prompt (never spams; live wired to Google Sheet)
+                if (showExitRatingDialog) {
+                    val cityLabel = remember(uiState.settings.prayerCityId, uiState.settings.gpsLocationLabel, uiState.settings.language) {
+                        if (uiState.settings.gpsLatitude != null && uiState.settings.gpsLongitude != null && uiState.settings.gpsLocationLabel.isNotBlank()) {
+                            uiState.settings.gpsLocationLabel
+                        } else {
+                            PrayerTimeCalculator.cityById(uiState.settings.prayerCityId).displayName(uiState.settings.language)
+                        }
+                    }
+                    RatingFeedbackDialog(
+                        language = uiState.settings.language,
+                        userName = uiState.settings.userDisplayName,
+                        cityLabel = cityLabel,
+                        isSignedIn = cloudSyncState.user != null,
+                        onShowMessage = viewModel::showMessage,
+                        onDismiss = { showExitRatingDialog = false },
+                        isExitPrompt = true,
+                        onExitApp = {
+                            showExitRatingDialog = false
+                            (appContext as? Activity)?.finish()
+                        }
                     )
                 }
 
@@ -945,6 +919,14 @@ fun ShajrahApp(
                             onDismissLater = viewModel::dismissUpdateForCurrentRemoteVersion
                         )
                     }
+                }
+
+                // Biometric / Device-Credential App Lock Overlay (when enabled in Privacy Dashboard)
+                if (!splashHoldActive && !uiState.isLoading && uiState.settings.appLockEnabled && !appUnlockedThisSession) {
+                    com.example.ui.components.AppLockOverlay(
+                        language = uiState.settings.language,
+                        onUnlocked = { appUnlockedThisSession = true }
+                    )
                 }
 
                 // First-Open Android 13+ Notification Permission Dialog
@@ -1238,3 +1220,257 @@ private fun UpdateAvailableDialog(
         }
     }
 }
+
+@Composable
+private fun AmalStatsRoute(
+    viewModel: ShajrahViewModel,
+    uiState: ShajrahUiState
+) {
+    AmalStatsScreen(
+        profiles = uiState.profiles,
+        progressMap = uiState.progressMap,
+        dailyHistory = uiState.settings.dailyAmalHistory,
+        onClose = viewModel::closeStatsScreen,
+        observeDailySummary = viewModel::observeDailyNamazSummary,
+        observeWeeklyReport = viewModel::observeWeeklyNamazReport,
+        observeMonthlyReport = viewModel::observeMonthlyNamazReport,
+        observeLogsForDate = viewModel::observeNamazLogsForDate,
+        observeNaflForDate = viewModel::observeNaflForDate,
+        observeAuditLogsForDate = viewModel::observeAuditLogsForDate,
+        onSetFardStatus = viewModel::setFardStatus,
+        onSetWitrStatus = viewModel::setWitrStatus,
+        onSetNaflForDate = viewModel::setNaflForDate
+    )
+}
+
+@Composable
+private fun HadithLibraryRoute(
+    viewModel: ShajrahViewModel
+) {
+    val hadithBookmarks by viewModel.hadithBookmarksFlow.collectAsStateWithLifecycle()
+    val hadithReadingStates by viewModel.hadithReadingStatesFlow.collectAsStateWithLifecycle()
+    HadithLibraryScreen(
+        collections = viewModel.hadithCollections,
+        bookmarks = hadithBookmarks,
+        readingStates = hadithReadingStates,
+        observeEntriesForBab = viewModel::observeHadithEntriesForBab,
+        onSearchEntries = viewModel::searchHadithEntries,
+        onToggleBookmark = viewModel::toggleHadithBookmark,
+        onSaveLastRead = viewModel::saveHadithLastRead,
+        onSelectTranslationLang = viewModel::setHadithTranslationLang,
+        onClose = viewModel::closeHadithLibrary
+    )
+}
+
+@Composable
+private fun LibraryTabRoute(
+    viewModel: ShajrahViewModel,
+    uiState: ShajrahUiState,
+    onFullScreenReaderChanged: (Boolean) -> Unit
+) {
+    val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
+    val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
+    RuhaniIlajScreen(
+        catalog = uiState.ruhaniCatalog,
+        profiles = uiState.profiles,
+        customAmals = uiState.customAmals,
+        ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
+        ruhaniNotes = uiState.settings.ruhaniNotes,
+        bookLastReadMap = uiState.settings.ruhaniBookLastRead,
+        isSyncingOnline = uiState.isSyncingRuhani,
+        initialQuery = "",
+        initialAiChatMode = false,
+        isEmbeddedTab = true,
+        aiChatState = ruhaniAiChatState,
+        onSendAiMessage = viewModel::sendRuhaniAiMessage,
+        onSendAiImageMessage = viewModel::sendRuhaniAiImageMessage,
+        onStopAiGeneration = viewModel::stopRuhaniAiGeneration,
+        onRetryAiMessage = viewModel::retryLastRuhaniAiMessage,
+        onClearAiChat = viewModel::startNewAiChatSession,
+        onSelectAiResponseStyle = viewModel::setRuhaniAiResponseStyle,
+        onSwitchAiSession = viewModel::switchAiChatSession,
+        onRenameAiSession = viewModel::renameAiChatSession,
+        onDeleteAiSession = viewModel::deleteAiChatSession,
+        onAddAiMemory = viewModel::addAiUserMemory,
+        onDeleteAiMemory = viewModel::deleteAiUserMemory,
+        onClearAiMemories = viewModel::clearAiUserMemories,
+        onQuickAddAiItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
+        onApplyAiBatchRoutine = viewModel::applyAiRoutineToWaqts,
+        scopedAiChatState = scopedAiChatState,
+        onOpenScopedAi = viewModel::openScopedAiChat,
+        onSendScopedAiMessage = viewModel::sendScopedAiMessage,
+        onStopScopedAiGeneration = viewModel::stopScopedAiGeneration,
+        onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
+        onClearScopedAiChat = viewModel::clearScopedAiChat,
+        onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
+        onLoadBookItems = viewModel::loadRuhaniBookItems,
+        onSearchItems = viewModel::searchRuhaniItems,
+        onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
+        onSyncOnline = viewModel::syncRuhaniIlajOnline,
+        onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
+        onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
+        onToggleRuhaniBookmark = viewModel::toggleRuhaniBookmark,
+        onSaveRuhaniNote = viewModel::saveRuhaniNote,
+        onSaveBookLastRead = viewModel::saveRuhaniBookLastRead,
+        onStepArabicSize = viewModel::stepArabicFontSize,
+        onSetBodySize = viewModel::setBodyFontSize,
+        onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
+        onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
+        onOpenQuranReference = { ref ->
+            viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
+        },
+        onSaveSocialHandle = viewModel::setSocialMediaHandle,
+        onShowMessage = viewModel::showMessage,
+        onFullScreenReaderChanged = onFullScreenReaderChanged,
+        initialSectorKey = uiState.ruhaniInitialSectorKey,
+        onInitialSectorConsumed = viewModel::consumeInitialLibrarySector,
+        initialBookId = uiState.ruhaniInitialBookId,
+        initialTargetSerial = uiState.ruhaniInitialSerial,
+        onInitialBookTargetConsumed = viewModel::consumeInitialRuhaniBookTarget,
+        onOpenNamazAhkam = viewModel::openNamazAhkam,
+        onOpenUserProfile = viewModel::openUserProfile,
+        onClose = { viewModel.selectTab(MainTab.HOME) }
+    )
+}
+
+@Composable
+private fun ToolsTabRoute(
+    viewModel: ShajrahViewModel,
+    uiState: ShajrahUiState
+) {
+    val qazaTransactions by viewModel.qazaTransactionsFlow.collectAsStateWithLifecycle()
+    IslamicToolsScreen(
+        profiles = uiState.profiles,
+        dailyBookmarkIds = uiState.bookmarkIds,
+        quranBookmarks = uiState.quran.bookmarks,
+        quranChapters = uiState.quran.chapters,
+        onLoadRuhaniItemsByIds = viewModel::loadRuhaniItemsByIds,
+        ruhaniBookmarks = uiState.settings.ruhaniBookmarks,
+        ruhaniNotes = uiState.settings.ruhaniNotes,
+        chillaItems = uiState.settings.chillaItems,
+        personalDuas = uiState.settings.personalDuas,
+        qazaCounts = uiState.settings.qazaCounts,
+        quizBestScore = uiState.settings.quizBestScore,
+        onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
+        onOpenAmalStats = viewModel::openStatsScreen,
+        onOpenGlobalSearch = viewModel::openGlobalSearch,
+        onOpenQuranBookmark = viewModel::openQuranBookmark,
+        onOpenDailyProfile = { id -> viewModel.openProfile(id) },
+        onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
+        onAddChilla = viewModel::addChillaItem,
+        onToggleChillaToday = viewModel::toggleChillaToday,
+        onDeleteChilla = viewModel::deleteChillaItem,
+        onAddPersonalDua = viewModel::addPersonalDua,
+        onTogglePersonalDuaToday = viewModel::togglePersonalDuaPrayed,
+        onDeletePersonalDua = viewModel::deletePersonalDua,
+        onUpdateQazaCounts = viewModel::updateQazaCounts,
+        onUpdateQuizBestScore = viewModel::updateQuizBestScore,
+        onOpenNaykAamal = { viewModel.openNaykAamal() },
+        onOpenNamazAhkam = viewModel::openNamazAhkam,
+        onOpenHadithLibrary = viewModel::openHadithLibrary,
+        qazaTransactions = qazaTransactions,
+        onConfirmQazaPrayed = viewModel::confirmQazaPrayedFromManager,
+        onSetInitialQazaBalance = viewModel::setInitialQazaBalance,
+        onAddQazaBalance = viewModel::addQazaBalance,
+        onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,
+        onShowMessage = viewModel::showMessage
+    )
+}
+
+@Composable
+private fun SettingsTabRoute(
+    viewModel: ShajrahViewModel,
+    uiState: ShajrahUiState
+) {
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val isCheckingContentUpdate by viewModel.isCheckingContentUpdate.collectAsStateWithLifecycle()
+    val contentUpdateStatus by viewModel.contentUpdateStatus.collectAsStateWithLifecycle()
+    SettingsScreen(
+        settings = uiState.settings,
+        profiles = uiState.profiles,
+        customAmals = uiState.customAmals,
+        onSetThemeMode = viewModel::setThemeMode,
+        onSetEyeComfortMode = viewModel::setEyeComfortMode,
+        onSetThemeAndEyeComfort = viewModel::setThemeAndEyeComfort,
+        onSetAccentPalette = viewModel::setAccentPalette,
+        onSetHomeWaqtCardStyle = viewModel::setHomeWaqtCardStyle,
+        onSetShowHomeStreak = viewModel::setShowHomeStreak,
+        onSetShowHomeSehriIftar = viewModel::setShowHomeSehriIftar,
+        onSetShowHomeQuickTools = viewModel::setShowHomeQuickTools,
+        onSetDynamicWaqtAtmosphere = viewModel::setDynamicWaqtAtmosphere,
+        onSetLanguage = viewModel::setLanguage,
+        onSetShajraLanguage = viewModel::setShajraLanguage,
+        onSetQuranLanguage = viewModel::setQuranLanguage,
+        onSetTafsirLanguage = viewModel::setTafsirLanguage,
+        onSetWazifaLanguage = viewModel::setWazifaLanguage,
+        onSyncAllLanguages = viewModel::syncAllLanguages,
+        onSetLiquidGlassBlur = viewModel::setLiquidGlassBlur,
+        onSetBackgroundAnimation = viewModel::setBackgroundAnimation,
+        onSetCardDensity = viewModel::setCardDensity,
+        onSetCardSizeScale = viewModel::setCardSizeScale,
+        onSetTextBoxSizeScale = viewModel::setTextBoxSizeScale,
+        onSelectFont = viewModel::selectFont,
+        onResetFontToDefault = viewModel::resetFontToDefault,
+        onImportUploadedFontForSlot = viewModel::importUploadedFontForSlot,
+        onDeleteUploadedFont = viewModel::deleteUploadedFont,
+        onSetQuranReadingMode = viewModel::setQuranReadingMode,
+        onSetArabicSize = viewModel::setArabicFontSize,
+        onSetBodySize = viewModel::setBodyFontSize,
+        onSetArabicLineHeight = viewModel::setArabicLineHeight,
+        onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
+        onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
+        onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
+        onApplyReadingPreset = viewModel::applyReadingPreset,
+        onResetLayoutSizes = viewModel::resetLayoutSizes,
+        onSaveMultiCategoryCustomAmal = viewModel::saveMultiCategoryCustomAmal,
+        onDeleteCustomAmal = viewModel::deleteCustomAmal,
+        onSetHaptic = viewModel::setHapticEnabled,
+        onSetKeepScreenAwake = viewModel::setKeepScreenAwake,
+        onSetElderFriendlyMode = viewModel::setElderFriendlyMode,
+        onSetResetMode = viewModel::setDailyResetMode,
+        onSetWaqtReminder = viewModel::setWaqtReminder,
+        onResetTodayProgress = viewModel::resetTodayProgress,
+        cloudSyncState = cloudSyncState,
+        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+        onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+        onSyncNowToCloud = viewModel::syncNowToCloud,
+        onRestoreFromCloud = viewModel::restoreFromCloud,
+        onCheckUpdates = viewModel::checkForUpdatesManually,
+        onSelectPrayerCity = viewModel::selectPrayerCity,
+        onUpdateGpsLocation = viewModel::updateGpsLocation,
+        onSetHijriDayOffset = viewModel::setHijriDayOffset,
+        onSetHijriNewDayAtMaghrib = viewModel::setHijriNewDayAtMaghrib,
+        onSetAutoBangladeshMoonSync = viewModel::setAutoBangladeshMoonSync,
+        onRefreshBangladeshMoonSync = viewModel::refreshBangladeshMoonSync,
+        onSetAmalSwipeAutoReset = viewModel::setAmalSwipeAutoReset,
+        onSetAmalCompletionAlertEnabled = viewModel::setAmalCompletionAlertEnabled,
+        onSetHijriAmalReminderEnabled = viewModel::setHijriAmalReminderEnabled,
+        onSetPostPrayerZikrReminderEnabled = viewModel::setPostPrayerZikrReminderEnabled,
+        onSetTahajjudReminderEnabled = viewModel::setTahajjudReminderEnabled,
+        onSetMakruhAlertEnabled = viewModel::setMakruhAlertEnabled,
+        onSetNightSurahsReminderEnabled = viewModel::setNightSurahsReminderEnabled,
+        onSetEarlySleepReminderEnabled = viewModel::setEarlySleepReminderEnabled,
+        onReopenOnboarding = viewModel::reopenOnboarding,
+        catalogVersion = uiState.ruhaniCatalog.version,
+        catalogBookCount = uiState.ruhaniCatalog.collections.size,
+        catalogItemCount = uiState.ruhaniCatalog.totalItemCount,
+        isFromOnlineCatalog = uiState.ruhaniCatalog.isFromOnlineSync,
+        isCheckingContentUpdate = isCheckingContentUpdate,
+        contentUpdateStatusText = contentUpdateStatus,
+        onSetAppLockEnabled = viewModel::setAppLockEnabled,
+        onSetAiCloudEnabled = viewModel::setAiCloudEnabled,
+        onSetAiIncludeProfileMemory = viewModel::setAiIncludeProfileMemory,
+        onSetAiAllowHistoryContext = viewModel::setAiAllowHistoryContext,
+        onClearAiData = viewModel::clearAllAiDataFromPrivacyDashboard,
+        onCheckContentUpdates = viewModel::checkContentUpdatesFromManifest,
+        onSetNamazSunnahTrackingEnabled = viewModel::setNamazSunnahTrackingEnabled,
+        onSetNaflDailyGoalRakats = viewModel::setNaflDailyGoalRakats,
+        onSetNamazReportDefaultView = viewModel::setNamazReportDefaultView,
+        onSetHadithTranslationLang = viewModel::setHadithTranslationLang,
+        onSetHadithArabicFontSize = viewModel::setHadithArabicFontSize,
+        onSetHadithTranslationFontSize = viewModel::setHadithTranslationFontSize,
+        onSetHadithShowBothTranslations = viewModel::setHadithShowBothTranslations,
+        onShowMessage = viewModel::showMessage
+    )
+}
+

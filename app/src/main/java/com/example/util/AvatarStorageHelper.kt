@@ -204,6 +204,50 @@ object AvatarStorageHelper {
             if (f.exists() && f.isFile) BitmapFactory.decodeFile(f.absolutePath) else null
         }.getOrNull()
     }
+
+    fun saveAvatarFromUrl(context: Context, urlString: String): String? {
+        val clean = urlString.trim()
+        if (clean.isBlank() || !clean.startsWith("http")) return null
+        return runCatching {
+            val conn = java.net.URL(clean).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 7000
+            conn.readTimeout = 7000
+            conn.instanceFollowRedirects = true
+            conn.doInput = true
+            conn.connect()
+            val bytes = conn.inputStream.use { stream -> stream.readBytes() }
+            conn.disconnect()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= TARGET_SIZE_PX && bounds.outHeight / (sample * 2) >= TARGET_SIZE_PX) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
+            val side = minOf(bmp.width, bmp.height).coerceAtLeast(1)
+            val left = ((bmp.width - side) / 2).coerceAtLeast(0)
+            val top = ((bmp.height - side) / 2).coerceAtLeast(0)
+            val square = Bitmap.createBitmap(bmp, left, top, side, side)
+            if (square !== bmp) bmp.recycle()
+            val scaled = if (side != TARGET_SIZE_PX) {
+                val s = Bitmap.createScaledBitmap(square, TARGET_SIZE_PX, TARGET_SIZE_PX, true)
+                if (s !== square) square.recycle()
+                s
+            } else {
+                square
+            }
+            val dest = File(context.filesDir, AVATAR_FILE_NAME)
+            FileOutputStream(dest).use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            if (scaled !== square) scaled.recycle()
+            if (square !== bmp) square.recycle()
+            bmp.recycle()
+            dest.absolutePath
+        }.getOrNull()
+    }
 }
 
 @Composable

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -64,6 +67,8 @@ import com.example.data.model.ChillaTrackerItem
 import com.example.data.model.IslamicContentBank
 import com.example.data.model.PersonalDuaItem
 import com.example.data.model.QazaNamazCounts
+import com.example.data.model.QuizTopic
+import com.example.data.model.TaharahKitabBank
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
@@ -547,11 +552,23 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
 @Composable
 fun CalculatorsHubSubView(
     qazaCounts: QazaNamazCounts,
-    onUpdateQaza: (QazaNamazCounts) -> Unit
+    onUpdateQaza: (QazaNamazCounts) -> Unit,
+    qazaTransactions: List<com.example.data.local.QazaTransactionEntity> = emptyList(),
+    onConfirmQazaPrayed: (waqtId: String, note: String) -> Unit = { waqt, _ ->
+        val next = com.example.data.repository.NamazTrackingRepository.decrementCount(qazaCounts, waqt, 1)
+        onUpdateQaza(next)
+    },
+    onSetInitialQazaBalance: (QazaNamazCounts) -> Unit = onUpdateQaza,
+    onAddQazaBalance: (waqtId: String, delta: Int, note: String) -> Unit = { waqt, delta, _ ->
+        val next = if (delta >= 0) com.example.data.repository.NamazTrackingRepository.incrementCount(qazaCounts, waqt, delta)
+        else com.example.data.repository.NamazTrackingRepository.decrementCount(qazaCounts, waqt, -delta)
+        onUpdateQaza(next)
+    }
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
     var tab by remember { mutableIntStateOf(0) } // 0 = Qaza, 1 = Zakat, 2 = Miras
+    var showInitialBalanceDialog by remember { mutableStateOf(false) }
 
     // Zakat states
     var cashStr by remember { mutableStateOf("") }
@@ -612,56 +629,129 @@ fun CalculatorsHubSubView(
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
                             )
-                            Button(
-                                onClick = {
-                                    onUpdateQaza(
-                                        qazaCounts.copy(
-                                            fajr = qazaCounts.fajr + 365,
-                                            zuhr = qazaCounts.zuhr + 365,
-                                            asr = qazaCounts.asr + 365,
-                                            maghrib = qazaCounts.maghrib + 365,
-                                            isha = qazaCounts.isha + 365,
-                                            witr = qazaCounts.witr + 365
+                            Text(
+                                text = "প্রতিটি ওয়াক্ত আলাদাভাবে সংরক্ষিত। কাজা আদায় নিশ্চিত করলে লেজারে এন্ট্রি হবে এবং কখনো শূন্যের নিচে যাবে না বা ডাবল-কাউন্ট হবে না।",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        onSetInitialQazaBalance(
+                                            qazaCounts.copy(
+                                                fajr = qazaCounts.fajr + 365,
+                                                zuhr = qazaCounts.zuhr + 365,
+                                                asr = qazaCounts.asr + 365,
+                                                maghrib = qazaCounts.maghrib + 365,
+                                                isha = qazaCounts.isha + 365,
+                                                witr = qazaCounts.witr + 365
+                                            )
                                         )
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.secondaryAccent)
-                            ) {
-                                Text("+১ বছরের কাযা যোগ করুন (প্রতি ওয়াক্ত ৩৬৫)")
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.secondaryAccent),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("+১ বছর যোগ করুন", maxLines = 1)
+                                }
+                                Button(
+                                    onClick = { showInitialBalanceDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("হিসাব সম্পাদনা", maxLines = 1)
+                                }
                             }
                         }
                     }
                 }
                 val rows = listOf(
-                    Triple("ফজর (২ রাকাত)", qazaCounts.fajr, { v: Int -> onUpdateQaza(qazaCounts.copy(fajr = v.coerceAtLeast(0))) }),
-                    Triple("যোহর (৪ রাকাত)", qazaCounts.zuhr, { v: Int -> onUpdateQaza(qazaCounts.copy(zuhr = v.coerceAtLeast(0))) }),
-                    Triple("আসর (৪ রাকাত)", qazaCounts.asr, { v: Int -> onUpdateQaza(qazaCounts.copy(asr = v.coerceAtLeast(0))) }),
-                    Triple("মাগরিব (৩ রাকাত)", qazaCounts.maghrib, { v: Int -> onUpdateQaza(qazaCounts.copy(maghrib = v.coerceAtLeast(0))) }),
-                    Triple("এশা (৪ রাকাত)", qazaCounts.isha, { v: Int -> onUpdateQaza(qazaCounts.copy(isha = v.coerceAtLeast(0))) }),
-                    Triple("বিতর (৩ রাকাত ওয়াজিব)", qazaCounts.witr, { v: Int -> onUpdateQaza(qazaCounts.copy(witr = v.coerceAtLeast(0))) })
+                    Triple("fajr", "ফজর (২ রাকাত ফরজ)", qazaCounts.fajr),
+                    Triple("zuhr", "যোহর (৪ রাকাত ফরজ)", qazaCounts.zuhr),
+                    Triple("asr", "আসর (৪ রাকাত ফরজ)", qazaCounts.asr),
+                    Triple("maghrib", "মাগরিব (৩ রাকাত ফরজ)", qazaCounts.maghrib),
+                    Triple("isha", "এশা (৪ রাকাত ফরজ)", qazaCounts.isha),
+                    Triple("witr", "হানাফি বিতর (৩ রাকাত ওয়াজিব)", qazaCounts.witr)
                 )
-                items(rows, key = { it.first }) { (label, count, updater) ->
+                items(rows, key = { it.first }) { (waqtId, label, count) ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                IconButton(onClick = { updater(count - 1) }) {
-                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = colors.doneAccent)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.titleText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    IconButton(onClick = { onAddQazaBalance(waqtId, -1, "ব্যালেন্স সংশোধন") }, enabled = count > 0) {
+                                        Icon(Icons.Filled.Remove, contentDescription = "কমান", tint = if (count > 0) colors.doneAccent else colors.mutedText)
+                                    }
+                                    Text(
+                                        text = formatDigits(count, lang),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    IconButton(onClick = { onAddQazaBalance(waqtId, 1, "কাজা যোগ") }) {
+                                        Icon(Icons.Filled.Add, contentDescription = "যোগ করুন", tint = colors.primaryAccent)
+                                    }
+                                }
+                            }
+                            if (count > 0) {
+                                Button(
+                                    onClick = { onConfirmQazaPrayed(waqtId, "কাজা ম্যানেজার থেকে আদায় নিশ্চিত") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.doneAccent),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("কাজা আদায় নিশ্চিত করুন (-১)", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "qaza_hanafi_notes") {
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("হানাফি ফিকহি নোট (সতর্কতা)", style = MaterialTheme.typography.titleSmall, color = colors.titleText, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• মা-বোনদের হায়েজ ও নিফাসকালীন নামাজ মাফ — অ্যাপ কখনো অনুমান করে কোনো দিন বাদ দেয় না; সন্দেহ হলে বিজ্ঞ আলেম/মুফতির পরামর্শ নিন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                        }
+                    }
+                }
+                if (qazaTransactions.isNotEmpty()) {
+                    item(key = "qaza_tx_header") {
+                        Text(
+                            text = "সাম্প্রতিক লেনদেন ইতিহাস (${formatDigits(qazaTransactions.size.coerceAtMost(15), lang)})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    items(qazaTransactions.take(15), key = { it.txId }) { tx ->
+                        LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = PaddingValues(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${com.example.data.model.HanafiPrayerSpecs.qazaLabelBn(tx.waqtId)} • ${tx.dateKey}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (tx.note.isNotBlank()) {
+                                        Text(tx.note, style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                    }
                                 }
                                 Text(
-                                    text = formatDigits(count, lang),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.primaryAccent,
+                                    text = if (tx.delta > 0) "+${formatDigits(tx.delta, lang)}" else formatDigits(tx.delta, lang),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (tx.delta < 0) colors.doneAccent else colors.secondaryAccent,
                                     fontWeight = FontWeight.Bold
                                 )
-                                IconButton(onClick = { updater(count + 1) }) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Increase", tint = colors.primaryAccent)
-                                }
                             }
                         }
                     }
@@ -781,6 +871,48 @@ fun CalculatorsHubSubView(
             }
         }
     }
+
+    if (showInitialBalanceDialog) {
+        var fajrStr by remember { mutableStateOf(qazaCounts.fajr.toString()) }
+        var zuhrStr by remember { mutableStateOf(qazaCounts.zuhr.toString()) }
+        var asrStr by remember { mutableStateOf(qazaCounts.asr.toString()) }
+        var maghribStr by remember { mutableStateOf(qazaCounts.maghrib.toString()) }
+        var ishaStr by remember { mutableStateOf(qazaCounts.isha.toString()) }
+        var witrStr by remember { mutableStateOf(qazaCounts.witr.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showInitialBalanceDialog = false },
+            title = { Text("প্রাথমিক কাজা হিসাব সম্পাদনা") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = fajrStr, onValueChange = { fajrStr = it }, label = { Text("ফজর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = zuhrStr, onValueChange = { zuhrStr = it }, label = { Text("যোহর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = asrStr, onValueChange = { asrStr = it }, label = { Text("আসর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = maghribStr, onValueChange = { maghribStr = it }, label = { Text("মাগরিব") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ishaStr, onValueChange = { ishaStr = it }, label = { Text("এশা") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = witrStr, onValueChange = { witrStr = it }, label = { Text("হানাফি বিতর (ওয়াজিব)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSetInitialQazaBalance(
+                        QazaNamazCounts(
+                            fajr = (fajrStr.toIntOrNull() ?: qazaCounts.fajr).coerceAtLeast(0),
+                            zuhr = (zuhrStr.toIntOrNull() ?: qazaCounts.zuhr).coerceAtLeast(0),
+                            asr = (asrStr.toIntOrNull() ?: qazaCounts.asr).coerceAtLeast(0),
+                            maghrib = (maghribStr.toIntOrNull() ?: qazaCounts.maghrib).coerceAtLeast(0),
+                            isha = (ishaStr.toIntOrNull() ?: qazaCounts.isha).coerceAtLeast(0),
+                            witr = (witrStr.toIntOrNull() ?: qazaCounts.witr).coerceAtLeast(0)
+                        )
+                    )
+                    showInitialBalanceDialog = false
+                }) { Text("সংরক্ষণ করুন") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInitialBalanceDialog = false }) { Text("বাতিল") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -789,24 +921,67 @@ fun IslamicQuizSubView(
     onNewBestScore: (Int) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
-    val questions = IslamicContentBank.QUIZ_QUESTIONS
-    var idx by remember { mutableIntStateOf(0) }
-    var score by remember { mutableIntStateOf(0) }
-    var selectedOpt by remember { mutableIntStateOf(-1) }
-    var finished by remember { mutableStateOf(false) }
+    val lang = LocalAppSettings.current.language
+    var selectedTopic by remember { mutableStateOf(QuizTopic.ALL) }
+    val questions = remember(selectedTopic) {
+        TaharahKitabBank.FIQH_QUIZ_BANK
+            .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
+            .map { it.question }
+    }
+    var idx by remember(selectedTopic) { mutableIntStateOf(0) }
+    var score by remember(selectedTopic) { mutableIntStateOf(0) }
+    var selectedOpt by remember(selectedTopic) { mutableIntStateOf(-1) }
+    var finished by remember(selectedTopic) { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "quiz_topic_chips") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(QuizTopic.entries, key = { it.name }) { topic ->
+                    val sel = selectedTopic == topic
+                    Surface(
+                        onClick = { selectedTopic = topic },
+                        shape = CircleShape,
+                        color = if (sel) colors.primaryAccent else colors.glassSurface,
+                        border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("quiz_topic_${topic.name}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                text = topic.labelBn,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (sel) Color.White else colors.titleText,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (finished) {
             item(key = "quiz_result") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(20.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Text("مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে", style = MaterialTheme.typography.titleMedium, color = colors.doneAccent, fontWeight = FontWeight.Bold)
-                        Text("আপনার স্কোর: $score / ${questions.size}", style = MaterialTheme.typography.headlineMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
-                        Text("সর্বোচ্চ স্কোর: ${maxOf(bestScore, score)} / ${questions.size}", style = MaterialTheme.typography.bodyMedium, color = colors.primaryAccent)
+                        Text(
+                            text = "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questions.size, lang)}",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (selectedTopic == QuizTopic.ALL) {
+                            Text(
+                                text = "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)} / ${formatDigits(questions.size, lang)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.primaryAccent
+                            )
+                        }
                         Button(
                             onClick = {
                                 idx = 0
@@ -814,7 +989,8 @@ fun IslamicQuizSubView(
                                 selectedOpt = -1
                                 finished = false
                             },
-                            shape = CircleShape
+                            shape = CircleShape,
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -823,14 +999,25 @@ fun IslamicQuizSubView(
                     }
                 }
             }
-        } else {
-            val q = questions[idx]
-            item(key = "quiz_q_${q.id}") {
+        } else if (questions.isNotEmpty()) {
+            val safeIdx = idx.coerceIn(0, questions.lastIndex)
+            val q = questions[safeIdx]
+            item(key = "quiz_q_${selectedTopic.name}_${q.id}") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("প্রশ্ন ${idx + 1} / ${questions.size}", style = MaterialTheme.typography.labelLarge, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
-                            Text("স্কোর: $score", style = MaterialTheme.typography.labelLarge, color = colors.doneAccent, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "${selectedTopic.labelBn} • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questions.size, lang)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "স্কোর: ${formatDigits(score, lang)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         Text(q.questionBn, style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
                         q.optionsBn.forEachIndexed { optIdx, optText ->
@@ -869,8 +1056,8 @@ fun IslamicQuizSubView(
                             }
                             Button(
                                 onClick = {
-                                    if (idx + 1 < questions.size) {
-                                        idx++
+                                    if (safeIdx + 1 < questions.size) {
+                                        idx = safeIdx + 1
                                         selectedOpt = -1
                                     } else {
                                         finished = true
@@ -878,9 +1065,9 @@ fun IslamicQuizSubView(
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
-                                Text(if (idx + 1 < questions.size) "পরবর্তী প্রশ্ন" else "ফলাফল দেখুন", fontWeight = FontWeight.Bold)
+                                Text(if (safeIdx + 1 < questions.size) "পরবর্তী প্রশ্ন" else "ফলাফল দেখুন", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -894,8 +1081,21 @@ fun IslamicQuizSubView(
 fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
+    val lang = LocalAppSettings.current.language
 
-    var tab by remember { mutableIntStateOf(0) } // 0 = 6 Kalimas, 1 = Namaz, 2 = Janaza, 3 = Safar
+    // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Parda & Kantho
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = remember {
+        listOf(
+            "৬ কলেমা",
+            "পাক-নাপাকি",
+            "নামায ও অযু",
+            "জুমুআহ ও ঈদ",
+            "জানাযা",
+            "সফর ও কসর",
+            "পর্দা ও কণ্ঠ (মহিলা)"
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -903,63 +1103,47 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "guides_tabs") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("৬ কলেমা", "নামায ও অযু", "জানাযা", "সফর/কসর").forEachIndexed { idx, lbl ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(tabs, key = { idx, _ -> "guide_tab_$idx" }) { idx, lbl ->
                     val sel = tab == idx
                     Surface(
                         onClick = { tab = idx },
                         shape = CircleShape,
                         color = if (sel) colors.primaryAccent else colors.glassSurface,
                         border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("essential_guide_tab_$idx")
                     ) {
-                        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (sel) Color.White else colors.titleText, fontWeight = FontWeight.Bold)
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (sel) Color.White else colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
             }
         }
 
-        if (tab == 0) {
-            items(IslamicContentBank.SIX_KALIMAS, key = { "kalima_${it.serial}" }) { k ->
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(k.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                text = k.arabic,
-                                fontFamily = fonts.arabic,
-                                fontSize = 22.sp,
-                                lineHeight = 40.sp,
-                                color = colors.titleText,
-                                textAlign = TextAlign.Right,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
-                            )
-                        }
-                        Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
-                    }
-                }
-            }
-        } else {
-            val steps = when (tab) {
-                1 -> IslamicContentBank.NAMAZ_STEPS_GUIDE
-                2 -> IslamicContentBank.JANAZA_QUICK_GUIDE
-                else -> IslamicContentBank.SAFAR_QASR_GUIDE
-            }
-            items(steps, key = { "guide_${tab}_${it.stepNumber}" }) { step ->
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${step.stepNumber}. ${step.titleBn}", style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
-                        if (step.arabic.isNotBlank()) {
+        when (tab) {
+            0 -> {
+                items(IslamicContentBank.SIX_KALIMAS, key = { "kalima_${it.serial}" }) { k ->
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(k.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
-                                    text = step.arabic,
+                                    text = k.arabic,
                                     fontFamily = fonts.arabic,
-                                    fontSize = 21.sp,
-                                    lineHeight = 39.sp,
+                                    fontSize = 22.sp,
+                                    lineHeight = 40.sp,
                                     color = colors.titleText,
                                     textAlign = TextAlign.Right,
                                     modifier = Modifier
@@ -967,11 +1151,60 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                                         .padding(vertical = 2.dp)
                                 )
                             }
+                            Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
                         }
-                        Text(step.detailBn, style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
+                    }
+                }
+            }
+
+            1 -> {
+                items(TaharahKitabBank.RULES, key = { "guide_taharah_${it.id}" }) { rule ->
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(rule.titleBn, style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
+                            Text(rule.summaryBn, style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
+                            rule.stepsBn.forEachIndexed { idx, s ->
+                                Text("${formatDigits(idx + 1, lang)}. $s", style = MaterialTheme.typography.bodySmall, color = colors.titleText)
+                            }
+                            Text("সূত্র: ${rule.sourceBn}", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val steps = when (tab) {
+                    2 -> IslamicContentBank.NAMAZ_STEPS_GUIDE
+                    3 -> TaharahKitabBank.JUMMAH_EID_GUIDE
+                    4 -> IslamicContentBank.JANAZA_QUICK_GUIDE
+                    5 -> IslamicContentBank.SAFAR_QASR_GUIDE
+                    else -> TaharahKitabBank.WOMEN_HIJAB_VOICE_GUIDE
+                }
+                items(steps, key = { "guide_${tab}_${it.stepNumber}" }) { step ->
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${formatDigits(step.stepNumber, lang)}. ${step.titleBn}", style = MaterialTheme.typography.titleSmall, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
+                            if (step.arabic.isNotBlank()) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = step.arabic,
+                                        fontFamily = fonts.arabic,
+                                        fontSize = 21.sp,
+                                        lineHeight = 39.sp,
+                                        color = colors.titleText,
+                                        textAlign = TextAlign.Right,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(step.detailBn, style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
+                        }
                     }
                 }
             }
         }
     }
 }
+

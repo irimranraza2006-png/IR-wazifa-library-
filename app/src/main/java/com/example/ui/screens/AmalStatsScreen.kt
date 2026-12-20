@@ -36,7 +36,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,14 +56,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.NamazAuditLogEntity
+import com.example.data.local.NamazDailyLogEntity
+import com.example.data.local.NaflDailyLogEntity
 import com.example.data.model.AmalProgress
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.AppLanguage
+import com.example.data.model.DailyNamazSummary
+import com.example.data.model.MonthlyNamazReport
+import com.example.data.model.PrayerFardStatus
 import com.example.data.model.ProfileData
+import com.example.data.model.WeeklyNamazReport
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.NamazReportDashboard
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -68,10 +83,24 @@ fun AmalStatsScreen(
     progressMap: Map<String, AmalProgress>,
     dailyHistory: Map<String, Int>,
     onClose: () -> Unit,
+    observeDailySummary: ((String, Int) -> Flow<DailyNamazSummary>)? = null,
+    observeWeeklyReport: ((Int) -> Flow<WeeklyNamazReport>)? = null,
+    observeMonthlyReport: ((Int, Int, Int) -> Flow<MonthlyNamazReport>)? = null,
+    observeLogsForDate: ((String) -> Flow<List<NamazDailyLogEntity>>)? = null,
+    observeNaflForDate: ((String) -> Flow<NaflDailyLogEntity?>)? = null,
+    observeAuditLogsForDate: ((String) -> Flow<List<NamazAuditLogEntity>>)? = null,
+    onSetFardStatus: (waqtId: String, status: PrayerFardStatus, dateKey: String, recordAudit: Boolean) -> Unit = { _, _, _, _ -> },
+    onSetWitrStatus: (status: PrayerFardStatus, dateKey: String, recordAudit: Boolean) -> Unit = { _, _, _ -> },
+    onSetNaflForDate: (dateKey: String, rakats: Int, prayers: Int, recordAudit: Boolean) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
-    val lang = LocalAppSettings.current.language
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val hasNamazReport = observeDailySummary != null && observeWeeklyReport != null &&
+        observeMonthlyReport != null && observeLogsForDate != null &&
+        observeNaflForDate != null && observeAuditLogsForDate != null
+    var selectedTab by remember { mutableIntStateOf(if (hasNamazReport) 0 else 1) }
 
     BackHandler(onBack = onClose)
 
@@ -150,7 +179,7 @@ fun AmalStatsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = when (lang) {
+                            text = if (selectedTab == 0 && hasNamazReport) "নামাজ রিপোর্ট ড্যাশবোর্ড" else when (lang) {
                                 AppLanguage.BANGLA -> "দৈনিক স্ট্রিক ও আমল রিপোর্ট"
                                 AppLanguage.URDU -> "روزانہ اسٹرک اور اعمال رپورٹ"
                                 AppLanguage.ENGLISH -> "Amal Streak & Weekly Report"
@@ -160,7 +189,7 @@ fun AmalStatsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = when (lang) {
+                            text = if (selectedTab == 0 && hasNamazReport) "দৈনিক, সাপ্তাহিক (শনি–শুক্র) ও মাসিক রিপোর্ট" else when (lang) {
                                 AppLanguage.BANGLA -> "আপনার নিয়মিত আমলের ধারাবাহিকতা"
                                 AppLanguage.URDU -> "آپ کے روزانہ اعمال کی پابندی"
                                 AppLanguage.ENGLISH -> "Your daily spiritual consistency"
@@ -172,6 +201,60 @@ fun AmalStatsScreen(
                 }
             }
 
+            if (hasNamazReport) {
+                item(key = "stats_mode_tabs") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("নামাজ রিপোর্ট", "আমল পরিসংখ্যান").forEachIndexed { idx, label ->
+                            val active = selectedTab == idx
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) colors.primaryAccent.copy(alpha = 0.18f) else colors.glassSurfaceStrong,
+                                border = BorderStroke(
+                                    if (active) 1.5.dp else 1.dp,
+                                    if (active) colors.primaryAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { selectedTab = idx }
+                                    .testTag("stats_tab_$idx")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) colors.primaryAccent else colors.titleText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedTab == 0 && hasNamazReport) {
+                item(key = "namaz_report_dashboard_container") {
+                    NamazReportDashboard(
+                        defaultViewKey = settings.namazReportDefaultView,
+                        naflDailyGoalRakats = settings.naflDailyGoalRakats,
+                        observeDailySummary = observeDailySummary!!,
+                        observeWeeklyReport = observeWeeklyReport!!,
+                        observeMonthlyReport = observeMonthlyReport!!,
+                        observeLogsForDate = observeLogsForDate!!,
+                        observeNaflForDate = observeNaflForDate!!,
+                        observeAuditLogsForDate = observeAuditLogsForDate!!,
+                        onSetFardStatus = onSetFardStatus,
+                        onSetWitrStatus = onSetWitrStatus,
+                        onSetNaflForDate = onSetNaflForDate
+                    )
+                }
+            } else {
             // 3 Metric Summary Cards
             item(key = "stats_hero_metrics") {
                 Row(
@@ -426,6 +509,7 @@ fun AmalStatsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

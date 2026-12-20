@@ -86,12 +86,25 @@ interface ShajrahDao {
 }
 
 @Database(
-    entities = [CustomAmalEntity::class, AmalProgressEntity::class, BookmarkEntity::class],
-    version = 1,
+    entities = [
+        CustomAmalEntity::class,
+        AmalProgressEntity::class,
+        BookmarkEntity::class,
+        NamazDailyLogEntity::class,
+        NaflDailyLogEntity::class,
+        QazaTransactionEntity::class,
+        NamazAuditLogEntity::class,
+        HadithBookmarkEntity::class,
+        HadithReadingStateEntity::class,
+        HadithEntryEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class ShajrahDatabase : RoomDatabase() {
     abstract fun shajrahDao(): ShajrahDao
+    abstract fun namazTrackingDao(): NamazTrackingDao
+    abstract fun hadithLibraryDao(): HadithLibraryDao
 
     companion object {
         @Volatile
@@ -103,7 +116,10 @@ abstract class ShajrahDatabase : RoomDatabase() {
                     context.applicationContext,
                     ShajrahDatabase::class.java,
                     "shajrah_aliyah_offline.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(SHAJRAH_MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

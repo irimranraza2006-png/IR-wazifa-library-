@@ -31,7 +31,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -227,7 +232,7 @@ fun SurahFocusOverlay(
                     }
 
                     val bismillah = amal.bismillah
-                    if (!bismillah.isNullOrBlank()) {
+                    if (!bismillah.isNullOrBlank() && !com.example.ui.components.isHaizModeActive(settings)) {
                         item(key = "focus_bismillah") {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Box(
@@ -252,31 +257,68 @@ fun SurahFocusOverlay(
                         }
                     }
 
-                    if (!showTranslations && amal.ayahs.isNotEmpty()) {
+                    if (com.example.ui.components.isHaizModeActive(settings)) {
+                        item(key = "${amal.id}_haiz_guard") {
+                            com.example.ui.components.HaizQuranAdabCard(
+                                lang = language,
+                                compact = false,
+                                onDismissToAllowed = onClose,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    } else if (!showTranslations && amal.ayahs.isNotEmpty()) {
                         item(key = "${amal.id}_continuous_mushaf") {
-                            val flowingArabic = remember(amal.ayahs) {
-                                buildString {
+                            val arSizeSp = (settings.arabicFontSizeSp + 3f).coerceIn(20f, 44f)
+                            val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 1.98f)
+                            val medallionSizeSp = (arSizeSp * 1.06f).coerceIn(20f, 36f)
+                            val ringColor = colors.primaryAccent
+                            val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
+                            val inlineMarkers = remember(amal.ayahs, medallionSizeSp, ringColor, fillColor, fonts.arabic) {
+                                buildMap<String, InlineTextContent> {
+                                    amal.ayahs.forEach { ayah ->
+                                        val key = "fc_m_${amal.id}_${ayah.number}"
+                                        put(
+                                            key,
+                                            InlineTextContent(
+                                                placeholder = Placeholder(
+                                                    width = medallionSizeSp.sp,
+                                                    height = medallionSizeSp.sp,
+                                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                                )
+                                            ) {
+                                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                    QuranAyahMedallion(
+                                                        numberText = com.example.ui.components.toArabicIndicDigits(ayah.number),
+                                                        size = (medallionSizeSp * 0.90f).dp,
+                                                        ringColor = ringColor,
+                                                        fillColor = fillColor,
+                                                        textColor = ringColor,
+                                                        fontFamily = fonts.arabic
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            val annotatedArabic = remember(amal.ayahs, amal.id) {
+                                buildAnnotatedString {
                                     amal.ayahs.forEachIndexed { idx, ayah ->
                                         if (idx > 0) append("  ")
                                         append(ayah.arabic.trim())
-                                        val arabicDigits = ayah.number.toString().map { ch ->
-                                            when (ch) {
-                                                '0' -> '٠'; '1' -> '١'; '2' -> '٢'; '3' -> '٣'; '4' -> '٤'
-                                                '5' -> '٥'; '6' -> '٦'; '7' -> '٧'; '8' -> '٨'; '9' -> '٩'
-                                                else -> ch
-                                            }
-                                        }.joinToString("")
-                                        append(" ۝$arabicDigits")
+                                        append(" ")
+                                        appendInlineContent("fc_m_${amal.id}_${ayah.number}", "۝")
                                     }
                                 }
                             }
                             SelectionContainer {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                     Text(
-                                        text = flowingArabic,
+                                        text = annotatedArabic,
+                                        inlineContent = inlineMarkers,
                                         fontFamily = fonts.arabic,
-                                        fontSize = (settings.arabicFontSizeSp + 3f).sp,
-                                        lineHeight = ((settings.arabicFontSizeSp + 3f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
+                                        fontSize = arSizeSp.sp,
+                                        lineHeight = arLineHeightSp.sp,
                                         color = colors.titleText,
                                         textAlign = TextAlign.Justify,
                                         modifier = Modifier

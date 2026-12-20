@@ -223,6 +223,15 @@ fun QuranHomeScreen(
                 }
             }
 
+            if (com.example.ui.components.isHaizModeActive(settings)) {
+                item(key = "quran_home_haiz_banner") {
+                    com.example.ui.components.HaizQuranAdabCard(
+                        lang = lang,
+                        compact = true
+                    )
+                }
+            }
+
             // Global Quran & Tafsir Search Bar
             item(key = "quran_global_search_bar") {
                 OutlinedTextField(

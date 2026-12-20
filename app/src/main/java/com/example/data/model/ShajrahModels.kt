@@ -26,7 +26,8 @@ enum class AppAccentPalette(val key: String) {
     SAPPHIRE("sapphire"),
     EMERALD("emerald"),
     TEAL("teal"),
-    GOLD("gold");
+    GOLD("gold"),
+    ROSE("rose");
 
     companion object {
         fun fromKey(key: String?): AppAccentPalette =
@@ -302,6 +303,13 @@ data class AppSettings(
     val userDisplayName: String = "",
     val userAvatarPath: String = "",
     val userGenderMode: UserGenderMode = UserGenderMode.MALE,
+    val userPhoneNumber: String = "",
+    val userEmail: String = "",
+    val postPrayerZikrReminderEnabled: Boolean = true,
+    val tahajjudReminderEnabled: Boolean = false,
+    val makruhAlertEnabled: Boolean = false,
+    val nightSurahsReminderEnabled: Boolean = true,
+    val earlySleepReminderEnabled: Boolean = false,
     val naykAamalReminderEnabled: Boolean = true,
     val naykAamalReminderHour: Int = 21,
     val naykAamalReminderMinute: Int = 0,
@@ -310,11 +318,24 @@ data class AppSettings(
     val missedReasonHistoryJson: String = "[]",
     val sistersPrivateLogJson: String = "{}",
     val lastOnboardingVersion: Int = 0,
-    val lastCoachTourVersion: Int = 0
+    val lastCoachTourVersion: Int = 0,
+    val lastSeenWhatsNewVersionCode: Int = 0,
+    val appLockEnabled: Boolean = false,
+    val aiCloudEnabled: Boolean = true,
+    val aiIncludeProfileMemory: Boolean = true,
+    val aiAllowHistoryContext: Boolean = true,
+    val lastContentUpdateCheckMs: Long = 0L,
+    val namazSunnahTrackingEnabled: Boolean = true,
+    val naflDailyGoalRakats: Int = 4,
+    val namazReportDefaultView: String = "daily",
+    val hadithTranslationLang: String = "bn",
+    val hadithArabicFontSizeSp: Float = 24f,
+    val hadithTranslationFontSizeSp: Float = 15f,
+    val hadithShowBothTranslations: Boolean = false
 ) {
     companion object {
-        const val CURRENT_ONBOARDING_VERSION = 25
-        const val CURRENT_COACH_TOUR_VERSION = 25
+        const val CURRENT_ONBOARDING_VERSION = 26
+        const val CURRENT_COACH_TOUR_VERSION = 26
     }
 
     val sistersPrivateLog: SistersPrivateLog

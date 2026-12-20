@@ -118,6 +118,7 @@ class SettingsStore(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val LAST_ONBOARDING_VERSION = intPreferencesKey("last_onboarding_version")
         val LAST_COACH_TOUR_VERSION = intPreferencesKey("last_coach_tour_version")
+        val LAST_SEEN_WHATS_NEW_VERSION_CODE = intPreferencesKey("last_seen_whats_new_version_code")
         val ELDER_FRIENDLY_MODE = booleanPreferencesKey("elder_friendly_mode")
         val VOLUME_BUTTON_TASBIH = booleanPreferencesKey("volume_button_tasbih")
         val SAFAR_MODE_ENABLED = booleanPreferencesKey("safar_mode_enabled")
@@ -148,6 +149,13 @@ class SettingsStore(private val context: Context) {
         val USER_DISPLAY_NAME = stringPreferencesKey("user_display_name")
         val USER_AVATAR_PATH = stringPreferencesKey("user_avatar_path")
         val USER_GENDER_MODE = stringPreferencesKey("user_gender_mode")
+        val USER_PHONE_NUMBER = stringPreferencesKey("user_phone_number")
+        val USER_EMAIL = stringPreferencesKey("user_email")
+        val POST_PRAYER_ZIKR_REMINDER_ENABLED = booleanPreferencesKey("post_prayer_zikr_reminder_enabled")
+        val TAHAJJUD_REMINDER_ENABLED = booleanPreferencesKey("tahajjud_reminder_enabled")
+        val MAKRUH_ALERT_ENABLED = booleanPreferencesKey("makruh_alert_enabled")
+        val NIGHT_SURAHS_REMINDER_ENABLED = booleanPreferencesKey("night_surahs_reminder_enabled")
+        val EARLY_SLEEP_REMINDER_ENABLED = booleanPreferencesKey("early_sleep_reminder_enabled")
         val NAYK_AAMAL_REMINDER_ENABLED = booleanPreferencesKey("nayk_aamal_reminder_enabled")
         val NAYK_AAMAL_REMINDER_HOUR = intPreferencesKey("nayk_aamal_reminder_hour")
         val NAYK_AAMAL_REMINDER_MIN = intPreferencesKey("nayk_aamal_reminder_min")
@@ -155,6 +163,18 @@ class SettingsStore(private val context: Context) {
         val LAST_CHECK_IN_PROMPT_DATE = stringPreferencesKey("last_check_in_prompt_date")
         val MISSED_REASON_HISTORY_JSON = stringPreferencesKey("missed_reason_history_json")
         val SISTERS_PRIVATE_LOG_JSON = stringPreferencesKey("sisters_private_log_json")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val AI_CLOUD_ENABLED = booleanPreferencesKey("ai_cloud_enabled")
+        val AI_INCLUDE_PROFILE_MEMORY = booleanPreferencesKey("ai_include_profile_memory")
+        val AI_ALLOW_HISTORY_CONTEXT = booleanPreferencesKey("ai_allow_history_context")
+        val LAST_CONTENT_UPDATE_CHECK_MS = longPreferencesKey("last_content_update_check_ms")
+        val NAMAZ_SUNNAH_TRACKING_ENABLED = booleanPreferencesKey("namaz_sunnah_tracking_enabled")
+        val NAFL_DAILY_GOAL_RAKATS = intPreferencesKey("nafl_daily_goal_rakats")
+        val NAMAZ_REPORT_DEFAULT_VIEW = stringPreferencesKey("namaz_report_default_view")
+        val HADITH_TRANSLATION_LANG = stringPreferencesKey("hadith_translation_lang")
+        val HADITH_ARABIC_FONT_SIZE = floatPreferencesKey("hadith_arabic_font_size")
+        val HADITH_TRANSLATION_FONT_SIZE = floatPreferencesKey("hadith_translation_font_size")
+        val HADITH_SHOW_BOTH_TRANSLATIONS = booleanPreferencesKey("hadith_show_both_translations")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -256,6 +276,7 @@ class SettingsStore(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             lastOnboardingVersion = prefs[Keys.LAST_ONBOARDING_VERSION] ?: 0,
             lastCoachTourVersion = prefs[Keys.LAST_COACH_TOUR_VERSION] ?: 0,
+            lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION_CODE] ?: 0,
             elderFriendlyMode = prefs[Keys.ELDER_FRIENDLY_MODE] ?: false,
             volumeButtonTasbih = false,
             safarModeEnabled = prefs[Keys.SAFAR_MODE_ENABLED] ?: false,
@@ -278,13 +299,32 @@ class SettingsStore(private val context: Context) {
             userDisplayName = prefs[Keys.USER_DISPLAY_NAME] ?: "",
             userAvatarPath = prefs[Keys.USER_AVATAR_PATH] ?: "",
             userGenderMode = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE]),
+            userPhoneNumber = prefs[Keys.USER_PHONE_NUMBER] ?: "",
+            userEmail = prefs[Keys.USER_EMAIL] ?: "",
+            postPrayerZikrReminderEnabled = prefs[Keys.POST_PRAYER_ZIKR_REMINDER_ENABLED] ?: true,
+            tahajjudReminderEnabled = prefs[Keys.TAHAJJUD_REMINDER_ENABLED] ?: false,
+            makruhAlertEnabled = prefs[Keys.MAKRUH_ALERT_ENABLED] ?: false,
+            nightSurahsReminderEnabled = prefs[Keys.NIGHT_SURAHS_REMINDER_ENABLED] ?: true,
+            earlySleepReminderEnabled = prefs[Keys.EARLY_SLEEP_REMINDER_ENABLED] ?: false,
             naykAamalReminderEnabled = prefs[Keys.NAYK_AAMAL_REMINDER_ENABLED] ?: true,
             naykAamalReminderHour = (prefs[Keys.NAYK_AAMAL_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
             naykAamalReminderMinute = (prefs[Keys.NAYK_AAMAL_REMINDER_MIN] ?: 0).coerceIn(0, 59),
             naykAamalUseIshaOffset = prefs[Keys.NAYK_AAMAL_USE_ISHA_OFFSET] ?: true,
             lastCheckInPromptDate = prefs[Keys.LAST_CHECK_IN_PROMPT_DATE] ?: "",
             missedReasonHistoryJson = prefs[Keys.MISSED_REASON_HISTORY_JSON] ?: "[]",
-            sistersPrivateLogJson = prefs[Keys.SISTERS_PRIVATE_LOG_JSON] ?: "{}"
+            sistersPrivateLogJson = prefs[Keys.SISTERS_PRIVATE_LOG_JSON] ?: "{}",
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: true,
+            aiIncludeProfileMemory = prefs[Keys.AI_INCLUDE_PROFILE_MEMORY] ?: true,
+            aiAllowHistoryContext = prefs[Keys.AI_ALLOW_HISTORY_CONTEXT] ?: true,
+            lastContentUpdateCheckMs = (prefs[Keys.LAST_CONTENT_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
+            namazSunnahTrackingEnabled = prefs[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] ?: true,
+            naflDailyGoalRakats = (prefs[Keys.NAFL_DAILY_GOAL_RAKATS] ?: 4).coerceIn(0, 40),
+            namazReportDefaultView = prefs[Keys.NAMAZ_REPORT_DEFAULT_VIEW]?.takeIf { it in setOf("daily", "weekly", "monthly") } ?: "daily",
+            hadithTranslationLang = if (prefs[Keys.HADITH_TRANSLATION_LANG] == "ur") "ur" else "bn",
+            hadithArabicFontSizeSp = (prefs[Keys.HADITH_ARABIC_FONT_SIZE] ?: 24f).coerceIn(18f, 40f),
+            hadithTranslationFontSizeSp = (prefs[Keys.HADITH_TRANSLATION_FONT_SIZE] ?: 15f).coerceIn(12f, 24f),
+            hadithShowBothTranslations = prefs[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] ?: false
         )
     }
 
@@ -641,6 +681,22 @@ class SettingsStore(private val context: Context) {
             it[Keys.FREE_TASBIH_DHIKR_INDEX] = settings.freeTasbihDhikrIndex.coerceAtLeast(0)
             it[Keys.SOCIAL_MEDIA_HANDLE] = settings.socialMediaHandle.trim().take(48)
             it[Keys.HIJRI_AMAL_REMINDER_ENABLED] = settings.hijriAmalReminderEnabled
+            it[Keys.POST_PRAYER_ZIKR_REMINDER_ENABLED] = settings.postPrayerZikrReminderEnabled
+            it[Keys.TAHAJJUD_REMINDER_ENABLED] = settings.tahajjudReminderEnabled
+            it[Keys.MAKRUH_ALERT_ENABLED] = settings.makruhAlertEnabled
+            it[Keys.NIGHT_SURAHS_REMINDER_ENABLED] = settings.nightSurahsReminderEnabled
+            it[Keys.EARLY_SLEEP_REMINDER_ENABLED] = settings.earlySleepReminderEnabled
+            it[Keys.APP_LOCK_ENABLED] = settings.appLockEnabled
+            it[Keys.AI_CLOUD_ENABLED] = settings.aiCloudEnabled
+            it[Keys.AI_INCLUDE_PROFILE_MEMORY] = settings.aiIncludeProfileMemory
+            it[Keys.AI_ALLOW_HISTORY_CONTEXT] = settings.aiAllowHistoryContext
+            it[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] = settings.namazSunnahTrackingEnabled
+            it[Keys.NAFL_DAILY_GOAL_RAKATS] = settings.naflDailyGoalRakats.coerceIn(0, 40)
+            it[Keys.NAMAZ_REPORT_DEFAULT_VIEW] = settings.namazReportDefaultView.takeIf { v -> v in setOf("daily", "weekly", "monthly") } ?: "daily"
+            it[Keys.HADITH_TRANSLATION_LANG] = if (settings.hadithTranslationLang == "ur") "ur" else "bn"
+            it[Keys.HADITH_ARABIC_FONT_SIZE] = settings.hadithArabicFontSizeSp.coerceIn(18f, 40f)
+            it[Keys.HADITH_TRANSLATION_FONT_SIZE] = settings.hadithTranslationFontSizeSp.coerceIn(12f, 24f)
+            it[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] = settings.hadithShowBothTranslations
             if (settings.lastShownHijriPopupStamp.isNotBlank()) {
                 it[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] = settings.lastShownHijriPopupStamp
             }
@@ -811,6 +867,7 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit {
             it[Keys.ONBOARDING_COMPLETED] = true
             it[Keys.LAST_ONBOARDING_VERSION] = com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
+            it[Keys.LAST_SEEN_WHATS_NEW_VERSION_CODE] = com.example.BuildConfig.VERSION_CODE
         }
     }
 
@@ -820,16 +877,103 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun markWhatsNewSeen(versionCode: Int) {
+        context.shajrahDataStore.edit {
+            it[Keys.LAST_SEEN_WHATS_NEW_VERSION_CODE] = versionCode
+        }
+    }
+
     suspend fun updateUserProfile(
         displayName: String? = null,
         avatarPath: String? = null,
-        genderMode: UserGenderMode? = null
+        genderMode: UserGenderMode? = null,
+        phoneNumber: String? = null,
+        email: String? = null
     ) {
         context.shajrahDataStore.edit { prefs ->
             displayName?.let { prefs[Keys.USER_DISPLAY_NAME] = it.trim().take(48) }
             avatarPath?.let { prefs[Keys.USER_AVATAR_PATH] = it.trim() }
-            genderMode?.let { prefs[Keys.USER_GENDER_MODE] = it.key }
+            genderMode?.let { nextMode ->
+                val previous = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE])
+                prefs[Keys.USER_GENDER_MODE] = nextMode.key
+                if (previous != nextMode && nextMode == UserGenderMode.FEMALE) {
+                    prefs[Keys.ACCENT_PALETTE] = AppAccentPalette.ROSE.key
+                }
+            }
+            phoneNumber?.let { prefs[Keys.USER_PHONE_NUMBER] = it.trim().take(24) }
+            email?.let { prefs[Keys.USER_EMAIL] = it.trim().take(80) }
         }
+    }
+
+    suspend fun setPostPrayerZikrReminderEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.POST_PRAYER_ZIKR_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setTahajjudReminderEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.TAHAJJUD_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setMakruhAlertEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.MAKRUH_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setNightSurahsReminderEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.NIGHT_SURAHS_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setEarlySleepReminderEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.EARLY_SLEEP_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setAiCloudEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AI_CLOUD_ENABLED] = enabled }
+    }
+
+    suspend fun setAiIncludeProfileMemory(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AI_INCLUDE_PROFILE_MEMORY] = enabled }
+    }
+
+    suspend fun setAiAllowHistoryContext(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AI_ALLOW_HISTORY_CONTEXT] = enabled }
+    }
+
+    suspend fun setLastContentUpdateCheckMs(timestampMs: Long) {
+        context.shajrahDataStore.edit { it[Keys.LAST_CONTENT_UPDATE_CHECK_MS] = timestampMs.coerceAtLeast(0L) }
+    }
+
+    suspend fun setNamazSunnahTrackingEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] = enabled }
+    }
+
+    suspend fun setNaflDailyGoalRakats(rakats: Int) {
+        context.shajrahDataStore.edit { it[Keys.NAFL_DAILY_GOAL_RAKATS] = rakats.coerceIn(0, 40) }
+    }
+
+    suspend fun setNamazReportDefaultView(viewKey: String) {
+        val safe = viewKey.takeIf { it in setOf("daily", "weekly", "monthly") } ?: "daily"
+        context.shajrahDataStore.edit { it[Keys.NAMAZ_REPORT_DEFAULT_VIEW] = safe }
+    }
+
+    suspend fun setHadithTranslationLang(langCode: String) {
+        // Strictly allow Bangla ("bn") or Urdu ("ur") only for Hadith translations
+        val safe = if (langCode == "ur") "ur" else "bn"
+        context.shajrahDataStore.edit { it[Keys.HADITH_TRANSLATION_LANG] = safe }
+    }
+
+    suspend fun setHadithArabicFontSize(sizeSp: Float) {
+        context.shajrahDataStore.edit { it[Keys.HADITH_ARABIC_FONT_SIZE] = sizeSp.coerceIn(18f, 40f) }
+    }
+
+    suspend fun setHadithTranslationFontSize(sizeSp: Float) {
+        context.shajrahDataStore.edit { it[Keys.HADITH_TRANSLATION_FONT_SIZE] = sizeSp.coerceIn(12f, 24f) }
+    }
+
+    suspend fun setHadithShowBothTranslations(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] = enabled }
     }
 
     suspend fun updateNaykAamalReminder(

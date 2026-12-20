@@ -71,17 +71,59 @@ class ExampleRobolectricTest {
         assertNotNull(AppStrings.forLanguage(AppLanguage.URDU))
         assertNotNull(AppStrings.forLanguage(AppLanguage.ENGLISH))
 
-        // Wait for background coroutines and 850ms splash delay
-        Thread.sleep(1200)
-        composeTestRule.mainClock.advanceTimeBy(1500)
+        // Wait for background coroutines, splash delay, and initial overlays to settle
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            Thread.sleep(100)
+            composeTestRule.mainClock.advanceTimeBy(250)
+            composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodesWithTag("home_shajra_card").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Complete Welcome Overlay / Walkthrough Tour / What's New sequentially, waiting for async DataStore writes
+        if (composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag("onboarding_skip_btn").performClick()
+            composeTestRule.waitUntil(timeoutMillis = 8_000) {
+                Thread.sleep(100)
+                composeTestRule.mainClock.advanceTimeBy(200)
+                composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isEmpty()
+            }
+            composeTestRule.mainClock.advanceTimeBy(400)
+            composeTestRule.waitForIdle()
+        }
+        // Give AppWalkthroughOverlay or WhatsNewDialog a moment to appear after onboarding DataStore write completes
+        repeat(3) {
+            Thread.sleep(120)
+            composeTestRule.mainClock.advanceTimeBy(250)
+            composeTestRule.waitForIdle()
+            if (composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isNotEmpty()) {
+                composeTestRule.onNodeWithTag("walkthrough_skip_btn").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 8_000) {
+                    Thread.sleep(100)
+                    composeTestRule.mainClock.advanceTimeBy(200)
+                    composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isEmpty()
+                }
+            }
+            if (composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isNotEmpty()) {
+                composeTestRule.onNodeWithTag("whats_new_got_it_btn").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 8_000) {
+                    Thread.sleep(100)
+                    composeTestRule.mainClock.advanceTimeBy(200)
+                    composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isEmpty()
+                }
+            }
+        }
         composeTestRule.waitForIdle()
 
         // 1. Open Fajr profile detail and return
         composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
             .performScrollToNode(hasTestTag("profile_card_fajr"))
         composeTestRule.onNodeWithTag("profile_card_fajr").performClick()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
+            composeTestRule.mainClock.advanceTimeBy(200)
+            composeTestRule.onAllNodesWithTag("detail_back_btn").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("detail_back_btn").performClick()
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
@@ -90,8 +132,10 @@ class ExampleRobolectricTest {
         composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
             .performScrollToNode(hasTestTag("home_shajra_card"))
         composeTestRule.onNodeWithTag("home_shajra_card").performClick()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
+            composeTestRule.mainClock.advanceTimeBy(200)
+            composeTestRule.onAllNodesWithTag("shajra_back_btn").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("shajra_back_btn").performClick()
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
@@ -108,8 +152,17 @@ class ExampleRobolectricTest {
         composeTestRule.mainClock.advanceTimeBy(800)
         composeTestRule.waitForIdle()
 
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
+            composeTestRule.mainClock.advanceTimeBy(200)
+            composeTestRule.onAllNodesWithTag("quran_reader_settings_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("quran_reader_settings_btn").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
+            composeTestRule.mainClock.advanceTimeBy(200)
+            composeTestRule.onAllNodesWithTag("quran_open_translation_reader").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("quran_open_translation_reader").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8000) {
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
             Thread.sleep(150)
             composeTestRule.mainClock.advanceTimeBy(200)
             composeTestRule.onAllNodesWithTag("quran_tafsir_btn_1:1").fetchSemanticsNodes().isNotEmpty()
@@ -132,15 +185,21 @@ class ExampleRobolectricTest {
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
 
-        // 4. Visit Search & Bookmarks tab
-        composeTestRule.onNodeWithTag("nav_search_saved").performClick()
+        // 4. Visit Library and Tools tabs (current 5-tab navigation)
+        composeTestRule.onNodeWithTag("nav_library").performClick()
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
 
-        // 5. Visit Settings tab and switch Main Language, Shajrah Language, and Eye Comfort Mode
-        composeTestRule.onNodeWithTag("nav_settings").performClick()
-        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.onNodeWithTag("nav_tools").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
+
+        // 5. Visit Settings tab, switch Main Language, Shajrah Language, Theme chips, and verify Privacy Dashboard
+        composeTestRule.onNodeWithTag("nav_settings").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 8_000) {
+            composeTestRule.mainClock.advanceTimeBy(200)
+            composeTestRule.onAllNodesWithTag("settings_screen").fetchSemanticsNodes().isNotEmpty()
+        }
 
         for (tag in listOf(
             "lang_chip_ur",
@@ -148,9 +207,9 @@ class ExampleRobolectricTest {
             "lang_chip_bn",
             "shajra_lang_chip_ur",
             "shajra_lang_chip_bn",
-            "eye_comfort_sepia_chip",
-            "eye_comfort_oled_chip",
-            "eye_comfort_off_chip"
+            "theme_quick_chip_0",
+            "theme_quick_chip_1",
+            "preset_night_calm_chip"
         )) {
             composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
                 .performScrollToNode(hasTestTag(tag))
@@ -158,6 +217,13 @@ class ExampleRobolectricTest {
             composeTestRule.mainClock.advanceTimeBy(300)
             composeTestRule.waitForIdle()
         }
+
+        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
+            .performScrollToNode(hasTestTag("privacy_dashboard_card"))
+        assertTrue(
+            "Privacy Dashboard card should be visible in Settings",
+            composeTestRule.onAllNodesWithTag("privacy_dashboard_card").fetchSemanticsNodes().isNotEmpty()
+        )
 
         composeTestRule.onNodeWithTag("nav_home").performClick()
         composeTestRule.mainClock.advanceTimeBy(400)

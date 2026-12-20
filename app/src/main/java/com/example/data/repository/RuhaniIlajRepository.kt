@@ -35,16 +35,49 @@ class RuhaniIlajRepository(private val context: Context) {
     companion object {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
-        private const val BUNDLED_CATALOG_VERSION = 24
-        private const val BUNDLED_COLLECTION_COUNT = 310
+        private const val BUNDLED_CATALOG_VERSION = 26
+        private const val BUNDLED_COLLECTION_COUNT = 312
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v24.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v26.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
+        private const val REMOTE_MANIFEST_URL =
+            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/catalog_manifest.json"
+        private val ALLOWED_CONTENT_HOSTS = setOf(
+            "raw.githubusercontent.com",
+            "firebasestorage.googleapis.com"
+        )
         private const val DB_BATCH_SIZE = 100
         private const val DB_TXN_BATCHES = 4
         // Shared across ViewModel & background reminder scheduler to prevent concurrent DB wipes/locks
         private val indexMutex = Mutex()
+    }
+
+    data class RemoteContentManifest(
+        val version: Int,
+        val updatedAt: String,
+        val catalogUrl: String,
+        val collectionCount: Int = 0,
+        val releaseNotesBn: String = ""
+    )
+
+    sealed class ContentUpdateResult {
+        data class Updated(
+            val newVersion: Int,
+            val addedItems: Int,
+            val notesBn: String
+        ) : ContentUpdateResult()
+
+        data class UpToDate(val currentVersion: Int) : ContentUpdateResult()
+        data class Failed(val reason: String) : ContentUpdateResult()
+    }
+
+    private fun isSafeContentUrl(rawUrl: String): Boolean {
+        return runCatching {
+            val parsed = URL(rawUrl.trim())
+            parsed.protocol.equals("https", ignoreCase = true) &&
+                parsed.host.lowercase() in ALLOWED_CONTENT_HOSTS
+        }.getOrDefault(false)
     }
 
     private fun openMaybeGzip(rawStream: InputStream): InputStream {
@@ -91,7 +124,9 @@ class RuhaniIlajRepository(private val context: Context) {
                     LEGACY_SYNCED_FILE_NAME,
                     "ruhani_ilaj_synced_v22.json",
                     "ruhani_ilaj_synced_v22.json.gz",
-                    "ruhani_ilaj_synced_v23.json.gz"
+                    "ruhani_ilaj_synced_v23.json.gz",
+                    "ruhani_ilaj_synced_v24.json.gz",
+                    "ruhani_ilaj_synced_v25.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
@@ -246,62 +281,233 @@ class RuhaniIlajRepository(private val context: Context) {
         }
     }
 
-    suspend fun syncFromOnline(): Result<Int> = withContext(Dispatchers.IO) {
-        indexMutex.withLock {
-            runCatching {
-                val currentCatalog = _catalogFlow.value
-                val currentCount = currentCatalog.totalItemCount
-                val conn = (URL(REMOTE_RAW_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 20_000
-                    setRequestProperty("Accept", "application/octet-stream, application/json")
-                    setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
-                }
-                val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.tmp")
-                try {
-                    if (conn.responseCode !in 200..299) {
-                        error("HTTP ${conn.responseCode}")
-                    }
-                    conn.inputStream.use { input ->
-                        tmpFile.outputStream().use { output ->
-                            input.copyTo(output, bufferSize = 32 * 1024)
+    suspend fun syncFromOnline(): Result<Int> =
+        downloadAndApplyCatalogUrl(REMOTE_RAW_URL)
+
+    internal fun validateCatalogFileFully(file: File, minCollections: Int): CatalogHeader? {
+        if (!file.exists() || file.length() <= 32L) return null
+        return runCatching {
+            var version = 0
+            var updatedAt = ""
+            var colCount = 0
+            var itemCount = 0
+            openMaybeGzip(file.inputStream()).use { stream ->
+                JsonReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        when (reader.nextName()) {
+                            "version" -> version = reader.nextIntSafely(0)
+                            "updatedAt" -> updatedAt = reader.nextStringSafely()
+                            "collections" -> {
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    reader.skipValue()
+                                    colCount++
+                                }
+                                reader.endArray()
+                            }
+                            "items" -> {
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    reader.skipValue()
+                                    itemCount++
+                                }
+                                reader.endArray()
+                            }
+                            else -> reader.skipValue()
                         }
                     }
-                    val header = openMaybeGzip(tmpFile.inputStream()).use { peekCatalogHeader(it) }
-                    if (header.collectionCount <= 0) error("Empty remote catalog")
-                    val isRemoteNewerOrLarger =
-                        header.version > currentCatalog.version ||
-                            (header.version == currentCatalog.version && header.collectionCount > currentCatalog.collections.size)
-                    if (!isRemoteNewerOrLarger) {
-                        tmpFile.delete()
-                        return@runCatching 0
+                    reader.endObject()
+                }
+            }
+            if (version <= 0 || colCount < minCollections.coerceAtLeast(1) || itemCount <= 0) {
+                null
+            } else {
+                CatalogHeader(
+                    version = version,
+                    updatedAt = updatedAt,
+                    collectionCount = colCount,
+                    itemCount = itemCount
+                )
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Checks a lightweight remote JSON manifest first (allowing new volumes/books like
+     * Bahar-e-Shariat Vol 2 & 3 to ship without an APK update) and safely falls back to
+     * the existing REMOTE_RAW_URL catalog check. Strictly enforces HTTPS and allowlisted hosts.
+     */
+    suspend fun checkAndApplyContentUpdate(): ContentUpdateResult = withContext(Dispatchers.IO) {
+        val currentVersion = _catalogFlow.value.version
+        val manifest = runCatching { fetchRemoteManifest() }.getOrNull()
+        if (manifest != null) {
+            if (manifest.version <= currentVersion &&
+                (manifest.collectionCount <= 0 || manifest.collectionCount <= _catalogFlow.value.collections.size)
+            ) {
+                return@withContext ContentUpdateResult.UpToDate(currentVersion)
+            }
+            if (!isSafeContentUrl(manifest.catalogUrl)) {
+                return@withContext ContentUpdateResult.Failed("Untrusted content update source")
+            }
+            val result = downloadAndApplyCatalogUrl(manifest.catalogUrl)
+            return@withContext result.fold(
+                onSuccess = { added ->
+                    if (added > 0 || _catalogFlow.value.version > currentVersion) {
+                        ContentUpdateResult.Updated(
+                            newVersion = _catalogFlow.value.version,
+                            addedItems = added,
+                            notesBn = manifest.releaseNotesBn
+                        )
+                    } else {
+                        ContentUpdateResult.UpToDate(_catalogFlow.value.version)
                     }
-                    if (syncedFile.exists()) syncedFile.delete()
-                    if (!tmpFile.renameTo(syncedFile)) {
-                        tmpFile.copyTo(syncedFile, overwrite = true)
-                        tmpFile.delete()
-                    }
-                    val meta = openMaybeGzip(syncedFile.inputStream()).use { indexStreamIntoDb(it, isFromOnline = true) }
-                    val freshCols = dao.getAllCollections()
-                    _catalogFlow.value = RuhaniIlajCatalog(
-                        version = meta.version,
-                        updatedAt = meta.updatedAt,
-                        collections = freshCols.map { it.toDomain() },
-                        items = emptyList(),
-                        totalItemCount = meta.totalItems,
-                        isFromOnlineSync = true,
-                        isLoading = false,
-                        errorMessage = null
+                },
+                onFailure = { err ->
+                    ContentUpdateResult.Failed(err.localizedMessage ?: "Download failed")
+                }
+            )
+        }
+
+        // Fallback to direct catalog check when manifest is unavailable
+        return@withContext syncFromOnline().fold(
+            onSuccess = { added ->
+                if (added > 0 || _catalogFlow.value.version > currentVersion) {
+                    ContentUpdateResult.Updated(
+                        newVersion = _catalogFlow.value.version,
+                        addedItems = added,
+                        notesBn = ""
                     )
-                    (meta.totalItems - currentCount).coerceAtLeast(0)
-                } finally {
-                    tmpFile.delete()
-                    conn.disconnect()
+                } else {
+                    ContentUpdateResult.UpToDate(_catalogFlow.value.version)
+                }
+            },
+            onFailure = { err ->
+                ContentUpdateResult.Failed(err.localizedMessage ?: "Offline or unreachable")
+            }
+        )
+    }
+
+    private fun fetchRemoteManifest(): RemoteContentManifest? {
+        if (!isSafeContentUrl(REMOTE_MANIFEST_URL)) return null
+        val conn = (URL(REMOTE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (body.length > 64_000) return null
+            val json = org.json.JSONObject(body)
+            val url = json.optString("catalogUrl", REMOTE_RAW_URL).trim()
+            if (!isSafeContentUrl(url)) return null
+            RemoteContentManifest(
+                version = json.optInt("version", 0),
+                updatedAt = json.optString("updatedAt", ""),
+                catalogUrl = url,
+                collectionCount = json.optInt("collectionCount", 0),
+                releaseNotesBn = json.optString("releaseNotesBn", "")
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun downloadAndApplyCatalogUrl(urlString: String): Result<Int> =
+        withContext(Dispatchers.IO) {
+            indexMutex.withLock {
+                runCatching {
+                    if (!isSafeContentUrl(urlString)) error("Untrusted update host")
+                    val currentCatalog = _catalogFlow.value
+                    val currentCount = currentCatalog.totalItemCount
+                    val minColsRequired = maxOf(currentCatalog.collections.size, 1)
+                    val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 25_000
+                        setRequestProperty("Accept", "application/octet-stream, application/json")
+                        setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
+                    }
+                    val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.manifest.tmp")
+                    val bakFile = File(context.filesDir, "${SYNCED_FILE_NAME}.bak")
+                    try {
+                        if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                        conn.inputStream.use { input ->
+                            tmpFile.outputStream().use { output ->
+                                input.copyTo(output, bufferSize = 32 * 1024)
+                            }
+                        }
+                        // Full EOF structural validation BEFORE touching syncedFile or Room DB
+                        val validated = validateCatalogFileFully(tmpFile, minCollections = minColsRequired)
+                            ?: error("Incomplete or invalid catalog file")
+                        val isNewer = validated.version > currentCatalog.version ||
+                            (validated.version == currentCatalog.version && validated.collectionCount > currentCatalog.collections.size) ||
+                            (validated.version == currentCatalog.version && validated.itemCount > currentCount)
+                        if (!isNewer) {
+                            tmpFile.delete()
+                            return@runCatching 0
+                        }
+
+                        // Preserve previous valid synced catalog for automatic rollback if indexing fails
+                        val hadPreviousSynced = syncedFile.exists()
+                        if (hadPreviousSynced) {
+                            if (bakFile.exists()) bakFile.delete()
+                            syncedFile.copyTo(bakFile, overwrite = true)
+                        }
+
+                        val meta = try {
+                            val indexed = openMaybeGzip(tmpFile.inputStream()).use {
+                                indexStreamIntoDb(it, isFromOnline = true)
+                            }
+                            if (syncedFile.exists()) syncedFile.delete()
+                            if (!tmpFile.renameTo(syncedFile)) {
+                                tmpFile.copyTo(syncedFile, overwrite = true)
+                                tmpFile.delete()
+                            }
+                            bakFile.delete()
+                            indexed
+                        } catch (indexErr: Throwable) {
+                            // Automatic rollback: keep previous library intact
+                            if (hadPreviousSynced && bakFile.exists()) {
+                                bakFile.copyTo(syncedFile, overwrite = true)
+                                bakFile.delete()
+                                runCatching {
+                                    openMaybeGzip(syncedFile.inputStream()).use {
+                                        indexStreamIntoDb(it, isFromOnline = true)
+                                    }
+                                }
+                            } else {
+                                runCatching {
+                                    openMaybeGzip(context.assets.open(ASSET_PATH)).use {
+                                        indexStreamIntoDb(it, isFromOnline = false)
+                                    }
+                                }
+                            }
+                            throw indexErr
+                        }
+
+                        val freshCols = dao.getAllCollections()
+                        _catalogFlow.value = RuhaniIlajCatalog(
+                            version = meta.version,
+                            updatedAt = meta.updatedAt,
+                            collections = freshCols.map { it.toDomain() },
+                            items = emptyList(),
+                            totalItemCount = meta.totalItems,
+                            isFromOnlineSync = true,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                        (meta.totalItems - currentCount).coerceAtLeast(0)
+                    } finally {
+                        tmpFile.delete()
+                        conn.disconnect()
+                    }
                 }
             }
         }
-    }
 
     suspend fun getItemsForBook(collectionId: String): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
         if (collectionId.isBlank()) return@withContext emptyList()
@@ -363,6 +569,43 @@ class RuhaniIlajRepository(private val context: Context) {
                         }
                     }
                 }
+        }
+
+        // 3. Advanced Fuzzy Search fallback (typo tolerance, phonetic Bangla/Urdu/Arabic normalization, English aliases)
+        if (collected.size < (limit / 2).coerceAtLeast(10)) {
+            val expanded = FuzzySearchEngine.expandQueryTokens(q)
+            val fuzzyCandidates = LinkedHashMap<String, RuhaniItemEntity>()
+            for (alias in expanded.take(6)) {
+                val probe = if (alias.length >= 4) alias.take(3) else alias
+                if (probe.length < 2) continue
+                runCatching { dao.searchByPrefixLike(probe, 120) }.getOrDefault(emptyList())
+                    .forEach { entity ->
+                        if (entity.id !in collected) fuzzyCandidates.putIfAbsent(entity.id, entity)
+                    }
+                if (fuzzyCandidates.size >= 360) break
+            }
+            if (fuzzyCandidates.isEmpty()) {
+                runCatching { dao.getFuzzyScanItems(650) }.getOrDefault(emptyList())
+                    .forEach { entity ->
+                        if (entity.id !in collected) fuzzyCandidates.putIfAbsent(entity.id, entity)
+                    }
+            }
+            val scored = fuzzyCandidates.values.mapNotNull { entity ->
+                val domain = entity.toDomain()
+                val score = FuzzySearchEngine.scoreCandidate(
+                    rawQuery = q,
+                    title = domain.title,
+                    body = domain.body,
+                    arabic = domain.arabic,
+                    source = domain.source,
+                    keywords = domain.keywords
+                )
+                if (score >= 12) domain to score else null
+            }.sortedByDescending { it.second }
+            for ((item, _) in scored) {
+                if (collected.size >= limit) break
+                collected.putIfAbsent(item.id, item)
+            }
         }
 
         collected.values.take(limit)
@@ -546,10 +789,11 @@ class RuhaniIlajRepository(private val context: Context) {
         "the", "for", "and", "with", "have", "please", "need", "help", "can", "you", "what", "how", "is", "are"
     )
 
-    private data class CatalogHeader(
+    internal data class CatalogHeader(
         val version: Int = 1,
         val updatedAt: String = "",
-        val collectionCount: Int = 0
+        val collectionCount: Int = 0,
+        val itemCount: Int = 0
     )
 
     private fun peekCatalogHeader(inputStream: InputStream): CatalogHeader {

@@ -465,7 +465,22 @@ fun QuranReaderScreen(
             .testTag("quran_reader_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
-        if (isLoading) {
+        if (com.example.ui.components.isHaizModeActive(settings)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                com.example.ui.components.HaizQuranAdabCard(
+                    lang = lang,
+                    compact = false,
+                    onDismissToAllowed = onClose
+                )
+            }
+        } else if (isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.primaryAccent)
             }

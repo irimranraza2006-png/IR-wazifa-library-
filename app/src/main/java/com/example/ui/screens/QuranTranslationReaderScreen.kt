@@ -23,12 +23,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -491,36 +501,151 @@ fun QuranTranslationReaderScreen(
                             }
 
                             is TranslationListRow.MushafArabicBlock -> {
-                                val flowingArabic = remember(row.ayahs) {
-                                    buildString {
-                                        row.ayahs.forEachIndexed { idx, ayah ->
-                                            if (idx > 0) append("  ")
-                                            append(ayah.arabic.trim())
-                                            val arNum = ayah.ayahNumber.toString().map { ch ->
-                                                when (ch) {
-                                                    '0' -> '٠'; '1' -> '١'; '2' -> '٢'; '3' -> '٣'; '4' -> '٤'
-                                                    '5' -> '٥'; '6' -> '٦'; '7' -> '٧'; '8' -> '٨'; '9' -> '٩'
-                                                    else -> ch
-                                                }
-                                            }.joinToString("")
-                                            append(" ۝$arNum")
+                                if (com.example.ui.components.isHaizModeActive(settings)) {
+                                    com.example.ui.components.HaizQuranAdabCard(
+                                        lang = lang,
+                                        compact = false,
+                                        onDismissToAllowed = onClose,
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                } else {
+                                    val isFatiha = row.surahNumber == 1
+                                    val arFontSizeSp = (settings.arabicFontSizeSp + if (isFatiha) 4f else 3f).coerceIn(20f, 44f)
+                                    val arLineHeightSp = arFontSizeSp * maxOf(settings.arabicLineHeightMultiplier, if (isFatiha) 2.15f else 1.98f)
+                                    val medallionSizeSp = (arFontSizeSp * 1.06f).coerceIn(20f, 36f)
+                                    val ringColor = colors.primaryAccent
+                                    val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
+
+                                    val inlineMarkers = remember(row.ayahs, medallionSizeSp, ringColor, fillColor, fonts.arabic) {
+                                        buildMap<String, InlineTextContent> {
+                                            row.ayahs.forEach { ayah ->
+                                                val key = "tr_ayah_m_${row.surahNumber}_${ayah.ayahNumber}"
+                                                put(
+                                                    key,
+                                                    InlineTextContent(
+                                                        placeholder = Placeholder(
+                                                            width = medallionSizeSp.sp,
+                                                            height = medallionSizeSp.sp,
+                                                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                                        )
+                                                    ) {
+                                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                            com.example.ui.components.QuranAyahMedallion(
+                                                                numberText = com.example.ui.components.toArabicIndicDigits(ayah.ayahNumber),
+                                                                size = (medallionSizeSp * 0.90f).dp,
+                                                                ringColor = ringColor,
+                                                                fillColor = fillColor,
+                                                                textColor = ringColor,
+                                                                fontFamily = fonts.arabic
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                                SelectionContainer {
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = flowingArabic,
-                                            fontFamily = fonts.arabic,
-                                            fontSize = (settings.arabicFontSizeSp + 3f).sp,
-                                            lineHeight = ((settings.arabicFontSizeSp + 3f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
-                                            color = colors.titleText,
-                                            textAlign = TextAlign.Justify,
+                                    val annotatedArabic = remember(row.ayahs, row.surahNumber) {
+                                        buildAnnotatedString {
+                                            row.ayahs.forEachIndexed { idx, ayah ->
+                                                if (idx > 0) append("  ")
+                                                append(ayah.arabic.trim())
+                                                append(" ")
+                                                appendInlineContent("tr_ayah_m_${row.surahNumber}_${ayah.ayahNumber}", "۝")
+                                            }
+                                        }
+                                    }
+
+                                    if (isFatiha) {
+                                        // Centered ornamental Mushaf frame for Surah Al-Fatiha
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 10.dp)
-                                                .testTag("quran_tr_mushaf_arabic_block_${row.surahNumber}")
-                                        )
+                                                .fillParentMaxHeight(0.68f),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(26.dp),
+                                                color = colors.arabicSurface,
+                                                border = BorderStroke(1.6.dp, colors.primaryAccent.copy(alpha = 0.55f)),
+                                                shadowElevation = 4.dp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp, vertical = 12.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(7.dp)
+                                                        .border(
+                                                            BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.30f)),
+                                                            RoundedCornerShape(20.dp)
+                                                        )
+                                                        .padding(horizontal = 18.dp, vertical = 22.dp)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                                                    ) {
+                                                        // Top ornamental divider
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(0.75f),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.primaryAccent.copy(alpha = 0.45f))
+                                                            Text(text = "۞", color = colors.primaryAccent, fontSize = 15.sp)
+                                                            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.primaryAccent.copy(alpha = 0.45f))
+                                                        }
+
+                                                        SelectionContainer {
+                                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                                Text(
+                                                                    text = annotatedArabic,
+                                                                    inlineContent = inlineMarkers,
+                                                                    fontFamily = fonts.arabic,
+                                                                    fontSize = arFontSizeSp.sp,
+                                                                    lineHeight = arLineHeightSp.sp,
+                                                                    color = colors.titleText,
+                                                                    textAlign = TextAlign.Center,
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .testTag("quran_tr_mushaf_arabic_block_${row.surahNumber}")
+                                                                )
+                                                            }
+                                                        }
+
+                                                        // Bottom ornamental divider
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(0.75f),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.primaryAccent.copy(alpha = 0.45f))
+                                                            Text(text = "۞", color = colors.primaryAccent, fontSize = 15.sp)
+                                                            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.primaryAccent.copy(alpha = 0.45f))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        SelectionContainer {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                Text(
+                                                    text = annotatedArabic,
+                                                    inlineContent = inlineMarkers,
+                                                    fontFamily = fonts.arabic,
+                                                    fontSize = arFontSizeSp.sp,
+                                                    lineHeight = arLineHeightSp.sp,
+                                                    color = colors.titleText,
+                                                    textAlign = TextAlign.Justify,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                                                        .testTag("quran_tr_mushaf_arabic_block_${row.surahNumber}")
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1366,29 +1491,33 @@ private fun TranslatedAyahCard(
                 }
             }
 
-            // Full-Harakat Arabic Ayah inside scaled Liquid Glass Text Box (always RTL & pure Arabic)
+            // Full-Harakat Arabic Ayah inside scaled Liquid Glass Text Box (masked in Haiz/Nifas pause mode)
             val boxScale = settings.textBoxSizeScale
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape((14f * boxScale).dp),
-                color = colors.arabicSurface,
-                border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.55f))
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    ArabicAyahWithCircleMarker(
-                        arabicText = ayah.arabic,
-                        ayahNumber = ayah.ayahNumber,
-                        fontSizeSp = settings.arabicFontSizeSp,
-                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
-                        textColor = colors.titleText,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = (14f * boxScale).dp,
-                                vertical = (12f * boxScale).dp
-                            )
-                    )
+            if (com.example.ui.components.isHaizModeActive(settings)) {
+                com.example.ui.components.HaizMaskedArabicChip(lang = lang)
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape((14f * boxScale).dp),
+                    color = colors.arabicSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.55f))
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        ArabicAyahWithCircleMarker(
+                            arabicText = ayah.arabic,
+                            ayahNumber = ayah.ayahNumber,
+                            fontSizeSp = settings.arabicFontSizeSp,
+                            lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                            textColor = colors.titleText,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = (14f * boxScale).dp,
+                                    vertical = (12f * boxScale).dp
+                                )
+                        )
+                    }
                 }
             }
 

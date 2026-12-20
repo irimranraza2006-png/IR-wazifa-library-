@@ -84,6 +84,7 @@ fun SearchAndBookmarksScreen(
     quranChapters: List<QuranChapter>,
     onOpenAmal: (profileId: String, amalId: String) -> Unit,
     onOpenRuhaniSearch: (query: String) -> Unit = {},
+    onOpenRuhaniItem: (RuhaniIlajItem) -> Unit = { onOpenRuhaniSearch(it.title) },
     onOpenRuhaniAiChat: (query: String) -> Unit = {},
     onToggleWazifaBookmark: (amalId: String) -> Unit,
     onOpenQuranBookmark: (QuranBookmark) -> Unit,
@@ -377,7 +378,7 @@ fun SearchAndBookmarksScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 cornerRadius = 16.dp,
                                 borderColor = colors.doneAccent.copy(alpha = 0.35f),
-                                onClick = { onOpenRuhaniSearch(rItem.title) },
+                                onClick = { onOpenRuhaniItem(rItem) },
                                 contentPadding = PaddingValues(13.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -38,6 +38,21 @@ import com.example.data.model.RuhaniChatSourceMode
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.ShajraDocument
+import com.example.data.local.HadithBookmarkEntity
+import com.example.data.local.HadithEntryEntity
+import com.example.data.local.HadithReadingStateEntity
+import com.example.data.local.NamazAuditLogEntity
+import com.example.data.local.NamazDailyLogEntity
+import com.example.data.local.NaflDailyLogEntity
+import com.example.data.local.QazaTransactionEntity
+import com.example.data.model.DailyNamazSummary
+import com.example.data.model.HanafiPrayerSpecs
+import com.example.data.model.MonthlyNamazReport
+import com.example.data.model.PrayerFardStatus
+import com.example.data.model.WeeklyNamazReport
+import com.example.data.repository.HadithCollectionMeta
+import com.example.data.repository.HadithLibraryRepository
+import com.example.data.repository.NamazTrackingRepository
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.RuhaniAiChatService
 import com.example.data.repository.RuhaniIlajRepository
@@ -65,6 +80,10 @@ import kotlinx.coroutines.withContext
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.QazaNamazCounts
 import com.example.data.repository.CloudBackupCounts
@@ -133,10 +152,15 @@ data class ShajrahUiState(
     val showGlobalSearch: Boolean = false,
     val showNaykAamalScreen: Boolean = false,
     val showNamazAhkamScreen: Boolean = false,
+    val showHadithLibraryScreen: Boolean = false,
+    val showUserProfileScreen: Boolean = false,
     val naykAamalInitialDateKey: String? = null,
     val naykAamalInitialWaqtKey: String? = null,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
+    val ruhaniInitialSectorKey: String? = null,
+    val ruhaniInitialBookId: String? = null,
+    val ruhaniInitialSerial: Int? = null,
     val isSyncingRuhani: Boolean = false,
     val showFreeTasbih: Boolean = false,
     val activeCounterAmalId: String? = null,
@@ -178,10 +202,15 @@ private data class NavUiState(
     val showGlobalSearch: Boolean = false,
     val showNaykAamalScreen: Boolean = false,
     val showNamazAhkamScreen: Boolean = false,
+    val showHadithLibraryScreen: Boolean = false,
+    val showUserProfileScreen: Boolean = false,
     val naykAamalInitialDateKey: String? = null,
     val naykAamalInitialWaqtKey: String? = null,
     val ruhaniInitialQuery: String = "",
     val ruhaniStartInAiChat: Boolean = false,
+    val ruhaniInitialSectorKey: String? = null,
+    val ruhaniInitialBookId: String? = null,
+    val ruhaniInitialSerial: Int? = null,
     val isSyncingRuhani: Boolean = false,
     val showFreeTasbih: Boolean = false,
     val activeCounterAmalId: String? = null,
@@ -194,10 +223,21 @@ private data class NavUiState(
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
+    private val database = ShajrahDatabase.getInstance(application)
+    private val settingsStore = SettingsStore(application)
     private val repository = ShajrahRepository(
         context = application,
-        dao = ShajrahDatabase.getInstance(application).shajrahDao(),
-        settingsStore = SettingsStore(application)
+        dao = database.shajrahDao(),
+        settingsStore = settingsStore,
+        namazTrackingDao = database.namazTrackingDao(),
+        hadithLibraryDao = database.hadithLibraryDao()
+    )
+    private val namazTrackingRepository = NamazTrackingRepository(
+        dao = database.namazTrackingDao(),
+        settingsStore = settingsStore
+    )
+    private val hadithLibraryRepository = HadithLibraryRepository(
+        dao = database.hadithLibraryDao()
     )
     private val quranRepository = QuranRepository(application)
     private val ruhaniRepository = RuhaniIlajRepository(application)
@@ -224,6 +264,38 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
     private var aiChatJob: Job? = null
     private var scopedAiChatJob: Job? = null
+    private var networkCallbackRegistered = false
+    private var hasSyncedLibraryOnConnect = false
+
+    private val connectivityManager by lazy {
+        getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+
+    private val liveNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            refreshOnlineStatus(triggerSyncIfNeeded = true)
+        }
+
+        override fun onLost(network: Network) {
+            refreshOnlineStatus(triggerSyncIfNeeded = false)
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            refreshOnlineStatus(triggerSyncIfNeeded = true)
+        }
+    }
+
+    private fun refreshOnlineStatus(triggerSyncIfNeeded: Boolean) {
+        val ready = ruhaniAiChatService.isOnlineAiReady()
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(isOnlineAvailable = ready)
+        _scopedAiChat.value = _scopedAiChat.value.copy(isOnlineAvailable = ready)
+        if (triggerSyncIfNeeded && ready && !hasSyncedLibraryOnConnect) {
+            hasSyncedLibraryOnConnect = true
+            viewModelScope.launch {
+                runCatching { ruhaniRepository.syncFromOnline() }
+            }
+        }
+    }
 
     private val navState = MutableStateFlow(NavUiState())
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -232,6 +304,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun dismissDuplicateAmalAlert() {
         _duplicateAmalAlert.value = null
     }
+
+    private val _isCheckingContentUpdate = MutableStateFlow(false)
+    val isCheckingContentUpdate: StateFlow<Boolean> = _isCheckingContentUpdate.asStateFlow()
+
+    private val _contentUpdateStatus = MutableStateFlow<String?>(null)
+    val contentUpdateStatus: StateFlow<String?> = _contentUpdateStatus.asStateFlow()
 
     private val quranMetaAndStateFlow = combine(
         quranRepository.chaptersFlow,
@@ -297,10 +375,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showGlobalSearch = nav.showGlobalSearch,
             showNaykAamalScreen = nav.showNaykAamalScreen,
             showNamazAhkamScreen = nav.showNamazAhkamScreen,
+            showHadithLibraryScreen = nav.showHadithLibraryScreen,
+            showUserProfileScreen = nav.showUserProfileScreen,
             naykAamalInitialDateKey = nav.naykAamalInitialDateKey,
             naykAamalInitialWaqtKey = nav.naykAamalInitialWaqtKey,
             ruhaniInitialQuery = nav.ruhaniInitialQuery,
             ruhaniStartInAiChat = nav.ruhaniStartInAiChat,
+            ruhaniInitialSectorKey = nav.ruhaniInitialSectorKey,
+            ruhaniInitialBookId = nav.ruhaniInitialBookId,
+            ruhaniInitialSerial = nav.ruhaniInitialSerial,
             isSyncingRuhani = nav.isSyncingRuhani,
             showFreeTasbih = nav.showFreeTasbih,
             activeCounterAmalId = nav.activeCounterAmalId,
@@ -368,6 +451,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        runCatching {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager?.registerNetworkCallback(req, liveNetworkCallback)
+            networkCallbackRegistered = true
+        }
+        refreshOnlineStatus(triggerSyncIfNeeded = false)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (networkCallbackRegistered) {
+            runCatching { connectivityManager?.unregisterNetworkCallback(liveNetworkCallback) }
+            networkCallbackRegistered = false
+        }
     }
 
     private fun currentStrings() = AppStrings.forLanguage(uiState.value.settings.language)
@@ -390,6 +489,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showRuhaniIlaj = false,
             showQiblaScreen = false,
             showStatsScreen = false,
+            showHadithLibraryScreen = false,
             activeQuranRequest = null,
             activeCounterAmalId = null,
             quickCounterAmal = null
@@ -406,6 +506,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showRuhaniIlaj = false,
             showQiblaScreen = false,
             showStatsScreen = false,
+            showHadithLibraryScreen = false,
             activeQuranRequest = null,
             activeCounterAmalId = null,
             quickCounterAmal = null
@@ -419,6 +520,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showStatsScreen = false,
             showShajraScreen = false,
             showRuhaniIlaj = false,
+            showHadithLibraryScreen = false,
             selectedProfileId = null
         )
     }
@@ -433,6 +535,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showQiblaScreen = false,
             showShajraScreen = false,
             showRuhaniIlaj = false,
+            showHadithLibraryScreen = false,
             selectedProfileId = null
         )
     }
@@ -443,12 +546,25 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun openProfile(profileId: String, highlightAmalId: String? = null) {
         navState.value = navState.value.copy(
+            activeTab = MainTab.HOME,
             selectedProfileId = profileId,
             highlightAmalId = highlightAmalId,
             showShajraScreen = false,
             showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showGlobalSearch = false,
+            showNaykAamalScreen = false,
+            showNamazAhkamScreen = false,
+            showHadithLibraryScreen = false,
+            showUserProfileScreen = false,
+            naykAamalInitialDateKey = null,
+            naykAamalInitialWaqtKey = null,
+            showFreeTasbih = false,
+            activeQuranRequest = null,
             activeCounterAmalId = null,
-            quickCounterAmal = null
+            quickCounterAmal = null,
+            focusSurahAmalId = null
         )
     }
 
@@ -465,6 +581,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         navState.value = navState.value.copy(
             showShajraScreen = true,
             showRuhaniIlaj = false,
+            showHadithLibraryScreen = false,
             selectedProfileId = null
         )
     }
@@ -481,8 +598,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showRuhaniIlaj = true,
             ruhaniInitialQuery = initialQuery,
             ruhaniStartInAiChat = startInAiChat,
+            ruhaniInitialBookId = null,
+            ruhaniInitialSerial = null,
             activeQuranRequest = null,
             showShajraScreen = false,
+            showHadithLibraryScreen = false,
             selectedProfileId = null,
             activeCounterAmalId = null,
             quickCounterAmal = null
@@ -497,8 +617,42 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showRuhaniIlaj = false,
             ruhaniInitialQuery = "",
             ruhaniStartInAiChat = false,
+            ruhaniInitialBookId = null,
+            ruhaniInitialSerial = null,
             activeCounterAmalId = null,
             quickCounterAmal = null
+        )
+    }
+
+    fun openRuhaniBookAt(collectionId: String, serial: Int? = null) {
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
+        )
+        navState.value = navState.value.copy(
+            activeTab = MainTab.LIBRARY,
+            showRuhaniIlaj = false,
+            showGlobalSearch = false,
+            showUserProfileScreen = false,
+            showNaykAamalScreen = false,
+            showNamazAhkamScreen = false,
+            showHadithLibraryScreen = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showShajraScreen = false,
+            selectedProfileId = null,
+            activeQuranRequest = null,
+            ruhaniInitialQuery = "",
+            ruhaniStartInAiChat = false,
+            ruhaniInitialSectorKey = null,
+            ruhaniInitialBookId = collectionId,
+            ruhaniInitialSerial = serial
+        )
+    }
+
+    fun consumeInitialRuhaniBookTarget() {
+        navState.value = navState.value.copy(
+            ruhaniInitialBookId = null,
+            ruhaniInitialSerial = null
         )
     }
 
@@ -567,13 +721,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (text.isEmpty() || _ruhaniAiChat.value.isGenerating) return
 
         val catalog = uiState.value.ruhaniCatalog
-        val lang = uiState.value.settings.language
+        val currentSettings = uiState.value.settings
+        val lang = currentSettings.language
         val priorHistory = _ruhaniAiChat.value.messages
+        val historyForAi = if (currentSettings.aiAllowHistoryContext) priorHistory else emptyList()
         val currentStyle = _ruhaniAiChat.value.responseStyle
-        val currentMemories = _ruhaniAiChat.value.userMemories
-        val onlineNow = ruhaniAiChatService.isOnlineAiReady()
+        val currentMemories = if (currentSettings.aiIncludeProfileMemory) _ruhaniAiChat.value.userMemories else emptyList()
+        val onlineNow = currentSettings.aiCloudEnabled && ruhaniAiChatService.isOnlineAiReady()
         val activeSid = _ruhaniAiChat.value.activeSessionId
-        val (hijriSummary, routineSummary) = buildHijriAndRoutineContext()
+        val (hijriSummary, routineSummary) = if (currentSettings.aiIncludeProfileMemory) {
+            buildHijriAndRoutineContext()
+        } else {
+            "" to ""
+        }
 
         val userMsg = RuhaniChatMessage(
             id = "u_${UUID.randomUUID()}",
@@ -640,7 +800,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
                 val finalUpdate = ruhaniAiChatService.streamOnlineReply(
                     userMessage = text,
-                    conversationHistory = priorHistory,
+                    conversationHistory = historyForAi,
                     catalog = catalog,
                     appLanguage = lang,
                     responseStyle = currentStyle,
@@ -719,8 +879,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun sendRuhaniAiImageMessage(imageUri: Uri, userNote: String) {
         if (_ruhaniAiChat.value.isGenerating) return
         val catalog = uiState.value.ruhaniCatalog
-        val lang = uiState.value.settings.language
-        val currentMemories = _ruhaniAiChat.value.userMemories
+        val currentSettings = uiState.value.settings
+        val lang = currentSettings.language
+        if (!currentSettings.aiCloudEnabled) {
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.BANGLA -> "প্রাইভেসি ড্যাশবোর্ডে অনলাইন ক্লাউড এআই বন্ধ আছে — ছবি বিশ্লেষণের জন্য এটি চালু করুন।"
+                    AppLanguage.URDU -> "پرائیویسی ڈیش بورڈ میں آن لائن کلاؤڈ اے آئی بند ہے — تصویر کے لیے اسے فعال کریں۔"
+                    AppLanguage.ENGLISH -> "Cloud AI is turned off in Privacy Dashboard. Enable it to analyze photos."
+                }
+            )
+            return
+        }
+        val currentMemories = if (currentSettings.aiIncludeProfileMemory) _ruhaniAiChat.value.userMemories else emptyList()
         val activeSid = _ruhaniAiChat.value.activeSessionId
         val userLabel = if (userNote.isNotBlank()) {
             "[ছবি সংযুক্ত] $userNote"
@@ -2125,6 +2296,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.settingsStore.updatePrayerCity(city.id)
             syncTodayStreakAndWidget()
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
         }
     }
 
@@ -2132,6 +2305,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.settingsStore.updateGpsLocation(lat, lng, label)
             syncTodayStreakAndWidget()
+            val updated = repository.settingsFlow.first()
+            WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
         }
     }
 
@@ -2440,8 +2615,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         isBusy = false,
                         remoteMeta = meta
                     )
-                    if (uiState.value.settings.userDisplayName.isBlank() && user.displayName.isNotBlank()) {
-                        repository.settingsStore.updateUserProfile(displayName = user.displayName)
+                    val currentSettings = uiState.value.settings
+                    val autoName = if (currentSettings.userDisplayName.isBlank() && user.displayName.isNotBlank()) user.displayName else null
+                    val autoEmail = if (currentSettings.userEmail.isBlank() && user.email.isNotBlank()) user.email else null
+                    val autoAvatar = if (currentSettings.userAvatarPath.isBlank() && user.photoUrl.isNotBlank()) {
+                        withContext(Dispatchers.IO) {
+                            com.example.util.AvatarStorageHelper.saveAvatarFromUrl(getApplication(), user.photoUrl)
+                        }
+                    } else {
+                        null
+                    }
+                    if (autoName != null || autoEmail != null || !autoAvatar.isNullOrBlank()) {
+                        repository.settingsStore.updateUserProfile(
+                            displayName = autoName,
+                            avatarPath = autoAvatar,
+                            email = autoEmail
+                        )
                     }
                     _snackbarMessages.tryEmit(
                         when (lang) {
@@ -2618,6 +2807,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun completeOnboardingWithProfile(
         displayName: String,
         avatarPath: String,
+        phoneNumber: String,
         genderMode: UserGenderMode,
         enableAutoReminders: Boolean,
         enableNaykAamalReminder: Boolean
@@ -2626,8 +2816,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             repository.settingsStore.updateUserProfile(
                 displayName = displayName,
                 avatarPath = avatarPath,
-                genderMode = genderMode
+                genderMode = genderMode,
+                phoneNumber = phoneNumber
             )
+            if (genderMode == UserGenderMode.FEMALE) {
+                repository.settingsStore.updateAccentPalette(com.example.data.model.AppAccentPalette.ROSE)
+            }
             val current = repository.settingsFlow.first()
             repository.settingsStore.updateNaykAamalReminder(
                 enabled = enableNaykAamalReminder,
@@ -2655,8 +2849,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         initialWaqtKey: String? = null
     ) {
         navState.value = navState.value.copy(
+            selectedProfileId = null,
+            highlightAmalId = null,
+            showShajraScreen = false,
+            showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showGlobalSearch = false,
             showNaykAamalScreen = true,
             showNamazAhkamScreen = false,
+            showHadithLibraryScreen = false,
+            showUserProfileScreen = false,
+            showFreeTasbih = false,
+            activeQuranRequest = null,
+            activeCounterAmalId = null,
+            quickCounterAmal = null,
+            focusSurahAmalId = null,
             naykAamalInitialDateKey = initialDateKey,
             naykAamalInitialWaqtKey = initialWaqtKey
         )
@@ -2673,6 +2881,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun openNamazAhkam() {
         navState.value = navState.value.copy(
             showNamazAhkamScreen = true,
+            showHadithLibraryScreen = false,
             showNaykAamalScreen = false,
             showRuhaniIlaj = false,
             showQiblaScreen = false,
@@ -2684,6 +2893,61 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeNamazAhkam() {
         navState.value = navState.value.copy(showNamazAhkamScreen = false)
+    }
+
+    fun openHadithLibrary() {
+        navState.value = navState.value.copy(
+            showHadithLibraryScreen = true,
+            showNamazAhkamScreen = false,
+            showNaykAamalScreen = false,
+            showRuhaniIlaj = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showShajraScreen = false,
+            showUserProfileScreen = false,
+            selectedProfileId = null
+        )
+    }
+
+    fun closeHadithLibrary() {
+        navState.value = navState.value.copy(showHadithLibraryScreen = false)
+    }
+
+    fun openUserProfile() {
+        navState.value = navState.value.copy(
+            showUserProfileScreen = true,
+            showNaykAamalScreen = false,
+            showNamazAhkamScreen = false
+        )
+    }
+
+    fun closeUserProfile() {
+        navState.value = navState.value.copy(showUserProfileScreen = false)
+    }
+
+    fun openLibrarySector(sectorKey: String) {
+        navState.value = navState.value.copy(
+            activeTab = MainTab.LIBRARY,
+            showUserProfileScreen = false,
+            showRuhaniIlaj = false,
+            showNaykAamalScreen = false,
+            showNamazAhkamScreen = false,
+            showQiblaScreen = false,
+            showStatsScreen = false,
+            showShajraScreen = false,
+            selectedProfileId = null,
+            ruhaniInitialSectorKey = sectorKey
+        )
+    }
+
+    fun consumeInitialLibrarySector() {
+        navState.value = navState.value.copy(ruhaniInitialSectorKey = null)
+    }
+
+    fun markWhatsNewSeen(versionCode: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.markWhatsNewSeen(versionCode)
+        }
     }
 
     fun namazAhkamStoreRef(): NamazAhkamStore = namazAhkamStore
@@ -2751,11 +3015,33 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 if (cues.any { normClean.contains(it) }) m else null
             }.distinct().take(2)
 
-            if (namazHits.isEmpty() && naykHits.isEmpty() && !wantsShajra && matchedMonths.isEmpty()) {
+            val taharahHits = if (tokens.isEmpty()) emptyList() else {
+                com.example.data.model.TaharahKitabBank.RULES.mapNotNull { rule ->
+                    val hay = "${rule.titleBn} ${rule.summaryBn} ${rule.stepsBn.joinToString(" ")} ${rule.sourceBn}"
+                        .lowercase()
+                        .replace("য়", "য়")
+                        .replace("ড়", "ড়")
+                        .replace("ঢ়", "ঢ়")
+                    val score = tokens.count { hay.contains(it) }
+                    if (score > 0) rule to score else null
+                }
+                    .sortedByDescending { it.second }
+                    .take(3)
+                    .map { it.first }
+            }
+
+            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && !wantsShajra && matchedMonths.isEmpty()) {
                 return@runCatching ""
             }
             buildString {
+                if (taharahHits.isNotEmpty()) {
+                    append("কাপড় পাক ও তাহারাত কিতাব (পৃথক রিসালা):\n")
+                    taharahHits.forEach { rule ->
+                        append("• [${rule.titleBn}]: ${rule.summaryBn} (${rule.stepsBn.joinToString(" | ").take(380)}) [সূত্র: ${rule.sourceBn}]\n")
+                    }
+                }
                 if (namazHits.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
                     append("নামাযের আহকাম ও মাসায়েল (হানাফী) কিতাব:\n")
                     namazHits.forEach { hit ->
                         append("• [${hit.book.title} — ${hit.chapter.title} / ${hit.section.heading}]: ${hit.snippet.take(420)}\n")
@@ -2800,17 +3086,152 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun updateUserProfile(
         displayName: String? = null,
         avatarPath: String? = null,
-        genderMode: UserGenderMode? = null
+        genderMode: UserGenderMode? = null,
+        phoneNumber: String? = null,
+        email: String? = null
     ) {
         viewModelScope.launch {
             repository.settingsStore.updateUserProfile(
                 displayName = displayName,
                 avatarPath = avatarPath,
-                genderMode = genderMode
+                genderMode = genderMode,
+                phoneNumber = phoneNumber,
+                email = email
             )
             val updated = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
             _snackbarMessages.tryEmit("প্রোফাইল সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun setPostPrayerZikrReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setPostPrayerZikrReminderEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setTahajjudReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setTahajjudReminderEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setMakruhAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setMakruhAlertEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setNightSurahsReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setNightSurahsReminderEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setEarlySleepReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setEarlySleepReminderEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAppLockEnabled(enabled)
+        }
+    }
+
+    fun setAiCloudEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAiCloudEnabled(enabled)
+            _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+                isOnlineAvailable = enabled && ruhaniAiChatService.isOnlineAiReady()
+            )
+        }
+    }
+
+    fun setAiIncludeProfileMemory(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAiIncludeProfileMemory(enabled)
+        }
+    }
+
+    fun setAiAllowHistoryContext(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAiAllowHistoryContext(enabled)
+        }
+    }
+
+    fun clearAllAiDataFromPrivacyDashboard() {
+        aiChatJob?.cancel()
+        aiChatJob = null
+        scopedAiChatJob?.cancel()
+        scopedAiChatJob = null
+        scopedMessagesByKey.clear()
+        aiSessionsById.clear()
+        aiSessionTitles.clear()
+        val freshId = "chat_${System.currentTimeMillis()}"
+        aiSessionsById[freshId] = StoredChatSession(freshId, "", System.currentTimeMillis(), emptyList())
+        _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
+            activeSessionId = freshId,
+            messages = emptyList(),
+            sessions = buildAiSessionSummaries(),
+            userMemories = emptyList(),
+            isGenerating = false
+        )
+        _scopedAiChat.value = _scopedAiChat.value.copy(
+            messages = emptyList(),
+            isGenerating = false
+        )
+        viewModelScope.launch {
+            persistAiChatSessions()
+            persistAiMemories(emptyList())
+            runCatching {
+                val legacyFile = java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
+                if (legacyFile.exists()) legacyFile.delete()
+            }
+        }
+        val lang = uiState.value.settings.language
+        _snackbarMessages.tryEmit(
+            when (lang) {
+                AppLanguage.BANGLA -> "সব এআই চ্যাট হিস্ট্রি ও মেমোরি মুছে ফেলা হয়েছে"
+                AppLanguage.URDU -> "تمام اے آئی ہسٹری اور میموری صاف کر دی گئی"
+                AppLanguage.ENGLISH -> "All AI chat history and memories cleared"
+            }
+        )
+    }
+
+    fun checkContentUpdatesFromManifest() {
+        if (_isCheckingContentUpdate.value) return
+        val lang = uiState.value.settings.language
+        _isCheckingContentUpdate.value = true
+        _contentUpdateStatus.value = null
+        viewModelScope.launch {
+            val result = ruhaniRepository.checkAndApplyContentUpdate()
+            repository.settingsStore.setLastContentUpdateCheckMs(System.currentTimeMillis())
+            _contentUpdateStatus.value = when (result) {
+                is com.example.data.repository.RuhaniIlajRepository.ContentUpdateResult.Updated -> when (lang) {
+                    AppLanguage.BANGLA -> "নতুন কন্টেন্ট যুক্ত হয়েছে (v${result.newVersion}, +${result.addedItems} অংশ)" +
+                        (if (result.notesBn.isNotBlank()) " — ${result.notesBn}" else "")
+                    AppLanguage.URDU -> "نیا مواد شامل ہو گیا (v${result.newVersion}, +${result.addedItems} حصے)"
+                    AppLanguage.ENGLISH -> "Updated to v${result.newVersion} (+${result.addedItems} new entries)"
+                }
+                is com.example.data.repository.RuhaniIlajRepository.ContentUpdateResult.UpToDate -> when (lang) {
+                    AppLanguage.BANGLA -> "আপনার লাইব্রেরি সর্বশেষ সংস্করণে (v${result.currentVersion}) আছে"
+                    AppLanguage.URDU -> "لائبریری تازہ ترین ورژن (v${result.currentVersion}) پر ہے"
+                    AppLanguage.ENGLISH -> "Your library is already up to date (v${result.currentVersion})"
+                }
+                is com.example.data.repository.RuhaniIlajRepository.ContentUpdateResult.Failed -> when (lang) {
+                    AppLanguage.BANGLA -> "আপাতত অফলাইনে বা সার্ভার পাওয়া যায়নি; স্থানীয় কিতাব স্বাভাবিকভাবে চলবে।"
+                    AppLanguage.URDU -> "آف لائن ہے یا سرور دستیاب نہیں؛ مقامی کتب دستیاب ہیں۔"
+                    AppLanguage.ENGLISH -> "Offline or server unavailable; local catalog remains fully active."
+                }
+            }
+            _isCheckingContentUpdate.value = false
         }
     }
 
@@ -3083,6 +3504,251 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.settingsStore.resetOnboarding()
             selectTab(MainTab.HOME)
+        }
+    }
+
+    // --- Namaz Tracking, Qaza Ledger, Reports & Hadith Library (v2.6.0) ---
+
+    val todayDateKey: String
+        get() = HanafiPrayerSpecs.todayKey()
+
+    val todayNamazLogsFlow: StateFlow<List<NamazDailyLogEntity>> =
+        namazTrackingRepository.observeLogsForDate(HanafiPrayerSpecs.todayKey())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val todayNaflLogFlow: StateFlow<NaflDailyLogEntity?> =
+        namazTrackingRepository.observeNaflForDate(HanafiPrayerSpecs.todayKey())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val qazaTransactionsFlow: StateFlow<List<QazaTransactionEntity>> =
+        namazTrackingRepository.observeQazaTransactions()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val hadithCollections: List<HadithCollectionMeta>
+        get() = hadithLibraryRepository.collections
+
+    val hadithBookmarksFlow: StateFlow<List<HadithBookmarkEntity>> =
+        hadithLibraryRepository.observeBookmarks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val hadithReadingStatesFlow: StateFlow<List<HadithReadingStateEntity>> =
+        hadithLibraryRepository.observeReadingStates()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun observeNamazLogsForDate(dateKey: String) =
+        namazTrackingRepository.observeLogsForDate(dateKey)
+
+    fun observeNaflForDate(dateKey: String) =
+        namazTrackingRepository.observeNaflForDate(dateKey)
+
+    fun observeAuditLogsForDate(dateKey: String) =
+        namazTrackingRepository.observeAuditLogsForDate(dateKey)
+
+    fun observeDailyNamazSummary(dateKey: String, defaultNaflGoal: Int) =
+        namazTrackingRepository.observeDailySummary(dateKey, defaultNaflGoal)
+
+    fun observeWeeklyNamazReport(defaultNaflGoal: Int) =
+        namazTrackingRepository.observeWeeklyReport(defaultNaflGoal)
+
+    fun observeMonthlyNamazReport(year: Int, monthZeroBased: Int, defaultNaflGoal: Int) =
+        namazTrackingRepository.observeMonthlyReport(year, monthZeroBased, defaultNaflGoal)
+
+    fun observeHadithEntriesForBab(collectionId: String, chapterId: String, babId: String) =
+        hadithLibraryRepository.observeEntriesForBab(collectionId, chapterId, babId)
+
+    fun autoCheckMissedWaqts(prayerTimes: DailyPrayerTimes) {
+        viewModelScope.launch {
+            val now = Calendar.getInstance()
+            val curMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val endMap = mapOf(
+                "fajr" to prayerTimes.sunriseMinutes,
+                "zuhr" to prayerTimes.asrMinutes,
+                "asr" to prayerTimes.maghribMinutes,
+                "maghrib" to prayerTimes.ishaMinutes,
+                "isha" to 23 * 60 + 59
+            )
+            namazTrackingRepository.autoMarkEndedWaqtsAsMissed(
+                dateKey = HanafiPrayerSpecs.todayKey(now),
+                currentMinuteOfDay = curMin,
+                waqtEndMinutes = endMap
+            )
+        }
+    }
+
+    fun setFardStatus(
+        waqtId: String,
+        status: PrayerFardStatus,
+        dateKey: String = HanafiPrayerSpecs.todayKey(),
+        recordAudit: Boolean = false
+    ) {
+        viewModelScope.launch {
+            if (status == PrayerFardStatus.QAZA_CONFIRMED) {
+                val txId = "qaza_${dateKey}_${waqtId}"
+                val applied = namazTrackingRepository.confirmQazaPrayed(
+                    waqtId = waqtId,
+                    txId = txId,
+                    dateKey = HanafiPrayerSpecs.todayKey(),
+                    source = "waqt_card",
+                    note = "$dateKey তারিখের কাজা আদায় নিশ্চিত",
+                    markDailyLogConfirmed = true,
+                    logDateKey = dateKey
+                )
+                if (applied) {
+                    _snackbarMessages.tryEmit("কাজা আদায় নিশ্চিত হয়েছে এবং ব্যালেন্স হালনাগাদ হয়েছে")
+                }
+            } else {
+                namazTrackingRepository.setFardStatus(dateKey, waqtId, status, recordAudit = recordAudit)
+            }
+        }
+    }
+
+    fun toggleSunnahCategory(
+        waqtId: String,
+        isMuakkadah: Boolean,
+        rakats: Int,
+        done: Boolean,
+        dateKey: String = HanafiPrayerSpecs.todayKey(),
+        recordAudit: Boolean = false
+    ) {
+        viewModelScope.launch {
+            namazTrackingRepository.toggleSunnahCategory(
+                dateKey = dateKey,
+                waqtId = waqtId,
+                isMuakkadah = isMuakkadah,
+                rakats = rakats,
+                done = done,
+                recordAudit = recordAudit
+            )
+        }
+    }
+
+    fun setWitrStatus(
+        status: PrayerFardStatus,
+        dateKey: String = HanafiPrayerSpecs.todayKey(),
+        recordAudit: Boolean = false
+    ) {
+        viewModelScope.launch {
+            if (status == PrayerFardStatus.QAZA_CONFIRMED) {
+                val txId = "qaza_${dateKey}_witr"
+                val applied = namazTrackingRepository.confirmQazaPrayed(
+                    waqtId = "witr",
+                    txId = txId,
+                    dateKey = HanafiPrayerSpecs.todayKey(),
+                    source = "witr_card",
+                    note = "$dateKey তারিখের বিতর কাজা আদায় নিশ্চিত",
+                    markDailyLogConfirmed = true,
+                    logDateKey = dateKey
+                )
+                if (applied) {
+                    _snackbarMessages.tryEmit("বিতর কাজা আদায় নিশ্চিত হয়েছে")
+                }
+            } else {
+                namazTrackingRepository.setWitrStatus(dateKey, status, recordAudit = recordAudit)
+            }
+        }
+    }
+
+    fun adjustTodayNafl(deltaRakats: Int, deltaPrayers: Int) {
+        viewModelScope.launch {
+            val goal = repository.settingsFlow.first().naflDailyGoalRakats
+            namazTrackingRepository.adjustNaflForDate(
+                dateKey = HanafiPrayerSpecs.todayKey(),
+                deltaRakats = deltaRakats,
+                deltaPrayers = deltaPrayers,
+                defaultGoalRakats = goal
+            )
+        }
+    }
+
+    fun setNaflForDate(dateKey: String, completedRakats: Int, prayerCount: Int, recordAudit: Boolean = true) {
+        viewModelScope.launch {
+            val goal = repository.settingsFlow.first().naflDailyGoalRakats
+            namazTrackingRepository.setNaflForDate(dateKey, completedRakats, prayerCount, goal, recordAudit = recordAudit)
+        }
+    }
+
+    fun confirmQazaPrayedFromManager(waqtId: String, note: String = "") {
+        viewModelScope.launch {
+            val ok = namazTrackingRepository.confirmQazaPrayed(
+                waqtId = waqtId,
+                dateKey = HanafiPrayerSpecs.todayKey(),
+                source = "qaza_manager",
+                note = note.ifBlank { "কাজা ম্যানেজার থেকে আদায় নিশ্চিত" }
+            )
+            if (ok) {
+                _snackbarMessages.tryEmit("কাজা আদায় নিশ্চিত হয়েছে")
+            }
+        }
+    }
+
+    fun setInitialQazaBalance(counts: QazaNamazCounts) {
+        viewModelScope.launch {
+            namazTrackingRepository.setInitialQazaBalance(counts)
+            _snackbarMessages.tryEmit("কাজা ব্যালেন্স সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun addQazaBalance(waqtId: String, delta: Int, note: String = "হাতে যোগ করা হয়েছে") {
+        viewModelScope.launch {
+            namazTrackingRepository.addQazaBalance(waqtId, delta, note = note)
+        }
+    }
+
+    fun toggleHadithBookmark(hadithId: String, collectionId: String, chapterId: String, babId: String, titleBn: String) {
+        viewModelScope.launch {
+            val added = hadithLibraryRepository.toggleBookmark(hadithId, collectionId, chapterId, babId, titleBn)
+            _snackbarMessages.tryEmit(if (added) "হাদিস বুকমার্কে যুক্ত হয়েছে" else "বুকমার্ক থেকে সরানো হয়েছে")
+        }
+    }
+
+    fun saveHadithLastRead(collectionId: String, chapterId: String, babId: String, hadithId: String = "") {
+        viewModelScope.launch {
+            hadithLibraryRepository.saveLastRead(collectionId, chapterId, babId, hadithId)
+        }
+    }
+
+    suspend fun searchHadithEntries(query: String): List<HadithEntryEntity> =
+        hadithLibraryRepository.searchVerifiedEntries(query)
+
+    fun setNamazSunnahTrackingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setNamazSunnahTrackingEnabled(enabled)
+        }
+    }
+
+    fun setNaflDailyGoalRakats(rakats: Int) {
+        viewModelScope.launch {
+            settingsStore.setNaflDailyGoalRakats(rakats)
+        }
+    }
+
+    fun setNamazReportDefaultView(viewKey: String) {
+        viewModelScope.launch {
+            settingsStore.setNamazReportDefaultView(viewKey)
+        }
+    }
+
+    fun setHadithTranslationLang(langCode: String) {
+        viewModelScope.launch {
+            settingsStore.setHadithTranslationLang(langCode)
+        }
+    }
+
+    fun setHadithArabicFontSize(sizeSp: Float) {
+        viewModelScope.launch {
+            settingsStore.setHadithArabicFontSize(sizeSp)
+        }
+    }
+
+    fun setHadithTranslationFontSize(sizeSp: Float) {
+        viewModelScope.launch {
+            settingsStore.setHadithTranslationFontSize(sizeSp)
+        }
+    }
+
+    fun setHadithShowBothTranslations(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setHadithShowBothTranslations(enabled)
         }
     }
 }

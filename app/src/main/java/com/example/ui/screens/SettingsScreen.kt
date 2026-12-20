@@ -147,6 +147,7 @@ import com.example.data.model.EyeComfortMode
 import com.example.data.model.IslamicContentBank
 import com.example.ui.CloudSyncUiState
 import com.example.ui.components.CascadingLocationPicker
+import com.example.ui.components.PrivacyDashboardCard
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
@@ -226,7 +227,31 @@ fun SettingsScreen(
     onSetAmalSwipeAutoReset: (Boolean) -> Unit = {},
     onSetAmalCompletionAlertEnabled: (Boolean) -> Unit = {},
     onSetHijriAmalReminderEnabled: (Boolean) -> Unit = {},
+    onSetPostPrayerZikrReminderEnabled: (Boolean) -> Unit = {},
+    onSetTahajjudReminderEnabled: (Boolean) -> Unit = {},
+    onSetMakruhAlertEnabled: (Boolean) -> Unit = {},
+    onSetNightSurahsReminderEnabled: (Boolean) -> Unit = {},
+    onSetEarlySleepReminderEnabled: (Boolean) -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
+    catalogVersion: Int = 26,
+    catalogBookCount: Int = 312,
+    catalogItemCount: Int = 5299,
+    isFromOnlineCatalog: Boolean = false,
+    isCheckingContentUpdate: Boolean = false,
+    contentUpdateStatusText: String? = null,
+    onSetAppLockEnabled: (Boolean) -> Unit = {},
+    onSetAiCloudEnabled: (Boolean) -> Unit = {},
+    onSetAiIncludeProfileMemory: (Boolean) -> Unit = {},
+    onSetAiAllowHistoryContext: (Boolean) -> Unit = {},
+    onClearAiData: () -> Unit = {},
+    onCheckContentUpdates: () -> Unit = {},
+    onSetNamazSunnahTrackingEnabled: (Boolean) -> Unit = {},
+    onSetNaflDailyGoalRakats: (Int) -> Unit = {},
+    onSetNamazReportDefaultView: (String) -> Unit = {},
+    onSetHadithTranslationLang: (String) -> Unit = {},
+    onSetHadithArabicFontSize: (Float) -> Unit = {},
+    onSetHadithTranslationFontSize: (Float) -> Unit = {},
+    onSetHadithShowBothTranslations: (Boolean) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -387,6 +412,7 @@ fun SettingsScreen(
                     com.example.data.model.AppAccentPalette.EMERALD -> "Emerald"
                     com.example.data.model.AppAccentPalette.TEAL -> "Teal"
                     com.example.data.model.AppAccentPalette.GOLD -> "Gold"
+                    com.example.data.model.AppAccentPalette.ROSE -> "Rose"
                 }
                 LiquidGlassCard(
                     modifier = Modifier
@@ -554,10 +580,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            Triple(com.example.data.model.AppAccentPalette.SAPPHIRE, Color(0xFF0284C7), if (lang == AppLanguage.ENGLISH) "Sapphire" else if (lang == AppLanguage.URDU) "نیلم" else "স্যাফায়ার"),
-                            Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "এমেরাল্ড"),
+                            Triple(com.example.data.model.AppAccentPalette.SAPPHIRE, Color(0xFF0284C7), if (lang == AppLanguage.ENGLISH) "Sapphire" else if (lang == AppLanguage.URDU) "نیلم" else "নীল"),
+                            Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "সবুজ"),
                             Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
-                            Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "গোল্ড")
+                            Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "সোনালি"),
+                            Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFFBE185D), if (lang == AppLanguage.ENGLISH) "Rose" else if (lang == AppLanguage.URDU) "گلابی" else "গোলাপি")
                         ).forEach { (palette, swatchColor, label) ->
                             val selected = settings.accentPalette == palette
                             Surface(
@@ -1251,6 +1278,61 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+                    Text(
+                        text = "হাদিস লাইব্রেরি সেটিংস (আরবি + বাংলা/উর্দু)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "হাদিস অনুবাদে শুধুমাত্র বাংলা অথবা উর্দু সমর্থিত (ইংরেজি অনুবাদ বা উচ্চারণ নেই)।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactSegmentChip(
+                            label = "বাংলা অনুবাদ",
+                            selected = settings.hadithTranslationLang != "ur",
+                            onClick = { onSetHadithTranslationLang("bn") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_hadith_lang_bn")
+                        )
+                        CompactSegmentChip(
+                            label = "اردو ترجمہ",
+                            selected = settings.hadithTranslationLang == "ur",
+                            onClick = { onSetHadithTranslationLang("ur") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_hadith_lang_ur")
+                        )
+                    }
+                    CompactSwitchRow(
+                        title = "বাংলা ও উর্দু উভয় অনুবাদ একসাথে দেখান",
+                        subtitle = "আরবি মূল সবসময় RTL-এ প্রদর্শিত থাকবে",
+                        checked = settings.hadithShowBothTranslations,
+                        onCheckedChange = onSetHadithShowBothTranslations,
+                        switchTag = "settings_hadith_both_switch"
+                    )
+                    CompactSliderRow(
+                        label = "হাদিস আরবি ফন্ট সাইজ",
+                        valueText = "${formatDigits(settings.hadithArabicFontSizeSp.roundToInt(), lang)}sp",
+                        value = settings.hadithArabicFontSizeSp,
+                        valueRange = 18f..36f,
+                        onValueChange = onSetHadithArabicFontSize
+                    )
+                    CompactSliderRow(
+                        label = "হাদিস অনুবাদ ফন্ট সাইজ",
+                        valueText = "${formatDigits(settings.hadithTranslationFontSizeSp.roundToInt(), lang)}sp",
+                        value = settings.hadithTranslationFontSizeSp,
+                        valueRange = 12f..22f,
+                        onValueChange = onSetHadithTranslationFontSize
+                    )
                 }
             }
 
@@ -1303,6 +1385,49 @@ fun SettingsScreen(
                     },
                     testTag = "settings_hijri_accordion"
                 ) {
+                    Text(
+                        text = "নামাজ ট্র্যাকিং সেটিংস",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    CompactSwitchRow(
+                        title = "সুন্নত (মুয়াক্কাদা ও গায়রে মুয়াক্কাদা) ট্র্যাকিং",
+                        subtitle = "ফরজ ও বিতরের সাথে আলাদা রাকাতভিত্তিক হিসাব রাখুন",
+                        checked = settings.namazSunnahTrackingEnabled,
+                        onCheckedChange = onSetNamazSunnahTrackingEnabled,
+                        switchTag = "settings_namaz_sunnah_switch"
+                    )
+                    CompactSliderRow(
+                        label = "দৈনিক নফল লক্ষ্য (ঐচ্ছিক)",
+                        valueText = "${formatDigits(settings.naflDailyGoalRakats, lang)} রাকাত",
+                        value = settings.naflDailyGoalRakats.toFloat(),
+                        valueRange = 0f..20f,
+                        onValueChange = { onSetNaflDailyGoalRakats(it.roundToInt()) }
+                    )
+                    Text(
+                        text = "রিপোর্টের ডিফল্ট ভিউ",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("daily" to "দৈনিক", "weekly" to "সাপ্তাহিক", "monthly" to "মাসিক").forEach { (key, lbl) ->
+                            CompactSegmentChip(
+                                label = lbl,
+                                selected = settings.namazReportDefaultView == key,
+                                onClick = { onSetNamazReportDefaultView(key) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_namaz_view_$key")
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
                     // Location Card Row + Change Button
                     Surface(
                         onClick = { showLocationDialog = true },
@@ -1751,6 +1876,116 @@ fun SettingsScreen(
                         switchTag = "settings_hijri_amal_reminder_switch"
                     )
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "নামাযের ৩৫ মিনিট পর যিকির ও ওযিফা"
+                            AppLanguage.URDU -> "نماز کے ۳۵ منٹ بعد ذکر و وظائف"
+                            AppLanguage.ENGLISH -> "Post-Prayer Zikr & Wazifa (35m)"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "প্রতি ওয়াক্তের নামাযের পর তাসবীহ, দরূদ ও ওযিফার স্মরণ"
+                            AppLanguage.URDU -> "ہر نماز کے بعد تسبیحات اور روزانہ وظیفے کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Gentle follow-up 35 min after each waqt for Tasbih and Wazifa"
+                        },
+                        checked = settings.postPrayerZikrReminderEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetPostPrayerZikrReminderEnabled(true) }
+                            } else {
+                                onSetPostPrayerZikrReminderEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_post_prayer_zikr_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "তাহাজ্জুদ ও শেষ রাতের রিমাইন্ডার"
+                            AppLanguage.URDU -> "تہجد اور سحر کا الارم"
+                            AppLanguage.ENGLISH -> "Tahajjud & Pre-Dawn Alert"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "রাতের শেষ তৃতীয়াংশ শুরু হলে তাহাজ্জুদ ও দোয়ার অ্যালার্ট"
+                            AppLanguage.URDU -> "رات کے آخری حصے کے آغاز پر تہجد اور دعا کی اطلاع"
+                            AppLanguage.ENGLISH -> "Alert at start of last third of night for Tahajjud and Dua"
+                        },
+                        checked = settings.tahajjudReminderEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetTahajjudReminderEnabled(true) }
+                            } else {
+                                onSetTahajjudReminderEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_tahajjud_reminder_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "৩টি মাকরূহ ও নিষিদ্ধ ওয়াক্ত সতর্কতা"
+                            AppLanguage.URDU -> "۳ مکروہ اوقات کی تنبیہ"
+                            AppLanguage.ENGLISH -> "3 Forbidden / Makruh Time Alerts"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "সূর্যোদয়, দ্বিপ্রহর (যাওয়াল) ও সূর্যাস্তের পূর্ব সময়ে অ্যালার্ট"
+                            AppLanguage.URDU -> "طلوعِ آفتاب، زوال اور غروب سے قبل مکروہ وقت کی اطلاع"
+                            AppLanguage.ENGLISH -> "Alerts at Sunrise, Solar Noon (Zawal), and Pre-Sunset"
+                        },
+                        checked = settings.makruhAlertEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetMakruhAlertEnabled(true) }
+                            } else {
+                                onSetMakruhAlertEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_makruh_alert_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "রাতের মাসনূন সূরা (এশার ২৫ মিনিট পর)"
+                            AppLanguage.URDU -> "رات کی مسنون سورتیں (عشاء کے ۲۵ منٹ بعد)"
+                            AppLanguage.ENGLISH -> "Night Sunnah Surahs Alert"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "ঘুমানোর আগে সূরা মুলক, ওয়াক্বিয়াহ ও বাকারার শেষ ২ আয়াতের রিমাইন্ডার"
+                            AppLanguage.URDU -> "سورہ ملک، واقعہ اور سورہ بقرہ کی آخری دو آیات کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Reminder for Surah Mulk, Waqiah, and last 2 ayahs of Baqarah"
+                        },
+                        checked = settings.nightSurahsReminderEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetNightSurahsReminderEnabled(true) }
+                            } else {
+                                onSetNightSurahsReminderEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_night_surahs_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "সুন্নাত তাড়াতাড়ি ঘুম (এশার ২ ঘণ্টা পর)"
+                            AppLanguage.URDU -> "جلدی سونے کی سنت (عشاء کے ۲ گھنٹے بعد)"
+                            AppLanguage.ENGLISH -> "Early Sunnah Sleep Reminder"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "ফজর ও তাহাজ্জুদে সতেজ ওঠার জন্য তাড়াতাড়ি ঘুমানোর স্মরণ"
+                            AppLanguage.URDU -> "فجر و تہجد میں آسانی کے لیے جلدی آرام کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Bedtime reminder 2h after Isha to wake easily for Fajr"
+                        },
+                        checked = settings.earlySleepReminderEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetEarlySleepReminderEnabled(true) }
+                            } else {
+                                onSetEarlySleepReminderEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_early_sleep_switch"
+                    )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
                     reminders.forEachIndexed { idx, item ->
                         if (idx > 0) {
                             HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
@@ -1897,6 +2132,26 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Category 4B: প্রাইভেসি, অ্যাপ লক, AI ডেটা নিয়ন্ত্রণ ও কনটেন্ট আপডেট সিস্টেম
+            item(key = "section_privacy_dashboard") {
+                PrivacyDashboardCard(
+                    settings = settings,
+                    catalogVersion = catalogVersion,
+                    catalogBookCount = catalogBookCount,
+                    catalogItemCount = catalogItemCount,
+                    isFromOnlineCatalog = isFromOnlineCatalog,
+                    isCheckingContentUpdate = isCheckingContentUpdate,
+                    contentUpdateStatusText = contentUpdateStatusText,
+                    onSetAppLockEnabled = onSetAppLockEnabled,
+                    onSetAiCloudEnabled = onSetAiCloudEnabled,
+                    onSetAiIncludeProfileMemory = onSetAiIncludeProfileMemory,
+                    onSetAiAllowHistoryContext = onSetAiAllowHistoryContext,
+                    onClearAiData = onClearAiData,
+                    onCheckContentUpdates = onCheckContentUpdates,
+                    onShowMessage = onShowMessage
+                )
             }
 
             // Category 5: ক্লাউড সিঙ্ক (ঐচ্ছিক), PDF রুটিন ও অ্যাপ আপডেট

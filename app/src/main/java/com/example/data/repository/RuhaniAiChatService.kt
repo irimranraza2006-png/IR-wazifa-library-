@@ -78,9 +78,12 @@ class RuhaniAiChatService(private val context: Context) {
             val network = cm.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(network) ?: return false
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH))
         }.getOrDefault(false)
     }
 
@@ -287,7 +290,8 @@ class RuhaniAiChatService(private val context: Context) {
                - সাধারণ প্রশ্ন হলে: স্পষ্ট, তথ্যবহুল ও নির্ভরযোগ্য উত্তর দিন।
             ৫. [CATALOG_MATCHES] ও ১২ মাসের তথ্যভাণ্ডার:
                - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাব ও ১২ মাসের (মুহাররম থেকে যিলহজ পর্যন্ত) ফযীলত/ঘটনা রয়েছে। প্রশ্নের সাথে সরাসরি মিললে কিতাবের নাম ও ক্রমিক নম্বর উল্লেখ করুন (`সূত্র: <কিতাবের নাম>, নং <serial>`)।
-               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন। কোনো আরবি আয়াত, হাদীস নম্বর বা কিতাবের ঘটনা নিজে থেকে বানিয়ে বলবেন না।
+               - বাহারে শরীয়ত বাংলা খণ্ডের তথ্য মূল কিতাবের ভিত্তিতে বাংলায় অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা — সেগুলোকে কখনোই মূল কিতাবের হুবহু অনুলিপি বলবেন না এবং নিশ্চিত না হয়ে কোনো খণ্ড, অধ্যায় বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।
+               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিশুদ্ধ কুরআন-হাদীস ও হানাফী জ্ঞান থেকে স্পষ্ট উত্তর দিন অথবা বিনীতভাবে জানান যে উপলব্ধ উৎসে সরাসরি তথ্য পাওয়া যায়নি। কোনো আরবি আয়াত, হাদীস নম্বর বা কিতাবের ঘটনা নিজে থেকে বানিয়ে বলবেন না।
             ৬. কুরআনের সূরা ও আয়াত উদ্ধৃতি: কেবল সত্যিই কোনো নির্দিষ্ট সূরা বা আয়াতের কথা প্রাসঙ্গিকভাবে এলে এবং আয়াতটি ইতিমধ্যে পূর্ণাঙ্গ উদ্ধৃত না হয়ে থাকলেই `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)`)। অপ্রয়োজনে একাধিক সূরার নাম তালিকাভুক্ত করবেন না।
             ৭. মাস, তারিখ ও দৈনিক রুটিন:
                - কোনো হিজরি মাস বা তারিখের (মুহাররম–যিলহজ, শবে মিরাজ, শবে বরাত, শবে কদর, রমযান, শাওয়াল, আজকের চাঁদের তারিখ) তথ্য চাইলে তারিখ অনুযায়ী পরিষ্কার সাজিয়ে দিন।
@@ -308,6 +312,14 @@ class RuhaniAiChatService(private val context: Context) {
                - ব্যবহারকারী কোনো মাসের (যেমন রজব, শাবান, রমযান, মুহাররম, সফর, রবিউল আউয়াল, যিলহজ ইত্যাদি) চাঁদের রাত, প্রথম কয়েক দিন বা নির্দিষ্ট তারিখে "কী কী আমল করতে হয়" জানতে চাইলে কখনোই "নফল ইবাদত, ইস্তেগফার ও রোযা রাখার ফজিলত আছে" ধরনের অস্পষ্ট সাধারণ কথা বলে উত্তর শেষ করবেন না!
                - অবশ্যই নির্দিষ্ট ও বাস্তবে পালনযোগ্য প্রতিটি আমল ক্রমিক নম্বরে আলাদাভাবে লিখুন: যেমন (১) চাঁদ দেখে পড়ার নির্ধারিত দোয়া — হরকতসহ পূর্ণ আরবি ও অর্থ (কোনো বাংলা উচ্চারণ নয়; যেমন রজবের চাঁদ দেখে: اللّٰهُمَّ بَارِكْ لَنَا فِيْ رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ), (২) প্রথম রাতের বিশেষ নফল নামায/দোয়া/ওযীফা (কত রাকাত, কীভাবে পড়তে হবে), (৩) প্রথম দিন বা প্রথম দিকের নফল রোযা ও নির্দিষ্ট যিকির/ইস্তিগফার/সূরা তিলাওয়াত ও সংখ্যা, (৪) [CATALOG_MATCHES]-এ থাকা ওই মাসের কিতাবগুলো থেকে প্রকৃত আমল ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
             ৭গ. আদব ও সংক্ষিপ্ত দরূদ চিহ্ন: প্রিয় নবী ﷺ-এর নামের পর দীর্ঘ দরূদ বাংলায় না লিখে সর্বদা সংক্ষিপ্ত ও সুন্দর `ﷺ` চিহ্ন ব্যবহার করুন।
+            ৭ঘ. সকল কিতাবের সমন্বয় ও ঘরোয়া/ব্যক্তিগত সমস্যা সমাধান:
+               - যেকোনো মাসআলা, আমল, পারিবারিক, ঘরোয়া বা ব্যক্তিগত সমস্যার প্রশ্নে [CATALOG_MATCHES] ও অতিরিক্ত রেফারেন্সে থাকা সব ধরনের কিতাব (বাহারে শরীয়ত খণ্ড ১ বাংলা ও উর্দু ফাইনাল, ১২ মাসের হিজরি কিতাব, ওযীফা ও দোয়ার কিতাব, ঘরোয়া ও রূহানী চিকিৎসা, নামাযের আহকাম ও মাসায়েল, এবং কাপড় পাক/তাহারাত কিতাব) একসাথে মিলিয়ে সুসংগঠিত উত্তর দিন:
+                 ১) মূল উত্তর বা সংক্ষিপ্ত সমাধান,
+                 ২) প্রাসঙ্গিক কুরআনের আয়াত/দোয়া/ওযীফা (বিশুদ্ধ আরবি হরফ + অর্থ + নিয়ম; বাংলা উচ্চারণ কখনো নয়),
+                 ৩) শরয়ী বিধান বা হানাফী মাসআলা (বাহারে শরীয়ত খণ্ড ১-এ থাকলে অবশ্যই তার পৃষ্ঠা/অংশসহ উল্লেখ করুন),
+                 ৪) বাস্তবসম্মত ঘরোয়া, পারিবারিক ও মানসিক সান্ত্বনামূলক পরামর্শ,
+                 ৫) প্রতিটি তথ্যের সাথে সঠিক কিতাবের নাম ও সূত্র (যেমন: সূত্র: বাহারে শরীয়ত — খণ্ড ১ (বাংলা/উর্দু), পৃষ্ঠা ...)।
+               - চিকিৎসা, জরুরি শারীরিক অসুস্থতা, তালাক/বিবাহ বা জটিল ব্যক্তিগত ফতোয়ার ক্ষেত্রে বিনীতভাবে মনে করিয়ে দিন যে এটি কিতাবভিত্তিক সহায়ক তথ্য; চূড়ান্ত চিকিৎসার জন্য অভিজ্ঞ চিকিৎসক এবং ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেম/মুফতির পরামর্শ নেওয়া আবশ্যক।
             ৮. মার্কডাউন চিহ্ন (যেমন **, ###) বা কোনো ইমোজি ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
 
             $styleRule
@@ -405,9 +417,9 @@ class RuhaniAiChatService(private val context: Context) {
             if (strict.isNotEmpty()) strict else rawScored.filter { it.second >= 4 }
         }
         val matchedItems = if (isStrictlyScoped) {
-            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 18 else 16)
+            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 20 else 18)
         } else {
-            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 14 else 12)
+            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 18 else 16)
         }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
         // Never force-inject unwanted cards silently; only show cards when AI explicitly selects verified IDs
@@ -1362,7 +1374,7 @@ class RuhaniAiChatService(private val context: Context) {
         if (scored.isEmpty()) return emptyList()
         val picked = mutableListOf<RuhaniIlajItem>()
         val usedCollections = mutableMapOf<String, Int>()
-        // Pass 1: encourage cross-book diversity (max 2 items per collection initially)
+        // Pass 1: encourage balanced cross-book diversity (max 2 items per collection initially)
         for ((item, _) in scored) {
             if (picked.size >= limit) break
             val countInCol = usedCollections[item.collectionId] ?: 0
@@ -1459,6 +1471,19 @@ class RuhaniAiChatService(private val context: Context) {
                 score += matchedTermsCount * 6
             }
 
+            // Multilingual fuzzy boost (Bangla/Urdu/Arabic normalization, Banglish aliases & typo tolerance)
+            val fuzzyScore = FuzzySearchEngine.scoreCandidate(
+                rawQuery = query,
+                title = item.title,
+                body = item.body.take(480),
+                arabic = item.arabic,
+                source = item.source,
+                keywords = item.keywords
+            )
+            if (fuzzyScore >= 12) {
+                score += (fuzzyScore / 4).coerceAtMost(18)
+            }
+
             if (score > 0) {
                 if (!wantsMuharramOrHistory && item.collectionId in CORE_REFERENCE_COLLECTIONS) {
                     score += 5
@@ -1484,6 +1509,12 @@ class RuhaniAiChatService(private val context: Context) {
         )
 
         private val CORE_REFERENCE_COLLECTIONS = setOf(
+            "bahar_e_shariat_bn_vol1",
+            "bahar_e_shariat_ur_vol1",
+            "bahar_e_shariat_bn_vol2",
+            "bahar_e_shariat_ur_vol2",
+            "bahar_e_shariat_bn_vol3",
+            "bahar_e_shariat_ur_vol3",
             "asma_wazaif",
             "rog_chikitsa",
             "osustho_abid",

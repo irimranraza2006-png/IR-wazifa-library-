@@ -291,9 +291,9 @@ fun MissedAmalCheckInDialog(
                                 MissedReasonType.SICK -> "আল্লাহ আপনাকে দ্রুত পূর্ণ শিফা দান করুন"
                                 MissedReasonType.TRAVEL -> "নিরাপদ সফর ও কবুলিয়াত কামনা করছি"
                                 MissedReasonType.EXCUSE -> "আল্লাহ আপনার ইবাদতের নিয়ত কবুল করুন"
-                                MissedReasonType.BUSY -> "ব্যস্ততার মাঝেও মাত্র ২ মিনিটের আমল যথেষ্ট"
-                                MissedReasonType.FORGOT -> "আজ ছোট্ট করে আবার শুরু করি"
-                                MissedReasonType.OTHER -> "আপনার ধারাবাহিকতা আবার ফিরে আসবে، إِنْ شَاءَ اللّٰهُ"
+                                MissedReasonType.BUSY -> "কাজের ব্যস্ততা নয় — নামাযই আমাদের দুনিয়া ও আখিরাতের সফলতার চাবিকাঠি"
+                                MissedReasonType.FORGOT -> "অবহেলা নয় — তওবা ও কাযা আদায় করে নতুন উদ্যমে শুরু করুন"
+                                MissedReasonType.OTHER -> "কোনো কারণই যেন আল্লাহর ইবাদত থেকে দূরে না রাখে"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.titleText,
@@ -388,13 +388,92 @@ fun MissedAmalCheckInDialog(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                            else -> {
-                                Text(
-                                    text = "আজকে শুধু ৩ বার দরূদ শরীফ, ৩৩ বার سُبْحَانَ اللّٰهِ ও ছোট্ট নেক আমলের হিসাব দিয়েই নতুনভাবে শুরু করুন।",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.bodyText,
-                                    textAlign = TextAlign.Center
-                                )
+                            MissedReasonType.BUSY -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "أَقِمِ الصَّلَاةَ لِذِكْرِي",
+                                            fontFamily = fonts.arabic,
+                                            fontSize = 20.sp,
+                                            color = colors.titleText,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 30.sp
+                                        )
+                                        Text(
+                                            text = "“আমার স্মরণের উদ্দেশ্যে নামায কায়েম করো।” (সূরা ত্বা-হা: ১৪)\n\nকাজ, ব্যবসা বা চাকরির চেয়ে নামাযের গুরুত্ব অনেক বেশি। যে ব্যক্তি আযানের সাথে সাথে নামাযকে অগ্রাধিকার দেয়, আল্লাহ তা‘আলা তার দুনিয়ার কাজেও বরকত ও সময়ের প্রশস্ততা দান করেন। ছুটে যাওয়া ফরযের জন্য তওবা ও কাযা আদায় করুন এবং এখনই ছোট্ট যিকির দিয়ে নতুনভাবে শুরু করুন।",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.bodyText,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                            MissedReasonType.FORGOT -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "مَنْ نَسِيَ صَلَاةً فَلْيُصَلِّ إِذَا ذَكَرَهَا",
+                                            fontFamily = fonts.arabic,
+                                            fontSize = 18.sp,
+                                            color = colors.titleText,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 30.sp
+                                        )
+                                        Text(
+                                            text = "হাদীসে এসেছে: “কেউ নামায ভুলে গেলে স্মরণ হওয়ামাত্র তা আদায় করবে।” (সহীহ বুখারী ও মুসলিম)\n\nসেটিংস থেকে ৫ ওয়াক্ত নামায ও যিকিরের রিমাইন্ডার চালু রাখুন, ফরয বাদ পড়লে কাযা পড়ুন এবং আজ ৩ বার দরূদ ও সহজ তাসবীহ দিয়ে আবার সুন্দরভাবে শুরু করুন।",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.bodyText,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                            MissedReasonType.OTHER -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "أَحَبُّ الْأَعْمَالِ إِلَى اللّٰهِ أَدْوَمُهَا وَإِنْ قَلَّ",
+                                            fontFamily = fonts.arabic,
+                                            fontSize = 18.sp,
+                                            color = colors.titleText,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 30.sp
+                                        )
+                                        Text(
+                                            text = "“আল্লাহর কাছে সবচেয়ে প্রিয় আমল হলো যা নিয়মিত করা হয়, তা পরিমাণে যত অল্পই হোক না কেন।” (সহীহ বুখারী)\n\nঅতীতের ছুটে যাওয়ার জন্য আন্তরিক তওবা ও ফরযের কাযা আদায় করে নিন, আর আজ থেকেই নামায ও হালকা নিয়মিত নেক আমল আঁকড়ে ধরুন।",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.bodyText,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
                             }
                         }
 

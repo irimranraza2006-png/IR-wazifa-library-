@@ -48,7 +48,8 @@ enum class OperationType(val value: String) {
 data class CloudUserSummary(
     val uid: String,
     val displayName: String,
-    val email: String
+    val email: String,
+    val photoUrl: String = ""
 )
 
 data class CloudBackupCounts(
@@ -85,7 +86,8 @@ class CloudSyncRepository(private val context: Context) {
                     CloudUserSummary(
                         uid = u.uid,
                         displayName = u.displayName.orEmpty().take(120),
-                        email = u.email.orEmpty().take(200)
+                        email = u.email.orEmpty().take(200),
+                        photoUrl = u.photoUrl?.toString().orEmpty()
                     )
                 } else {
                     null
@@ -104,7 +106,8 @@ class CloudSyncRepository(private val context: Context) {
         return CloudUserSummary(
             uid = u.uid,
             displayName = u.displayName.orEmpty().take(120),
-            email = u.email.orEmpty().take(200)
+            email = u.email.orEmpty().take(200),
+            photoUrl = u.photoUrl?.toString().orEmpty()
         )
     }
 
@@ -136,7 +139,8 @@ class CloudSyncRepository(private val context: Context) {
             val summary = CloudUserSummary(
                 uid = user.uid,
                 displayName = user.displayName.orEmpty().take(120),
-                email = user.email.orEmpty().take(200)
+                email = user.email.orEmpty().take(200),
+                photoUrl = user.photoUrl?.toString().orEmpty()
             )
             ensureUserProfileDocument(summary)
             Result.success(summary)

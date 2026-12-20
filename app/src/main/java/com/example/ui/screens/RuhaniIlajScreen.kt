@@ -232,6 +232,13 @@ fun RuhaniIlajScreen(
     onSaveSocialHandle: (String) -> Unit = {},
     onShowMessage: (String) -> Unit,
     onFullScreenReaderChanged: (Boolean) -> Unit = {},
+    initialSectorKey: String? = null,
+    onInitialSectorConsumed: () -> Unit = {},
+    initialBookId: String? = null,
+    initialTargetSerial: Int? = null,
+    onInitialBookTargetConsumed: () -> Unit = {},
+    onOpenNamazAhkam: () -> Unit = {},
+    onOpenUserProfile: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -243,6 +250,9 @@ fun RuhaniIlajScreen(
 
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
     var activeAiScope by remember { mutableStateOf<RuhaniAiScope?>(null) }
+    var selectedSector by remember { mutableStateOf<LibrarySector?>(null) }
+    var showBaharComingSoon by remember { mutableStateOf(false) }
+    var baharComingSoonVolume by remember { mutableStateOf<Int?>(null) }
     var selectedMonthNumber by remember { mutableStateOf<Int?>(null) }
     var cameFromMonthNumber by remember { mutableStateOf<Int?>(null) }
     var isShelfSearchExpanded by remember { mutableStateOf(false) }
@@ -257,6 +267,26 @@ fun RuhaniIlajScreen(
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialSectorKey) {
+        if (!initialSectorKey.isNullOrBlank()) {
+            val target = LibrarySector.fromKey(initialSectorKey)
+            val baharEmpty = target == LibrarySector.BAHAR_E_SHARIAT &&
+                !catalog.isLoading &&
+                booksForSector(target, catalog.collections).isEmpty()
+            if (baharEmpty) {
+                showBaharComingSoon = true
+            } else if (target != null) {
+                selectedSector = target
+                selectedMonthNumber = null
+                selectedBookId = null
+                showAiChat = false
+                activeAiScope = null
+                showSavedOnlyView = false
+            }
+            onInitialSectorConsumed()
+        }
+    }
     var showBookFontControls by remember { mutableStateOf(false) }
     var isBookPdfMode by remember { mutableStateOf(false) }
     var showBookTocDialog by remember { mutableStateOf(false) }
@@ -334,6 +364,21 @@ fun RuhaniIlajScreen(
         selectedBatchIds.clear()
     }
 
+    LaunchedEffect(initialBookId, initialTargetSerial) {
+        val targetId = initialBookId
+        if (!targetId.isNullOrBlank()) {
+            selectedSector = null
+            selectedMonthNumber = null
+            showAiChat = false
+            activeAiScope = null
+            showSavedOnlyView = false
+            externalSearchQuery = ""
+            pendingTargetSerial = initialTargetSerial
+            openBook(targetId)
+            onInitialBookTargetConsumed()
+        }
+    }
+
     fun exitOpenedBook() {
         selectedBookId = null
         bookQuery = ""
@@ -377,6 +422,7 @@ fun RuhaniIlajScreen(
         !showSavedOnlyView &&
         !isInIsolatedBook &&
         !isInMonthDetail &&
+        selectedSector == null &&
         !isInExternalSearch &&
         !isShelfSearchExpanded
 
@@ -390,6 +436,7 @@ fun RuhaniIlajScreen(
             showSavedOnlyView -> showSavedOnlyView = false
             isInIsolatedBook -> exitOpenedBook()
             isInMonthDetail -> selectedMonthNumber = null
+            selectedSector != null -> selectedSector = null
             isInExternalSearch -> externalSearchQuery = ""
             isShelfSearchExpanded -> {
                 isShelfSearchExpanded = false
@@ -416,14 +463,15 @@ fun RuhaniIlajScreen(
         counts
     }
 
-    // On-demand Room load for ONLY the currently opened book (zero full-catalog RAM pressure)
+    // On-demand Room load for ONLY the currently opened book (re-queries once background indexing completes)
     val bookAllItems by produceState<List<RuhaniIlajItem>>(
         initialValue = emptyList(),
         key1 = selectedBookId,
-        key2 = catalog.version
+        key2 = catalog.version,
+        key3 = catalog.totalItemCount to catalog.isLoading
     ) {
         val id = selectedBookId
-        value = if (id == null) emptyList() else onLoadBookItems(id)
+        value = if (id == null) emptyList() else onLoadBookItems(id).sortedBy { it.serial }
     }
     val bookAvailableCategories = remember(bookAllItems) {
         bookAllItems.map { it.category }.distinct()
@@ -440,7 +488,8 @@ fun RuhaniIlajScreen(
     val externalSearchItems by produceState<List<RuhaniIlajItem>>(
         initialValue = emptyList(),
         key1 = externalSearchQuery,
-        key2 = catalog.version
+        key2 = catalog.version,
+        key3 = catalog.totalItemCount to catalog.isLoading
     ) {
         val q = externalSearchQuery.trim()
         value = if (q.isEmpty()) emptyList() else onSearchItems(q)
@@ -848,6 +897,7 @@ fun RuhaniIlajScreen(
                     FullScreenBookReader(
                         collection = selectedBookMeta,
                         chapters = bookAllItems,
+                        isLoadingChapters = catalog.isLoading && bookAllItems.isEmpty(),
                         lastReadItemId = bookLastReadMap[activeBookId],
                         bookmarkedIds = ruhaniBookmarks,
                         lang = lang,
@@ -1517,6 +1567,11 @@ fun RuhaniIlajScreen(
                                 onAddToWaqt = { sheetItems = listOf(item) },
                                 onOpenCounter = { onOpenQuickCounter(item) },
                                 onOpenFocusMode = { openFocusReader(externalSearchItems, idx) },
+                                onOpenInBook = {
+                                    externalSearchQuery = ""
+                                    pendingTargetSerial = item.serial
+                                    openBook(item.collectionId)
+                                },
                                 onOpenQuranReference = onOpenQuranReference,
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
@@ -1649,27 +1704,40 @@ fun RuhaniIlajScreen(
                     }
                 }
 
-                // 5. CLEAN LIBRARY HOME: Current Month Banner + 4-Column Hijri 12-Month Grid + 2-Column Core Books
+                // 5. CLEAN LIBRARY HOME: Gender-Ordered Sectors + Women's Namaz Banner + 12-Month Grid + Core Books
                 else -> {
                     val trimmedSearch = shelfQuery.trim()
                     val isFilteringBooks = trimmedSearch.isNotEmpty()
+                    val activeSector = selectedSector
+                    val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
                     val coreBooks = remember(catalog.collections) {
                         coreNonMonthlyBooks(catalog.collections)
                     }
-                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, catalog.collections, coreBooks) {
-                        if (isFilteringBooks) {
-                            catalog.collections.filter { col ->
+                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, activeSector, catalog.collections, coreBooks) {
+                        when {
+                            isFilteringBooks -> catalog.collections.filter { col ->
                                 col.title.contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
                             }
-                        } else {
-                            coreBooks
+                            activeSector != null -> booksForSector(activeSector, catalog.collections)
+                            else -> coreBooks
                         }
                     }
                     val bookRows = remember(displayedBooks) { displayedBooks.chunked(2) }
                     val currentMonthBookCount = remember(currentHijriMonth, catalog.collections) {
                         dedicatedBooksForMonth(currentHijriMonth, catalog.collections).size
+                    }
+
+                    if (showBaharComingSoon) {
+                        BaharEShariatComingSoonDialog(
+                            lang = lang,
+                            volumeNumber = baharComingSoonVolume,
+                            onDismiss = {
+                                showBaharComingSoon = false
+                                baharComingSoonVolume = null
+                            }
+                        )
                     }
 
                     LazyColumn(
@@ -1679,7 +1747,130 @@ fun RuhaniIlajScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (!isFilteringBooks) {
+                        if (activeSector != null && !isFilteringBooks) {
+                            item(key = "sector_back_bar") {
+                                Surface(
+                                    onClick = { selectedSector = null },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.glassSurfaceStrong,
+                                    border = BorderStroke(0.9.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("library_sector_back_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Back to Library sectors",
+                                            tint = colors.primaryAccent
+                                        )
+                                        Text(
+                                            text = sectorTitleFor(activeSector, lang),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            if (activeSector == LibrarySector.WOMEN || activeSector == LibrarySector.NAMAZ_MASALA) {
+                                item(key = "sector_namaz_guide_banner") {
+                                    WomenNamazGuideBanner(
+                                        lang = lang,
+                                        onOpenNamazAhkam = onOpenNamazAhkam
+                                    )
+                                }
+                            }
+                            if (activeSector == LibrarySector.WOMEN) {
+                                item(key = "sector_women_private_shortcut") {
+                                    val rose = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFBE185D)
+                                    Surface(
+                                        onClick = onOpenUserProfile,
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.glassSurfaceStrong,
+                                        border = BorderStroke(1.dp, rose.copy(alpha = 0.42f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("library_women_private_shortcut")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Favorite, contentDescription = null, tint = rose)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "ব্যক্তিগত ওজর, গোসল ও কাযা রোযা",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = colors.titleText,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "আপনার প্রোফাইল প্যানেলে নিরাপদে নিয়ন্ত্রণ করুন",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText
+                                                )
+                                            }
+                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = rose)
+                                        }
+                                    }
+                                }
+                            }
+                            if (activeSector == LibrarySector.BAHAR_E_SHARIAT) {
+                                item(key = "sector_bahar_volumes_hub") {
+                                    val bnVolCount = itemCountByBook["bahar_e_shariat_bn_vol1"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol1" }?.count ?: 198
+                                    val urVolCount = itemCountByBook["bahar_e_shariat_ur_vol1"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 167
+                                    BaharEShariatVolumesHub(
+                                        lang = lang,
+                                        bnCount = bnVolCount,
+                                        urCount = urVolCount,
+                                        onOpenBanglaVol1 = { openBook("bahar_e_shariat_bn_vol1", fromMonth = null) },
+                                        onOpenUrduVol1 = { openBook("bahar_e_shariat_ur_vol1", fromMonth = null) },
+                                        onTapComingSoonVol = { vol ->
+                                            baharComingSoonVolume = vol
+                                            showBaharComingSoon = true
+                                        }
+                                    )
+                                }
+                            }
+                            if (activeSector == LibrarySector.MONTHLY_12) {
+                                item(key = "sector_monthly_12_grid") {
+                                    HijriMonthFourColumnGrid(
+                                        currentMonth = currentHijriMonth,
+                                        collections = catalog.collections,
+                                        lang = lang,
+                                        onSelectMonth = { monthNum ->
+                                            selectedMonthNumber = monthNum
+                                            isShelfSearchExpanded = false
+                                            shelfQuery = ""
+                                        }
+                                    )
+                                }
+                            }
+                        } else if (!isFilteringBooks) {
+                            if (isFemaleMode) {
+                                item(key = "female_top_namaz_banner") {
+                                    WomenNamazGuideBanner(
+                                        lang = lang,
+                                        onOpenNamazAhkam = onOpenNamazAhkam
+                                    )
+                                }
+                            }
+
                             item(key = "home_current_month_banner") {
                                 CurrentHijriMonthBanner(
                                     month = currentHijriMonth,
@@ -1689,60 +1880,40 @@ fun RuhaniIlajScreen(
                                 )
                             }
 
-                            item(key = "home_12_months_header") {
+                            item(key = "home_library_sectors_header") {
                                 LibrarySectionHeader(
                                     title = when (lang) {
-                                        AppLanguage.BANGLA -> "হিজরি ১২ মাস"
-                                        AppLanguage.URDU -> "ہجری ۱۲ مہینے"
-                                        AppLanguage.ENGLISH -> "12 Hijri Months"
+                                        AppLanguage.BANGLA -> if (isFemaleMode) "মহিলাদের কিতাব ও সব সেক্টর" else "লাইব্রেরি সেক্টরসমূহ"
+                                        AppLanguage.URDU -> "لائبریری سیکشنز"
+                                        AppLanguage.ENGLISH -> "Library Sectors"
                                     }
                                 )
                             }
 
-                            item(key = "home_12_months_4col_grid") {
-                                HijriMonthFourColumnGrid(
-                                    currentMonth = currentHijriMonth,
+                            item(key = "home_library_sector_grid") {
+                                LibrarySectorGrid(
+                                    genderMode = settings.userGenderMode,
+                                    accentPalette = settings.accentPalette,
                                     collections = catalog.collections,
                                     lang = lang,
-                                    onSelectMonth = { monthNum ->
-                                        selectedMonthNumber = monthNum
-                                        isShelfSearchExpanded = false
-                                        shelfQuery = ""
+                                    onSelectSector = { sector ->
+                                        if (sector == LibrarySector.BAHAR_E_SHARIAT &&
+                                            booksForSector(sector, catalog.collections).isEmpty()
+                                        ) {
+                                            showBaharComingSoon = true
+                                        } else {
+                                            selectedSector = sector
+                                        }
                                     }
                                 )
                             }
-                        }
 
-                        item(key = "home_core_books_header") {
-                            LibrarySectionHeader(
-                                title = if (isFilteringBooks) {
-                                    when (lang) {
-                                        AppLanguage.BANGLA -> "অনুসন্ধানের ফলাফল"
-                                        AppLanguage.URDU -> "تلاش کے نتائج"
-                                        AppLanguage.ENGLISH -> "Search Results"
-                                    }
-                                } else {
-                                    when (lang) {
-                                        AppLanguage.BANGLA -> "মূল ওযীফা ও দোয়া কিতাব"
-                                        AppLanguage.URDU -> "بنیادی وظائف اور دعا کتب"
-                                        AppLanguage.ENGLISH -> "Core Wazaif & Dua Books"
-                                    }
-                                },
-                                countBadge = when (lang) {
-                                    AppLanguage.BANGLA -> "${formatDigits(displayedBooks.size, lang)}টি বই"
-                                    AppLanguage.URDU -> "${formatDigits(displayedBooks.size, lang)} کتب"
-                                    AppLanguage.ENGLISH -> "${displayedBooks.size} books"
-                                }
-                            )
-                        }
-
-                        if (displayedBooks.isEmpty()) {
-                            item(key = "bookshelf_empty_filter") {
-                                if (!isFilteringBooks && catalog.isLoading) {
+                            if (!isFilteringBooks && catalog.isLoading && catalog.collections.isEmpty()) {
+                                item(key = "home_catalog_loading_chip") {
                                     LiquidGlassCard(
                                         modifier = Modifier.fillMaxWidth(),
-                                        cornerRadius = 20.dp,
-                                        contentPadding = PaddingValues(20.dp)
+                                        cornerRadius = 18.dp,
+                                        contentPadding = PaddingValues(16.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1752,9 +1923,9 @@ fun RuhaniIlajScreen(
                                             CircularProgressIndicator(
                                                 color = colors.primaryAccent,
                                                 strokeWidth = 2.5.dp,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Spacer(modifier = Modifier.width(10.dp))
                                             Text(
                                                 text = when (lang) {
                                                     AppLanguage.BANGLA -> "লাইব্রেরির কিতাবসমূহ প্রস্তুত হচ্ছে..."
@@ -1767,7 +1938,9 @@ fun RuhaniIlajScreen(
                                             )
                                         }
                                     }
-                                } else if (!isFilteringBooks && catalog.collections.isEmpty()) {
+                                }
+                            } else if (!isFilteringBooks && catalog.collections.isEmpty()) {
+                                item(key = "home_catalog_retry_card") {
                                     LiquidGlassCard(
                                         modifier = Modifier.fillMaxWidth(),
                                         cornerRadius = 20.dp,
@@ -1809,27 +1982,54 @@ fun RuhaniIlajScreen(
                                             }
                                         }
                                     }
-                                } else {
-                                    EmptyRuhaniSearchCard(strings.noResultsFound)
                                 }
                             }
-                        } else {
-                            itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { rowIdx, rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    rowItems.forEach { col ->
-                                        PortraitBookCoverCard(
-                                            collection = col,
-                                            itemCount = itemCountByBook[col.id] ?: col.count,
-                                            lang = lang,
-                                            onOpenBook = { openBook(col.id, fromMonth = null) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                        }
+
+                        // Only list book cards when searching or viewing inside a specific non-monthly sector
+                        // (prevents duplicate unsorted core books dump on the top-level Library hub)
+                        if (isFilteringBooks || (activeSector != null && activeSector != LibrarySector.MONTHLY_12 && activeSector != LibrarySector.BAHAR_E_SHARIAT)) {
+                            item(key = "home_core_books_header") {
+                                LibrarySectionHeader(
+                                    title = when {
+                                        isFilteringBooks -> when (lang) {
+                                            AppLanguage.BANGLA -> "অনুসন্ধানের ফলাফল"
+                                            AppLanguage.URDU -> "تلاش کے نتائج"
+                                            AppLanguage.ENGLISH -> "Search Results"
+                                        }
+                                        activeSector != null -> sectorTitleFor(activeSector, lang)
+                                        else -> ""
+                                    },
+                                    countBadge = when (lang) {
+                                        AppLanguage.BANGLA -> "${formatDigits(displayedBooks.size, lang)}টি বই"
+                                        AppLanguage.URDU -> "${formatDigits(displayedBooks.size, lang)} کتب"
+                                        AppLanguage.ENGLISH -> "${displayedBooks.size} books"
                                     }
-                                    if (rowItems.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                                )
+                            }
+
+                            if (displayedBooks.isEmpty()) {
+                                item(key = "bookshelf_empty_filter") {
+                                    EmptyRuhaniSearchCard(strings.noResultsFound)
+                                }
+                            } else {
+                                itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { rowIdx, rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowItems.forEach { col ->
+                                            PortraitBookCoverCard(
+                                                collection = col,
+                                                itemCount = itemCountByBook[col.id] ?: col.count,
+                                                lang = lang,
+                                                onOpenBook = { openBook(col.id, fromMonth = null) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (rowItems.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
@@ -2276,6 +2476,7 @@ private fun RuhaniIlajCard(
     onAddToWaqt: () -> Unit,
     onOpenCounter: () -> Unit,
     onOpenFocusMode: () -> Unit = {},
+    onOpenInBook: (() -> Unit)? = null,
     onOpenQuranReference: (QuranReference) -> Unit,
     onToggleBookmark: () -> Unit = {},
     onOpenNoteEditor: () -> Unit = {},
@@ -2569,6 +2770,42 @@ private fun RuhaniIlajCard(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onOpenInBook != null) {
+                            Surface(
+                                onClick = onOpenInBook,
+                                shape = CircleShape,
+                                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                                border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.40f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ruhani_open_in_book_${item.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.doneAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "বইয়ে পড়ুন"
+                                            AppLanguage.URDU -> "کتاب میں پڑھیں"
+                                            AppLanguage.ENGLISH -> "Read in Book"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.doneAccent,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
                                 }

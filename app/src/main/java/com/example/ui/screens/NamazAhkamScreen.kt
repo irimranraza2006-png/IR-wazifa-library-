@@ -36,8 +36,10 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +103,7 @@ fun NamazAhkamScreen(
     var openChapterId by remember { mutableStateOf<String?>(null) }
     var targetSectionIndex by remember { mutableIntStateOf(0) }
     var bookmarkRevision by remember { mutableIntStateOf(0) }
+    var showTaharahKitab by remember { mutableStateOf(false) }
 
     val bookmarks = remember(selectedGender, bookmarkRevision) { store.getBookmarks(selectedGender) }
     val lastReadId = remember(selectedGender, openChapterId) { store.getLastReadChapterId(selectedGender) }
@@ -110,10 +113,10 @@ fun NamazAhkamScreen(
     }
 
     BackHandler {
-        if (openChapter != null) {
-            openChapterId = null
-        } else {
-            onBack()
+        when {
+            showTaharahKitab -> showTaharahKitab = false
+            openChapter != null -> openChapterId = null
+            else -> onBack()
         }
     }
 
@@ -133,7 +136,32 @@ fun NamazAhkamScreen(
             .navigationBarsPadding()
             .testTag("namaz_ahkam_screen")
     ) {
-        if (openChapter != null) {
+        if (showTaharahKitab) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showTaharahKitab = false },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.titleText)
+                }
+                Text(
+                    text = "পাক-নাপাকি ও কাপড় পাক কিতাব",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TaharahKitabView(
+                onShowMessage = onShowMessage
+            )
+        } else if (openChapter != null) {
             val chapterIdx = activeBook.chapters.indexOfFirst { it.id == openChapter.id }
             val isBookmarked = openChapter.id in bookmarks
             val listState = rememberLazyListState()
@@ -542,6 +570,35 @@ fun NamazAhkamScreen(
                         }
                     }
                 } else {
+                    item(key = "namaz_taharah_kitab_bar") {
+                        Surface(
+                            onClick = { showTaharahKitab = true },
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.10f),
+                            border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("namaz_ahkam_open_taharah_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = "পাক-নাপাকি ও কাপড় পাক কিতাব",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.doneAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     item(key = "book_banner") {
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),

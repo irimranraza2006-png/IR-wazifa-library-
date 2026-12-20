@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.data.local.AmalProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.CustomAmalEntity
+import com.example.data.local.HadithLibraryDao
+import com.example.data.local.NamazTrackingDao
 import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDao
 import com.example.data.model.AmalItem
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -42,7 +45,9 @@ import java.util.UUID
 class ShajrahRepository(
     private val context: Context,
     private val dao: ShajrahDao,
-    val settingsStore: SettingsStore
+    val settingsStore: SettingsStore,
+    private val namazTrackingDao: NamazTrackingDao? = null,
+    private val hadithLibraryDao: HadithLibraryDao? = null
 ) {
     private val builtInProfilesFlow = MutableStateFlow<List<ProfileData>>(emptyList())
     private val _shajraFlow = MutableStateFlow<ShajraDocument?>(null)
@@ -434,18 +439,44 @@ class ShajrahRepository(
                 put("hijriAmalReminderEnabled", settings.hijriAmalReminderEnabled)
                 put("userDisplayName", settings.userDisplayName)
                 put("userGenderMode", settings.userGenderMode.key)
+                put("userPhoneNumber", settings.userPhoneNumber)
+                put("userEmail", settings.userEmail)
+                put("postPrayerZikrReminderEnabled", settings.postPrayerZikrReminderEnabled)
+                put("tahajjudReminderEnabled", settings.tahajjudReminderEnabled)
+                put("makruhAlertEnabled", settings.makruhAlertEnabled)
+                put("nightSurahsReminderEnabled", settings.nightSurahsReminderEnabled)
+                put("earlySleepReminderEnabled", settings.earlySleepReminderEnabled)
                 put("naykAamalReminderEnabled", settings.naykAamalReminderEnabled)
                 put("naykAamalReminderHour", settings.naykAamalReminderHour)
                 put("naykAamalReminderMinute", settings.naykAamalReminderMinute)
                 put("naykAamalUseIshaOffset", settings.naykAamalUseIshaOffset)
                 put("missedReasonHistoryJson", settings.missedReasonHistoryJson)
                 put("sistersPrivateLogJson", settings.sistersPrivateLogJson)
+                put("appLockEnabled", settings.appLockEnabled)
+                put("aiCloudEnabled", settings.aiCloudEnabled)
+                put("aiIncludeProfileMemory", settings.aiIncludeProfileMemory)
+                put("aiAllowHistoryContext", settings.aiAllowHistoryContext)
+                put("namazSunnahTrackingEnabled", settings.namazSunnahTrackingEnabled)
+                put("naflDailyGoalRakats", settings.naflDailyGoalRakats)
+                put("namazReportDefaultView", settings.namazReportDefaultView)
+                put("hadithTranslationLang", if (settings.hadithTranslationLang == "ur") "ur" else "bn")
+                put("hadithArabicFontSizeSp", settings.hadithArabicFontSizeSp.toDouble())
+                put("hadithTranslationFontSizeSp", settings.hadithTranslationFontSizeSp.toDouble())
+                put("hadithShowBothTranslations", settings.hadithShowBothTranslations)
             })
             if (quranState != null) {
                 put("quranState", quranState)
             }
             if (naykAamalState != null) {
                 put("naykAamalState", naykAamalState)
+            }
+            namazTrackingDao?.let { nDao ->
+                val namazRepo = NamazTrackingRepository(nDao, settingsStore)
+                put("namazTracking", namazRepo.exportBackupJsonObject())
+            }
+            hadithLibraryDao?.let { hDao ->
+                val hadithRepo = HadithLibraryRepository(hDao)
+                put("hadithLibrary", hadithRepo.exportBackupJsonObject())
             }
             put("customAmals", JSONArray().apply {
                 customs.forEach { c ->
@@ -535,6 +566,7 @@ class ShajrahRepository(
             var restoredSettings: AppSettings? = null
             if (root.has("settings")) {
                 val s = root.getJSONObject("settings")
+                val existingSettings = runCatching { settingsStore.settingsFlow.first() }.getOrDefault(AppSettings())
                 val restoredLang = AppLanguage.fromCode(s.optString("language", "bn"))
                 val restored = AppSettings(
                     themeMode = AppThemeMode.fromKey(s.optString("themeMode", "light")),
@@ -594,17 +626,60 @@ class ShajrahRepository(
                     hijriAmalReminderEnabled = s.optBoolean("hijriAmalReminderEnabled", true),
                     userDisplayName = s.optString("userDisplayName", ""),
                     userGenderMode = com.example.data.model.UserGenderMode.fromKey(s.optString("userGenderMode", "male")),
+                    userPhoneNumber = s.optString("userPhoneNumber", ""),
+                    userEmail = s.optString("userEmail", ""),
+                    postPrayerZikrReminderEnabled = s.optBoolean("postPrayerZikrReminderEnabled", true),
+                    tahajjudReminderEnabled = s.optBoolean("tahajjudReminderEnabled", false),
+                    makruhAlertEnabled = s.optBoolean("makruhAlertEnabled", false),
+                    nightSurahsReminderEnabled = s.optBoolean("nightSurahsReminderEnabled", true),
+                    earlySleepReminderEnabled = s.optBoolean("earlySleepReminderEnabled", false),
                     naykAamalReminderEnabled = s.optBoolean("naykAamalReminderEnabled", true),
                     naykAamalReminderHour = s.optInt("naykAamalReminderHour", 21).coerceIn(0, 23),
                     naykAamalReminderMinute = s.optInt("naykAamalReminderMinute", 0).coerceIn(0, 59),
                     naykAamalUseIshaOffset = s.optBoolean("naykAamalUseIshaOffset", true),
                     missedReasonHistoryJson = s.optString("missedReasonHistoryJson", "[]"),
-                    sistersPrivateLogJson = s.optString("sistersPrivateLogJson", "{}")
+                    sistersPrivateLogJson = s.optString("sistersPrivateLogJson", "{}"),
+                    appLockEnabled = if (s.has("appLockEnabled")) {
+                        s.optBoolean("appLockEnabled", existingSettings.appLockEnabled)
+                    } else existingSettings.appLockEnabled,
+                    aiCloudEnabled = if (s.has("aiCloudEnabled")) {
+                        s.optBoolean("aiCloudEnabled", existingSettings.aiCloudEnabled)
+                    } else existingSettings.aiCloudEnabled,
+                    aiIncludeProfileMemory = if (s.has("aiIncludeProfileMemory")) {
+                        s.optBoolean("aiIncludeProfileMemory", existingSettings.aiIncludeProfileMemory)
+                    } else existingSettings.aiIncludeProfileMemory,
+                    aiAllowHistoryContext = if (s.has("aiAllowHistoryContext")) {
+                        s.optBoolean("aiAllowHistoryContext", existingSettings.aiAllowHistoryContext)
+                    } else existingSettings.aiAllowHistoryContext,
+                    namazSunnahTrackingEnabled = if (s.has("namazSunnahTrackingEnabled")) {
+                        s.optBoolean("namazSunnahTrackingEnabled", existingSettings.namazSunnahTrackingEnabled)
+                    } else existingSettings.namazSunnahTrackingEnabled,
+                    naflDailyGoalRakats = if (s.has("naflDailyGoalRakats")) {
+                        s.optInt("naflDailyGoalRakats", existingSettings.naflDailyGoalRakats).coerceIn(0, 40)
+                    } else existingSettings.naflDailyGoalRakats,
+                    namazReportDefaultView = if (s.has("namazReportDefaultView")) {
+                        s.optString("namazReportDefaultView", existingSettings.namazReportDefaultView)
+                            .takeIf { it in setOf("daily", "weekly", "monthly") } ?: "daily"
+                    } else existingSettings.namazReportDefaultView,
+                    hadithTranslationLang = if (s.has("hadithTranslationLang")) {
+                        if (s.optString("hadithTranslationLang", "bn") == "ur") "ur" else "bn"
+                    } else existingSettings.hadithTranslationLang,
+                    hadithArabicFontSizeSp = if (s.has("hadithArabicFontSizeSp")) {
+                        s.optDouble("hadithArabicFontSizeSp", existingSettings.hadithArabicFontSizeSp.toDouble()).toFloat().coerceIn(18f, 40f)
+                    } else existingSettings.hadithArabicFontSizeSp,
+                    hadithTranslationFontSizeSp = if (s.has("hadithTranslationFontSizeSp")) {
+                        s.optDouble("hadithTranslationFontSizeSp", existingSettings.hadithTranslationFontSizeSp.toDouble()).toFloat().coerceIn(12f, 24f)
+                    } else existingSettings.hadithTranslationFontSizeSp,
+                    hadithShowBothTranslations = if (s.has("hadithShowBothTranslations")) {
+                        s.optBoolean("hadithShowBothTranslations", existingSettings.hadithShowBothTranslations)
+                    } else existingSettings.hadithShowBothTranslations
                 )
                 settingsStore.applyRestoredSettings(restored)
                 settingsStore.updateUserProfile(
                     displayName = restored.userDisplayName,
-                    genderMode = restored.userGenderMode
+                    genderMode = restored.userGenderMode,
+                    phoneNumber = restored.userPhoneNumber,
+                    email = restored.userEmail
                 )
                 settingsStore.updateNaykAamalReminder(
                     enabled = restored.naykAamalReminderEnabled,
@@ -623,6 +698,16 @@ class ShajrahRepository(
             }
             if (root.has("naykAamalState") && onRestoreNaykAamalState != null) {
                 root.optJSONObject("naykAamalState")?.let { onRestoreNaykAamalState(it) }
+            }
+            if (root.has("namazTracking") && namazTrackingDao != null) {
+                root.optJSONObject("namazTracking")?.let { obj ->
+                    NamazTrackingRepository(namazTrackingDao, settingsStore).importBackupJsonObject(obj)
+                }
+            }
+            if (root.has("hadithLibrary") && hadithLibraryDao != null) {
+                root.optJSONObject("hadithLibrary")?.let { obj ->
+                    HadithLibraryRepository(hadithLibraryDao).importBackupJsonObject(obj)
+                }
             }
             if (root.has("customAmals")) {
                 dao.clearCustomAmals()

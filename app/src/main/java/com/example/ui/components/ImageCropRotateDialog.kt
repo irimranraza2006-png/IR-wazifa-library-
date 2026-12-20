@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -197,6 +198,18 @@ fun ImageCropRotateDialog(
                         .background(Color(0xFF0A101D))
                         .onSizeChanged { viewportPx = it.width.toFloat() }
                         .pointerInput(sourceBitmap) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    val bmp = sourceBitmap ?: return@detectTapGestures
+                                    val nextZoom = if (zoom > 1.3f) 1f else 2.2f
+                                    val (cx, cy) = clampOffsets(bmp, nextZoom, offsetX, offsetY, viewportPx)
+                                    zoom = nextZoom
+                                    offsetX = if (nextZoom == 1f) 0f else cx
+                                    offsetY = if (nextZoom == 1f) 0f else cy
+                                }
+                            )
+                        }
+                        .pointerInput(sourceBitmap) {
                             detectTransformGestures { _, pan, gestureZoom, _ ->
                                 val bmp = sourceBitmap ?: return@detectTransformGestures
                                 val nextZoom = (zoom * gestureZoom).coerceIn(1f, 4f)
@@ -231,7 +244,7 @@ fun ImageCropRotateDialog(
                                     translationY = offsetY
                                 }
                         )
-                        // Dimmed outer mask + crisp circle crop guide
+                        // Dimmed outer mask + crisp circle crop guide + cardinal tick marks
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val radius = size.minDimension / 2f
                             val center = Offset(size.width / 2f, size.height / 2f)
@@ -246,13 +259,35 @@ fun ImageCropRotateDialog(
                                 )
                             }
                             clipPath(circlePath, clipOp = ClipOp.Difference) {
-                                drawRect(color = Color.Black.copy(alpha = 0.58f))
+                                drawRect(color = Color.Black.copy(alpha = 0.60f))
                             }
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.90f),
+                                color = Color.White.copy(alpha = 0.92f),
                                 radius = radius,
                                 center = center,
                                 style = Stroke(width = 2.dp.toPx())
+                            )
+                            val tickLen = 8.dp.toPx()
+                            val strokeW = 1.6.dp.toPx()
+                            // Cardinal alignment ticks
+                            drawLine(Color.White.copy(alpha = 0.72f), Offset(center.x, center.y - radius), Offset(center.x, center.y - radius + tickLen), strokeW)
+                            drawLine(Color.White.copy(alpha = 0.72f), Offset(center.x, center.y + radius - tickLen), Offset(center.x, center.y + radius), strokeW)
+                            drawLine(Color.White.copy(alpha = 0.72f), Offset(center.x - radius, center.y), Offset(center.x - radius + tickLen, center.y), strokeW)
+                            drawLine(Color.White.copy(alpha = 0.72f), Offset(center.x + radius - tickLen, center.y), Offset(center.x + radius, center.y), strokeW)
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.56f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1fx", zoom),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -260,9 +295,9 @@ fun ImageCropRotateDialog(
 
                 Text(
                     text = when (language) {
-                        AppLanguage.BANGLA -> "আঙুল দিয়ে টেনে অবস্থান ঠিক করুন বা জুম করুন"
-                        AppLanguage.URDU -> "انگلی سے گھسیٹ کر درست مقام منتخب کریں یا زوم کریں"
-                        AppLanguage.ENGLISH -> "Drag to position or pinch/slide to zoom"
+                        AppLanguage.BANGLA -> "টেনে ঠিক করুন, পিঞ্চ বা ডাবল-ট্যাপ করে জুম করুন"
+                        AppLanguage.URDU -> "گھسیٹ کر درست کریں، پنچ یا ڈبل ٹیپ سے زوم کریں"
+                        AppLanguage.ENGLISH -> "Drag to frame, pinch or double-tap to zoom"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText

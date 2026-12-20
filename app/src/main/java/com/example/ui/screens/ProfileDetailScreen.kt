@@ -96,6 +96,11 @@ import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 
 import androidx.compose.ui.platform.LocalContext
+import com.example.data.local.NamazDailyLogEntity
+import com.example.data.local.NaflDailyLogEntity
+import com.example.data.model.HanafiPrayerSpecs
+import com.example.data.model.PrayerFardStatus
+import com.example.ui.components.NamazWaqtTrackingCard
 import com.example.ui.components.performHapticTap
 import com.example.util.SurahLinkResolver
 
@@ -127,6 +132,12 @@ fun ProfileDetailScreen(
     onSetWazifaLanguage: (com.example.data.model.AppLanguage) -> Unit = {},
     onTogglePinAmal: (String) -> Unit = {},
     onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> },
+    namazLog: NamazDailyLogEntity? = null,
+    naflLog: NaflDailyLogEntity? = null,
+    onSetFardStatus: (PrayerFardStatus) -> Unit = {},
+    onToggleSunnahCategory: (isMuakkadah: Boolean, rakats: Int, done: Boolean) -> Unit = { _, _, _ -> },
+    onSetWitrStatus: (PrayerFardStatus) -> Unit = {},
+    onAdjustNafl: (deltaRakats: Int, deltaPrayers: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -454,6 +465,25 @@ fun ProfileDetailScreen(
                 }
             }
 
+            val showNamazTracking = profile.id in HanafiPrayerSpecs.ALL.keys
+            val insertTrackingBeforeFirstSection = showNamazTracking && profile.id != "fajr"
+            if (insertTrackingBeforeFirstSection) {
+                item(key = "namaz_tracking_${profile.id}") {
+                    NamazWaqtTrackingCard(
+                        waqtId = profile.id,
+                        log = namazLog,
+                        naflLog = naflLog,
+                        sunnahTrackingEnabled = settings.namazSunnahTrackingEnabled,
+                        naflDailyGoalRakats = settings.naflDailyGoalRakats,
+                        onSetFardStatus = onSetFardStatus,
+                        onToggleSunnahCategory = onToggleSunnahCategory,
+                        onSetWitrStatus = onSetWitrStatus,
+                        onAdjustNafl = onAdjustNafl,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
+            }
+
             profile.sections.forEach { section ->
                 item(key = "sec_${section.id}") {
                     Column(
@@ -517,6 +547,24 @@ fun ProfileDetailScreen(
                         onOpenShajra = onOpenShajra,
                         onOpenSurahQueue = onOpenSurahQueue
                     )
+                }
+
+                // Strict Fajr rule: keep fajr_s1 (pre-Fajr amals) FIRST, then insert Namaz tracking card, then fajr_s2..s4
+                if (profile.id == "fajr" && section.id == "fajr_s1") {
+                    item(key = "namaz_tracking_fajr") {
+                        NamazWaqtTrackingCard(
+                            waqtId = "fajr",
+                            log = namazLog,
+                            naflLog = naflLog,
+                            sunnahTrackingEnabled = settings.namazSunnahTrackingEnabled,
+                            naflDailyGoalRakats = settings.naflDailyGoalRakats,
+                            onSetFardStatus = onSetFardStatus,
+                            onToggleSunnahCategory = onToggleSunnahCategory,
+                            onSetWitrStatus = onSetWitrStatus,
+                            onAdjustNafl = onAdjustNafl,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                        )
+                    }
                 }
             }
 

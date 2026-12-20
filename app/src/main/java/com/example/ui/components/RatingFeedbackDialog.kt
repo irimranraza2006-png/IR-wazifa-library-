@@ -68,9 +68,37 @@ import java.util.Locale
 
 private const val FEEDBACK_PREFS = "ir_wazifa_feedback_prefs"
 private const val KEY_FEEDBACK_HISTORY = "feedback_history_json"
+private const val KEY_USER_HAS_RATED = "user_has_rated"
+private const val KEY_LAST_EXIT_PROMPT_MS = "last_exit_rating_prompt_ms"
 private const val DEVELOPER_EMAIL = "irimranraza2006@gmail.com"
 private const val GOOGLE_SHEET_WEB_APP_URL =
     "https://script.google.com/macros/s/AKfycbxMNzF09R98XpwExD6ICeh2Qu9iF40zGuTq8BvFgwMjM700S60day3KyPGqauuNKw4/exec"
+
+object RatingPromptPolicy {
+    private const val MIN_SESSION_MS = 45_000L
+    private const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
+    private const val FOUR_DAYS_MS = 4L * ONE_DAY_MS
+
+    fun shouldShowOnExit(context: Context, sessionStartMs: Long): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - sessionStartMs < MIN_SESSION_MS) return false
+        val prefs = context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_USER_HAS_RATED, false)) return false
+        val lastShown = prefs.getLong(KEY_LAST_EXIT_PROMPT_MS, 0L)
+        if (lastShown == 0L) return true
+        val elapsed = now - lastShown
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val isEveningOrNight = hour >= 19 || hour <= 4
+        return if (isEveningOrNight) elapsed >= ONE_DAY_MS else elapsed >= FOUR_DAYS_MS
+    }
+
+    fun markExitPromptShown(context: Context) {
+        context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_EXIT_PROMPT_MS, System.currentTimeMillis())
+            .apply()
+    }
+}
 
 @Composable
 fun RatingFeedbackDialog(
@@ -79,7 +107,9 @@ fun RatingFeedbackDialog(
     cityLabel: String,
     isSignedIn: Boolean,
     onShowMessage: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isExitPrompt: Boolean = false,
+    onExitApp: (() -> Unit)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
     val context = LocalContext.current
@@ -134,6 +164,7 @@ fun RatingFeedbackDialog(
         arr.put(entry)
         prefs.edit()
             .putString(KEY_FEEDBACK_HISTORY, arr.toString())
+            .putBoolean(KEY_USER_HAS_RATED, true)
             .apply()
     }
 
@@ -426,6 +457,26 @@ fun RatingFeedbackDialog(
                         color = colors.doneAccent,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+
+                if (isExitPrompt && onExitApp != null) {
+                    androidx.compose.material3.TextButton(
+                        onClick = onExitApp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("rating_exit_later_btn")
+                    ) {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "পরে / অ্যাপ থেকে বের হন"
+                                AppLanguage.URDU -> "بعد میں / باہر نکلیں"
+                                AppLanguage.ENGLISH -> "Later / Exit App"
+                            },
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,9 +39,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -71,6 +76,7 @@ import com.example.data.model.QazaNamazCounts
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.model.TaharahKitabBank
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppSettings
@@ -98,7 +104,8 @@ enum class IslamicToolSubView {
     CALCULATORS,
     QUIZ,
     ESSENTIAL_GUIDES,
-    SISTERS_PRIVATE
+    SISTERS_PRIVATE,
+    TAHARAH_KITAB
 }
 
 @Composable
@@ -130,6 +137,11 @@ fun IslamicToolsScreen(
     onUpdateQuizBestScore: (Int) -> Unit,
     onOpenNaykAamal: () -> Unit = {},
     onOpenNamazAhkam: () -> Unit = {},
+    onOpenHadithLibrary: () -> Unit = {},
+    qazaTransactions: List<com.example.data.local.QazaTransactionEntity> = emptyList(),
+    onConfirmQazaPrayed: (waqtId: String, note: String) -> Unit = { _, _ -> },
+    onSetInitialQazaBalance: (QazaNamazCounts) -> Unit = onUpdateQazaCounts,
+    onAddQazaBalance: (waqtId: String, delta: Int, note: String) -> Unit = { _, _, _ -> },
     onUpdateSistersPrivateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -209,7 +221,11 @@ fun IslamicToolsScreen(
                 IslamicToolSubView.ASMAUL_HUSNA -> AsmaulHusnaSubView(onShowMessage = onShowMessage)
                 IslamicToolSubView.CALCULATORS -> CalculatorsHubSubView(
                     qazaCounts = qazaCounts,
-                    onUpdateQaza = onUpdateQazaCounts
+                    onUpdateQaza = onUpdateQazaCounts,
+                    qazaTransactions = qazaTransactions,
+                    onConfirmQazaPrayed = onConfirmQazaPrayed,
+                    onSetInitialQazaBalance = onSetInitialQazaBalance,
+                    onAddQazaBalance = onAddQazaBalance
                 )
                 IslamicToolSubView.QUIZ -> IslamicQuizSubView(
                     bestScore = quizBestScore,
@@ -220,6 +236,10 @@ fun IslamicToolsScreen(
                     log = settings.sistersPrivateLog,
                     onUpdateLog = onUpdateSistersPrivateLog,
                     onOpenWomenBooks = { onOpenRuhaniSearch("খাওয়াতীন") },
+                    onOpenTaharahKitab = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
+                    onShowMessage = onShowMessage
+                )
+                IslamicToolSubView.TAHARAH_KITAB -> TaharahKitabView(
                     onShowMessage = onShowMessage
                 )
                 IslamicToolSubView.NONE -> Unit
@@ -521,6 +541,7 @@ fun IslamicToolsScreen(
 
             // Primary 2-Column Tool Grid
             item(key = "tools_grid_row_1") {
+                val isRose = settings.accentPalette == com.example.data.model.AppAccentPalette.ROSE
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -537,7 +558,7 @@ fun IslamicToolsScreen(
                     )
                     ToolGridCard(
                         icon = Icons.Filled.WbTwilight,
-                        accent = Color(0xFFD97706),
+                        accent = if (isRose) Color(0xFFC2410C) else Color(0xFFD97706),
                         title = if (lang == AppLanguage.ENGLISH) "Masnoon Adhkar" else "সকাল-সন্ধ্যার আযকার",
                         subtitle = if (lang == AppLanguage.ENGLISH) "Interactive count cards" else "আয়াতুল কুরসী ও মাসনূন দোয়া",
                         onClick = { activeSubView = IslamicToolSubView.ADHKAR },
@@ -565,7 +586,7 @@ fun IslamicToolsScreen(
                     )
                     ToolGridCard(
                         icon = Icons.Filled.Favorite,
-                        accent = Color(0xFFDB2777),
+                        accent = colors.secondaryAccent,
                         title = if (lang == AppLanguage.ENGLISH) "Personal Dua Board" else "ব্যক্তিগত দোয়া বোর্ড",
                         subtitle = if (lang == AppLanguage.ENGLISH) "${personalDuas.size} saved duas" else "মা-বাবা ও হাজতের ${formatDigits(personalDuas.size, lang)}টি দোয়া",
                         onClick = { activeSubView = IslamicToolSubView.PERSONAL_DUA },
@@ -577,13 +598,14 @@ fun IslamicToolsScreen(
             }
 
             item(key = "tools_grid_row_3") {
+                val isRose = settings.accentPalette == com.example.data.model.AppAccentPalette.ROSE
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ToolGridCard(
                         icon = Icons.Filled.AutoAwesome,
-                        accent = Color(0xFF7C3AED),
+                        accent = if (isRose) Color(0xFF9333EA) else colors.primaryAccent,
                         title = if (lang == AppLanguage.ENGLISH) "99 Names of Allah" else "আল্লাহর ৯৯ নাম",
                         subtitle = if (lang == AppLanguage.ENGLISH) "Meaning, virtue & audio" else "আসমাউল হুসনা অর্থ ও অডিও",
                         onClick = { activeSubView = IslamicToolSubView.ASMAUL_HUSNA },
@@ -594,12 +616,40 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Insights,
                         accent = colors.doneAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Amal Streak" else "আমল স্ট্রিক ও রিপোর্ট",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Daily consistency stats" else "দৈনিক আমলের ধারাবাহিকতা",
+                        title = "নামাজ ও আমল রিপোর্ট",
+                        subtitle = "দৈনিক, সাপ্তাহিক ও মাসিক হিসাব",
                         onClick = onOpenAmalStats,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_amal_stats_card")
+                    )
+                }
+            }
+
+            item(key = "tools_hadith_and_qaza_row") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ToolGridCard(
+                        icon = Icons.Filled.MenuBook,
+                        accent = colors.primaryAccent,
+                        title = "হাদিস লাইব্রেরি",
+                        subtitle = "আরবি, বাংলা ও উর্দু (কামিং সুন)",
+                        onClick = onOpenHadithLibrary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tool_hadith_library_card")
+                    )
+                    ToolGridCard(
+                        icon = Icons.Filled.Calculate,
+                        accent = colors.secondaryAccent,
+                        title = "কাজা ম্যানেজার",
+                        subtitle = "${formatDigits(qazaCounts.total, lang)} ওয়াক্ত বাকি • লেজার সহ",
+                        onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tool_qaza_manager_card")
                     )
                 }
             }
@@ -693,6 +743,20 @@ fun IslamicToolsScreen(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.secondaryAccent)
                     }
                 }
+            }
+
+            // Pak-Napaki & Purification Kitab Card
+            item(key = "tools_taharah_kitab_row") {
+                ToolGridCard(
+                    icon = Icons.Filled.WaterDrop,
+                    accent = colors.doneAccent,
+                    title = if (lang == AppLanguage.ENGLISH) "Taharah & Purification Kitab" else "পাক-নাপাকি ও কাপড় পাক কিতাব",
+                    subtitle = if (lang == AppLanguage.ENGLISH) "Purifying clothes, body, Wudu & Tayammum masail" else "কাপড় ও শরীর পাক, অযু, গোসল ও তায়াম্মুমের মাসআলা",
+                    onClick = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tool_taharah_kitab_card")
+                )
             }
 
             // Discreet inner section strictly for Sisters mode (NEVER shown on Home)
@@ -789,7 +853,7 @@ fun IslamicToolsScreen(
                         ) {
                             ToolGridCard(
                                 icon = Icons.Filled.Calculate,
-                                accent = Color(0xFF0284C7),
+                                accent = colors.primaryAccent,
                                 title = if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস",
                                 subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total}, Hanafi calc" else "কাযা ${formatDigits(qazaCounts.total, lang)}, হানাফী হিসাব",
                                 onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
@@ -797,11 +861,12 @@ fun IslamicToolsScreen(
                                     .weight(1f)
                                     .testTag("tool_calculators_card")
                             )
+                            val totalQuizCount = TaharahKitabBank.FIQH_QUIZ_BANK.size
                             ToolGridCard(
                                 icon = Icons.Filled.Quiz,
-                                accent = Color(0xFF059669),
+                                accent = colors.doneAccent,
                                 title = if (lang == AppLanguage.ENGLISH) "Daily Mas'ala Quiz" else "দৈনিক মাসআলা কুইজ",
-                                subtitle = if (lang == AppLanguage.ENGLISH) "Best score: $quizBestScore/10" else "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/১০",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "Best score: $quizBestScore/$totalQuizCount" else "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/${formatDigits(totalQuizCount, lang)}",
                                 onClick = { activeSubView = IslamicToolSubView.QUIZ },
                                 modifier = Modifier
                                     .weight(1f)
@@ -817,7 +882,7 @@ fun IslamicToolsScreen(
                                 icon = Icons.Filled.MenuBook,
                                 accent = colors.secondaryAccent,
                                 title = if (lang == AppLanguage.ENGLISH) "Essential Guides" else "জরুরি দ্বীনি গাইড",
-                                subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Namaz, Janaza" else "৬ কলেমা, নামায, জানাযা ও সফর",
+                                subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Taharah, Eid, Hijab" else "৬ কলেমা, পাক-নাপাকি, ঈদ ও পর্দা",
                                 onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
                                 modifier = Modifier
                                     .weight(1f)
@@ -867,37 +932,61 @@ private fun ToolGridCard(
 ) {
     val colors = LocalLiquidGlassColors.current
     LiquidGlassCard(
-        modifier = modifier.heightIn(min = 114.dp),
-        cornerRadius = 18.dp,
+        modifier = modifier.heightIn(min = 118.dp),
+        cornerRadius = 20.dp,
         strongSurface = true,
-        borderColor = accent.copy(alpha = 0.25f),
+        borderColor = accent.copy(alpha = if (colors.isDark) 0.34f else 0.24f),
         onClick = onClick,
-        contentPadding = PaddingValues(13.dp)
+        contentPadding = PaddingValues(14.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(
+                                    accent.copy(alpha = if (colors.isDark) 0.30f else 0.16f),
+                                    accent.copy(alpha = if (colors.isDark) 0.14f else 0.06f)
+                                )
+                            )
+                        )
+                        .border(
+                            0.8.dp,
+                            accent.copy(alpha = if (colors.isDark) 0.36f else 0.22f),
+                            RoundedCornerShape(13.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
+                    tint = accent.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.titleText,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -923,6 +1012,7 @@ private fun subViewTitle(subView: IslamicToolSubView, lang: AppLanguage): String
     IslamicToolSubView.QUIZ -> if (lang == AppLanguage.ENGLISH) "Daily Islamic Quiz" else "দৈনিক মাসআলা ও সুন্নাত কুইজ"
     IslamicToolSubView.ESSENTIAL_GUIDES -> if (lang == AppLanguage.ENGLISH) "Essential Islamic Guides" else "জরুরি দ্বীনি গাইড"
     IslamicToolSubView.SISTERS_PRIVATE -> "ব্যক্তিগত ওজর ও কাযা হিসাব"
+    IslamicToolSubView.TAHARAH_KITAB -> if (lang == AppLanguage.ENGLISH) "Taharah & Purification Kitab" else "পাক-নাপাকি ও কাপড় পাক কিতাব"
     IslamicToolSubView.NONE -> ""
 }
 
@@ -1155,16 +1245,18 @@ private fun SistersPrivateSubView(
     log: SistersPrivateLog,
     onUpdateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit,
     onOpenWomenBooks: () -> Unit,
+    onOpenTaharahKitab: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val ghuslChecked = remember { mutableStateMapOf<String, Boolean>() }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("sisters_private_subview"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "sp_privacy_note") {
@@ -1234,6 +1326,11 @@ private fun SistersPrivateSubView(
                             modifier = Modifier.testTag("sisters_pause_switch")
                         )
                     }
+                    Text(
+                        text = "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; তবে দোয়া, দরূদ শরীফ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1251,6 +1348,112 @@ private fun SistersPrivateSubView(
                             },
                             modifier = Modifier.testTag("sisters_ghusl_switch")
                         )
+                    }
+                }
+            }
+        }
+
+        // Fard Ghusl Interactive Checklist + 2D Guide Trigger
+        item(key = "sp_ghusl_checklist") {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                borderColor = colors.doneAccent.copy(alpha = 0.30f),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "ফরয গোসলের প্র্যাকটিক্যাল চেকলিস্ট",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TaharahKitabBank.GHUSL_FARD_CHECKLIST.forEach { (itemId, label) ->
+                        val isDone = ghuslChecked[itemId] == true
+                        Surface(
+                            onClick = { ghuslChecked[itemId] = !isDone },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDone) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurface,
+                            border = BorderStroke(0.8.dp, if (isDone) colors.doneAccent.copy(alpha = 0.4f) else colors.glassBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isDone) colors.doneAccent else colors.mutedText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.titleText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Nail polish / Mehndi / Voice & Hijab Guidance
+        item(key = "sp_hijab_nailpolish") {
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "পরিচ্ছন্নতা, নেইলপলিশ ও পর্দার জরুরি মাসআলা",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.secondaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "• নেইলপলিশ ও কৃত্রিম নখের আঠা অযু-গোসলে পানি পৌঁছাতে বাধা দেয়; তাই নামায ও গোসলের আগে তুলে নিতে হবে। প্রাকৃতিক মেহেদীর রঙ পানি পৌঁছাতে বাধা দেয় না।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
+                    Text(
+                        text = "• বোনা চুল (বেণী): চুল আগে থেকে বেণী বাঁধা থাকলে এবং বেণী না খুলেই মাথার চুলের গোড়ায় ভালোভাবে পানি পৌঁছে গেলে বেণী খোলা ফরয নয় (সহীহ মুসলিম)।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
+                    Text(
+                        text = "• ওজর শেষে পুনরায় শুরু: হায়েয বা নিফাস বন্ধ হয়ে যাওয়ার পর যে ওয়াক্তে গোসলের সময় বাকি থাকে সেই ওয়াক্ত থেকেই ফরয নামায ও রোযা পুনরায় শুরু করতে হবে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
+                    Surface(
+                        onClick = onOpenTaharahKitab,
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("sisters_open_taharah_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.doneAccent)
+                            Text(
+                                text = "হায়েযের দাগ ও কাপড় পাকের বিস্তারিত কিতাব",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -1365,4 +1568,5 @@ private fun SistersPrivateSubView(
         }
     }
 }
+
 

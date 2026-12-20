@@ -145,6 +145,10 @@ import com.example.data.model.RuhaniChatSessionSummary
 import com.example.data.model.RuhaniChatSourceMode
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.repository.AiSourceVerifier
+import com.example.data.repository.SourceVerificationReport
+import com.example.data.repository.SourceVerificationStatus
+import com.example.data.repository.VerifiedCitation
 import com.example.i18n.formatDigits
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassCard
@@ -160,22 +164,22 @@ import java.util.Locale
 
 private fun starterPromptsFor(lang: AppLanguage): List<String> = when (lang) {
     AppLanguage.URDU -> listOf(
-        "آج کی ہجری تاریخ کے خاص اعمال بتائیں",
-        "فجر سے عشاء تک میرا روزانہ معمول ترتیب دیں",
-        "محرم الحرام کی ۱ سے ۱۰ تاریخ کے اعمال بتائیں",
-        "رزق میں برکت اور قرض سے نجات کا وظیفہ"
+        "بہارِ شریعت جلد ۱ سے نماز و عقائد کے اہم مسائل بتائیں",
+        "آج کی ہجری تاریخ اور اس ماہ کے خاص اعمال",
+        "فجر سے عشاء تک میرا روزانہ روحانی معمول بنا دیں",
+        "گھریلو پریشانی، رزق میں برکت اور ذہنی سکون کا وظیفہ"
     )
     AppLanguage.ENGLISH -> listOf(
-        "Special amals for today's Hijri date",
-        "Create a daily Fajr-to-Isha spiritual routine",
-        "Amals for 1st to 10th Muharram",
-        "Dua for headache, rizq barakah, and peace"
+        "Key rulings on prayer & belief from Bahar-e-Shariat Vol 1",
+        "Special amals for today's Hijri date & current month",
+        "Build a daily Fajr-to-Isha spiritual routine for me",
+        "Guidance & dua for family peace, rizq, and anxiety"
     )
     AppLanguage.BANGLA -> listOf(
-        "আজকের চাঁদের তারিখ ও চলতি মাসের আমল",
+        "বাহারে শরীয়ত ১ম খণ্ড থেকে আকীদা ও নামাযের মূল মাসআলা",
+        "আজকের হিজরি তারিখ ও চলতি মাসের বিশেষ আমল",
         "ফজর থেকে এশা পর্যন্ত দৈনিক রুটিন সাজিয়ে দিন",
-        "মুহাররম ১ থেকে ১০ তারিখের আমল",
-        "মাথা ব্যথা বা ঋণ মুক্তির রূহানী আমল"
+        "ঘরোয়া অশান্তি, ঋণ মুক্তি ও মানসিক প্রশান্তির আমল"
     )
 }
 
@@ -1496,95 +1500,194 @@ private fun AiWelcomeSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 28.dp),
+            .padding(top = 18.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.10f),
-            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.38f)),
-            modifier = Modifier.size(56.dp)
+        // Layered radiant AI emblem
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(76.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = strings.ruhaniModeAiChat,
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(28.dp)
-                )
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f))
+            )
+            Surface(
+                shape = CircleShape,
+                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                border = BorderStroke(1.2.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(56.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = strings.ruhaniModeAiChat,
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
         }
 
-        Text(
-            text = if (!scopeTitle.isNullOrBlank()) scopeTitle else strings.ruhaniAiWelcomeTitle,
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.titleText,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        val badgeColor = if (isOnline) colors.doneAccent else colors.secondaryAccent
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = if (isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                contentDescription = null,
-                tint = badgeColor,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = if (!scopeSubtitle.isNullOrBlank()) {
-                    scopeSubtitle
-                } else {
-                    "${if (isOnline) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge}, ${formatDigits(totalLibraryCount, lang)} ${strings.amalsCountSuffix}"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.mutedText,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val starterIcons = listOf(
-                Icons.AutoMirrored.Filled.MenuBook,
-                Icons.Filled.Schedule,
-                Icons.Filled.History,
-                Icons.Filled.Spa
+            Text(
+                text = if (!scopeTitle.isNullOrBlank()) scopeTitle else strings.ruhaniAiWelcomeTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.titleText,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            starters.forEachIndexed { idx, prompt ->
+
+            val badgeColor = if (isOnline) colors.doneAccent else colors.secondaryAccent
+            Surface(
+                shape = CircleShape,
+                color = badgeColor.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                border = BorderStroke(0.8.dp, badgeColor.copy(alpha = 0.4f))
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPickStarter(prompt) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .testTag("ruhani_ai_starter_$idx"),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = starterIcons.getOrElse(idx) { Icons.Filled.AutoAwesome },
+                        imageVector = if (isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                         contentDescription = null,
-                        tint = colors.mutedText,
-                        modifier = Modifier.size(18.dp)
+                        tint = badgeColor,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = prompt,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.titleText,
-                        modifier = Modifier.weight(1f)
+                        text = if (!scopeSubtitle.isNullOrBlank()) {
+                            scopeSubtitle
+                        } else {
+                            "${if (isOnline) strings.ruhaniAiOnlineBadge else strings.ruhaniAiOfflineBadge} • ${formatDigits(totalLibraryCount, lang)} ${strings.amalsCountSuffix}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        fontWeight = FontWeight.Bold
                     )
+                }
+            }
+        }
+
+        // Indexed knowledge base pills
+        if (scopeTitle.isNullOrBlank()) {
+            val knowledgeTags = when (lang) {
+                AppLanguage.BANGLA -> listOf("বাহারে শরীয়ত ১ম খণ্ড", "১২ মাসের কিতাব", "নামায ও তাহারাত", "ঘরোয়া ও রূহানী চিকিৎসা")
+                AppLanguage.URDU -> listOf("بہارِ شریعت جلد ۱", "۱۲ ماہ کی کتب", "نماز و طہارت", "گھریلو و روحانی علاج")
+                AppLanguage.ENGLISH -> listOf("Bahar-e-Shariat Vol 1", "12 Months", "Namaz & Taharah", "Remedies & Guidance")
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                knowledgeTags.forEach { tag ->
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.glassSurface,
+                        border = BorderStroke(0.8.dp, colors.glassBorder)
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.bodyText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2x2 Modern Starter Prompt Cards
+        val starterIcons = listOf(
+            Icons.AutoMirrored.Filled.MenuBook,
+            Icons.Filled.History,
+            Icons.Filled.Schedule,
+            Icons.Filled.Spa
+        )
+        val starterLabels = when (lang) {
+            AppLanguage.BANGLA -> listOf("বাহারে শরীয়ত", "হিজরি আমল", "দৈনিক রুটিন", "ঘরোয়া সমাধান")
+            AppLanguage.URDU -> listOf("بہارِ شریعت", "ہجری اعمال", "روزانہ معمول", "گھریلو حل")
+            AppLanguage.ENGLISH -> listOf("Bahar-e-Shariat", "Hijri Amals", "Daily Routine", "Life Guidance")
+        }
+        val pairs = starters.mapIndexed { idx, prompt -> idx to prompt }.chunked(2)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            pairs.forEach { rowPairs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowPairs.forEach { (idx, prompt) ->
+                        Surface(
+                            onClick = { onPickStarter(prompt) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.glassSurfaceStrong,
+                            border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.22f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 96.dp)
+                                .testTag("ruhani_ai_starter_$idx")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = starterIcons.getOrElse(idx) { Icons.Filled.AutoAwesome },
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = starterLabels.getOrElse(idx) { "" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = prompt,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (rowPairs.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -2334,6 +2437,22 @@ private fun AssistantChatBubble(
                                 compactLabel = true
                             )
                         }
+
+                        // Source Verification Panel: separates AI synthesis from exact original book quotes
+                        val verificationReport = remember(message.id, message.text, recommendedItems, catalogCollections) {
+                            AiSourceVerifier.verifyReply(
+                                replyText = message.text,
+                                recommendedItems = recommendedItems,
+                                collections = catalogCollections
+                            )
+                        }
+                        if (message.text.length >= 24) {
+                            SourceVerificationPanel(
+                                report = verificationReport,
+                                lang = lang,
+                                onOpenBookBySource = onOpenBookBySource
+                            )
+                        }
                     }
                 }
 
@@ -2722,3 +2841,240 @@ private fun ChatRecommendedRemedyCard(
         }
     }
 }
+
+@Composable
+private fun SourceVerificationPanel(
+    report: SourceVerificationReport,
+    lang: AppLanguage,
+    onOpenBookBySource: (collectionId: String, serial: Int?) -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val fonts = LocalAppFonts.current
+    var showQuotes by remember { mutableStateOf(false) }
+
+    val statusColor = when (report.status) {
+        SourceVerificationStatus.VERIFIED_EXACT -> colors.doneAccent
+        SourceVerificationStatus.VERIFIED_SUMMARY -> colors.secondaryAccent
+        SourceVerificationStatus.PARTIAL_SUPPORT -> colors.primaryAccent
+        SourceVerificationStatus.UNVERIFIED_CAUTION -> MaterialTheme.colorScheme.error
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = statusColor.copy(alpha = if (colors.isDark) 0.12f else 0.07f),
+        border = BorderStroke(0.9.dp, statusColor.copy(alpha = 0.34f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .testTag("ai_source_verification_panel")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = if (report.status == SourceVerificationStatus.UNVERIFIED_CAUTION) {
+                        Icons.Filled.ErrorOutline
+                    } else {
+                        Icons.Filled.CheckCircle
+                    },
+                    contentDescription = null,
+                    tint = statusColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = report.badgeLabel(lang),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusColor,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (report.citations.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showQuotes = !showQuotes },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("ai_source_toggle_quotes_btn")
+                    ) {
+                        Text(
+                            text = if (showQuotes) {
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "সূত্র লুকান"
+                                    AppLanguage.URDU -> "حوالے چھپائیں"
+                                    AppLanguage.ENGLISH -> "Hide Sources"
+                                }
+                            } else {
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "উৎস দেখুন (${formatDigits(report.citations.size, lang)})"
+                                    AppLanguage.URDU -> "حوالے دیکھیں (${formatDigits(report.citations.size, lang)})"
+                                    AppLanguage.ENGLISH -> "View Sources (${report.citations.size})"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = report.cautionNote(lang),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.mutedText
+            )
+
+            AnimatedVisibility(visible = showQuotes && report.citations.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HorizontalDivider(color = statusColor.copy(alpha = 0.22f))
+                    val anySummary = report.citations.any { it.isTranslatedSummary }
+                    Text(
+                        text = when {
+                            anySummary -> when (lang) {
+                                AppLanguage.BANGLA -> "কিতাব থেকে প্রাপ্ত উৎস ও অনুবাদ/সারাংশ (এআই ব্যাখ্যা থেকে আলাদা)"
+                                AppLanguage.URDU -> "کتاب کے حوالے اور ترجمہ/خلاصہ (اے آئی وضاحت سے الگ)"
+                                AppLanguage.ENGLISH -> "Source References & Translated Summaries (Separated from AI Explanation)"
+                            }
+                            else -> when (lang) {
+                                AppLanguage.BANGLA -> "কিতাব থেকে প্রাপ্ত অংশ (এআই ব্যাখ্যা থেকে আলাদা)"
+                                AppLanguage.URDU -> "اصل کتاب سے اقتباس (اے آئی وضاحت سے الگ)"
+                                AppLanguage.ENGLISH -> "Source Book Excerpts (Separated from AI Explanation)"
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    report.citations.forEach { citation ->
+                        VerifiedQuoteCard(
+                            citation = citation,
+                            lang = lang,
+                            arabicFont = fonts.arabic,
+                            onOpen = { onOpenBookBySource(citation.collectionId, citation.serial) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerifiedQuoteCard(
+    citation: VerifiedCitation,
+    lang: AppLanguage,
+    arabicFont: androidx.compose.ui.text.font.FontFamily,
+    onOpen: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(10.dp),
+        color = colors.glassSurfaceStrong,
+        border = BorderStroke(0.8.dp, colors.glassBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ai_verified_quote_card_${citation.itemId}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                    contentDescription = null,
+                    tint = colors.primaryAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = citation.bookTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primaryAccent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "#${formatDigits(citation.serial, lang)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText
+                )
+            }
+            if (citation.isTranslatedSummary) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "অনুবাদ ও সহজ সারাংশ (মূল কিতাবের হুবহু অনুলিপি নয়)"
+                        AppLanguage.URDU -> "ترجمہ و آسان خلاصہ (حرف بہ حرف نقل نہیں)"
+                        AppLanguage.ENGLISH -> "Translated Summary (not a verbatim copy)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondaryAccent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (citation.sectionTitle.isNotBlank()) {
+                Text(
+                    text = citation.sectionTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (citation.originalArabicOrUrduSnippet.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = citation.originalArabicOrUrduSnippet,
+                        fontFamily = arabicFont,
+                        fontSize = 15.sp,
+                        lineHeight = 24.sp,
+                        color = colors.titleText,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (citation.originalTextSnippet.isNotBlank()) {
+                Text(
+                    text = citation.originalTextSnippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = when (lang) {
+                    AppLanguage.BANGLA -> "কিতাবে খুলুন ->"
+                    AppLanguage.URDU -> "کتاب میں کھولیں <-"
+                    AppLanguage.ENGLISH -> "Open in book ->"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.primaryAccent,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+

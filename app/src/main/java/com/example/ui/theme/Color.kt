@@ -203,6 +203,8 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFF34D399),
                 secondaryAccent = Color(0xFF10B981),
                 doneAccent = Color(0xFF6EE7B7),
+                arabicSurface = Color(0xFF081F19),
+                navBarSurface = Color(0xF5071B16),
                 navBarActivePill = Color(0x2834D399),
                 glowOrb1 = Color(0x1610B981),
                 glowOrb2 = Color(0x12059669)
@@ -211,6 +213,8 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFF2DD4BF),
                 secondaryAccent = Color(0xFF14B8A6),
                 doneAccent = Color(0xFF5EEAD4),
+                arabicSurface = Color(0xFF081D20),
+                navBarSurface = Color(0xF507191C),
                 navBarActivePill = Color(0x282DD4BF),
                 glowOrb1 = Color(0x1614B8A6),
                 glowOrb2 = Color(0x120D9488)
@@ -219,9 +223,32 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFFFBBF24),
                 secondaryAccent = Color(0xFFF59E0B),
                 doneAccent = Color(0xFFFCD34D),
+                arabicSurface = Color(0xFF1A140B),
+                navBarSurface = Color(0xF518120A),
                 navBarActivePill = Color(0x28FBBF24),
                 glowOrb1 = Color(0x16D97706),
                 glowOrb2 = Color(0x12B45309)
+            )
+            com.example.data.model.AppAccentPalette.ROSE -> base.copy(
+                bgTop = Color(0xFF140B10),
+                bgMid = Color(0xFF1C0F17),
+                bgBottom = Color(0xFF24131D),
+                glassSurface = Color(0xEE22131C),
+                glassSurfaceStrong = Color(0xF82A1723),
+                glassBorder = Color(0xFF59314A),
+                glassHighlight = Color(0x2FF472B6),
+                primaryAccent = Color(0xFFF472B6),
+                secondaryAccent = Color(0xFFEC4899),
+                titleText = Color(0xFFFFF5F9),
+                bodyText = Color(0xFFF3DCE7),
+                mutedText = Color(0xFFC59CB0),
+                arabicSurface = Color(0xFF1D0E17),
+                doneAccent = Color(0xFFF9A8D4),
+                navBarSurface = Color(0xF51B0D16),
+                navBarActivePill = Color(0x2BF472B6),
+                glowOrb1 = Color(0x18EC4899),
+                glowOrb2 = Color(0x14DB2777),
+                glowOrb3 = Color(0x0FF472B6)
             )
         }
     } else {
@@ -231,6 +258,7 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFF047857),
                 secondaryAccent = Color(0xFF059669),
                 doneAccent = Color(0xFF065F46),
+                arabicSurface = Color(0xFFECFDF5),
                 navBarActivePill = Color(0x1F047857),
                 glowOrb1 = Color(0x14047857),
                 glowOrb2 = Color(0x1010B981),
@@ -240,6 +268,7 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFF0F766E),
                 secondaryAccent = Color(0xFF0D9488),
                 doneAccent = Color(0xFF115E59),
+                arabicSurface = Color(0xFFF0FDFA),
                 navBarActivePill = Color(0x1F0F766E),
                 glowOrb1 = Color(0x140F766E),
                 glowOrb2 = Color(0x1014B8A6),
@@ -249,10 +278,32 @@ fun applyAccentPalette(
                 primaryAccent = Color(0xFFA16207),
                 secondaryAccent = Color(0xFFB45309),
                 doneAccent = Color(0xFF854D0E),
+                arabicSurface = Color(0xFFFFFBEB),
                 navBarActivePill = Color(0x1FA16207),
                 glowOrb1 = Color(0x14A16207),
                 glowOrb2 = Color(0x10D97706),
                 shadowColor = Color(0x16A16207)
+            )
+            com.example.data.model.AppAccentPalette.ROSE -> base.copy(
+                bgTop = Color(0xFFFFF7FA),
+                bgMid = Color(0xFFFCEFF5),
+                bgBottom = Color(0xFFF8E5EE),
+                glassSurface = Color(0xF6FFFBFD),
+                glassSurfaceStrong = Color(0xFFFFFCFD),
+                glassBorder = Color(0xFFEDC9DB),
+                primaryAccent = Color(0xFFBE185D),
+                secondaryAccent = Color(0xFFDB2777),
+                titleText = Color(0xFF2D1020),
+                bodyText = Color(0xFF4A2036),
+                mutedText = Color(0xFF7D4E66),
+                arabicSurface = Color(0xFFFDF2F7),
+                doneAccent = Color(0xFF9D174D),
+                navBarSurface = Color(0xF7FFFBFD),
+                navBarActivePill = Color(0x1FBE185D),
+                glowOrb1 = Color(0x18EC4899),
+                glowOrb2 = Color(0x12F472B6),
+                glowOrb3 = Color(0x0EFB7185),
+                shadowColor = Color(0x16BE185D)
             )
         }
     }

@@ -221,6 +221,27 @@ interface RuhaniLibraryDao {
     @Query("SELECT * FROM ruhani_items WHERE rowid <= 60 ORDER BY rowid ASC")
     suspend fun getFallbackSampleItems(): List<RuhaniItemEntity>
 
+    @Query(
+        """
+        SELECT * FROM ruhani_items
+        ORDER BY serial ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getFuzzyScanItems(limit: Int = 900): List<RuhaniItemEntity>
+
+    @Query(
+        """
+        SELECT * FROM ruhani_items
+        WHERE title LIKE '%' || :prefix || '%'
+           OR keywordsText LIKE '%' || :prefix || '%'
+           OR source LIKE '%' || :prefix || '%'
+           OR body LIKE '%' || :prefix || '%'
+        LIMIT :limit
+        """
+    )
+    suspend fun searchByPrefixLike(prefix: String, limit: Int = 180): List<RuhaniItemEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeta(meta: RuhaniMetaEntity)
 

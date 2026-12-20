@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,19 +39,24 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,11 +80,13 @@ private data class CoachStep(
     val bodyEn: String,
     val icon: ImageVector,
     val pointerPlacement: PointerPlacement,
-    val bottomTabIndex: Int? = null // 0..4 for bottom nav tabs
+    val bottomTabIndex: Int? = null,
+    val isInteractiveFajrDemo: Boolean = false
 )
 
 private enum class PointerPlacement {
     TOP_CENTER,
+    WAQT_CARD_AREA,
     BOTTOM_END_FAB,
     BOTTOM_TAB
 }
@@ -87,28 +95,40 @@ private enum class PointerPlacement {
 fun AppWalkthroughOverlay(
     language: AppLanguage,
     onFinish: () -> Unit,
+    onOpenFajrDemo: () -> Unit = onFinish,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
     val steps = remember {
         listOf(
             CoachStep(
-                titleBn = "হোম ওয়াক্ত ও আমল প্যানেল",
-                titleUr = "ہوم اوقات اور اعمال پینل",
-                titleEn = "Home Prayer & Amal Panel",
-                bodyBn = "এখানে পরবর্তী ওয়াক্তের সময়, কাউন্টডাউন, আজকের আমলের অগ্রগতি ও দ্রুত শর্টকাট পাবেন। নিচে স্ক্রল করলে এই প্যানেলটিই ছোট হয়ে উপরে আটকে থাকবে।",
-                bodyUr = "یہاں اگلی نماز کا وقت، کاؤنٹ ڈاؤن، آج کے اعمال اور شارٹ کٹس ملیں گے۔ نیچے اسکرول کرنے پر یہ پینل چھوٹا ہو کر اوپر رہے گا۔",
-                bodyEn = "See your next prayer countdown, daily progress ring, and quick tools here. It smoothly folds to half height and stays pinned as you scroll.",
+                titleBn = "হোম প্যানেল ও ওয়াক্তের সময়",
+                titleUr = "ہوم پینل اور نماز کے اوقات",
+                titleEn = "Home Panel & Prayer Countdown",
+                bodyBn = "এখানে পরবর্তী ওয়াক্তের সময়, কাউন্টডাউন, আজকের আমলের অগ্রগতি ও দ্রুত শর্টকাট পাবেন। স্ক্রল করলে এই প্যানেলটি ছোট হয়ে উপরে আটকে থাকে।",
+                bodyUr = "یہاں اگلی نماز کا وقت، کاؤنٹ ڈاؤن، آج کے اعمال اور شارٹ کٹس ملیں گے۔ اسکرول کرنے پر یہ پینل اوپر چھوٹا ہو کر رہتا ہے۔",
+                bodyEn = "Track your next prayer countdown, daily progress, and quick tools here. It collapses smoothly as you scroll.",
                 icon = Icons.Filled.Dashboard,
                 pointerPlacement = PointerPlacement.TOP_CENTER
             ),
             CoachStep(
-                titleBn = "রূহানী এআই সহায়িকা",
+                titleBn = "ওয়াক্ত ভিত্তিক আমল — ফজরে ট্যাপ করুন",
+                titleUr = "وقت کے مطابق اعمال — فجر پر ٹیپ کریں",
+                titleEn = "Waqt-Based Amals — Try Fajr",
+                bodyBn = "হোমে ফজর, যোহর, আসর, মাগরিব ও এশার কার্ড রয়েছে। নিচের 'ফজর' ডেমো বাটনে ট্যাপ করে দেখুন একটি ওয়াক্তের ভেতরে কী কী থাকে এবং কীভাবে কাজ করে।",
+                bodyUr = "ہوم پر فجر، ظہر، عصر، مغرب اور عشاء کے کارڈز ہیں۔ نیچے 'فجر' بٹن پر ٹیپ کر کے دیکھیں کہ اس کے اندر کیا کیا ہوتا ہے۔",
+                bodyEn = "Tap the Fajr button below to preview what opens inside each prayer waqt and how daily amals work.",
+                icon = Icons.Filled.WbTwilight,
+                pointerPlacement = PointerPlacement.WAQT_CARD_AREA,
+                isInteractiveFajrDemo = true
+            ),
+            CoachStep(
+                titleBn = "রূহানী এআই সহায়ক",
                 titleUr = "روحانی AI اسسٹنٹ",
                 titleEn = "Ruhani AI Assistant",
-                bodyBn = "যেকোনো মাসআলা, দোয়া, অজিফা বা বইয়ের প্রশ্ন করতে এই গোলাকার বাটনে ট্যাপ করুন।",
-                bodyUr = "کسی بھی مسئلے، دعا یا وظیفے کے بارے میں پوچھنے کے لیے اس بٹن پر ٹیپ کریں۔",
-                bodyEn = "Tap this glowing button anytime to ask about Islamic rulings, duas, wazaif, or books.",
+                bodyBn = "যেকোনো মাসআলা, দোয়া, ঘরোয়া বা ব্যক্তিগত সমস্যায় এই বাটনে ট্যাপ করুন। এআই সব বই, মাসিক কিতাব, নামাযের আহকাম ও তাহারাত কিতাব মিলিয়ে উত্তর দেবে।",
+                bodyUr = "کسی بھی مسئلے، دعا یا ذاتی سوال پر اس بٹن پر ٹیپ کریں۔ AI تمام کتب کو ملا کر جواب دے گا۔",
+                bodyEn = "Tap this button to ask questions. Ruhani AI searches across every book, monthly guide, namaz rules, and taharah notes.",
                 icon = Icons.Filled.AutoAwesome,
                 pointerPlacement = PointerPlacement.BOTTOM_END_FAB
             ),
@@ -116,10 +136,10 @@ fun AppWalkthroughOverlay(
                 titleBn = "লাইব্রেরি ট্যাব",
                 titleUr = "لائبریری ٹیب",
                 titleEn = "Library Tab",
-                bodyBn = "১২ হিজরি মাসের বিশেষ ওযীফা, ৩০০টির বেশি কিতাব, হাদিস ও মাসায়েল এখানে সাজানো আছে।",
-                bodyUr = "۱۲ ہجری مہینوں کے خاص وظائف اور ۳۰۰ سے زائد کتب یہاں ترتیب سے موجود ہیں۔",
-                bodyEn = "Browse 12 Hijri month guides and 300+ spiritual remedy, dua, and wazifa books.",
-                icon = Icons.Filled.AutoAwesome,
+                bodyBn = "১২ হিজরি মাসের কিতাব, ৩০০টির বেশি ওযীফা, ঘরোয়া চিকিৎসা ও বাহারে শরীয়ত সেক্টর এখানে সাজানো আছে।",
+                bodyUr = "۱۲ ہجری مہینوں کی کتب اور ۳۰۰ سے زائد وظائف یہاں ترتیب سے موجود ہیں۔",
+                bodyEn = "Browse 12 Hijri month guides, wazaif books, home remedies, and upcoming Bahar-e-Shariat sections.",
+                icon = Icons.AutoMirrored.Filled.MenuBook,
                 pointerPlacement = PointerPlacement.BOTTOM_TAB,
                 bottomTabIndex = 1
             ),
@@ -135,12 +155,12 @@ fun AppWalkthroughOverlay(
                 bottomTabIndex = 2
             ),
             CoachStep(
-                titleBn = "টুলস ও আমল ট্যাব",
-                titleUr = "ٹولز اور اعمال ٹیب",
-                titleEn = "Tools & Deeds Tab",
-                bodyBn = "নেক আমল চেকলিস্ট, নামাযের আহকাম (পুরুষ ও মহিলা), কিবলা কম্পাস, কাযা হিসাব ও ব্যক্তিগত দোয়ার তালিকা।",
-                bodyUr = "نیک اعمال، نماز کے احکام، قبلہ کمپاس، قضا حساب اور ذاتی دعاؤں کی فہرست۔",
-                bodyEn = "Access Nayk Aamal checklists, Namaz Ahkam books, Qibla compass, Qaza tracker, and personal duas.",
+                titleBn = "টুলস, নামায ও তাহারাত গাইড",
+                titleUr = "ٹولز، نماز اور طہارت گائیڈ",
+                titleEn = "Tools, Namaz & Taharah",
+                bodyBn = "নেক আমল চেকলিস্ট, নামায ও তাহারাত কিতাব, অযু-গোসলের মাসআলা, কিবলা কম্পাস ও কাযা হিসাব এখানে পাবেন।",
+                bodyUr = "نیک اعمال، نماز اور طہارت کتاب، وضو و غسل کے مسائل، قبلہ کمپاس اور قضا حساب یہاں ہیں۔",
+                bodyEn = "Open Nayk Aamal, Namaz & Taharah booklets, Wudu/Ghusl guides, Qibla compass, and Qaza counter.",
                 icon = Icons.Filled.GridView,
                 pointerPlacement = PointerPlacement.BOTTOM_TAB,
                 bottomTabIndex = 3
@@ -149,9 +169,9 @@ fun AppWalkthroughOverlay(
                 titleBn = "সেটিংস ও ব্যাকআপ ট্যাব",
                 titleUr = "سیٹنگز اور بیک اپ ٹیب",
                 titleEn = "Settings & Backup Tab",
-                bodyBn = "ভাষা, থিম, ফন্ট সাইজ, নোটিফিকেশন ও অ্যালার্ম চেক, লোকেশন এবং গুগল ক্লাউড ব্যাকআপ এখান থেকে নিয়ন্ত্রণ করুন।",
-                bodyUr = "زبان، تھیم، فونٹ سائز، نوٹیفکیشنز، لوکیشن اور کلاؤڈ بیک اپ یہاں سے کنٹرول کریں۔",
-                bodyEn = "Customize language, theme, fonts, notification reminders, location, and cloud backup here.",
+                bodyBn = "ভাষা, থিম, নোটিফিকেশন, লোকেশন ও Google ক্লাউড ব্যাকআপ এখান থেকে নিয়ন্ত্রণ করুন। ভবিষ্যতের আপডেটে কেবল নতুন ফিচারগুলোই দেখানো হবে।",
+                bodyUr = "زبان، تھیم، نوٹیفکیشنز، لوکیشن اور Google کلاؤڈ بیک اپ یہاں سے کنٹرول کریں۔",
+                bodyEn = "Manage language, theme, alerts, location, and Google backup. Future updates will only show What's New.",
                 icon = Icons.Filled.Settings,
                 pointerPlacement = PointerPlacement.BOTTOM_TAB,
                 bottomTabIndex = 4
@@ -160,6 +180,7 @@ fun AppWalkthroughOverlay(
     }
 
     var currentIndex by remember { mutableIntStateOf(0) }
+    var fajrPreviewExpanded by remember { mutableStateOf(false) }
     val step = steps[currentIndex]
 
     val infiniteTransition = rememberInfiniteTransition(label = "coach_arrow_bounce")
@@ -176,19 +197,18 @@ fun AppWalkthroughOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xB8040B16))
+            .background(Color(0xC2040B16))
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("app_walkthrough_overlay")
     ) {
         val totalWidth = maxWidth
 
-        // Animated Arrow pointing UP toward Hero Panel
         if (step.pointerPlacement == PointerPlacement.TOP_CENTER) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 190.dp)
+                    .padding(top = 172.dp)
                     .offset(y = bounceOffset.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -203,14 +223,13 @@ fun AppWalkthroughOverlay(
                             imageVector = Icons.Filled.ArrowUpward,
                             contentDescription = "Hero panel pointer",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             }
         }
 
-        // Animated Arrow pointing DOWN-RIGHT toward Floating AI Ring button
         if (step.pointerPlacement == PointerPlacement.BOTTOM_END_FAB) {
             Column(
                 modifier = Modifier
@@ -221,7 +240,7 @@ fun AppWalkthroughOverlay(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF38BDF8),
+                    color = colors.primaryAccent,
                     shadowElevation = 6.dp,
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -230,14 +249,13 @@ fun AppWalkthroughOverlay(
                             imageVector = Icons.Filled.ArrowDownward,
                             contentDescription = "AI assistant pointer",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             }
         }
 
-        // Animated Arrow pointing DOWN toward the exact Bottom Navigation Tab
         if (step.pointerPlacement == PointerPlacement.BOTTOM_TAB && step.bottomTabIndex != null) {
             val tabFrac = (step.bottomTabIndex + 0.5f) / 5f
             val xOffset = (totalWidth * tabFrac) - 24.dp
@@ -258,28 +276,22 @@ fun AppWalkthroughOverlay(
                             imageVector = Icons.Filled.ArrowDownward,
                             contentDescription = "Bottom tab pointer",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             }
         }
 
-        // Main Coach-Mark Card
-        val cardAlignment = if (step.pointerPlacement == PointerPlacement.TOP_CENTER) {
-            Alignment.Center
-        } else {
-            Alignment.Center
-        }
         LiquidGlassCard(
             modifier = Modifier
-                .align(cardAlignment)
-                .widthIn(max = 420.dp)
+                .align(Alignment.Center)
+                .widthIn(max = 430.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(
-                    top = if (step.pointerPlacement == PointerPlacement.TOP_CENTER) 100.dp else 0.dp,
-                    bottom = if (step.pointerPlacement != PointerPlacement.TOP_CENTER) 56.dp else 0.dp
+                    top = if (step.pointerPlacement == PointerPlacement.TOP_CENTER) 86.dp else 0.dp,
+                    bottom = if (step.pointerPlacement != PointerPlacement.TOP_CENTER && !step.isInteractiveFajrDemo) 48.dp else 0.dp
                 )
                 .testTag("walkthrough_card"),
             cornerRadius = 24.dp,
@@ -291,7 +303,6 @@ fun AppWalkthroughOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header: step badge + skip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +344,7 @@ fun AppWalkthroughOverlay(
                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                     label = "walkthrough_step_content"
                 ) { s ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -373,6 +384,116 @@ fun AppWalkthroughOverlay(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.bodyText
                         )
+
+                        // Interactive Fajr Waqt Preview directly inside walkthrough
+                        if (s.isInteractiveFajrDemo) {
+                            Surface(
+                                onClick = { fajrPreviewExpanded = !fajrPreviewExpanded },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (fajrPreviewExpanded) colors.doneAccent.copy(alpha = 0.14f) else colors.primaryAccent.copy(alpha = 0.14f),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (fajrPreviewExpanded) colors.doneAccent else colors.primaryAccent
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("walkthrough_fajr_demo_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (fajrPreviewExpanded) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
+                                        contentDescription = null,
+                                        tint = if (fajrPreviewExpanded) colors.doneAccent else colors.primaryAccent
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> if (fajrPreviewExpanded) "ফজর ওয়াক্ত খোলা হয়েছে (ডেমো প্রিভিউ)" else "ফজর কার্ডে ট্যাপ করুন (ডেমো দেখুন)"
+                                                AppLanguage.URDU -> if (fajrPreviewExpanded) "فجر وقت کھل گیا (ڈیمو)" else "فجر کارڈ پر ٹیپ کریں"
+                                                AppLanguage.ENGLISH -> if (fajrPreviewExpanded) "Fajr Preview Opened" else "Tap Fajr Card (Try Demo)"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "০৫:০০ — ফজর ও সকালের ওযীফা"
+                                                AppLanguage.URDU -> "فجر اور صبح کے وظائف"
+                                                AppLanguage.ENGLISH -> "Fajr & Morning Wazaif"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = fajrPreviewExpanded) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val demoBullets = when (language) {
+                                            AppLanguage.BANGLA -> listOf(
+                                                "১. আরবি দোয়া, আয়াত ও বাংলা অর্থ একসাথে সাজানো থাকে।",
+                                                "২. প্রতিটি আমলের সাথে বিল্ট-ইন তাসবীহ কাউন্টার আছে।",
+                                                "৩. সম্পন্ন হলে টিক চিহ্ন দিলে দৈনিক অগ্রগতি অটো আপডেট হয়।"
+                                            )
+                                            AppLanguage.URDU -> listOf(
+                                                "۱۔ عربی دعا، آیات اور ترجمہ ایک ساتھ۔",
+                                                "۲۔ ہر عمل کے ساتھ تسبیح کاؤنٹر موجود ہے۔",
+                                                "۳۔ مکمل ہونے پر نشان لگانے سے پروگریس اپڈیٹ ہوتی ہے۔"
+                                            )
+                                            AppLanguage.ENGLISH -> listOf(
+                                                "1. Arabic duas, ayahs, and translations grouped neatly.",
+                                                "2. Built-in Tasbih counter inside each amal.",
+                                                "3. Check items off to update your daily progress ring."
+                                            )
+                                        }
+                                        demoBullets.forEach { bullet ->
+                                            Text(
+                                                text = bullet,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.bodyText
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenFajrDemo,
+                                            shape = CircleShape,
+                                            border = BorderStroke(1.dp, colors.doneAccent),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("walkthrough_open_real_fajr_btn")
+                                        ) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "সরাসরি ফজর পাতা খুলুন"
+                                                    AppLanguage.URDU -> "ابھی فجر صفحہ کھولیں"
+                                                    AppLanguage.ENGLISH -> "Open Real Fajr Page"
+                                                },
+                                                color = colors.doneAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -398,7 +519,6 @@ fun AppWalkthroughOverlay(
                     }
                 }
 
-                // Navigation buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
