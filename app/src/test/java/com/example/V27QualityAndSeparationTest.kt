@@ -265,7 +265,7 @@ class V27QualityAndSeparationTest {
     @Test
     fun `imported hadith study note books are present, properly classified as summaries, and searchable`() = runBlocking {
         val catalog = loadBundledCatalog()
-        assertEquals(28, catalog.version)
+        assertEquals(29, catalog.version)
         val expectedNoteIds = setOf(
             "hadith_note_chahal_ahadees_bn",
             "hadith_note_chahal_ahadees_ur",
@@ -280,7 +280,7 @@ class V27QualityAndSeparationTest {
         assertEquals(expectedNoteIds, presentIds)
 
         val noteItems = catalog.items.filter { it.collectionId in expectedNoteIds }
-        assertEquals(202, noteItems.size)
+        assertEquals(258, noteItems.size)
 
         // All 8 study note books must be classified as translated/summarized notes, never verbatim originals
         for (id in expectedNoteIds) {

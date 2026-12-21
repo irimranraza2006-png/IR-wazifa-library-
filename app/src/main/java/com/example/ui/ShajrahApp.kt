@@ -734,6 +734,13 @@ fun ShajrahApp(
                                     )
                                 }
 
+                                MainTab.HADITH -> {
+                                    HadithLibraryRoute(
+                                        viewModel = viewModel,
+                                        isEmbeddedTab = true
+                                    )
+                                }
+
                                 MainTab.TOOLS -> {
                                     ToolsTabRoute(viewModel = viewModel, uiState = uiState)
                                 }
@@ -1241,20 +1248,36 @@ private fun AmalStatsRoute(
 
 @Composable
 private fun HadithLibraryRoute(
-    viewModel: ShajrahViewModel
+    viewModel: ShajrahViewModel,
+    isEmbeddedTab: Boolean = false
 ) {
     val hadithBookmarks by viewModel.hadithBookmarksFlow.collectAsStateWithLifecycle()
     val hadithReadingStates by viewModel.hadithReadingStatesFlow.collectAsStateWithLifecycle()
+    val collectionCounts by viewModel.hadithCollectionCountsFlow.collectAsStateWithLifecycle()
+    val remotePacks by viewModel.remoteHadithPacksFlow.collectAsStateWithLifecycle()
+    val isCheckingPacks by viewModel.isCheckingHadithPacksFlow.collectAsStateWithLifecycle()
+    val downloadingPackId by viewModel.downloadingHadithPackIdFlow.collectAsStateWithLifecycle()
+    val packStatusMessage by viewModel.hadithPacksStatusMessageFlow.collectAsStateWithLifecycle()
     HadithLibraryScreen(
         collections = viewModel.hadithCollections,
         bookmarks = hadithBookmarks,
         readingStates = hadithReadingStates,
+        collectionCounts = collectionCounts,
+        remotePacks = remotePacks,
+        isCheckingPacks = isCheckingPacks,
+        downloadingPackId = downloadingPackId,
+        packStatusMessage = packStatusMessage,
+        onCheckOnlinePacks = viewModel::checkOnlineHadithPacks,
+        onDownloadPack = viewModel::downloadHadithPack,
         observeEntriesForBab = viewModel::observeHadithEntriesForBab,
         onSearchEntries = viewModel::searchHadithEntries,
         onToggleBookmark = viewModel::toggleHadithBookmark,
         onSaveLastRead = viewModel::saveHadithLastRead,
         onSelectTranslationLang = viewModel::setHadithTranslationLang,
-        onClose = viewModel::closeHadithLibrary
+        isEmbeddedTab = isEmbeddedTab,
+        onClose = {
+            if (isEmbeddedTab) viewModel.selectTab(MainTab.HOME) else viewModel.closeHadithLibrary()
+        }
     )
 }
 

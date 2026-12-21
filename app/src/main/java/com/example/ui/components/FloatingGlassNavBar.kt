@@ -58,6 +58,9 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 
+import androidx.compose.material.icons.filled.ImportContacts
+import androidx.compose.material.icons.outlined.ImportContacts
+
 @Composable
 fun FloatingGlassNavBar(
     activeTab: MainTab,
@@ -73,6 +76,11 @@ fun FloatingGlassNavBar(
         AppLanguage.URDU -> "لائبریری"
         AppLanguage.ENGLISH -> "Library"
     }
+    val hadithLabel = when (lang) {
+        AppLanguage.BANGLA -> "হাদিস"
+        AppLanguage.URDU -> "حدیث"
+        AppLanguage.ENGLISH -> "Hadith"
+    }
     val toolsLabel = when (lang) {
         AppLanguage.BANGLA -> "টুলস"
         AppLanguage.URDU -> "ٹولز"
@@ -83,12 +91,12 @@ fun FloatingGlassNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 560.dp)
+                .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .shadow(
                     elevation = if (colors.isDark) 12.dp else 8.dp,
@@ -99,7 +107,7 @@ fun FloatingGlassNavBar(
                 .clip(RoundedCornerShape(28.dp))
                 .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.95f else 0.97f))
                 .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), RoundedCornerShape(28.dp))
-                .padding(horizontal = 5.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -128,6 +136,15 @@ fun FloatingGlassNavBar(
                 selected = activeTab == MainTab.QURAN,
                 testTag = "nav_quran",
                 onClick = { onSelectTab(MainTab.QURAN) },
+                modifier = Modifier.weight(1f)
+            )
+            NavPillItem(
+                label = hadithLabel,
+                selectedIcon = Icons.Filled.ImportContacts,
+                unselectedIcon = Icons.Outlined.ImportContacts,
+                selected = activeTab == MainTab.HADITH,
+                testTag = "nav_hadith",
+                onClick = { onSelectTab(MainTab.HADITH) },
                 modifier = Modifier.weight(1f)
             )
             NavPillItem(
@@ -197,7 +214,7 @@ private fun NavPillItem(
                 onClick = onClick
             )
             .testTag(testTag)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
@@ -205,12 +222,12 @@ private fun NavPillItem(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
         Text(
             text = label,
             color = contentColor,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

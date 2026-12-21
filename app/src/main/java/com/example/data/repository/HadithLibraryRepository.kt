@@ -36,16 +36,21 @@ data class HadithCollectionMeta(
     val publisherNoteBn: String,
     val chapters: List<HadithChapterMeta>,
     val comingSoon: Boolean = true,
-    val isStudyNote: Boolean = false
+    val isStudyNote: Boolean = false,
+    val isDownloadable: Boolean = false
 )
 
 /**
  * Single unified Hadith Library repository.
- * Hierarchy: Collection -> Chapter -> Bab -> Entries (Arabic RTL + Bangla/Urdu ONLY).
- *  - Real user-supplied Google Drive study notes (4 books, 141 BN/UR paired entries) are seeded idempotently
- *    from assets/data/hadith_library.json and clearly labeled as study notes (NOT verbatim canon text).
- *  - Sahih Bukhari, Sahih Muslim, and Mishkatul Masabih remain truthfully empty until canonical source files
- *    are provided by the user. ZERO fake/sample Hadith rows.
+ * Hierarchy: Collection -> Chapter -> Bab -> Entries (Arabic RTL + Bangla/Urdu).
+ *  - 4 bundled real books seeded idempotently from assets/data/hadith_library.json (v2):
+ *      • Faizan-e-Chahal-Ahadees (40 complete BN/UR paired hadiths)
+ *      • 40 Farameen-e-Mustafa (40 complete BN/UR paired hadiths)
+ *      • Anwaar-ul-Hadees (5 complete Bab sections from Parts 1–3)
+ *      • Faizan-e-Riyaz-us-Saliheen Vol 1 (76 preserved study notes)
+ *  - All 6 Sihah Sittah canonical books + Mishkatul Masabih are configured with Bab-by-Bab
+ *    structure and on-demand HTTPS pack downloading via [HadithPackDownloadManager].
+ *    ZERO fake/sample Hadith rows.
  */
 class HadithLibraryRepository(
     private val dao: HadithLibraryDao
@@ -56,116 +61,154 @@ class HadithLibraryRepository(
     val collections: List<HadithCollectionMeta> = listOf(
         HadithCollectionMeta(
             collectionId = "chahal_ahadees",
-            titleBn = "ফয়যানে চেহেল আহাদিস (অধ্যয়ন নোট)",
-            titleUr = "فیضانِ چہل احادیث (مطالعاتی نوٹس)",
+            titleBn = "ফয়যানে চেহেল আহাদিস",
+            titleUr = "فیضانِ چہل احادیث",
             arabicTitle = "فيضان چهل أحاديث",
-            compilerBn = "মাজলিসুল মদীনাতুল ইলমিয়্যাহ (দাওয়াতে ইসলামী) ভিত্তিক সারসংক্ষেপ",
-            publisherNoteBn = "প্রদত্ত Google Drive ফাইল থেকে সংগৃহীত অধ্যয়ন নোট (মূল বইয়ের হুবহু অনুলিপি নয়)।",
+            compilerBn = "মাজলিসুল মদীনাতুল ইলমিয়্যাহ (দাওয়াতে ইসলামী)",
+            publisherNoteBn = "সম্পূর্ণ ৪০টি বাবভিত্তিক হাদিস (আরবি, বাংলা ও উর্দু) অফলাইনে প্রস্তুত।",
             comingSoon = false,
-            isStudyNote = true,
+            isStudyNote = false,
             chapters = listOf(
                 HadithChapterMeta(
-                    chapterId = "chahal_ahadees_notes",
-                    titleBn = "পর্ব ১–২ (পূর্ণাঙ্গ অধ্যয়ন নোট)",
-                    titleUr = "حصہ ۱–۲ (مکمل مطالعاتی نوٹس)",
+                    chapterId = "chahal_ch1_iman",
+                    titleBn = "পর্ব ১: ঈমান, আকীদা ও আমল (হাদিস ১–১৭)",
+                    titleUr = "باب ۱: ایمان، عقائد اور اعمال (احادیث ۱–۱۷)",
                     comingSoon = false,
                     babs = listOf(
-                        HadithBabMeta(
-                            babId = "chahal_ahadees_notes_b1",
-                            titleBn = "সকল নোট ও সারসংক্ষেপ",
-                            titleUr = "تمام نوٹس و خلاصہ",
-                            comingSoon = false
-                        )
+                        HadithBabMeta("chahal_ch1_iman_b1", "হাদিস ১–১৭ (নিয়ত, ঈমান ও সুন্নাত)", "احادیث ۱–۱۷ (نیت، ایمان اور سنت)", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "chahal_ch2_mawt",
+                    titleBn = "পর্ব ২: মৃত্যু, কবর ও ইসালে সওয়াব (হাদিস ১৮–৩০)",
+                    titleUr = "باب ۲: موت، قبر اور ایصالِ ثواب (احادیث ۱۸–۳۰)",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("chahal_ch2_mawt_b1", "হাদিস ১৮–৩০ (কাফন, শোক ও কবর জিয়ারত)", "احادیث ۱۸–۳۰ (کفن، صبر اور زیارتِ قبر)", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "chahal_ch3_nikah",
+                    titleBn = "পর্ব ৩: নিকাহ, পর্দা ও পরিবার (হাদিস ৩১–৪০)",
+                    titleUr = "باب ۳: نکاح، پردہ اور عائلی احکام (احادیث ۳۱–۴۰)",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("chahal_ch3_nikah_b1", "হাদিস ৩১–৪০ (দেনমোহর, পর্দা ও ইদ্দত)", "احادیث ۳۱–۴۰ (مہر، پردہ اور عدت)", comingSoon = false)
                     )
                 )
             )
         ),
         HadithCollectionMeta(
             collectionId = "farameen_40",
-            titleBn = "৪০ ফরমানে মুস্তফা $saw (সারসংক্ষেপ)",
-            titleUr = "۴۰ فرامینِ مصطفیٰ $saw (خلاصہ)",
+            titleBn = "৪০ ফরমানে মুস্তফা $saw",
+            titleUr = "۴۰ فرامینِ مصطفیٰ $saw",
             arabicTitle = "أربعون حديثًا من فرامين المصطفى",
-            compilerBn = "মাকতাবাতুল মদীনা / দাওয়াতে ইসলামী ভিত্তিক সারসংক্ষেপ",
-            publisherNoteBn = "প্রদত্ত Google Drive ফাইল থেকে সংগৃহীত সংক্ষিপ্ত সারসংক্ষেপ।",
+            compilerBn = "মাকতাবাতুল মদীনা (দাওয়াতে ইসলামী)",
+            publisherNoteBn = "সম্পূর্ণ ৪০টি ফরমানে মুস্তফা $saw (আরবি, বাংলা ও উর্দু) অফলাইনে প্রস্তুত।",
             comingSoon = false,
-            isStudyNote = true,
+            isStudyNote = false,
             chapters = listOf(
                 HadithChapterMeta(
-                    chapterId = "farameen_40_notes",
-                    titleBn = "সম্পূর্ণ সারসংক্ষেপ",
-                    titleUr = "مکمل خلاصہ",
+                    chapterId = "farameen_ch1_ilm",
+                    titleBn = "পর্ব ১: দরূদ, নিয়ত ও ইলম (হাদিস ১–১৫)",
+                    titleUr = "باب ۱: درود، نیت اور علم (احادیث ۱–۱۵)",
                     comingSoon = false,
                     babs = listOf(
-                        HadithBabMeta(
-                            babId = "farameen_40_notes_b1",
-                            titleBn = "ফরমানে মুস্তফা $saw নোটস",
-                            titleUr = "فرامینِ مصطفیٰ $saw نوٹس",
-                            comingSoon = false
-                        )
+                        HadithBabMeta("farameen_ch1_ilm_b1", "হাদিস ১–১৫ (ফযীলত ও নেকির দাওয়াত)", "احادیث ۱–۱۵ (فضائل اور نیکی کی دعوت)", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "farameen_ch2_dua",
+                    titleBn = "পর্ব ২: দোয়া, আখলাক ও সমাজ (হাদিস ১৬–৩০)",
+                    titleUr = "باب ۲: دعا، اخلاق اور معاشرت (احادیث ۱۶–۳۰)",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("farameen_ch2_dua_b1", "হাদিস ১৬–৩০ (দোয়া ও সামাজিক আদব)", "احادیث ۱۶–۳۰ (دعا اور معاشرتی آداب)", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "farameen_ch3_akhirah",
+                    titleBn = "পর্ব ৩: সতর্কতা, আমল ও পরকাল (হাদিস ৩১–৪০)",
+                    titleUr = "باب ۳: احتیاط، اعمال اور آخرت (احادیث ۳۱–۴۰)",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("farameen_ch3_akhirah_b1", "হাদিস ৩১–৪০ (ফিতনা, ভালোবাসা ও নামায)", "احادیث ۳۱–۴۰ (فتنہ، محبت اور نماز)", comingSoon = false)
                     )
                 )
             )
         ),
         HadithCollectionMeta(
             collectionId = "anwaar_ul_hadees",
-            titleBn = "আনওয়ারুল হাদিস (অধ্যয়ন নোট)",
-            titleUr = "انوارُ الحدیث (مطالعاتی نوٹس)",
+            titleBn = "আনওয়ারুল হাদিস",
+            titleUr = "انوارُ الحدیث",
             arabicTitle = "أنوار الحديث",
-            compilerBn = "মুফতী জালালুদ্দীন আহমদ আমজাদী $rah-এর কিতাব ভিত্তিক সারসংক্ষেপ",
-            publisherNoteBn = "প্রদত্ত Google Drive ফাইল থেকে সংগৃহীত পর্ব ১–৫ (পৃষ্ঠা ১–৪৬৮)-এর অধ্যয়ন নোট।",
+            compilerBn = "মুফতী জালালুদ্দীন আহমদ আমজাদী $rah",
+            publisherNoteBn = "বাবভিত্তিক সম্পূর্ণ পর্ব ১–৩ (বাংলা ও উর্দু) অফলাইনে প্রস্তুত।",
             comingSoon = false,
-            isStudyNote = true,
+            isStudyNote = false,
             chapters = listOf(
                 HadithChapterMeta(
-                    chapterId = "anwaar_ul_hadees_notes",
-                    titleBn = "পর্ব ১–৫ (পৃষ্ঠা ১–৪৬৮ নোট)",
-                    titleUr = "حصہ ۱–۵ (صفحات ۱–۴۶۸ نوٹس)",
+                    chapterId = "anwaar_ch1",
+                    titleBn = "পর্ব ১: ভূমিকা ও কিতাব পরিচিতি",
+                    titleUr = "حصہ ۱: مقدمہ اور تعارف",
                     comingSoon = false,
                     babs = listOf(
-                        HadithBabMeta(
-                            babId = "anwaar_ul_hadees_notes_b1",
-                            titleBn = "সকল নোট ও ব্যাখ্যা",
-                            titleUr = "تمام نوٹس و تشریح",
-                            comingSoon = false
-                        )
+                        HadithBabMeta("anwaar_b1_intro", "ভূমিকা ও কিতাব পরিচিতি", "مقدمہ اور تعارفِ کتاب", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "anwaar_ch2",
+                    titleBn = "পর্ব ২: হাদিসের সংজ্ঞা ও মূলনীতি",
+                    titleUr = "حصہ ۲: حدیث کی تعریف اور اصول",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("anwaar_b2_pre", "হাদিস চর্চার ভূমিকা ও গুরুত্ব", "علمِ حدیث کا تعارف اور اہمیت", comingSoon = false),
+                        HadithBabMeta("anwaar_b2_def", "হাদিসের সংজ্ঞা ও মৌলিক প্রকারভেদ", "حدیث کی تعریف اور بنیادی اقسام", comingSoon = false)
+                    )
+                ),
+                HadithChapterMeta(
+                    chapterId = "anwaar_ch3",
+                    titleBn = "পর্ব ৩: কিতাবুল ঈমান ও তাকদীর",
+                    titleUr = "حصہ ۳: کتاب الایمان اور تقدیر",
+                    comingSoon = false,
+                    babs = listOf(
+                        HadithBabMeta("anwaar_b3_iman", "কিতাবুল ঈমান (ঈমান ও ইসলামের ব্যাখ্যা)", "کتاب الایمان (ایمان و اسلام کی شرح)", comingSoon = false),
+                        HadithBabMeta("anwaar_b3_taqdir", "তাকদীরের বর্ণনা ও আকীদা", "تقدیر کا بیان اور عقائد", comingSoon = false)
                     )
                 )
             )
         ),
         HadithCollectionMeta(
             collectionId = "riaz_us_saliheen_notes",
-            titleBn = "ফয়যানে রিয়াদুস সালেহীন — খণ্ড ১ (নোট)",
-            titleUr = "فیضانِ ریاضُ الصالحین — جلد ۱ (نوٹس)",
+            titleBn = "ফয়যানে রিয়াদুস সালেহীন — খণ্ড ১",
+            titleUr = "فیضانِ ریاضُ الصالحین — جلد ۱",
             arabicTitle = "فيضان رياض الصالحين",
-            compilerBn = "ইমাম ইয়াহইয়া ইবনে শরফ আন-নববী $rah-এর মূল কিতাব অবলম্বনে অধ্যয়ন নোট",
-            publisherNoteBn = "প্রদত্ত Google Drive ফাইল থেকে সংগৃহীত পর্ব ১–৭ (পৃষ্ঠা ১–৬৬৯)-এর অধ্যয়ন নোট।",
+            compilerBn = "ইমাম ইয়াহইয়া ইবনে শরফ আন-নববী $rah",
+            publisherNoteBn = "খণ্ড ১-এর ৭৬টি বাবভিত্তিক বাংলা ও উর্দু অধ্যয়ন নোট অফলাইনে প্রস্তুত।",
             comingSoon = false,
             isStudyNote = true,
             chapters = listOf(
                 HadithChapterMeta(
                     chapterId = "riaz_us_saliheen_notes_notes",
-                    titleBn = "পর্ব ১–৭ (পৃষ্ঠা ১–৬৬৯ নোট)",
-                    titleUr = "حصہ ۱–۷ (صفحات ۱–۶۶۹ نوٹس)",
+                    titleBn = "পর্ব ১–৭ (সকল বাব ও নোট)",
+                    titleUr = "حصہ ۱–۷ (تمام ابواب و نوٹس)",
                     comingSoon = false,
                     babs = listOf(
-                        HadithBabMeta(
-                            babId = "riaz_us_saliheen_notes_notes_b1",
-                            titleBn = "সকল নোট ও সারসংক্ষেপ",
-                            titleUr = "تمام نوٹس و خلاصہ",
-                            comingSoon = false
-                        )
+                        HadithBabMeta("riaz_us_saliheen_notes_notes_b1", "সকল নোট ও সারসংক্ষেপ", "تمام نوٹس و خلاصہ", comingSoon = false)
                     )
                 )
             )
         ),
+        // ─── Sihah Sittah (6 Canonical Books) + Mishkat — On-demand HTTPS packs ───
         HadithCollectionMeta(
             collectionId = "sahih_bukhari",
             titleBn = "সহীহ বুখারী",
             titleUr = "صحیح بخاری",
             arabicTitle = "الجامع الصحيح للبخاري",
             compilerBn = "ইমাম মুহাম্মদ ইবনে ইসমাইল আল-বুখারী $rah",
-            publisherNoteBn = "মূল ফাইল যুক্ত হলে এখানে প্রদর্শিত হবে। (কোনো নমুনা বা কাল্পনিক হাদিস যুক্ত করা হয়নি।)",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে। কোনো কাল্পনিক হাদিস যুক্ত করা হয়নি।",
             comingSoon = true,
+            isDownloadable = true,
             chapters = listOf(
                 HadithChapterMeta(
                     chapterId = "bukhari_wahy",
@@ -178,7 +221,7 @@ class HadithLibraryRepository(
                 ),
                 HadithChapterMeta(
                     chapterId = "bukhari_iman",
-                    titleBn = "ঈমান অধ্যায়",
+                    titleBn = "কিতাবুল ঈমান",
                     titleUr = "کتاب الایمان",
                     babs = listOf(
                         HadithBabMeta("bukhari_iman_b1", "ইসলামের ভিত্তি", "اسلام کی بنیاد"),
@@ -193,15 +236,96 @@ class HadithLibraryRepository(
             titleUr = "صحیح مسلم",
             arabicTitle = "صحيح مسلم",
             compilerBn = "ইমাম মুসলিম ইবনে হাজ্জাজ $rah",
-            publisherNoteBn = "মূল ফাইল যুক্ত হলে এখানে প্রদর্শিত হবে। (কোনো নমুনা বা কাল্পনিক হাদিস যুক্ত করা হয়নি।)",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে। কোনো কাল্পনিক হাদিস যুক্ত করা হয়নি।",
             comingSoon = true,
+            isDownloadable = true,
             chapters = listOf(
                 HadithChapterMeta(
                     chapterId = "muslim_iman",
-                    titleBn = "ঈমান অধ্যায়",
+                    titleBn = "কিতাবুল ঈমান",
                     titleUr = "کتاب الایمان",
                     babs = listOf(
                         HadithBabMeta("muslim_iman_b1", "ঈমান, ইসলাম ও ইহসান", "ایمان، اسلام اور احسان")
+                    )
+                )
+            )
+        ),
+        HadithCollectionMeta(
+            collectionId = "sunan_abu_dawud",
+            titleBn = "সুনানে আবু দাউদ",
+            titleUr = "سنن ابو داؤد",
+            arabicTitle = "سنن أبي داود",
+            compilerBn = "ইমাম সুলাইমান ইবনুল আশআস আবু দাউদ $rah",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
+            comingSoon = true,
+            isDownloadable = true,
+            chapters = listOf(
+                HadithChapterMeta(
+                    chapterId = "abudawud_taharah",
+                    titleBn = "কিতাবুত তাহারাত (পবিত্রতা)",
+                    titleUr = "کتاب الطہارۃ",
+                    babs = listOf(
+                        HadithBabMeta("abudawud_taharah_b1", "পবিত্রতার অধ্যায়", "طہارت کا بیان")
+                    )
+                )
+            )
+        ),
+        HadithCollectionMeta(
+            collectionId = "jami_tirmidhi",
+            titleBn = "জামে তিরমিযী",
+            titleUr = "جامع ترمذی",
+            arabicTitle = "جامع الترمذي",
+            compilerBn = "ইমাম মুহাম্মদ ইবনে ঈসা আত-তিরমিযী $rah",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
+            comingSoon = true,
+            isDownloadable = true,
+            chapters = listOf(
+                HadithChapterMeta(
+                    chapterId = "tirmidhi_taharah",
+                    titleBn = "পবিত্রতা ও নামায",
+                    titleUr = "ابواب الطہارۃ والصلاۃ",
+                    babs = listOf(
+                        HadithBabMeta("tirmidhi_taharah_b1", "পবিত্রতা ও অযুর বিবরণ", "طہارت اور وضو کا بیان")
+                    )
+                )
+            )
+        ),
+        HadithCollectionMeta(
+            collectionId = "sunan_nasai",
+            titleBn = "সুনানে নাসাঈ",
+            titleUr = "سنن نسائی",
+            arabicTitle = "سنن النسائي",
+            compilerBn = "ইমাম আহমদ ইবনে শুআইব আন-নাসাঈ $rah",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
+            comingSoon = true,
+            isDownloadable = true,
+            chapters = listOf(
+                HadithChapterMeta(
+                    chapterId = "nasai_taharah",
+                    titleBn = "কিতাবুত তাহারাত",
+                    titleUr = "کتاب الطہارۃ",
+                    babs = listOf(
+                        HadithBabMeta("nasai_taharah_b1", "পবিত্রতার বিধান", "طہارت کے احکام")
+                    )
+                )
+            )
+        ),
+        HadithCollectionMeta(
+            collectionId = "sunan_ibn_majah",
+            titleBn = "সুনানে ইবনে মাজাহ",
+            titleUr = "سنن ابن ماجہ",
+            arabicTitle = "سنن ابن ماجه",
+            compilerBn = "ইমাম মুহাম্মদ ইবনে ইয়াযীদ ইবনে মাজাহ $rah",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
+            comingSoon = true,
+            isDownloadable = true,
+            chapters = listOf(
+                HadithChapterMeta(
+                    chapterId = "ibnmajah_sunnah",
+                    titleBn = "সুন্নাতের অনুসরণ",
+                    titleUr = "اتباع سنت رسول اللہ",
+                    babs = listOf(
+                        HadithBabMeta("ibnmajah_sunnah_b1", "মুকাদ্দিমা ও সুন্নাত", "مقدمہ اور اتباعِ سنت")
                     )
                 )
             )
@@ -212,12 +336,13 @@ class HadithLibraryRepository(
             titleUr = "مشکوٰۃ المصابیح",
             arabicTitle = "مشكاة المصابيح",
             compilerBn = "ইমাম খতীব তাবরীযী $rah",
-            publisherNoteBn = "মূল ফাইল যুক্ত হলে এখানে প্রদর্শিত হবে। (কোনো নমুনা বা কাল্পনিক হাদিস যুক্ত করা হয়নি।)",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
             comingSoon = true,
+            isDownloadable = true,
             chapters = listOf(
                 HadithChapterMeta(
                     chapterId = "mishkat_ilm",
-                    titleBn = "ইলম অধ্যায়",
+                    titleBn = "কিতাবুল ইলম",
                     titleUr = "کتاب العلم",
                     babs = listOf(
                         HadithBabMeta("mishkat_ilm_b1", "ইলম অর্জনের মর্যাদা", "علم حاصل کرنے کی فضیلت")
@@ -227,13 +352,29 @@ class HadithLibraryRepository(
         )
     )
 
+    suspend fun getCollectionCounts(): Map<String, Int> = withContext(Dispatchers.IO) {
+        collections.associate { col ->
+            col.collectionId to dao.countEntriesForCollection(col.collectionId)
+        }
+    }
+
     suspend fun ensureAssetSeeded(context: Context) = withContext(Dispatchers.IO) {
         val raw = runCatching {
             context.assets.open("data/hadith_library.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
         }.getOrNull() ?: return@withContext
 
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext
+        val assetVersion = root.optInt("version", 1)
         val arr = root.optJSONArray("entries") ?: return@withContext
+
+        val prefs = context.getSharedPreferences("hadith_seed_prefs", Context.MODE_PRIVATE)
+        val seededVersion = prefs.getInt("seeded_asset_version", 0)
+        val chahalCount = dao.countEntriesForCollection("chahal_ahadees")
+        if (seededVersion >= assetVersion && chahalCount >= 40) {
+            return@withContext
+        }
+
+        val bundledIds = setOf("chahal_ahadees", "farameen_40", "anwaar_ul_hadees", "riaz_us_saliheen_notes")
         val metaMap = collections.associateBy { it.collectionId }
         val entities = ArrayList<HadithEntryEntity>(arr.length())
         for (i in 0 until arr.length()) {
@@ -243,14 +384,15 @@ class HadithLibraryRepository(
             val colId = o.optString("collectionId", "")
             val colMeta = metaMap[colId]
             val srcNote = o.optString("sourceNote", "")
+            val isNote = colMeta?.isStudyNote == true
             entities.add(
                 HadithEntryEntity(
                     hadithId = id,
                     collectionId = colId,
                     collectionNameBn = colMeta?.titleBn ?: colId,
                     compiler = colMeta?.compilerBn.orEmpty(),
-                    publisher = "মাকতাবাতুল মদীনা / দাওয়াতে ইসলামী ভিত্তিক নোট",
-                    edition = "অধ্যয়ন নোট (প্রদত্ত Google Drive ফাইল)",
+                    publisher = "মাকতাবাতুল মদীনা (দাওয়াতে ইসলামী)",
+                    edition = if (isNote) "অধ্যয়ন নোট" else "পূর্ণাঙ্গ সংস্করণ",
                     arabicText = o.optString("arabicText", ""),
                     banglaTranslation = o.optString("banglaTranslation", ""),
                     urduTranslation = o.optString("urduTranslation", ""),
@@ -264,7 +406,9 @@ class HadithLibraryRepository(
             )
         }
         if (entities.isNotEmpty()) {
-            dao.upsertEntries(entities)
+            bundledIds.forEach { dao.deleteEntriesForCollection(it) }
+            entities.chunked(100).forEach { batch -> dao.upsertEntries(batch) }
+            prefs.edit().putInt("seeded_asset_version", assetVersion).apply()
         }
     }
 

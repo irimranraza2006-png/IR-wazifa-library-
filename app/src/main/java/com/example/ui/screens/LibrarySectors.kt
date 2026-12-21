@@ -446,22 +446,42 @@ internal fun BaharEShariatVolumesHub(
     lang: AppLanguage,
     bnCount: Int,
     urCount: Int,
-    bnVol2Count: Int = 47,
-    urVol2Count: Int = 47,
-    bnVol3Count: Int = 23,
-    urVol3Count: Int = 23,
+    bnVol2Count: Int = 43,
+    urVol2Count: Int = 46,
+    bnVol3Count: Int = 22,
+    urVol3Count: Int = 22,
     onOpenBanglaVol1: () -> Unit,
     onOpenUrduVol1: () -> Unit,
     onOpenVolumeBook: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
+    val isUrdu = lang == AppLanguage.URDU
+    val aiBadgeText = when (lang) {
+        AppLanguage.BANGLA -> "AI যুক্ত"
+        AppLanguage.URDU -> "AI منسلک"
+        AppLanguage.ENGLISH -> "AI Ready"
+    }
+    val readLabel = when (lang) {
+        AppLanguage.BANGLA -> "পড়ুন"
+        AppLanguage.URDU -> "مطالعہ کریں"
+        AppLanguage.ENGLISH -> "Read"
+    }
+
+    val vol1Count = if (isUrdu) urCount else bnCount
+    val vol1Subtitle = when (lang) {
+        AppLanguage.BANGLA -> "আকীদা, ঈমান, তাহারাত ও নামায — ${formatDigits(vol1Count, lang)}টি বাব"
+        AppLanguage.URDU -> "عقائد، ایمان، طہارت اور نماز — ${formatDigits(vol1Count, lang)} ابواب"
+        AppLanguage.ENGLISH -> "Aqeedah, Taharah & Salah — $vol1Count chapters"
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Volume 1 — Complete Final (Bangla 2-part merged + Urdu single file)
+        // Volume 1 Hero Card — follows Settings language automatically
         Surface(
+            onClick = { if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1() },
             shape = RoundedCornerShape(24.dp),
             color = Color.Transparent,
             shadowElevation = 4.dp,
@@ -493,9 +513,9 @@ internal fun BaharEShariatVolumesHub(
                         ) {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.BANGLA -> "সম্পূর্ণ ফাইনাল সংস্করণ"
-                                    AppLanguage.URDU -> "مکمل فائنل ایڈیشن"
-                                    AppLanguage.ENGLISH -> "Complete Final Edition"
+                                    AppLanguage.BANGLA -> "খণ্ড ১"
+                                    AppLanguage.URDU -> "جلد اول"
+                                    AppLanguage.ENGLISH -> "Volume 1"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFFDE68A),
@@ -519,11 +539,7 @@ internal fun BaharEShariatVolumesHub(
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "AI যুক্ত"
-                                        AppLanguage.URDU -> "AI منسلک"
-                                        AppLanguage.ENGLISH -> "AI Indexed"
-                                    },
+                                    text = aiBadgeText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFA7F3D0),
                                     fontWeight = FontWeight.Bold
@@ -544,115 +560,82 @@ internal fun BaharEShariatVolumesHub(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "পৃষ্ঠা ১–১২৩৫ • বাংলা (২টি ফাইনাল অংশ একত্রে) এবং উর্দু (সম্পূর্ণ একত্রে)"
-                                AppLanguage.URDU -> "صفحات ۱–۱۲۳۵ • مکمل اردو یکجا اور بنگلہ (۲ فائنل حصے یکجا)"
-                                AppLanguage.ENGLISH -> "Pages 1–1235 • Merged Final Bangla & Complete Final Urdu"
-                            },
+                            text = vol1Subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f)
                         )
                     }
 
-                    // Bangla / Urdu Language Reader Buttons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Button(
+                        onClick = { if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1() },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF312E81)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag(if (isUrdu) "bahar_open_ur_vol1" else "bahar_open_bn_vol1")
                     ) {
-                        Button(
-                            onClick = onOpenBanglaVol1,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color(0xFF312E81)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 54.dp)
-                                .testTag("bahar_open_bn_vol1")
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "বাংলায় পড়ুন",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "${formatDigits(bnCount, lang)}টি অংশ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF4338CA)
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = onOpenUrduVol1,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFFDE68A),
-                                contentColor = Color(0xFF1E1B4B)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 54.dp)
-                                .testTag("bahar_open_ur_vol1")
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "اردو میں پڑھیں",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "${formatDigits(urCount, lang)} حصے",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF312E81)
-                                )
-                            }
-                        }
+                        Text(
+                            text = readLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
-
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.BANGLA -> "উৎস: বাহারে শরীয়ত (১ম খণ্ড, পৃষ্ঠা ১–১২৩৫)। বাংলা অংশটি মূল কিতাবের বক্তব্যের ভিত্তিতে অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা করে উপস্থাপন করা হয়েছে — এটি মূল কিতাবের হুবহু অনুলিপি নয়। উর্দু মূল ফাইলে পৃষ্ঠা ৭৬১–৭৮০ খালি ছিল।"
-                            AppLanguage.URDU -> "نوٹ: بنگلہ حصہ اصل کتاب کی روشنی میں ترجمہ، خلاصہ اور آسان وضاحت ہے (حرف بہ حرف نقل نہیں)۔ اصل اردو فائل میں صفحات 761–780 خالی تھے۔"
-                            AppLanguage.ENGLISH -> "Source: Bahar-e-Shariat Vol 1 (pp. 1–1235). The Bangla edition is translated, summarized, and simplified from the original book (not a verbatim copy). Source Urdu pages 761–780 were blank."
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.80f)
-                    )
                 }
             }
         }
 
-        // Volumes 2 & 3 — Full Real Content (Bangla & Urdu separate)
+        // Volumes 2 & 3 — Clean cards matching Settings language
         val volCards = listOf(
-            Triple(2, Pair("bahar_e_shariat_bn_vol2", bnVol2Count), Pair("bahar_e_shariat_ur_vol2", urVol2Count)),
-            Triple(3, Pair("bahar_e_shariat_bn_vol3", bnVol3Count), Pair("bahar_e_shariat_ur_vol3", urVol3Count))
+            Triple(
+                2,
+                if (isUrdu) "bahar_e_shariat_ur_vol2" else "bahar_e_shariat_bn_vol2",
+                if (isUrdu) urVol2Count else bnVol2Count
+            ),
+            Triple(
+                3,
+                if (isUrdu) "bahar_e_shariat_ur_vol3" else "bahar_e_shariat_bn_vol3",
+                if (isUrdu) urVol3Count else bnVol3Count
+            )
         )
-        volCards.forEach { (volNum, bnPair, urPair) ->
+        volCards.forEach { (volNum, targetBookId, count) ->
+            val volSubtitle = when (volNum) {
+                2 -> when (lang) {
+                    AppLanguage.BANGLA -> "নিকাহ, মুহাররামাত ও পারিবারিক মাসআলা — ${formatDigits(count, lang)}টি বাব"
+                    AppLanguage.URDU -> "نکاح، محرمات اور عائلی مسائل — ${formatDigits(count, lang)} ابواب"
+                    AppLanguage.ENGLISH -> "Nikah & family rulings — $count chapters"
+                }
+                else -> when (lang) {
+                    AppLanguage.BANGLA -> "লেনদেন, হিবা ও মুআমালাত — ${formatDigits(count, lang)}টি বাব"
+                    AppLanguage.URDU -> "معاملات، ہبہ اور بیع و شرا — ${formatDigits(count, lang)} ابواب"
+                    AppLanguage.ENGLISH -> "Transactions & Muamalat — $count chapters"
+                }
+            }
             Surface(
+                onClick = { onOpenVolumeBook(targetBookId) },
                 shape = RoundedCornerShape(20.dp),
                 color = colors.glassSurfaceStrong,
-                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.30f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bahar_vol${volNum}_card")
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = when (lang) {
                                     AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(volNum, lang)}"
@@ -663,69 +646,42 @@ internal fun BaharEShariatVolumesHub(
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = if (volNum == 2) {
-                                    "পৃষ্ঠা ১–১১৭৪ (বাংলা অনুবাদ/নোট ও উর্দু)"
-                                } else {
-                                    "পৃষ্ঠা ১–১১৯৬ (বাংলা নোট ও উর্দু নোট)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.primaryAccent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = aiBadgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.doneAccent.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = "যুক্ত হয়েছে",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.doneAccent,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        Text(
+                            text = volSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedText
+                        )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Button(
+                        onClick = { onOpenVolumeBook(targetBookId) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryAccent,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag(if (isUrdu) "bahar_open_ur_vol$volNum" else "bahar_open_bn_vol$volNum")
                     ) {
-                        Button(
-                            onClick = { onOpenVolumeBook(bnPair.first) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.primaryAccent,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 50.dp)
-                                .testTag("bahar_open_bn_vol$volNum")
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("বাংলায় পড়ুন", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                Text("${formatDigits(bnPair.second, lang)}টি অংশ", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
-                            }
-                        }
-                        Button(
-                            onClick = { onOpenVolumeBook(urPair.first) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFFDE68A),
-                                contentColor = Color(0xFF1E1B4B)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 50.dp)
-                                .testTag("bahar_open_ur_vol$volNum")
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("اردو میں پڑھیں", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                Text("${formatDigits(urPair.second, lang)} حصے", style = MaterialTheme.typography.labelSmall, color = Color(0xFF312E81))
-                            }
-                        }
+                        Text(
+                            text = readLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

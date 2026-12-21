@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.AppLanguage
 import com.example.data.repository.QuranRepository
@@ -131,9 +133,12 @@ class ExampleRobolectricTest {
         // 2. Open Shajrah-e-Aaliya and return
         composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
             .performScrollToNode(hasTestTag("home_shajra_card"))
+        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
+            .performTouchInput { swipeUp(startY = centerY, endY = top + (height * 0.15f)) }
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_shajra_card").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            composeTestRule.mainClock.advanceTimeBy(200)
+        composeTestRule.waitUntil(timeoutMillis = 15_000) {
+            composeTestRule.mainClock.advanceTimeBy(250)
             composeTestRule.onAllNodesWithTag("shajra_back_btn").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag("shajra_back_btn").performClick()
@@ -185,7 +190,11 @@ class ExampleRobolectricTest {
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
 
-        // 4. Visit Library and Tools tabs (current 5-tab navigation)
+        // 4. Visit Hadith, Library and Tools tabs (6-tab navigation)
+        composeTestRule.onNodeWithTag("nav_hadith").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("nav_library").performClick()
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()

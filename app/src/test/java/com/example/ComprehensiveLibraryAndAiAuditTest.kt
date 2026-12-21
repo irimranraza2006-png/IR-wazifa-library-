@@ -87,9 +87,9 @@ class ComprehensiveLibraryAndAiAuditTest {
     @Test
     fun `real bundled catalog has zero duplicates full sector coverage and accurate bahar vol 1`() {
         val cat = loadRealBundledCatalog()
-        assertEquals(28, cat.version)
+        assertEquals(29, cat.version)
         assertEquals(324, cat.collections.size)
-        assertEquals(5641, cat.items.size)
+        assertEquals(5690, cat.items.size)
 
         // Zero duplicate collection IDs, titles, or item IDs
         assertEquals(cat.collections.size, cat.collections.map { it.id }.toSet().size)
@@ -114,10 +114,10 @@ class ComprehensiveLibraryAndAiAuditTest {
         )
         assertEquals(198, actualCounts["bahar_e_shariat_bn_vol1"])
         assertEquals(167, actualCounts["bahar_e_shariat_ur_vol1"])
-        assertEquals(47, actualCounts["bahar_e_shariat_bn_vol2"])
-        assertEquals(47, actualCounts["bahar_e_shariat_ur_vol2"])
-        assertEquals(23, actualCounts["bahar_e_shariat_bn_vol3"])
-        assertEquals(23, actualCounts["bahar_e_shariat_ur_vol3"])
+        assertEquals(43, actualCounts["bahar_e_shariat_bn_vol2"])
+        assertEquals(46, actualCounts["bahar_e_shariat_ur_vol2"])
+        assertEquals(22, actualCounts["bahar_e_shariat_bn_vol3"])
+        assertEquals(22, actualCounts["bahar_e_shariat_ur_vol3"])
 
         // Verify all 12 Hijri months contain books and sum to 255
         val monthPrefixes = mapOf(

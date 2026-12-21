@@ -52,6 +52,7 @@ import com.example.data.model.PrayerFardStatus
 import com.example.data.model.WeeklyNamazReport
 import com.example.data.repository.HadithCollectionMeta
 import com.example.data.repository.HadithLibraryRepository
+import com.example.data.repository.HadithPackDownloadManager
 import com.example.data.repository.NamazTrackingRepository
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.RuhaniAiChatService
@@ -113,6 +114,7 @@ enum class MainTab {
     HOME,
     LIBRARY,
     QURAN,
+    HADITH,
     TOOLS,
     SETTINGS
 }
@@ -239,6 +241,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         settingsStore = settingsStore
     )
     private val hadithLibraryRepository = HadithLibraryRepository(
+        dao = database.hadithLibraryDao()
+    )
+    private val hadithPackDownloadManager = HadithPackDownloadManager(
+        context = application,
         dao = database.hadithLibraryDao()
     )
     private val quranRepository = QuranRepository(application)
@@ -416,6 +422,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             ruhaniRepository.loadCatalog()
             runCatching { hadithLibraryRepository.ensureAssetSeeded(getApplication()) }
+            refreshHadithCounts()
             // Silent background sync from GitHub so newly pushed books arrive automatically when online
             runCatching { ruhaniRepository.syncFromOnline() }
         }
@@ -3611,6 +3618,73 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     val hadithReadingStatesFlow: StateFlow<List<HadithReadingStateEntity>> =
         hadithLibraryRepository.observeReadingStates()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _hadithCollectionCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val hadithCollectionCountsFlow: StateFlow<Map<String, Int>> = _hadithCollectionCounts.asStateFlow()
+
+    private val _remoteHadithPacks = MutableStateFlow<Map<String, HadithPackDownloadManager.RemoteHadithPack>>(emptyMap())
+    val remoteHadithPacksFlow: StateFlow<Map<String, HadithPackDownloadManager.RemoteHadithPack>> = _remoteHadithPacks.asStateFlow()
+
+    private val _isCheckingHadithPacks = MutableStateFlow(false)
+    val isCheckingHadithPacksFlow: StateFlow<Boolean> = _isCheckingHadithPacks.asStateFlow()
+
+    private val _downloadingHadithPackId = MutableStateFlow<String?>(null)
+    val downloadingHadithPackIdFlow: StateFlow<String?> = _downloadingHadithPackId.asStateFlow()
+
+    private val _hadithPacksStatusMessage = MutableStateFlow<String?>(null)
+    val hadithPacksStatusMessageFlow: StateFlow<String?> = _hadithPacksStatusMessage.asStateFlow()
+
+    fun refreshHadithCounts() {
+        viewModelScope.launch {
+            runCatching { hadithLibraryRepository.getCollectionCounts() }
+                .onSuccess { _hadithCollectionCounts.value = it }
+        }
+    }
+
+    fun checkOnlineHadithPacks() {
+        if (_isCheckingHadithPacks.value) return
+        viewModelScope.launch {
+            _isCheckingHadithPacks.value = true
+            _hadithPacksStatusMessage.value = null
+            when (val res = hadithPackDownloadManager.fetchManifest()) {
+                is HadithPackDownloadManager.ManifestCheckResult.Available -> {
+                    _remoteHadithPacks.value = res.packs
+                    _hadithPacksStatusMessage.value = "${res.packs.size}টি অনলাইন হাদিস প্যাক ডাউনলোডের জন্য প্রস্তুত।"
+                }
+                is HadithPackDownloadManager.ManifestCheckResult.NotPublishedYet -> {
+                    _hadithPacksStatusMessage.value = res.messageBn
+                }
+                is HadithPackDownloadManager.ManifestCheckResult.Failed -> {
+                    _hadithPacksStatusMessage.value = res.reasonBn
+                }
+            }
+            _isCheckingHadithPacks.value = false
+        }
+    }
+
+    fun downloadHadithPack(collectionMeta: HadithCollectionMeta) {
+        val pack = _remoteHadithPacks.value[collectionMeta.collectionId] ?: run {
+            checkOnlineHadithPacks()
+            return
+        }
+        if (_downloadingHadithPackId.value != null) return
+        viewModelScope.launch {
+            _downloadingHadithPackId.value = collectionMeta.collectionId
+            when (val res = hadithPackDownloadManager.downloadAndImportPack(collectionMeta, pack)) {
+                is HadithPackDownloadManager.PackDownloadResult.Success -> {
+                    refreshHadithCounts()
+                    _hadithPacksStatusMessage.value = "${collectionMeta.titleBn}: ${res.importedCount}টি হাদিস অফলাইনে যুক্ত হয়েছে।"
+                }
+                is HadithPackDownloadManager.PackDownloadResult.NotAvailable -> {
+                    _hadithPacksStatusMessage.value = res.reasonBn
+                }
+                is HadithPackDownloadManager.PackDownloadResult.Failed -> {
+                    _hadithPacksStatusMessage.value = res.reasonBn
+                }
+            }
+            _downloadingHadithPackId.value = null
+        }
+    }
 
     fun observeNamazLogsForDate(dateKey: String) =
         namazTrackingRepository.observeLogsForDate(dateKey)

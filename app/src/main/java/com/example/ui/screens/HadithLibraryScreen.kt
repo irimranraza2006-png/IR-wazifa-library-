@@ -24,14 +24,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,10 +64,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.HadithBookmarkEntity
 import com.example.data.local.HadithEntryEntity
 import com.example.data.local.HadithReadingStateEntity
+import com.example.data.model.AppLanguage
 import com.example.data.model.HadithTranslationLanguage
 import com.example.data.repository.HadithBabMeta
 import com.example.data.repository.HadithChapterMeta
 import com.example.data.repository.HadithCollectionMeta
+import com.example.data.repository.HadithPackDownloadManager
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
@@ -69,20 +78,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Dedicated Hadith Library screen.
- * Hierarchy: Collection -> Chapter -> Bab -> Hadith entries (strictly Arabic RTL + Bangla/Urdu ONLY).
- * Zero fake/sample Hadith rows: unavailable chapters clearly show "কামিং সুন (Coming Soon)".
+ * Dedicated Hadith Library screen (also mounted directly as MainTab.HADITH).
+ * Hierarchy: Collection -> Chapter -> Bab -> Entries (Arabic RTL + Bangla/Urdu following Settings language).
+ * Supports real on-demand HTTPS pack downloading for Sihah Sittah & Mishkatul Masabih (ZERO fake rows).
  */
 @Composable
 fun HadithLibraryScreen(
     collections: List<HadithCollectionMeta>,
     bookmarks: List<HadithBookmarkEntity>,
     readingStates: List<HadithReadingStateEntity>,
+    collectionCounts: Map<String, Int> = emptyMap(),
+    remotePacks: Map<String, HadithPackDownloadManager.RemoteHadithPack> = emptyMap(),
+    isCheckingPacks: Boolean = false,
+    downloadingPackId: String? = null,
+    packStatusMessage: String? = null,
+    onCheckOnlinePacks: () -> Unit = {},
+    onDownloadPack: (HadithCollectionMeta) -> Unit = {},
     observeEntriesForBab: (collectionId: String, chapterId: String, babId: String) -> Flow<List<HadithEntryEntity>>,
     onSearchEntries: suspend (String) -> List<HadithEntryEntity>,
     onToggleBookmark: (hadithId: String, collectionId: String, chapterId: String, babId: String, titleBn: String) -> Unit,
     onSaveLastRead: (collectionId: String, chapterId: String, babId: String, hadithId: String) -> Unit,
     onSelectTranslationLang: (String) -> Unit,
+    isEmbeddedTab: Boolean = false,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -90,8 +107,11 @@ fun HadithLibraryScreen(
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
     val scope = rememberCoroutineScope()
+    val appLang = settings.language
+    val isUrduUi = appLang == AppLanguage.URDU
+    // Automatically follow Settings language (Urdu -> UR, Bangla/English -> BN)
+    val translationLang = if (isUrduUi) HadithTranslationLanguage.URDU else HadithTranslationLanguage.BANGLA
 
-    val translationLang = HadithTranslationLanguage.fromCode(settings.hadithTranslationLang)
     var selectedCollection by remember { mutableStateOf<HadithCollectionMeta?>(null) }
     var selectedChapter by remember { mutableStateOf<HadithChapterMeta?>(null) }
     var selectedBab by remember { mutableStateOf<HadithBabMeta?>(null) }
@@ -108,32 +128,50 @@ fun HadithLibraryScreen(
             else -> onClose()
         }
     }
-    BackHandler(onBack = handleBack)
+    BackHandler(enabled = selectedCollection != null || !isEmbeddedTab, onBack = handleBack)
+
+    val listBottomPadding = if (isEmbeddedTab) 96.dp else 24.dp
 
     val titleText = when {
-        selectedBab != null -> selectedBab!!.titleBn
-        selectedChapter != null -> selectedChapter!!.titleBn
-        selectedCollection != null -> selectedCollection!!.titleBn
-        else -> "হাদিস লাইব্রেরি"
+        selectedBab != null -> if (isUrduUi) selectedBab!!.titleUr else selectedBab!!.titleBn
+        selectedChapter != null -> if (isUrduUi) selectedChapter!!.titleUr else selectedChapter!!.titleBn
+        selectedCollection != null -> if (isUrduUi) selectedCollection!!.titleUr else selectedCollection!!.titleBn
+        else -> when (appLang) {
+            AppLanguage.URDU -> "حدیث لائبریری"
+            else -> "হাদিস লাইব্রেরি"
+        }
+    }
+
+    val offlineBooks = remember(collections, collectionCounts) {
+        collections.filter { !it.isDownloadable || (collectionCounts[it.collectionId] ?: 0) > 0 }
+    }
+    val canonicalOnlineBooks = remember(collections) {
+        collections.filter { it.isDownloadable }
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .widthIn(max = 720.dp)
+            .then(if (!isEmbeddedTab) Modifier.navigationBarsPadding() else Modifier)
+            .widthIn(max = 760.dp)
             .padding(horizontal = 16.dp)
     ) {
-        // Header
+        // Clean Header — automatically follows Settings language (no redundant BN/UR switch clutter)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
         ) {
-            IconButton(onClick = handleBack, modifier = Modifier.testTag("hadith_back_button")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "পেছনে যান", tint = colors.titleText)
+            if (selectedCollection != null || !isEmbeddedTab) {
+                IconButton(onClick = handleBack, modifier = Modifier.testTag("hadith_back_button")) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isUrduUi) "واپس جائیں" else "পেছনে যান",
+                        tint = colors.titleText
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -142,29 +180,31 @@ fun HadithLibraryScreen(
                     color = colors.titleText
                 )
                 Text(
-                    text = "আরবি মূল + বাংলা / উর্দু অনুবাদ",
+                    text = when (appLang) {
+                        AppLanguage.URDU -> "عربی متن + اردو ترجمہ (سیٹنگز کے مطابق)"
+                        else -> "আরবি মূল + বাংলা অনুবাদ (সেটিংস অনুযায়ী)"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText
                 )
             }
-            // Strictly Bangla / Urdu language switch only (NO English)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("bn" to "বাংলা", "ur" to "اردو").forEach { (code, label) ->
-                    val active = translationLang.code == code
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (active) colors.primaryAccent.copy(alpha = 0.18f) else colors.glassSurfaceStrong,
-                        border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { onSelectTranslationLang(code) }
-                            .testTag("hadith_lang_$code")
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (active) colors.primaryAccent else colors.mutedText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            if (selectedCollection == null) {
+                IconButton(
+                    onClick = onCheckOnlinePacks,
+                    enabled = !isCheckingPacks,
+                    modifier = Modifier.testTag("hadith_check_online_btn")
+                ) {
+                    if (isCheckingPacks) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.primaryAccent
+                        )
+                    } else {
+                        Icon(
+                            Icons.Filled.CloudSync,
+                            contentDescription = "অনলাইন প্যাক যাচাই করুন",
+                            tint = colors.primaryAccent
                         )
                     }
                 }
@@ -181,12 +221,16 @@ fun HadithLibraryScreen(
                         hasSearched = false
                     }
                 },
-                placeholder = { Text("হাদিস নম্বর বা শব্দ দিয়ে খুঁজুন (আরবি / বাংলা / উর্দু)") },
+                placeholder = {
+                    Text(
+                        if (isUrduUi) "حدیث نمبر یا لفظ سے تلاش کریں" else "হাদিস নম্বর বা শব্দ দিয়ে খুঁজুন"
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         Text(
-                            text = "খুঁজুন",
+                            text = if (isUrduUi) "تلاش" else "খুঁজুন",
                             color = colors.primaryAccent,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             modifier = Modifier
@@ -210,11 +254,12 @@ fun HadithLibraryScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(
-                    "browse" to "কিতাবসমূহ",
-                    "bookmarks" to "বুকমার্ক (${bookmarks.size})",
-                    "history" to "সর্বশেষ পঠিত (${readingStates.size})"
-                ).forEach { (key, label) ->
+                val tabs = listOf(
+                    "browse" to if (isUrduUi) "کتابیں" else "কিতাবসমূহ",
+                    "bookmarks" to if (isUrduUi) "محفوظ (${bookmarks.size})" else "বুকমার্ক (${bookmarks.size})",
+                    "history" to if (isUrduUi) "حالیہ (${readingStates.size})" else "সর্বশেষ (${readingStates.size})"
+                )
+                tabs.forEach { (key, label) ->
                     val active = activeTab == key
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -242,14 +287,18 @@ fun HadithLibraryScreen(
 
         if (hasSearched && selectedCollection == null) {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = listBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (searchResults.isEmpty()) {
                     item {
-                        ComingSoonCard(
-                            title = "অনুসন্ধানের ফলাফল — কামিং সুন",
-                            note = "যাচাইকৃত হাদিস ডেটাসেট (মাকতাবাতুল মদীনা ও কপিরাইট অনুমতি সাপেক্ষে) যুক্ত হলে আরবি, বাংলা ও উর্দু সার্চ ফলাফল এখানে দেখা যাবে।"
+                        InfoBannerCard(
+                            title = if (isUrduUi) "کوئی نتیجہ نہیں ملا" else "কোনো ফলাফল পাওয়া যায়নি",
+                            note = if (isUrduUi) {
+                                "آف لائن کتب میں اس لفظ سے کوئی حدیث نہیں ملی۔"
+                            } else {
+                                "অফলাইন হাদিসগুলোতে এই শব্দ দিয়ে কোনো ফলাফল মেলেনি।"
+                            }
                         )
                     }
                 } else {
@@ -284,15 +333,50 @@ fun HadithLibraryScreen(
                 }.collectAsState(initial = emptyList())
 
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (entries.isEmpty()) {
                         item {
-                            ComingSoonCard(
-                                title = "${col.titleBn} • ${ch.titleBn} • ${bab.titleBn}",
-                                note = "কামিং সুন (Coming Soon): ${col.publisherNoteBn} কোনো নমুনা বা বানানো হাদিস এখানে দেখানো হয়নি।"
-                            )
+                            val remote = remotePacks[col.collectionId]
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                InfoBannerCard(
+                                    title = "${if (isUrduUi) col.titleUr else col.titleBn} • ${if (isUrduUi) bab.titleUr else bab.titleBn}",
+                                    note = col.publisherNoteBn
+                                )
+                                if (col.isDownloadable) {
+                                    if (remote != null) {
+                                        Button(
+                                            onClick = { onDownloadPack(col) },
+                                            enabled = downloadingPackId != col.collectionId,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                if (downloadingPackId == col.collectionId) "ডাউনলোড হচ্ছে..."
+                                                else "অনলাইন প্যাক ডাউনলোড করুন (${remote.entryCount}টি হাদিস)"
+                                            )
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = onCheckOnlinePacks,
+                                            enabled = !isCheckingPacks,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(if (isCheckingPacks) "যাচাই হচ্ছে..." else "অনলাইন প্যাক চেক করুন")
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
                         items(entries, key = { it.hadithId }) { entry ->
@@ -314,10 +398,11 @@ fun HadithLibraryScreen(
             selectedChapter != null && selectedCollection != null -> {
                 val ch = selectedChapter!!
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(ch.babs, key = { it.babId }) { bab ->
+                        val localReady = !bab.comingSoon || (collectionCounts[selectedCollection!!.collectionId] ?: 0) > 0
                         LiquidGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -330,17 +415,20 @@ fun HadithLibraryScreen(
                                 Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(bab.titleBn, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.titleText)
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = bab.titleUr,
-                                            fontFamily = fonts.urdu,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
+                                    Text(
+                                        text = if (isUrduUi) bab.titleUr else bab.titleBn,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.titleText
+                                    )
                                 }
-                                ComingSoonPill()
+                                StatusPill(
+                                    label = if (localReady) {
+                                        if (isUrduUi) "دستیاب" else "প্রস্তুত"
+                                    } else {
+                                        if (isUrduUi) "پیک" else "অনলাইন"
+                                    },
+                                    isReady = localReady
+                                )
                             }
                         }
                     }
@@ -348,17 +436,64 @@ fun HadithLibraryScreen(
             }
             selectedCollection != null -> {
                 val col = selectedCollection!!
+                val localCount = collectionCounts[col.collectionId] ?: 0
+                val remotePack = remotePacks[col.collectionId]
+                val isDownloading = downloadingPackId == col.collectionId
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        ComingSoonCard(
-                            title = col.titleBn,
-                            note = "${col.compilerBn} — ${col.publisherNoteBn}"
+                        InfoBannerCard(
+                            title = if (isUrduUi) col.titleUr else col.titleBn,
+                            note = "${col.compilerBn}\n${col.publisherNoteBn}"
                         )
                     }
+                    if (col.isDownloadable) {
+                        item {
+                            if (remotePack != null) {
+                                Button(
+                                    onClick = { onDownloadPack(col) },
+                                    enabled = !isDownloading,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("hadith_download_${col.collectionId}")
+                                ) {
+                                    if (isDownloading) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("ডাউনলোড হচ্ছে...")
+                                    } else {
+                                        Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            if (localCount > 0) "প্যাক আপডেট করুন (${remotePack.entryCount}টি হাদিস)"
+                                            else "ডাউনলোড করুন (${remotePack.entryCount}টি হাদিস)"
+                                        )
+                                    }
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onCheckOnlinePacks,
+                                    enabled = !isCheckingPacks,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("hadith_check_${col.collectionId}")
+                                ) {
+                                    Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(if (isCheckingPacks) "যাচাই হচ্ছে..." else "অনলাইন প্যাক চেক করুন")
+                                }
+                            }
+                        }
+                    }
                     items(col.chapters, key = { it.chapterId }) { ch ->
+                        val localReady = !ch.comingSoon || localCount > 0
                         LiquidGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -371,21 +506,20 @@ fun HadithLibraryScreen(
                                 Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(ch.titleBn, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.titleText)
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = ch.titleUr,
-                                            fontFamily = fonts.urdu,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
+                                    Text(
+                                        text = if (isUrduUi) ch.titleUr else ch.titleBn,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.titleText
+                                    )
                                 }
-                                if (ch.comingSoon) {
-                                    ComingSoonPill()
-                                } else {
-                                    AvailableNotePill()
-                                }
+                                StatusPill(
+                                    label = if (localReady) {
+                                        if (isUrduUi) "دستیاب" else "অফলাইন"
+                                    } else {
+                                        if (isUrduUi) "آن لائن" else "অনলাইন প্যাক"
+                                    },
+                                    isReady = localReady
+                                )
                             }
                         }
                     }
@@ -393,14 +527,14 @@ fun HadithLibraryScreen(
             }
             activeTab == "bookmarks" -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (bookmarks.isEmpty()) {
                         item {
-                            ComingSoonCard(
-                                title = "কোনো হাদিস বুকমার্ক নেই",
-                                note = "যাচাইকৃত হাদিস যুক্ত হলে আপনি বুকমার্ক করে এখানে সংরক্ষণ করতে পারবেন।"
+                            InfoBannerCard(
+                                title = if (isUrduUi) "کوئی بک مارک نہیں" else "কোনো হাদিস বুকমার্ক নেই",
+                                note = if (isUrduUi) "کسی بھی حدیث کو محفوظ کرنے کے لیے بک مارک آئیکن دبائیں۔" else "যেকোনো হাদিস সংরক্ষণ করতে বুকমার্ক আইকনে ট্যাপ করুন।"
                             )
                         }
                     } else {
@@ -418,14 +552,14 @@ fun HadithLibraryScreen(
             }
             activeTab == "history" -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (readingStates.isEmpty()) {
                         item {
-                            ComingSoonCard(
-                                title = "সর্বশেষ পঠিত তালিকা খালি",
-                                note = "যেকোনো কিতাব বা অধ্যায় খুললে আপনার সর্বশেষ অবস্থান স্বয়ংক্রিয়ভাবে এখানে সংরক্ষিত থাকবে।"
+                            InfoBannerCard(
+                                title = if (isUrduUi) "حالیہ مطالعہ خالی ہے" else "সর্বশেষ পঠিত তালিকা খালি",
+                                note = if (isUrduUi) "کتاب کھولنے پر آخری مقام یہاں محفوظ رہے گا۔" else "যেকোনো কিতাব বা অধ্যায় খুললে সর্বশেষ অবস্থান এখানে সংরক্ষিত থাকবে।"
                             )
                         }
                     } else {
@@ -448,8 +582,12 @@ fun HadithLibraryScreen(
                                     Icon(Icons.Filled.History, contentDescription = null, tint = colors.primaryAccent)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(col?.titleBn ?: state.collectionId, fontWeight = FontWeight.Bold, color = colors.titleText)
-                                        Text("অধ্যায়: ${state.lastChapterId}", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                        Text(
+                                            text = col?.let { if (isUrduUi) it.titleUr else it.titleBn } ?: state.collectionId,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.titleText
+                                        )
+                                        Text(state.lastChapterId, style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
                                     }
                                 }
                             }
@@ -459,56 +597,127 @@ fun HadithLibraryScreen(
             }
             else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (!packStatusMessage.isNullOrBlank()) {
+                        item {
+                            InfoBannerCard(
+                                title = if (isUrduUi) "آن لائن پیک اسٹیٹس" else "অনলাইন প্যাক আপডেট",
+                                note = packStatusMessage
+                            )
+                        }
+                    }
                     item {
-                        ComingSoonCard(
-                            title = "হাদিস লাইব্রেরি — উৎস ও স্বচ্ছতা নোট",
-                            note = "প্রদত্ত Google Drive ফাইল থেকে ৪টি কিতাবের ১৪১টি বাংলা ও উর্দু অধ্যয়ন নোট যুক্ত আছে (মূল কিতাবের হুবহু অনুলিপি নয়)। সহীহ বুখারী, সহীহ মুসলিম ও মিশকাতুল মাসাবীহের মূল ফাইল যুক্ত হলে সেগুলো প্রদর্শিত হবে — কোনো নমুনা বা কাল্পনিক হাদিস যুক্ত করা হয়নি।"
+                        Text(
+                            text = if (isUrduUi) "دستیاب کتب (آف لائن)" else "অফলাইনে প্রস্তুত কিতাবসমূহ",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.primaryAccent,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                         )
                     }
-                    items(collections, key = { it.collectionId }) { col ->
-                        LiquidGlassCard(
+                    items(offlineBooks, key = { it.collectionId }) { col ->
+                        val localCount = collectionCounts[col.collectionId] ?: 0
+                        HadithCollectionCard(
+                            col = col,
+                            isUrduUi = isUrduUi,
+                            badgeText = if (localCount > 0) {
+                                if (isUrduUi) "$localCount احادیث" else "${localCount}টি"
+                            } else if (col.isStudyNote) {
+                                if (isUrduUi) "نوٹس" else "নোট"
+                            } else {
+                                if (isUrduUi) "دستیاب" else "প্রস্তুত"
+                            },
+                            isReady = true,
+                            onClick = { selectedCollection = col }
+                        )
+                    }
+                    item {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedCollection = col }
-                                .testTag("hadith_collection_${col.collectionId}"),
-                            cornerRadius = 16.dp,
-                            strongSurface = true,
-                            contentPadding = PaddingValues(14.dp)
+                                .padding(top = 8.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Filled.MenuBook, contentDescription = col.titleBn, tint = colors.primaryAccent, modifier = Modifier.size(22.dp))
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = col.titleBn,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.titleText,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (col.comingSoon) {
-                                        ComingSoonPill()
-                                    } else {
-                                        AvailableNotePill()
-                                    }
-                                }
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = col.arabicTitle,
-                                        fontFamily = fonts.arabic,
-                                        fontSize = 18.sp,
-                                        color = colors.secondaryAccent,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                                Text(col.compilerBn, style = MaterialTheme.typography.bodySmall, color = colors.mutedText)
-                            }
+                            Text(
+                                text = if (isUrduUi) "صحاح ستہ و مشکٰوۃ (آن لائن پیک)" else "সিহাহ সিত্তাহ ও মিশকাত (অনলাইন ডাউনলোড)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.secondaryAccent,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = if (isCheckingPacks) "যাচাই..." else "চেক করুন",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.primaryAccent,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(enabled = !isCheckingPacks) { onCheckOnlinePacks() }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
                         }
+                    }
+                    items(canonicalOnlineBooks.filter { (collectionCounts[it.collectionId] ?: 0) == 0 }, key = { "dl_${it.collectionId}" }) { col ->
+                        val remote = remotePacks[col.collectionId]
+                        HadithCollectionCard(
+                            col = col,
+                            isUrduUi = isUrduUi,
+                            badgeText = when {
+                                downloadingPackId == col.collectionId -> "..."
+                                remote != null -> if (isUrduUi) "ڈاؤن لوڈ" else "ডাউনলোড"
+                                else -> if (isUrduUi) "آن لائن" else "অপেক্ষমাণ"
+                            },
+                            isReady = remote != null,
+                            onClick = { selectedCollection = col }
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HadithCollectionCard(
+    col: HadithCollectionMeta,
+    isUrduUi: Boolean,
+    badgeText: String,
+    isReady: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val fonts = LocalAppFonts.current
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("hadith_collection_${col.collectionId}"),
+        cornerRadius = 16.dp,
+        strongSurface = true,
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.MenuBook, contentDescription = col.titleBn, tint = colors.primaryAccent, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (isUrduUi) col.titleUr else col.titleBn,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.titleText,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(label = badgeText, isReady = isReady)
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = col.arabicTitle,
+                    fontFamily = fonts.arabic,
+                    fontSize = 17.sp,
+                    color = colors.secondaryAccent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Text(col.compilerBn, style = MaterialTheme.typography.bodySmall, color = colors.mutedText)
         }
     }
 }
@@ -529,7 +738,7 @@ private fun HadithEntryCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${entry.collectionNameBn} • হাদিস ${entry.hadithNumber}",
+                    text = "${entry.collectionNameBn} • #${entry.hadithNumber}",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.primaryAccent,
                     modifier = Modifier.weight(1f)
@@ -542,15 +751,17 @@ private fun HadithEntryCard(
                     )
                 }
             }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = entry.arabicText,
-                    fontFamily = fonts.arabic,
-                    fontSize = arabicSizeSp.sp,
-                    lineHeight = (arabicSizeSp * 1.75f).sp,
-                    color = colors.titleText,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            if (entry.arabicText.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = entry.arabicText,
+                        fontFamily = fonts.arabic,
+                        fontSize = arabicSizeSp.sp,
+                        lineHeight = (arabicSizeSp * 1.75f).sp,
+                        color = colors.titleText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
             if (showBoth || preferredLang == HadithTranslationLanguage.BANGLA) {
                 Text(
@@ -582,7 +793,7 @@ private fun HadithEntryCard(
 }
 
 @Composable
-private fun ComingSoonCard(title: String, note: String) {
+private fun InfoBannerCard(title: String, note: String) {
     val colors = LocalLiquidGlassColors.current
     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -596,34 +807,18 @@ private fun ComingSoonCard(title: String, note: String) {
 }
 
 @Composable
-private fun ComingSoonPill() {
+private fun StatusPill(label: String, isReady: Boolean) {
     val colors = LocalLiquidGlassColors.current
+    val accent = if (isReady) colors.doneAccent else colors.secondaryAccent
     Surface(
-        color = colors.secondaryAccent.copy(alpha = 0.14f),
+        color = accent.copy(alpha = 0.14f),
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
     ) {
         Text(
-            text = "ফাইল অপেক্ষমাণ",
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-            color = colors.secondaryAccent,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun AvailableNotePill() {
-    val colors = LocalLiquidGlassColors.current
-    Surface(
-        color = colors.doneAccent.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f))
-    ) {
-        Text(
-            text = "অধ্যয়ন নোট",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-            color = colors.doneAccent,
+            color = accent,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }

@@ -204,11 +204,17 @@ interface HadithLibraryDao {
     @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND chapterId = :chapterId AND babId = :babId")
     suspend fun countEntriesForBab(collectionId: String, chapterId: String, babId: String): Int
 
+    @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId")
+    suspend fun countEntriesForCollection(collectionId: String): Int
+
     @Query("SELECT * FROM hadith_entries WHERE arabicText LIKE '%' || :query || '%' OR banglaTranslation LIKE '%' || :query || '%' OR urduTranslation LIKE '%' || :query || '%' OR hadithNumber LIKE '%' || :query || '%' LIMIT :limit")
     suspend fun searchEntries(query: String, limit: Int = 40): List<HadithEntryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEntries(entries: List<HadithEntryEntity>)
+
+    @Query("DELETE FROM hadith_entries WHERE collectionId = :collectionId")
+    suspend fun deleteEntriesForCollection(collectionId: String)
 }
 
 /**

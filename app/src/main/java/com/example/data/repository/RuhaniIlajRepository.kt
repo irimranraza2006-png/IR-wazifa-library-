@@ -37,10 +37,10 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
         private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
-        private const val BUNDLED_CATALOG_VERSION = 28
+        private const val BUNDLED_CATALOG_VERSION = 29
         private const val BUNDLED_COLLECTION_COUNT = 324
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v28.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v29.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =
@@ -142,7 +142,8 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v24.json.gz",
                     "ruhani_ilaj_synced_v25.json.gz",
                     "ruhani_ilaj_synced_v26.json.gz",
-                    "ruhani_ilaj_synced_v27.json.gz"
+                    "ruhani_ilaj_synced_v27.json.gz",
+                    "ruhani_ilaj_synced_v28.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()

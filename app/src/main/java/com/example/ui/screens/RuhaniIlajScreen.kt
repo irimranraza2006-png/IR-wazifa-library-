@@ -1838,13 +1838,13 @@ fun RuhaniIlajScreen(
                                     val urVolCount = itemCountByBook["bahar_e_shariat_ur_vol1"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 167
                                     val bnVol2Count = itemCountByBook["bahar_e_shariat_bn_vol2"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 47
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 43
                                     val urVol2Count = itemCountByBook["bahar_e_shariat_ur_vol2"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 47
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 46
                                     val bnVol3Count = itemCountByBook["bahar_e_shariat_bn_vol3"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol3" }?.count ?: 23
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol3" }?.count ?: 22
                                     val urVol3Count = itemCountByBook["bahar_e_shariat_ur_vol3"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol3" }?.count ?: 23
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol3" }?.count ?: 22
                                     BaharEShariatVolumesHub(
                                         lang = lang,
                                         bnCount = bnVolCount,

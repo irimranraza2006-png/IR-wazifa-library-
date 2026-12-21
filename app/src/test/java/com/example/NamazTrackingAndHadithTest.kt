@@ -254,7 +254,7 @@ class NamazTrackingAndHadithTest {
 
     @Test
     fun `hadith library enforces bn or ur only has zero fake rows and persists bookmarks`() = runTest {
-        assertEquals(7, hadithRepo.collections.size)
+        assertEquals(11, hadithRepo.collections.size)
         assertEquals(
             listOf(
                 "chahal_ahadees",
@@ -263,14 +263,23 @@ class NamazTrackingAndHadithTest {
                 "riaz_us_saliheen_notes",
                 "sahih_bukhari",
                 "sahih_muslim",
+                "sunan_abu_dawud",
+                "jami_tirmidhi",
+                "sunan_nasai",
+                "sunan_ibn_majah",
                 "mishkat"
             ),
             hadithRepo.collections.map { it.collectionId }
         )
         assertTrue(hadithRepo.collections.all { it.chapters.isNotEmpty() && it.chapters.all { c -> c.babs.isNotEmpty() } })
 
-        // Zero fake/sample Hadith rows in schema-ready DB
-        assertEquals(0, db.hadithLibraryDao().countEntriesForBab("sahih_bukhari", "bukhari_wahy", "bukhari_wahy_b1"))
+        // Zero fake/sample Hadith rows across all canonical Sihah Sittah + Mishkat
+        listOf(
+            "sahih_bukhari", "sahih_muslim", "sunan_abu_dawud",
+            "jami_tirmidhi", "sunan_nasai", "sunan_ibn_majah", "mishkat"
+        ).forEach { colId ->
+            assertEquals(0, db.hadithLibraryDao().countEntriesForCollection(colId))
+        }
         assertTrue(hadithRepo.searchVerifiedEntries("নিয়ত").isEmpty())
 
         // English strictly rejected; only bn/ur accepted
