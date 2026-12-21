@@ -209,12 +209,14 @@ internal fun buildBookAiScope(
             "Which entries are best for daily reading?"
         )
     }
+    val cleanTitle = cleanBookDisplayTitle(book)
+    val cleanSub = cleanBookDisplaySubtitle(book)
     return RuhaniAiScope(
         key = "book_${book.id}",
-        title = book.title,
+        title = cleanTitle,
         subtitle = subtitle,
         allowedCollectionIds = setOf(book.id),
-        contextHint = "কিতাব: ${book.title}. ${book.subtitle}".trim(),
+        contextHint = "কিতাব: $cleanTitle. $cleanSub".trim(),
         starterPrompts = starters
     )
 }
@@ -546,7 +548,7 @@ internal fun CompactBookGridCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = collection.title,
+                text = cleanBookDisplayTitle(collection),
                 style = MaterialTheme.typography.labelLarge.copy(lineHeight = 18.sp),
                 color = colors.titleText,
                 fontWeight = FontWeight.Bold,

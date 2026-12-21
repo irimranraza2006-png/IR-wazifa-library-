@@ -129,6 +129,7 @@ fun UserProfileScreen(
     onOpenNamazAhkam: () -> Unit,
     onSignInGoogleCloud: (android.content.Context) -> Unit,
     onSignOutGoogleCloud: () -> Unit,
+    onEnableSheetSync: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -334,7 +335,8 @@ fun UserProfileScreen(
                                     UserAvatarCircle(
                                         avatarPath = avatarPath,
                                         displayName = nameInput,
-                                        size = 96.dp
+                                        size = 96.dp,
+                                        genderMode = genderMode
                                     )
                                 }
                                 Surface(
@@ -441,32 +443,42 @@ fun UserProfileScreen(
                                     }
                                 }
                                 Surface(
+                                    onClick = {
+                                        if (!settings.termsConsentAccepted) {
+                                            onEnableSheetSync()
+                                        }
+                                    },
+                                    enabled = !settings.termsConsentAccepted,
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurface,
+                                    color = if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.14f) else colors.primaryAccent.copy(alpha = 0.12f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.4f) else colors.glassBorder
-                                    )
+                                        if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.4f) else colors.primaryAccent.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_sheet_sync_pill")
                                 ) {
-                                    Text(
-                                        text = if (settings.termsConsentAccepted) {
-                                            when (lang) {
-                                                AppLanguage.URDU -> "شیٹ سنک آن"
-                                                AppLanguage.ENGLISH -> "Sheet Sync On"
-                                                else -> "শিট সিঙ্ক সক্রিয়"
-                                            }
-                                        } else {
-                                            when (lang) {
-                                                AppLanguage.URDU -> "مقامی موڈ"
-                                                AppLanguage.ENGLISH -> "Local Only"
-                                                else -> "শুধু লোকাল"
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (settings.termsConsentAccepted) colors.doneAccent else colors.mutedText,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text(
+                                            text = if (settings.termsConsentAccepted) {
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "شیٹ سنک آن"
+                                                    AppLanguage.ENGLISH -> "Sheet Sync On"
+                                                    else -> "শিট সিঙ্ক সক্রিয়"
+                                                }
+                                            } else {
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "مقامی موڈ • سنک کریں"
+                                                    AppLanguage.ENGLISH -> "Local • Tap to Sync"
+                                                    else -> "শুধু লোকাল • সিঙ্ক চালু"
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (settings.termsConsentAccepted) colors.doneAccent else colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
 

@@ -180,6 +180,12 @@ private fun bookIconFor(collectionId: String): ImageVector = when (collectionId)
     else -> Icons.Filled.Book
 }
 
+private enum class LibraryQuickGuide {
+    TAHARAH_KITAB,
+    ASMAUL_HUSNA,
+    ESSENTIAL_GUIDES
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RuhaniIlajScreen(
@@ -250,6 +256,7 @@ fun RuhaniIlajScreen(
 
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
     var activeAiScope by remember { mutableStateOf<RuhaniAiScope?>(null) }
+    var activeLibraryGuide by remember { mutableStateOf<LibraryQuickGuide?>(null) }
     var selectedSector by remember { mutableStateOf<LibrarySector?>(null) }
     var baharIndexBookId by remember { mutableStateOf<String?>(null) }
     var baharIndexQuery by remember { mutableStateOf("") }
@@ -285,6 +292,7 @@ fun RuhaniIlajScreen(
                 showBaharComingSoon = true
             } else if (target != null) {
                 selectedSector = target
+                activeLibraryGuide = null
                 selectedMonthNumber = null
                 selectedBookId = null
                 showAiChat = false
@@ -425,12 +433,13 @@ fun RuhaniIlajScreen(
     }
 
     val isInScopedAi = activeAiScope != null
-    val isInIsolatedBook = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId != null
-    val isInBaharIndex = !isInScopedAi && !showAiChat && !showSavedOnlyView && !isInIsolatedBook && baharIndexBookId != null
+    val isInQuickGuide = !isInScopedAi && !showAiChat && !showSavedOnlyView && activeLibraryGuide != null
+    val isInIsolatedBook = !isInScopedAi && !isInQuickGuide && !showAiChat && !showSavedOnlyView && selectedBookId != null
+    val isInBaharIndex = !isInScopedAi && !isInQuickGuide && !showAiChat && !showSavedOnlyView && !isInIsolatedBook && baharIndexBookId != null
     val isReadingFullScreenBook = isInIsolatedBook && selectedBookMeta != null &&
         (!isAmalCollectionId(selectedBookId!!) || !forceAmalCardMode)
-    val isInMonthDetail = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber != null
-    val isInExternalSearch = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber == null && externalSearchQuery.isNotBlank()
+    val isInMonthDetail = !isInScopedAi && !isInQuickGuide && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber != null
+    val isInExternalSearch = !isInScopedAi && !isInQuickGuide && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber == null && externalSearchQuery.isNotBlank()
 
     LaunchedEffect(isReadingFullScreenBook) {
         onFullScreenReaderChanged(isReadingFullScreenBook)
@@ -441,6 +450,7 @@ fun RuhaniIlajScreen(
 
     val isAtEmbeddedRoot = isEmbeddedTab &&
         !isInScopedAi &&
+        !isInQuickGuide &&
         !showAiChat &&
         !multiSelectMode &&
         !showSavedOnlyView &&
@@ -454,6 +464,7 @@ fun RuhaniIlajScreen(
     BackHandler(enabled = !isAtEmbeddedRoot) {
         when {
             isInScopedAi -> activeAiScope = null
+            isInQuickGuide -> activeLibraryGuide = null
             multiSelectMode -> {
                 multiSelectMode = false
                 selectedBatchIds.clear()
@@ -547,6 +558,7 @@ fun RuhaniIlajScreen(
                     IconButton(
                         onClick = {
                             when {
+                                isInQuickGuide -> activeLibraryGuide = null
                                 multiSelectMode -> {
                                     multiSelectMode = false
                                     selectedBatchIds.clear()
@@ -558,6 +570,7 @@ fun RuhaniIlajScreen(
                                     baharIndexQuery = ""
                                 }
                                 isInMonthDetail -> selectedMonthNumber = null
+                                selectedSector != null -> selectedSector = null
                                 isInExternalSearch -> externalSearchQuery = ""
                                 isShelfSearchExpanded -> {
                                     isShelfSearchExpanded = false
@@ -587,13 +600,31 @@ fun RuhaniIlajScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
+                            isInQuickGuide -> when (activeLibraryGuide) {
+                                LibraryQuickGuide.TAHARAH_KITAB -> when (lang) {
+                                    AppLanguage.BANGLA -> "পাক ও নাপাকের কিতাব"
+                                    AppLanguage.URDU -> "کتاب الطہارت و نجاست"
+                                    AppLanguage.ENGLISH -> "Book of Purity (Taharah)"
+                                }
+                                LibraryQuickGuide.ASMAUL_HUSNA -> when (lang) {
+                                    AppLanguage.BANGLA -> "আল্লাহর ৯৯টি নাম"
+                                    AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
+                                    AppLanguage.ENGLISH -> "99 Names of Allah"
+                                }
+                                LibraryQuickGuide.ESSENTIAL_GUIDES -> when (lang) {
+                                    AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
+                                    AppLanguage.URDU -> "ضروری دینی گائیڈ"
+                                    AppLanguage.ENGLISH -> "Essential Islamic Guides"
+                                }
+                                null -> "লাইব্রেরি"
+                            }
                             showSavedOnlyView -> when (lang) {
                                 AppLanguage.BANGLA -> "বুকমার্ক ও নোট"
                                 AppLanguage.URDU -> "بُک مارکس اور نوٹس"
                                 AppLanguage.ENGLISH -> "Bookmarks & Notes"
                             }
-                            selectedBookMeta != null -> selectedBookMeta.title
-                            baharIndexMeta != null -> baharIndexMeta.title
+                            selectedBookMeta != null -> cleanBookDisplayTitle(selectedBookMeta)
+                            baharIndexMeta != null -> cleanBookDisplayTitle(baharIndexMeta)
                             selectedMonthNumber != null -> shortMonthLabelFor(selectedMonthNumber!!, lang)
                             else -> when (lang) {
                                 AppLanguage.BANGLA -> "লাইব্রেরি"
@@ -609,6 +640,12 @@ fun RuhaniIlajScreen(
                     )
                     Text(
                         text = when {
+                            isInQuickGuide -> when (activeLibraryGuide) {
+                                LibraryQuickGuide.TAHARAH_KITAB -> "হানাফী তাহারাত, কাপড়-শরীর পাক ও তায়াম্মুম"
+                                LibraryQuickGuide.ASMAUL_HUSNA -> "অর্থ, ফযীলত ও দৈনন্দিন আমল"
+                                LibraryQuickGuide.ESSENTIAL_GUIDES -> "৬ কলেমা, নামায, জুমুআহ, জানাযা ও সফর"
+                                null -> ""
+                            }
                             showSavedOnlyView ->
                                 "${formatDigits(savedItems.size, lang)} ${strings.amalsCountSuffix}"
                             selectedBookMeta != null ->
@@ -934,39 +971,58 @@ fun RuhaniIlajScreen(
                     )
                 }
 
+                // 1.5 QUICK REFERENCE BOOKS (Pak-Napaki Kitab, 99 Names of Allah, Essential Deeni Guide)
+                isInQuickGuide -> {
+                    when (activeLibraryGuide) {
+                        LibraryQuickGuide.TAHARAH_KITAB -> TaharahKitabView(
+                            onShowMessage = onShowMessage,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LibraryQuickGuide.ASMAUL_HUSNA -> Box(modifier = Modifier.weight(1f)) {
+                            AsmaulHusnaSubView(onShowMessage = onShowMessage)
+                        }
+                        LibraryQuickGuide.ESSENTIAL_GUIDES -> Box(modifier = Modifier.weight(1f)) {
+                            EssentialGuidesSubView(onShowMessage = onShowMessage)
+                        }
+                        null -> Unit
+                    }
+                }
+
                 // 2A. FULL-SCREEN DISTRACTION-FREE BOOK READER (Default for all real books; vertical scroll + selectable text!)
                 isReadingFullScreenBook && selectedBookMeta != null -> {
                     val activeBookId = selectedBookId!!
-                    FullScreenBookReader(
-                        collection = selectedBookMeta,
-                        chapters = bookAllItems,
-                        isLoadingChapters = catalog.isLoading && bookAllItems.isEmpty(),
-                        lastReadItemId = bookLastReadMap[activeBookId],
-                        bookmarkedIds = ruhaniBookmarks,
-                        lang = lang,
-                        onSetBodySize = onSetBodySize,
-                        onToggleBookmark = { itemId ->
-                            onSaveBookLastRead(activeBookId, itemId)
-                            onToggleRuhaniBookmark(itemId)
-                        },
-                        onSaveLastRead = { itemId ->
-                            onSaveBookLastRead(activeBookId, itemId)
-                        },
-                        onOpenBookAi = {
-                            openScopedAi(buildBookAiScope(selectedBookMeta, lang))
-                        },
-                        onShowMessage = onShowMessage,
-                        onBack = { exitOpenedBook() },
-                        onSwitchToAmalCards = if (isAmalCollectionId(activeBookId)) {
-                            {
-                                forceAmalCardMode = true
-                                isBookPdfMode = false
-                            }
-                        } else null,
-                        initialTargetSerial = pendingTargetSerial,
-                        onTargetSerialConsumed = { pendingTargetSerial = null },
-                        modifier = Modifier.weight(1f)
-                    )
+                    androidx.compose.runtime.key(activeBookId) {
+                        FullScreenBookReader(
+                            collection = selectedBookMeta,
+                            chapters = bookAllItems,
+                            isLoadingChapters = catalog.isLoading && bookAllItems.isEmpty(),
+                            lastReadItemId = bookLastReadMap[activeBookId],
+                            bookmarkedIds = ruhaniBookmarks,
+                            lang = lang,
+                            onSetBodySize = onSetBodySize,
+                            onToggleBookmark = { itemId ->
+                                onSaveBookLastRead(activeBookId, itemId)
+                                onToggleRuhaniBookmark(itemId)
+                            },
+                            onSaveLastRead = { itemId ->
+                                onSaveBookLastRead(activeBookId, itemId)
+                            },
+                            onOpenBookAi = {
+                                openScopedAi(buildBookAiScope(selectedBookMeta, lang))
+                            },
+                            onShowMessage = onShowMessage,
+                            onBack = { exitOpenedBook() },
+                            onSwitchToAmalCards = if (isAmalCollectionId(activeBookId)) {
+                                {
+                                    forceAmalCardMode = true
+                                    isBookPdfMode = false
+                                }
+                            } else null,
+                            initialTargetSerial = pendingTargetSerial,
+                            onTargetSerialConsumed = { pendingTargetSerial = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 // 2B. ISOLATED AMAL/WAZAIF COLLECTION VIEW (for dua/wazifa books with Waqt + Counter tools)
@@ -1965,6 +2021,7 @@ fun RuhaniIlajScreen(
                         when {
                             isFilteringBooks -> genderAllowedCollections.filter { col ->
                                 col.title.contains(trimmedSearch, ignoreCase = true) ||
+                                    cleanBookDisplayTitle(col).contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
                             }
@@ -2118,6 +2175,55 @@ fun RuhaniIlajScreen(
                                     )
                                 }
                             }
+                            if (activeSector == LibrarySector.NAMAZ_MASALA) {
+                                item(key = "sector_namaz_quick_guides") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LibraryQuickGuidePillCard(
+                                            title = when (lang) {
+                                                AppLanguage.BANGLA -> "পাক ও নাপাকের কিতাব"
+                                                AppLanguage.URDU -> "کتاب الطہارت و نجاست"
+                                                AppLanguage.ENGLISH -> "Book of Purity"
+                                            },
+                                            subtitle = "কাপড় ও শরীর পাক",
+                                            accent = colors.primaryAccent,
+                                            tag = "library_open_taharah_kitab_btn",
+                                            onClick = { activeLibraryGuide = LibraryQuickGuide.TAHARAH_KITAB },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        LibraryQuickGuidePillCard(
+                                            title = when (lang) {
+                                                AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
+                                                AppLanguage.URDU -> "ضروری دینی گائیڈ"
+                                                AppLanguage.ENGLISH -> "Essential Guides"
+                                            },
+                                            subtitle = "কলেমা, নামায, জানাযা",
+                                            accent = colors.secondaryAccent,
+                                            tag = "library_open_essential_guides_btn",
+                                            onClick = { activeLibraryGuide = LibraryQuickGuide.ESSENTIAL_GUIDES },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            if (activeSector == LibrarySector.WAZAIF_DUA) {
+                                item(key = "sector_wazaif_asma_card") {
+                                    LibraryQuickGuidePillCard(
+                                        title = when (lang) {
+                                            AppLanguage.BANGLA -> "আল্লাহর ৯৯টি নাম (আসমাউল হুসনা)"
+                                            AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
+                                            AppLanguage.ENGLISH -> "99 Names of Allah (Asmaul Husna)"
+                                        },
+                                        subtitle = "অর্থ ও বিশেষ আমল ও ফযীলত",
+                                        accent = colors.primaryAccent,
+                                        tag = "library_open_asmaul_husna_btn",
+                                        onClick = { activeLibraryGuide = LibraryQuickGuide.ASMAUL_HUSNA },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                         } else if (!isFilteringBooks) {
                             if (isFemaleMode) {
                                 item(key = "female_top_namaz_banner") {
@@ -2135,6 +2241,52 @@ fun RuhaniIlajScreen(
                                     lang = lang,
                                     onClick = { selectedMonthNumber = currentHijriMonth }
                                 )
+                            }
+
+                            item(key = "home_library_quick_guides") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LibraryQuickGuidePillCard(
+                                        title = when (lang) {
+                                            AppLanguage.BANGLA -> "পাক ও নাপাকের কিতাব"
+                                            AppLanguage.URDU -> "کتاب الطہارت"
+                                            AppLanguage.ENGLISH -> "Taharah Kitab"
+                                        },
+                                        subtitle = "তাহারাত ও মাসআলা",
+                                        accent = colors.primaryAccent,
+                                        tag = "library_home_taharah_btn",
+                                        onClick = { activeLibraryGuide = LibraryQuickGuide.TAHARAH_KITAB },
+                                        modifier = Modifier.width(156.dp)
+                                    )
+                                    LibraryQuickGuidePillCard(
+                                        title = when (lang) {
+                                            AppLanguage.BANGLA -> "আল্লাহর ৯৯টি নাম"
+                                            AppLanguage.URDU -> "اسماء الحسنیٰ"
+                                            AppLanguage.ENGLISH -> "99 Names"
+                                        },
+                                        subtitle = "আসমাউল হুসনা",
+                                        accent = colors.doneAccent,
+                                        tag = "library_home_asma_btn",
+                                        onClick = { activeLibraryGuide = LibraryQuickGuide.ASMAUL_HUSNA },
+                                        modifier = Modifier.width(150.dp)
+                                    )
+                                    LibraryQuickGuidePillCard(
+                                        title = when (lang) {
+                                            AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
+                                            AppLanguage.URDU -> "ضروری دینی گائیڈ"
+                                            AppLanguage.ENGLISH -> "Deeni Guide"
+                                        },
+                                        subtitle = "নামায, জুমুআহ ও সফর",
+                                        accent = colors.secondaryAccent,
+                                        tag = "library_home_guides_btn",
+                                        onClick = { activeLibraryGuide = LibraryQuickGuide.ESSENTIAL_GUIDES },
+                                        modifier = Modifier.width(154.dp)
+                                    )
+                                }
                             }
 
                             item(key = "home_library_sectors_header") {
@@ -2298,7 +2450,7 @@ fun RuhaniIlajScreen(
 
         // Sleek subtle Global AI Chat shortcut pill on Library Home (outside months/books)
         AnimatedVisibility(
-            visible = !showAiChat && !isInScopedAi && !isInIsolatedBook && !showSavedOnlyView && !isInExternalSearch && !multiSelectMode,
+            visible = !showAiChat && !isInScopedAi && !isInQuickGuide && !isInIsolatedBook && !showSavedOnlyView && !isInExternalSearch && !multiSelectMode,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -2307,7 +2459,10 @@ fun RuhaniIlajScreen(
                 .padding(end = 16.dp, bottom = if (isEmbeddedTab) 96.dp else 20.dp)
         ) {
             Surface(
-                onClick = { showAiChat = true },
+                onClick = {
+                    onClearAiChat()
+                    showAiChat = true
+                },
                 shape = CircleShape,
                 color = colors.primaryAccent,
                 shadowElevation = 6.dp,
@@ -2627,6 +2782,8 @@ private fun BookShelfCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val cleanCardTitle = remember(collection.id, collection.title) { cleanBookDisplayTitle(collection) }
+            val cleanCardSub = remember(collection.id, collection.subtitle) { cleanBookDisplaySubtitle(collection) }
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -2636,7 +2793,7 @@ private fun BookShelfCard(
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = collection.title,
+                    contentDescription = cleanCardTitle,
                     tint = accentColor,
                     modifier = Modifier.size(24.dp)
                 )
@@ -2664,16 +2821,16 @@ private fun BookShelfCard(
                     }
                 }
                 Text(
-                    text = collection.title,
+                    text = cleanCardTitle,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (collection.subtitle.isNotBlank()) {
+                if (cleanCardSub.isNotBlank()) {
                     Text(
-                        text = collection.subtitle,
+                        text = cleanCardSub,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedText,
                         maxLines = 2,
@@ -2688,6 +2845,65 @@ private fun BookShelfCard(
                 tint = accentColor,
                 modifier = Modifier.size(22.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun LibraryQuickGuidePillCard(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.glassSurfaceStrong,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        modifier = modifier
+            .heightIn(min = 66.dp)
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MenuBook,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

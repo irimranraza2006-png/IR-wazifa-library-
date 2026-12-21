@@ -98,6 +98,18 @@ enum class FontSlot(val key: String) {
     }
 }
 
+enum class AzanSoundMode(val key: String) {
+    FULL_AZAN("full_azan"),
+    HAYYA_ALAL_FALAH("hayya_falah"),
+    TONE_ONLY("tone_only"),
+    SILENT("silent");
+
+    companion object {
+        fun fromKey(key: String?): AzanSoundMode =
+            entries.firstOrNull { it.key == key } ?: TONE_ONLY
+    }
+}
+
 data class LocalizedText(
     val bn: String,
     val ur: String,
@@ -334,7 +346,11 @@ data class AppSettings(
     val hadithTranslationLang: String = "bn",
     val hadithArabicFontSizeSp: Float = 24f,
     val hadithTranslationFontSizeSp: Float = 15f,
-    val hadithShowBothTranslations: Boolean = false
+    val hadithShowBothTranslations: Boolean = false,
+    val azanSoundMode: AzanSoundMode = AzanSoundMode.TONE_ONLY,
+    val waqtEndWarningEnabled: Boolean = true,
+    val preSunriseAlertEnabled: Boolean = true,
+    val ishraqAlertEnabled: Boolean = true
 ) {
     companion object {
         const val CURRENT_ONBOARDING_VERSION = 26

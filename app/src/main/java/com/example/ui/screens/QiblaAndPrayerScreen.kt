@@ -1344,10 +1344,7 @@ fun QiblaAndPrayerScreen(
                         customLng = customLng,
                         customLocationName = customLocationName,
                         startEmptyForWizard = false,
-                        onLocationSelected = { lat, lng, label, districtId ->
-                            PrayerTimeCalculator.PRESET_CITIES
-                                .firstOrNull { it.id == districtId }
-                                ?.let { onSelectCity(it) }
+                        onLocationSelected = { lat, lng, label, _ ->
                             onUpdateGpsLocation(lat, lng, label)
                         }
                     )

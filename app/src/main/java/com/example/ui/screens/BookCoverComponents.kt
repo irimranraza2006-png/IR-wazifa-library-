@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -159,6 +160,41 @@ private data class BookCoverPalette(
     val titleColor: Color = Color(0xFFFFFBF2)
 )
 
+private val BOOK_TITLE_MONTH_PREFIX_REGEX = Regex(
+    """^(মুহাররম|মহররম|সফর|রবিউল\s*আউ[য়য়]াল|রবিউস\s*সানি|রবিউল\s*আখের|জমাদিউল\s*আউ[য়য়]াল|জমাদিউস\s*সানি|জমাদিউল\s*উখরা|রজব|শাবান|শা[’']?বান|রম[যজ]ান|শা[ওয]য়াল|শাওয়াল|জিলকদ|জিলক্বদ|জিলহজ|জিলহজ্জ|যিলহজ্জ|محرم|صفر|ربیع\s*الاول|ربیع\s*الثانی|جمادی\s*الاولی|جمادی\s*الاخری|رجب|شعبان|رمضان|شوال|ذو\s*القعدہ|ذو\s*الحجہ)\s*[:ঃ—\-–]\s*"""
+)
+
+private val BOOK_TITLE_NOISE_REGEX = Regex(
+    """\s*\((বাংলা\s*(ফাইনাল|ফাইল|অনুবাদ\s*ও\s*নোট|অনুবাদ|নোট)|اردو\s*(فائنل|ترجمہ\s*و\s*نوٹس|نوٹس)|এআই\s*অনূদিত)\)\s*"""
+)
+
+internal fun cleanBookDisplayTitle(collection: RuhaniCollectionMeta): String {
+    var title = collection.title.trim()
+    title = BOOK_TITLE_NOISE_REGEX.replace(title, " ").trim()
+    title = BOOK_TITLE_MONTH_PREFIX_REGEX.replace(title, "").trim()
+    return title.replace(Regex("""\s{2,}"""), " ").ifBlank { collection.title.trim() }
+}
+
+internal fun cleanBookDisplaySubtitle(collection: RuhaniCollectionMeta): String {
+    var sub = collection.subtitle.trim()
+    sub = BOOK_TITLE_NOISE_REGEX.replace(sub, " ").trim()
+    sub = sub.replace("এটি এআই দ্বারা অনূদিত।", "")
+        .replace("এটি এআই দ্বারা অনূদিত", "")
+        .replace(Regex("""\s{2,}"""), " ")
+        .trim(' ', '•', '|', '—', '-', '।')
+    return sub
+}
+
+internal fun isAiTranslatedBook(collection: RuhaniCollectionMeta): Boolean {
+    val id = collection.id.lowercase()
+    val raw = "${collection.title} ${collection.subtitle}"
+    return id.contains("_bn") ||
+        id.startsWith("hadith_note_") ||
+        raw.contains("অনুবাদ") ||
+        raw.contains("অনূদিত") ||
+        raw.contains("এআই")
+}
+
 private val BOOK_COVER_PALETTES = listOf(
     // 0: Deep Emerald (Classic Wazaif & Dua Kitab)
     BookCoverPalette(Color(0xFF157A5B), Color(0xFF0A3226), Color(0xFF072119), Color(0xFFEBD08A)),
@@ -173,7 +209,13 @@ private val BOOK_COVER_PALETTES = listOf(
     // 5: Imperial Plum Indigo (Rajab / Shaban)
     BookCoverPalette(Color(0xFF623382), Color(0xFF281238), Color(0xFF1A0B24), Color(0xFFECCA8D)),
     // 6: Soft Royal Rose-Berry (Women's / Khawateen / Family Books)
-    BookCoverPalette(Color(0xFFB5326B), Color(0xFF561534), Color(0xFF3A0D23), Color(0xFFF8D6E4))
+    BookCoverPalette(Color(0xFFB5326B), Color(0xFF561534), Color(0xFF3A0D23), Color(0xFFF8D6E4)),
+    // 7: Forest Jade Olive
+    BookCoverPalette(Color(0xFF2E6F40), Color(0xFF13331D), Color(0xFF0B2112), Color(0xFFEAD38E)),
+    // 8: Terracotta Rust Bronze
+    BookCoverPalette(Color(0xFF9E472A), Color(0xFF471C0F), Color(0xFF2E1108), Color(0xFFF4D392)),
+    // 9: Midnight Slate Indigo
+    BookCoverPalette(Color(0xFF34497A), Color(0xFF141E38), Color(0xFF0C1324), Color(0xFFE5CE92))
 )
 
 private fun isWomenBookIdOrTitle(id: String, title: String): Boolean {
@@ -187,18 +229,23 @@ private fun isWomenBookIdOrTitle(id: String, title: String): Boolean {
 private fun coverPaletteFor(col: RuhaniCollectionMeta): BookCoverPalette {
     val id = col.id.lowercase()
     return when {
-        isWomenBookIdOrTitle(id, col.title) -> BOOK_COVER_PALETTES[6] // Soft Royal Rose for Women/Khawateen
-        id.startsWith("namaz_") || "witr" in id || "ahkam" in id -> BOOK_COVER_PALETTES[2] // Sapphire for Namaz/Masala
-        id in setOf("rog_chikitsa", "osustho_abid", "gharelu_ilaj", "rohani_tibbi_ilaj", "methi_50", "tandrust_formula") -> BOOK_COVER_PALETTES[1] // Teal for Remedies
-        "durood" in id || "istighfar" in id || "qaseeda" in id -> BOOK_COVER_PALETTES[4] // Gold-Bronze for Durood/Istighfar
-        isAmalCollectionId(id) -> BOOK_COVER_PALETTES[0] // Emerald for wazaif/duas
-        id.startsWith("muharram_") -> BOOK_COVER_PALETTES[3] // Burgundy for Muharram/Karbala
-        id.startsWith("ramadan_") -> BOOK_COVER_PALETTES[0] // Emerald for Ramadan
-        id.startsWith("rabiul_awwal_") -> BOOK_COVER_PALETTES[4] // Gold-Bronze for Milad/Rabiul Awwal
-        id.startsWith("safar_") || id.startsWith("rabiul_akhir_") -> BOOK_COVER_PALETTES[2] // Sapphire
-        id.startsWith("rajab_") || id.startsWith("shaban_") -> BOOK_COVER_PALETTES[5] // Plum
-        id.startsWith("zilhajj_") || id.startsWith("shawwal_") -> BOOK_COVER_PALETTES[1] // Teal
-        else -> BOOK_COVER_PALETTES[abs(id.hashCode()) % 6]
+        isWomenBookIdOrTitle(id, col.title) -> BOOK_COVER_PALETTES[6]
+        id.startsWith("bahar_e_shariat_") -> BOOK_COVER_PALETTES[5]
+        id.startsWith("hadith_note_") -> BOOK_COVER_PALETTES[9]
+        id.startsWith("namaz_") || "witr" in id || "ahkam" in id -> BOOK_COVER_PALETTES[2]
+        id in setOf("rog_chikitsa", "osustho_abid", "gharelu_ilaj", "rohani_tibbi_ilaj", "methi_50", "tandrust_formula") -> BOOK_COVER_PALETTES[1]
+        "durood" in id || "istighfar" in id || "qaseeda" in id -> BOOK_COVER_PALETTES[4]
+        isAmalCollectionId(id) -> BOOK_COVER_PALETTES[if (abs(id.hashCode()) % 2 == 0) 0 else 7]
+        id.startsWith("muharram_") -> BOOK_COVER_PALETTES[3]
+        id.startsWith("ramadan_") -> BOOK_COVER_PALETTES[0]
+        id.startsWith("rabiul_awwal_") -> BOOK_COVER_PALETTES[4]
+        id.startsWith("safar_") || id.startsWith("rabiul_akhir_") -> BOOK_COVER_PALETTES[8]
+        id.startsWith("rajab_") || id.startsWith("shaban_") -> BOOK_COVER_PALETTES[5]
+        id.startsWith("zilhajj_") || id.startsWith("shawwal_") -> BOOK_COVER_PALETTES[1]
+        else -> {
+            val nonWomenIndices = listOf(0, 1, 2, 3, 4, 5, 7, 8, 9)
+            BOOK_COVER_PALETTES[nonWomenIndices[abs(id.hashCode()) % nonWomenIndices.size]]
+        }
     }
 }
 
@@ -260,7 +307,16 @@ private fun coverMotifFor(col: RuhaniCollectionMeta): CoverMotif {
         id.startsWith("muharram_") || id.startsWith("safar_") || id.startsWith("rabiul_") ||
             id.startsWith("rajab_") || id.startsWith("shaban_") || id.startsWith("ramadan_") ||
             id.startsWith("shawwal_") || id.startsWith("zilhajj_") -> CoverMotif.HIJRI_CRESCENT
-        else -> CoverMotif.CLASSIC_STAR
+        else -> {
+            val entries = listOf(
+                CoverMotif.CLASSIC_STAR,
+                CoverMotif.MUSHAF_BOOK,
+                CoverMotif.DUROOD_SUNBURST,
+                CoverMotif.NAMAZ_DOME,
+                CoverMotif.HIJRI_CRESCENT
+            )
+            entries[abs(id.hashCode()) % entries.size]
+        }
     }
 }
 
@@ -502,6 +558,7 @@ internal fun PortraitBookCoverCard(
                 )
             }
 
+            val displayTitle = remember(collection.id, collection.title) { cleanBookDisplayTitle(collection) }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -510,7 +567,7 @@ internal fun PortraitBookCoverCard(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = collection.title,
+                    text = displayTitle,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontSize = 15.sp,
                         lineHeight = 22.sp
@@ -732,17 +789,45 @@ internal fun FullScreenBookReader(
     val totalPages = pages.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
     val verticalListState = rememberLazyListState()
-
-    val savedChapterIdx = remember(orderedChapters, lastReadItemId) {
-        if (lastReadItemId.isNullOrBlank()) -1
-        else orderedChapters.indexOfFirst { it.id == lastReadItemId }
-    }
-    val savedStartPage = remember(savedChapterIdx, chapterStartPages) {
-        chapterStartPages[savedChapterIdx] ?: 0
+    val displayTitle = remember(collection.id, collection.title) { cleanBookDisplayTitle(collection) }
+    val displaySubtitle = remember(collection.id, collection.subtitle) { cleanBookDisplaySubtitle(collection) }
+    val showAiTranslatedBadge = remember(collection.id, collection.title, collection.subtitle) {
+        isAiTranslatedBook(collection)
     }
 
-    // Jump directly to a cited chapter when opened from an AI source chip or search
-    LaunchedEffect(initialTargetSerial, orderedChapters, chapterStartPages) {
+    val activePageIndex by remember(verticalPdfScrollMode, totalPages) {
+        derivedStateOf {
+            val raw = if (verticalPdfScrollMode) verticalListState.firstVisibleItemIndex else pagerState.currentPage
+            raw.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+        }
+    }
+
+    suspend fun jumpReaderToPage(targetIdx: Int, animate: Boolean = false) {
+        val safeTarget = targetIdx.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+        if (verticalPdfScrollMode) {
+            if (animate) verticalListState.animateScrollToItem(safeTarget)
+            else verticalListState.scrollToItem(safeTarget)
+            pagerState.scrollToPage(safeTarget)
+        } else {
+            if (animate) pagerState.animateScrollToPage(safeTarget)
+            else pagerState.scrollToPage(safeTarget)
+            verticalListState.scrollToItem(safeTarget)
+        }
+    }
+
+    // Keep LazyColumn and HorizontalPager page positions aligned when switching reading mode
+    LaunchedEffect(verticalPdfScrollMode) {
+        val target = if (verticalPdfScrollMode) pagerState.currentPage else verticalListState.firstVisibleItemIndex
+        val safe = target.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+        if (verticalPdfScrollMode) {
+            verticalListState.scrollToItem(safe)
+        } else {
+            pagerState.scrollToPage(safe)
+        }
+    }
+
+    // Jump directly to a cited/selected chapter when opened from TOC, AI source chip, or search
+    LaunchedEffect(initialTargetSerial, orderedChapters, chapterStartPages, verticalPdfScrollMode) {
         val serial = initialTargetSerial ?: return@LaunchedEffect
         if (orderedChapters.isEmpty()) return@LaunchedEffect
         val targetChIdx = orderedChapters.indexOfFirst { it.serial == serial }
@@ -750,20 +835,23 @@ internal fun FullScreenBookReader(
             ?: (serial - 1).takeIf { it in orderedChapters.indices }
         if (targetChIdx != null) {
             val targetPage = (chapterStartPages[targetChIdx] ?: 0).coerceIn(0, totalPages - 1)
+            verticalListState.scrollToItem(targetPage)
             pagerState.scrollToPage(targetPage)
         }
         onTargetSerialConsumed()
     }
 
-    val currentPageObj = pages.getOrNull(pagerState.currentPage)
+    val currentPageObj = pages.getOrNull(activePageIndex)
     val currentChapterIdx = (currentPageObj?.chapterIdx ?: 0).coerceIn(0, (orderedChapters.size - 1).coerceAtLeast(0))
     val currentChapter = orderedChapters.getOrNull(currentChapterIdx)
     val isCurrentBookmarked = currentChapter?.id?.let { it in bookmarkedIds } == true
 
-    // Silently auto-save reading position as user swipes or scrubs pages
-    LaunchedEffect(pagerState, pages, orderedChapters) {
+    // Silently auto-save reading position as user scrolls or scrubs pages
+    LaunchedEffect(verticalPdfScrollMode, verticalListState, pagerState, pages, orderedChapters) {
         if (orderedChapters.isEmpty()) return@LaunchedEffect
-        snapshotFlow { pagerState.currentPage }
+        snapshotFlow {
+            if (verticalPdfScrollMode) verticalListState.firstVisibleItemIndex else pagerState.currentPage
+        }
             .distinctUntilChanged()
             .debounce(700L)
             .collect { pageIdx ->
@@ -778,7 +866,7 @@ internal fun FullScreenBookReader(
     val activeScrubberFraction = if (scrubberDragging) {
         scrubberFraction
     } else if (totalPages > 1) {
-        pagerState.currentPage.toFloat() / (totalPages - 1).toFloat()
+        (activePageIndex.toFloat() / (totalPages - 1).toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -823,23 +911,23 @@ internal fun FullScreenBookReader(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = collection.title,
+                                    text = displayTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = readerTheme.text,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val cleanSubtitle = remember(currentChapter?.title, pagerState.currentPage, totalPages, lang, collection.id) {
+                                val cleanSubtitle = remember(currentChapter?.title, activePageIndex, totalPages, lang, collection.id) {
                                     val chTitle = currentChapter?.title?.trim().orEmpty()
                                     val hideUrduLeak = lang != AppLanguage.URDU &&
                                         !"bahar_e_shariat_ur".let { it in collection.id } &&
                                         looksUrduOnlyHeading(chTitle)
                                     val label = if (chTitle.isNotBlank() && !hideUrduLeak) chTitle else ""
                                     val pgBadge = when (lang) {
-                                        AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(pagerState.currentPage + 1, lang)} / ${formatDigits(totalPages, lang)}"
-                                        AppLanguage.URDU -> "صفحہ ${formatDigits(pagerState.currentPage + 1, lang)} / ${formatDigits(totalPages, lang)}"
-                                        AppLanguage.ENGLISH -> "Page ${pagerState.currentPage + 1} / $totalPages"
+                                        AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)}"
+                                        AppLanguage.URDU -> "صفحہ ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)}"
+                                        AppLanguage.ENGLISH -> "Page ${activePageIndex + 1} / $totalPages"
                                     }
                                     if (label.isNotBlank()) "$pgBadge • $label" else pgBadge
                                 }
@@ -991,7 +1079,7 @@ internal fun FullScreenBookReader(
 
                     // Thin live reading progress indicator bar
                     val readProgress = if (totalPages > 1) {
-                        ((pagerState.currentPage + 1).toFloat() / totalPages.toFloat()).coerceIn(0f, 1f)
+                        ((activePageIndex + 1).toFloat() / totalPages.toFloat()).coerceIn(0f, 1f)
                     } else 1f
                     LinearProgressIndicator(
                         progress = { readProgress },
@@ -1241,23 +1329,30 @@ internal fun FullScreenBookReader(
                                             .padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
+                                        val cornerHeading = when (page) {
+                                            is ReaderBookPage.TitleCoverPage -> displayTitle
+                                            is ReaderBookPage.ChapterContentPage -> page.chapter.title.ifBlank { displayTitle }
+                                        }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = collection.title,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = readerTheme.muted,
+                                                text = cornerHeading,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = if (page is ReaderBookPage.ChapterContentPage) readerTheme.accent else readerTheme.muted,
+                                                fontWeight = if (page is ReaderBookPage.ChapterContentPage) FontWeight.SemiBold else FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 8.dp)
                                             )
                                             Text(
                                                 text = "${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = readerTheme.accent,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = readerTheme.muted,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -1265,47 +1360,43 @@ internal fun FullScreenBookReader(
                                         when (page) {
                                             is ReaderBookPage.TitleCoverPage -> {
                                                 Text(
-                                                    text = collection.title,
+                                                    text = displayTitle,
                                                     style = MaterialTheme.typography.headlineSmall,
                                                     color = readerTheme.text,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 8.dp)
                                                 )
-                                                if (collection.subtitle.isNotBlank()) {
+                                                if (displaySubtitle.isNotBlank()) {
                                                     Text(
-                                                        text = collection.subtitle,
+                                                        text = displaySubtitle,
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = readerTheme.muted,
                                                         textAlign = TextAlign.Center,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
                                                 }
-                                                Text(
-                                                    text = when (lang) {
-                                                        AppLanguage.BANGLA -> "নিচে স্ক্রল করে PDF-এর মতো পুরো বই পড়ুন • ডান-বাম মোড উপরে 'Aa' থেকে বদলাতে পারবেন"
-                                                        AppLanguage.URDU -> "نیچے اسکرول کر کے پوری کتاب پڑھیں"
-                                                        AppLanguage.ENGLISH -> "Scroll vertically like a PDF • Switch to flip mode under Aa"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = readerTheme.accent,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                                )
-                                                if (savedStartPage > 0) {
-                                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                if (showAiTranslatedBadge && lang != AppLanguage.URDU) {
+                                                    Box(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
                                                         Surface(
-                                                            onClick = { scope.launch { verticalListState.animateScrollToItem(savedStartPage) } },
                                                             shape = CircleShape,
-                                                            color = readerTheme.accent,
-                                                            modifier = Modifier.heightIn(min = 48.dp)
+                                                            color = readerTheme.accent.copy(alpha = 0.10f)
                                                         ) {
                                                             Text(
-                                                                text = if (lang == AppLanguage.URDU) "پڑھنا جاری رکھیں" else "পড়া চালিয়ে যান",
-                                                                color = Color.White,
-                                                                style = MaterialTheme.typography.labelLarge,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                                                                text = if (lang == AppLanguage.ENGLISH) {
+                                                                    "Translated with AI assistance"
+                                                                } else {
+                                                                    "এটি এআই দ্বারা অনূদিত"
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = readerTheme.accent,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                                             )
                                                         }
                                                     }
@@ -1316,14 +1407,19 @@ internal fun FullScreenBookReader(
                                                 val isQuranChapter = collection.id == "panj_surah" ||
                                                     "surah" in ch.title.lowercase() ||
                                                     "সূরা" in ch.title
-                                                if (page.showChapterHeading && ch.title.isNotBlank()) {
+                                                if (page.partIndex == 1 && ch.title.isNotBlank()) {
                                                     Text(
                                                         text = ch.title,
-                                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
+                                                        style = MaterialTheme.typography.titleSmall.copy(
+                                                            fontSize = 14.sp,
+                                                            lineHeight = 20.sp
+                                                        ),
                                                         color = readerTheme.accent,
                                                         fontWeight = FontWeight.Bold,
-                                                        textAlign = TextAlign.Center,
-                                                        modifier = Modifier.fillMaxWidth()
+                                                        textAlign = TextAlign.Start,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 2.dp)
                                                     )
                                                 }
                                                 if (page.showArabicBlock && ch.arabic.isNotBlank()) {
@@ -1422,7 +1518,11 @@ internal fun FullScreenBookReader(
                                     .fillMaxSize()
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                // Subtle PDF Running Header
+                                // Subtle PDF Running Header (corner chapter label on left, page counter on right)
+                                val horizCornerHeading = when (page) {
+                                    is ReaderBookPage.TitleCoverPage -> displayTitle
+                                    is ReaderBookPage.ChapterContentPage -> page.chapter.title.ifBlank { displayTitle }
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1431,17 +1531,20 @@ internal fun FullScreenBookReader(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = collection.title,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = readerTheme.muted,
+                                        text = horizCornerHeading,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = if (page is ReaderBookPage.ChapterContentPage) readerTheme.accent else readerTheme.muted,
+                                        fontWeight = if (page is ReaderBookPage.ChapterContentPage) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
                                     )
                                     Text(
                                         text = "${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = readerTheme.accent,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = readerTheme.muted,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1481,21 +1584,39 @@ internal fun FullScreenBookReader(
                                                         )
                                                     }
                                                     Text(
-                                                        text = collection.title,
+                                                        text = displayTitle,
                                                         style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 34.sp),
                                                         color = readerTheme.text,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         textAlign = TextAlign.Center,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
-                                                    if (collection.subtitle.isNotBlank()) {
+                                                    if (displaySubtitle.isNotBlank()) {
                                                         Text(
-                                                            text = collection.subtitle,
+                                                            text = displaySubtitle,
                                                             style = MaterialTheme.typography.bodyMedium,
                                                             color = readerTheme.muted,
                                                             textAlign = TextAlign.Center,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
+                                                    }
+                                                    if (showAiTranslatedBadge && lang != AppLanguage.URDU) {
+                                                        Surface(
+                                                            shape = CircleShape,
+                                                            color = readerTheme.accent.copy(alpha = 0.10f)
+                                                        ) {
+                                                            Text(
+                                                                text = if (lang == AppLanguage.ENGLISH) {
+                                                                    "Translated with AI assistance"
+                                                                } else {
+                                                                    "এটি এআই দ্বারা অনূদিত"
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = readerTheme.accent,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                                            )
+                                                        }
                                                     }
                                                     Text(
                                                         text = when (lang) {
@@ -1550,91 +1671,6 @@ internal fun FullScreenBookReader(
                                                             modifier = Modifier.padding(top = 4.dp)
                                                         )
                                                     }
-
-                                                    if (savedStartPage > 0) {
-                                                        Surface(
-                                                            onClick = {
-                                                                scope.launch { pagerState.animateScrollToPage(savedStartPage) }
-                                                            },
-                                                            shape = CircleShape,
-                                                            color = readerTheme.accent,
-                                                            modifier = Modifier
-                                                                .padding(top = 6.dp)
-                                                                .heightIn(min = 48.dp)
-                                                                .testTag("book_reader_resume_btn")
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Filled.PlayArrow,
-                                                                    contentDescription = null,
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                                Text(
-                                                                    text = when (lang) {
-                                                                        AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
-                                                                        AppLanguage.URDU -> "پڑھنا جاری رکھیں"
-                                                                        AppLanguage.ENGLISH -> "Continue Reading"
-                                                                    },
-                                                                    style = MaterialTheme.typography.labelLarge,
-                                                                    color = Color.White,
-                                                                    fontWeight = FontWeight.Bold
-                                                                )
-                                                            }
-                                                        }
-                                                    } else if (totalPages > 1) {
-                                                        Surface(
-                                                            onClick = {
-                                                                scope.launch { pagerState.animateScrollToPage(1) }
-                                                            },
-                                                            shape = CircleShape,
-                                                            color = readerTheme.accent.copy(alpha = 0.14f),
-                                                            border = BorderStroke(1.dp, readerTheme.accent.copy(alpha = 0.4f)),
-                                                            modifier = Modifier
-                                                                .padding(top = 6.dp)
-                                                                .heightIn(min = 48.dp)
-                                                                .testTag("book_reader_start_btn")
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = when (lang) {
-                                                                        AppLanguage.BANGLA -> "পড়া শুরু করুন"
-                                                                        AppLanguage.URDU -> "پڑھنا شروع کریں"
-                                                                        AppLanguage.ENGLISH -> "Start Reading"
-                                                                    },
-                                                                    style = MaterialTheme.typography.labelLarge,
-                                                                    color = readerTheme.accent,
-                                                                    fontWeight = FontWeight.Bold
-                                                                )
-                                                                Icon(
-                                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                                    contentDescription = null,
-                                                                    tint = readerTheme.accent,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                    Text(
-                                                        text = when (lang) {
-                                                            AppLanguage.BANGLA -> "ডান-বাম সোয়াইপ করে পৃষ্ঠা উল্টান • ট্যাপ করলে ফুল-স্ক্রিন হবে"
-                                                            AppLanguage.URDU -> "بائیں دائیں سوائپ سے صفحہ پلٹیں • ٹیپ سے فل اسکرین"
-                                                            AppLanguage.ENGLISH -> "Swipe left/right to turn pages • Tap anywhere for fullscreen"
-                                                        },
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = readerTheme.muted,
-                                                        textAlign = TextAlign.Center,
-                                                        modifier = Modifier.padding(top = 10.dp)
-                                                    )
                                                 }
                                             }
 
@@ -1643,35 +1679,20 @@ internal fun FullScreenBookReader(
                                                 val isQuranChapter = collection.id == "panj_surah" ||
                                                     "surah" in ch.title.lowercase() ||
                                                     "সূরা" in ch.title
-                                                if (page.showChapterHeading && ch.title.isNotBlank()) {
-                                                    Column(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        val headingText = if (page.totalParts > 1) {
-                                                            "${ch.title} (${formatDigits(page.partIndex, lang)}/${formatDigits(page.totalParts, lang)})"
-                                                        } else {
-                                                            ch.title
-                                                        }
-                                                        Text(
-                                                            text = headingText,
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                fontSize = 18.sp,
-                                                                lineHeight = 26.sp
-                                                            ),
-                                                            color = readerTheme.accent,
-                                                            fontWeight = FontWeight.Bold,
-                                                            textAlign = TextAlign.Center,
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        )
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .width(44.dp)
-                                                                .height(1.5.dp)
-                                                                .background(readerTheme.accent.copy(alpha = 0.45f))
-                                                        )
-                                                    }
+                                                if (page.partIndex == 1 && ch.title.isNotBlank()) {
+                                                    Text(
+                                                        text = ch.title,
+                                                        style = MaterialTheme.typography.titleSmall.copy(
+                                                            fontSize = 14.sp,
+                                                            lineHeight = 20.sp
+                                                        ),
+                                                        color = readerTheme.accent,
+                                                        fontWeight = FontWeight.Bold,
+                                                        textAlign = TextAlign.Start,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 2.dp)
+                                                    )
                                                 }
 
                                                 if (page.showArabicBlock && ch.arabic.isNotBlank()) {
@@ -1765,20 +1786,20 @@ internal fun FullScreenBookReader(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight(0.76f)
-                            .width(26.dp)
+                            .width(30.dp)
                             .padding(end = 4.dp)
                             .onSizeChanged { scrubberTrackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                            .pointerInput(totalPages) {
+                            .pointerInput(totalPages, verticalPdfScrollMode) {
                                 detectTapGestures { offset ->
                                     val frac = (offset.y / scrubberTrackHeightPx).coerceIn(0f, 1f)
                                     val target = (frac * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1)
+                                    scrubberFraction = frac
                                     scope.launch {
-                                        if (verticalPdfScrollMode) verticalListState.scrollToItem(target)
-                                        else pagerState.scrollToPage(target)
+                                        jumpReaderToPage(target, animate = false)
                                     }
                                 }
                             }
-                            .pointerInput(totalPages) {
+                            .pointerInput(totalPages, verticalPdfScrollMode) {
                                 detectVerticalDragGestures(
                                     onDragStart = { offset ->
                                         scrubberDragging = true
@@ -1790,11 +1811,16 @@ internal fun FullScreenBookReader(
                                         scrubberFraction = frac
                                         val target = (frac * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1)
                                         scope.launch {
-                                            if (verticalPdfScrollMode) verticalListState.scrollToItem(target)
-                                            else if (target != pagerState.currentPage) pagerState.scrollToPage(target)
+                                            jumpReaderToPage(target, animate = false)
                                         }
                                     },
-                                    onDragEnd = { scrubberDragging = false },
+                                    onDragEnd = {
+                                        val finalTarget = (scrubberFraction * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1)
+                                        scope.launch {
+                                            jumpReaderToPage(finalTarget, animate = false)
+                                            scrubberDragging = false
+                                        }
+                                    },
                                     onDragCancel = { scrubberDragging = false }
                                 )
                             }
@@ -1897,11 +1923,11 @@ internal fun FullScreenBookReader(
                     ) {
                         IconButton(
                             onClick = {
-                                if (pagerState.currentPage > 0) {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                if (activePageIndex > 0) {
+                                    scope.launch { jumpReaderToPage(activePageIndex - 1, animate = true) }
                                 }
                             },
-                            enabled = pagerState.currentPage > 0,
+                            enabled = activePageIndex > 0,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("book_reader_prev_page_btn")
@@ -1909,16 +1935,16 @@ internal fun FullScreenBookReader(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 contentDescription = "Previous page",
-                                tint = if (pagerState.currentPage > 0) readerTheme.accent else readerTheme.muted.copy(alpha = 0.4f)
+                                tint = if (activePageIndex > 0) readerTheme.accent else readerTheme.muted.copy(alpha = 0.4f)
                             )
                         }
 
                         val progressPct = if (totalPages > 0) {
-                            (((pagerState.currentPage + 1).toFloat() / totalPages.toFloat()) * 100f).roundToInt()
+                            (((activePageIndex + 1).toFloat() / totalPages.toFloat()) * 100f).roundToInt()
                         } else 100
                         Surface(
                             onClick = {
-                                jumpPageInput = (pagerState.currentPage + 1).toString()
+                                jumpPageInput = (activePageIndex + 1).toString()
                                 showJumpPageDialog = true
                             },
                             shape = CircleShape,
@@ -1935,9 +1961,9 @@ internal fun FullScreenBookReader(
                             ) {
                                 Text(
                                     text = when (lang) {
-                                        AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(pagerState.currentPage + 1, lang)} / ${formatDigits(totalPages, lang)} (${formatDigits(progressPct, lang)}%)"
-                                        AppLanguage.URDU -> "صفحہ ${formatDigits(pagerState.currentPage + 1, lang)} / ${formatDigits(totalPages, lang)} (${formatDigits(progressPct, lang)}%)"
-                                        AppLanguage.ENGLISH -> "Page ${pagerState.currentPage + 1} / $totalPages ($progressPct%)"
+                                        AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)} (${formatDigits(progressPct, lang)}%)"
+                                        AppLanguage.URDU -> "صفحہ ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)} (${formatDigits(progressPct, lang)}%)"
+                                        AppLanguage.ENGLISH -> "Page ${activePageIndex + 1} / $totalPages ($progressPct%)"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = readerTheme.accent,
@@ -1962,11 +1988,11 @@ internal fun FullScreenBookReader(
                             }
                             IconButton(
                                 onClick = {
-                                    if (pagerState.currentPage < totalPages - 1) {
-                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    if (activePageIndex < totalPages - 1) {
+                                        scope.launch { jumpReaderToPage(activePageIndex + 1, animate = true) }
                                     }
                                 },
-                                enabled = pagerState.currentPage < totalPages - 1,
+                                enabled = activePageIndex < totalPages - 1,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .testTag("book_reader_next_page_btn")
@@ -1974,7 +2000,7 @@ internal fun FullScreenBookReader(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = "Next page",
-                                    tint = if (pagerState.currentPage < totalPages - 1) readerTheme.accent else readerTheme.muted.copy(alpha = 0.4f)
+                                    tint = if (activePageIndex < totalPages - 1) readerTheme.accent else readerTheme.muted.copy(alpha = 0.4f)
                                 )
                             }
                         }
@@ -1986,7 +2012,7 @@ internal fun FullScreenBookReader(
 
     if (showJumpPageDialog) {
         var sliderPage by remember(totalPages) {
-            mutableFloatStateOf((pagerState.currentPage + 1).toFloat())
+            mutableFloatStateOf((activePageIndex + 1).toFloat())
         }
         AlertDialog(
             onDismissRequest = { showJumpPageDialog = false },
@@ -2057,7 +2083,7 @@ internal fun FullScreenBookReader(
                         val target = (jumpPageInput.toIntOrNull() ?: sliderPage.roundToInt())
                             .coerceIn(1, totalPages) - 1
                         showJumpPageDialog = false
-                        scope.launch { pagerState.scrollToPage(target) }
+                        scope.launch { jumpReaderToPage(target, animate = false) }
                     },
                     modifier = Modifier.testTag("book_reader_jump_page_go_btn")
                 ) {
@@ -2203,7 +2229,7 @@ internal fun FullScreenBookReader(
                             Surface(
                                 onClick = {
                                     scope.launch {
-                                        pagerState.animateScrollToPage(targetPageIdx.coerceIn(0, totalPages - 1))
+                                        jumpReaderToPage(targetPageIdx.coerceIn(0, totalPages - 1), animate = true)
                                     }
                                     showTocDialog = false
                                 },

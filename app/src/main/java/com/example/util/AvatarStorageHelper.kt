@@ -29,10 +29,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.UserGenderMode
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import java.io.File
 import java.io.FileOutputStream
@@ -256,9 +260,11 @@ fun UserAvatarCircle(
     displayName: String,
     size: Dp = 40.dp,
     borderColor: Color? = null,
+    genderMode: UserGenderMode? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
+    val effectiveGender = genderMode ?: LocalAppSettings.current.userGenderMode
     val resolvedBorder = borderColor ?: colors.primaryAccent.copy(alpha = 0.42f)
     val lastModified = remember(avatarPath) {
         if (avatarPath.isBlank()) 0L else runCatching { File(avatarPath).lastModified() }.getOrDefault(0L)
@@ -266,8 +272,10 @@ fun UserAvatarCircle(
     val bitmap = remember(avatarPath, lastModified) {
         AvatarStorageHelper.loadBitmap(avatarPath)
     }
-    val initial = remember(displayName) {
-        displayName.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+    val defaultDrawableRes = if (effectiveGender == UserGenderMode.FEMALE) {
+        R.drawable.img_avatar_female
+    } else {
+        R.drawable.img_avatar_male
     }
 
     Surface(
@@ -285,34 +293,15 @@ fun UserAvatarCircle(
                     .fillMaxSize()
                     .clip(CircleShape)
             )
-        } else if (initial.isNotBlank()) {
-            Box(
+        } else {
+            Image(
+                painter = painterResource(id = defaultDrawableRes),
+                contentDescription = if (displayName.isNotBlank()) "$displayName avatar" else "Default modest avatar",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = (size.value * 0.42f).sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.primaryAccent
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = "User profile",
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(size * 0.56f)
-                )
-            }
+                    .clip(CircleShape)
+            )
         }
     }
 }

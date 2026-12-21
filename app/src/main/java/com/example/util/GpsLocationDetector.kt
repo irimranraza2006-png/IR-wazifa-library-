@@ -58,29 +58,29 @@ object GpsLocationDetector {
         val lastKnownList = providers.mapNotNull { provider ->
             runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
         }
-        val freshLastKnown = lastKnownList
+        val freshAccurate = lastKnownList
             .filter { now - it.time <= 90_000L && it.accuracy <= 600f }
-            .maxByOrNull { it.time }
+            .minByOrNull { it.accuracy }
 
-        if (freshLastKnown != null) {
-            return freshLastKnown
+        if (freshAccurate != null) {
+            return freshAccurate
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val activeProvider = providers.firstOrNull { provider ->
+            val activeProviders = providers.filter { provider ->
                 runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
             }
-            if (activeProvider != null) {
-                val current = withTimeoutOrNull(3_500L) {
-                    requestCurrentLocationApi30(context, lm, activeProvider)
+            for (provider in activeProviders) {
+                val current = withTimeoutOrNull(3_000L) {
+                    requestCurrentLocationApi30(context, lm, provider)
                 }
                 if (current != null) return current
             }
         }
 
-        // Fall back to most recent / accurate last known location
+        // Fall back to most accurate recent cached location
         return lastKnownList
-            .sortedWith(compareByDescending<Location> { it.time / 60_000L }.thenBy { it.accuracy })
+            .sortedWith(compareByDescending<Location> { it.time / 120_000L }.thenBy { it.accuracy })
             .firstOrNull()
     }
 
@@ -113,32 +113,35 @@ object GpsLocationDetector {
         context: Context,
         latitude: Double,
         longitude: Double
-    ): String? = withTimeoutOrNull(2_500L) {
+    ): String? = withTimeoutOrNull(2_800L) {
         withContext(Dispatchers.IO) {
             runCatching {
                 if (!Geocoder.isPresent()) return@runCatching null
-                val geocoder = Geocoder(context, Locale.ENGLISH)
-                val addresses: List<Address>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    suspendCancellableCoroutine { cont ->
-                        geocoder.getFromLocation(latitude, longitude, 1) { list ->
-                            if (cont.isActive) cont.resume(list)
+                val parts = linkedSetOf<String>()
+                for (locale in listOf(Locale.ENGLISH, Locale("bn", "BD"))) {
+                    val geocoder = Geocoder(context, locale)
+                    val addresses: List<Address>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        suspendCancellableCoroutine { cont ->
+                            geocoder.getFromLocation(latitude, longitude, 1) { list ->
+                                if (cont.isActive) cont.resume(list)
+                            }
                         }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        geocoder.getFromLocation(latitude, longitude, 1)
                     }
-                } else {
-                    @Suppress("DEPRECATION")
-                    geocoder.getFromLocation(latitude, longitude, 1)
+                    val addr = addresses?.firstOrNull() ?: continue
+                    listOfNotNull(
+                        addr.featureName,
+                        addr.subLocality,
+                        addr.locality,
+                        addr.subAdminArea,
+                        addr.adminArea
+                    ).map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.all { ch -> ch.isDigit() || ch == '+' || ch == '-' } }
+                        .forEach { parts.add(it) }
                 }
-                val addr = addresses?.firstOrNull() ?: return@runCatching null
-                listOfNotNull(
-                    addr.subLocality,
-                    addr.locality,
-                    addr.subAdminArea,
-                    addr.adminArea
-                ).map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                    .joinToString(", ")
-                    .ifBlank { null }
+                parts.joinToString(", ").ifBlank { null }
             }.getOrNull()
         }
     }

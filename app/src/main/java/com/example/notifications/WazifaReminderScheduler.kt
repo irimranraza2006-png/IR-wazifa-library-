@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.BuildConfig
@@ -17,6 +19,7 @@ import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDatabase
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.data.model.AzanSoundMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.HanafiPrayerSpecs
 import com.example.data.model.NaykAamalWaqt
@@ -153,6 +156,22 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                         waqtId == WazifaReminderScheduler.WAQT_EARLY_SLEEP -> {
                             if (settings.earlySleepReminderEnabled) {
                                 showRoutineNotification(appContext, waqtId, settings, isExcusedPause)
+                            }
+                        }
+                        waqtId.startsWith(WazifaReminderScheduler.WAQT_END_PREFIX) -> {
+                            val baseWaqt = waqtId.removePrefix(WazifaReminderScheduler.WAQT_END_PREFIX)
+                            if (settings.waqtEndWarningEnabled && !isExcusedPause) {
+                                showWaqtEndNotification(appContext, baseWaqt, settings)
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_PRE_SUNRISE -> {
+                            if (settings.preSunriseAlertEnabled && !isExcusedPause) {
+                                showPreSunriseNotification(appContext, settings)
+                            }
+                        }
+                        waqtId == WazifaReminderScheduler.WAQT_ISHRAQ -> {
+                            if (settings.ishraqAlertEnabled) {
+                                showIshraqNotification(appContext, settings)
                             }
                         }
                         else -> {
@@ -307,7 +326,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
+        val prayerChannelId = WazifaReminderScheduler.activePrayerChannelId(settings.azanSoundMode)
+        val builder = NotificationCompat.Builder(context, prayerChannelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(coreBody)
@@ -315,6 +335,10 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+
+        WazifaReminderScheduler.soundUriForMode(context, settings.azanSoundMode)?.let {
+            builder.setSound(it)
+        }
 
         // Actionable buttons: Mark Prayed (only when Fard waqt and NOT in excused pause)
         if (!isExcusedPause && waqtId in setOf("fajr", "zuhr", "asr", "maghrib", "isha")) {
@@ -689,6 +713,179 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         )
     }
 
+    private fun showWaqtEndNotification(
+        context: Context,
+        waqtId: String,
+        settings: AppSettings
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val lang = settings.language
+        WazifaReminderScheduler.ensureAllChannels(context, lang)
+
+        val waqtName = when (waqtId) {
+            "zuhr" -> if (lang == AppLanguage.URDU) "ظہر" else if (lang == AppLanguage.ENGLISH) "Zuhr" else "যোহর"
+            "asr" -> if (lang == AppLanguage.URDU) "عصر" else if (lang == AppLanguage.ENGLISH) "Asr" else "আসর"
+            "maghrib" -> if (lang == AppLanguage.URDU) "مغرب" else if (lang == AppLanguage.ENGLISH) "Maghrib" else "মাগরিব"
+            "isha" -> if (lang == AppLanguage.URDU) "عشاء" else if (lang == AppLanguage.ENGLISH) "Isha" else "এশা"
+            else -> if (lang == AppLanguage.URDU) "فجر" else if (lang == AppLanguage.ENGLISH) "Fajr" else "ফজর"
+        }
+
+        val title = when (lang) {
+            AppLanguage.BANGLA -> "$waqtName ওয়াক্ত শেষ হতে আর ১৫ মিনিট বাকি!"
+            AppLanguage.URDU -> "$waqtName کا وقت ختم ہونے میں صرف ۱۵ منٹ باقی ہیں!"
+            AppLanguage.ENGLISH -> "$waqtName prayer time ends in 15 minutes!"
+        }
+        val body = when (lang) {
+            AppLanguage.BANGLA -> "যদি এখনও $waqtName নামায আদায় না করে থাকেন, তবে ওয়াক্ত অতিক্রান্ত হওয়ার আগেই দ্রুত নামায পড়ে নিন।"
+            AppLanguage.URDU -> "اگر ابھی تک $waqtName نماز ادا نہیں فرمائی تو وقت کے اندر جلد ادا فرما لیں۔"
+            AppLanguage.ENGLISH -> "If you have not performed $waqtName prayer yet, please hurry and pray before the waqt expires."
+        }
+
+        val notifId = 2040 + waqtId.hashCode().and(0x0F)
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE, waqtId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_QAZA_GENTLE_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        val markPrayedIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
+            action = WazifaReminderScheduler.ACTION_MARK_WAQT_PRAYED
+            putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, waqtId)
+            putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val markPrayedPi = PendingIntent.getBroadcast(
+            context,
+            3500 + notifId,
+            markPrayedIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val markLabel = when (lang) {
+            AppLanguage.URDU -> "پڑھ لی"
+            AppLanguage.ENGLISH -> "Prayed"
+            AppLanguage.BANGLA -> "পড়েছি"
+        }
+        builder.addAction(0, markLabel, markPrayedPi)
+
+        notifySafe(nm, notifId, builder.build())
+    }
+
+    private fun showPreSunriseNotification(
+        context: Context,
+        settings: AppSettings
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val lang = settings.language
+        WazifaReminderScheduler.ensureAllChannels(context, lang)
+
+        val title = when (lang) {
+            AppLanguage.BANGLA -> "সূর্যোদয় আসন্ন — ফজরের ওয়াক্ত শেষ হতে চলেছে"
+            AppLanguage.URDU -> "طلوعِ آفتاب قریب — فجر کا وقت ختم ہونے والا ہے"
+            AppLanguage.ENGLISH -> "Sunrise Approaching — Fajr Waqt Ending Soon"
+        }
+        val body = when (lang) {
+            AppLanguage.BANGLA -> "সূর্যোদয়ের সাথে সাথে ফজরের ওয়াক্ত শেষ হয়ে যায়। যদি এখনও ফজরের নামায না পড়ে থাকেন, তবে এখনই দ্রুত আদায় করে নিন।"
+            AppLanguage.URDU -> "طلوعِ آفتاب کے ساتھ فجر کا وقت ختم ہو جاتا ہے۔ اگر فجر نہیں پڑھی تو فوری طور پر ادا فرما لیں۔"
+            AppLanguage.ENGLISH -> "Sunrise will end the Fajr prayer window. Please perform your Fajr prayer immediately if not yet done."
+        }
+
+        val notifId = 2050
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE, "fajr")
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_QAZA_GENTLE_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        val markPrayedIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
+            action = WazifaReminderScheduler.ACTION_MARK_WAQT_PRAYED
+            putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, "fajr")
+            putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val markPrayedPi = PendingIntent.getBroadcast(
+            context,
+            3550,
+            markPrayedIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val markLabel = when (lang) {
+            AppLanguage.URDU -> "پڑھ لی"
+            AppLanguage.ENGLISH -> "Prayed"
+            AppLanguage.BANGLA -> "পড়েছি"
+        }
+        builder.addAction(0, markLabel, markPrayedPi)
+
+        notifySafe(nm, notifId, builder.build())
+    }
+
+    private fun showIshraqNotification(
+        context: Context,
+        settings: AppSettings
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val lang = settings.language
+        WazifaReminderScheduler.ensureAllChannels(context, lang)
+
+        val title = when (lang) {
+            AppLanguage.BANGLA -> "ইশরাক নামাযের মুবারক সময়"
+            AppLanguage.URDU -> "نمازِ اشراق کا بابرکت وقت"
+            AppLanguage.ENGLISH -> "Blessed Ishraq Prayer Time"
+        }
+        val body = when (lang) {
+            AppLanguage.BANGLA -> "সূর্যোদয়ের মাকরূহ সময় পার হয়েছে। এখন ২ বা ৪ রাকাত ইশরাকের নফল নামায আদায় করে পূর্ণ হজ্ব ও উমরার সাওয়াব অর্জন করুন।"
+            AppLanguage.URDU -> "طلوع کا مکروہ وقت ختم ہو چکا ہے۔ اشراق کی ۲ یا ۴ رکعت نفل ادا فرما کر حج و عمرہ کا ثواب حاصل فرمائیں۔"
+            AppLanguage.ENGLISH -> "Forbidden sunrise time has passed. Offer 2 or 4 rakats of Ishraq prayer for the reward of a complete Hajj and Umrah."
+        }
+
+        val notifId = 2051
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notifId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_WAZIFA_QUIET_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+
+        notifySafe(nm, notifId, builder.build())
+    }
+
     private fun notifySafe(nm: NotificationManager, id: Int, notification: android.app.Notification) {
         try {
             nm.notify(id, notification)
@@ -729,9 +926,30 @@ class WazifaReminderReceiver : BroadcastReceiver() {
 }
 
 object WazifaReminderScheduler {
+    fun activePrayerChannelId(mode: AzanSoundMode): String = when (mode) {
+        AzanSoundMode.FULL_AZAN -> CHANNEL_AZAN_FULL
+        AzanSoundMode.HAYYA_ALAL_FALAH -> CHANNEL_AZAN_FALAH
+        AzanSoundMode.TONE_ONLY -> CHANNEL_AZAN_TONE
+        AzanSoundMode.SILENT -> CHANNEL_AZAN_SILENT
+    }
+
+    fun soundUriForMode(context: Context, mode: AzanSoundMode): Uri? = when (mode) {
+        AzanSoundMode.FULL_AZAN -> Uri.parse("${android.content.ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.azan_full_call}")
+        AzanSoundMode.HAYYA_ALAL_FALAH -> Uri.parse("${android.content.ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.azan_hayya_falah}")
+        AzanSoundMode.TONE_ONLY -> Uri.parse("${android.content.ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.wazifa_soft_tone}")
+        AzanSoundMode.SILENT -> null
+    }
+
     const val CHANNEL_ID = "wazifa_daily_reminders"
     const val CHANNEL_WAZIFA_QUIET_ID = "wazifa_quiet_reminders"
     const val CHANNEL_QAZA_GENTLE_ID = "prayer_qaza_gentle_reminders"
+    const val CHANNEL_AZAN_FULL = "wazifa_azan_full_call"
+    const val CHANNEL_AZAN_FALAH = "wazifa_azan_hayya_falah"
+    const val CHANNEL_AZAN_TONE = "wazifa_azan_soft_tone"
+    const val CHANNEL_AZAN_SILENT = "wazifa_azan_silent"
+    const val WAQT_END_PREFIX = "waqt_end_"
+    const val WAQT_PRE_SUNRISE = "pre_sunrise"
+    const val WAQT_ISHRAQ = "ishraq_morning"
     const val ACTION_WAZIFA_REMINDER = "com.example.ACTION_WAZIFA_REMINDER"
     const val ACTION_MARK_WAQT_PRAYED = "com.example.ACTION_MARK_WAQT_PRAYED"
     const val ACTION_SNOOZE_WAQT = "com.example.ACTION_SNOOZE_WAQT"
@@ -759,6 +977,61 @@ object WazifaReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val strings = AppStrings.forLanguage(language)
+            val audioAttrs = AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                .build()
+
+            // 1. Azan Full Call Channel
+            val fullSound = soundUriForMode(context, AzanSoundMode.FULL_AZAN)
+            val fullChan = NotificationChannel(
+                CHANNEL_AZAN_FULL,
+                "নামাযের আযান (পূর্ণ সুর)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "ওয়াক্ত শুরু হওয়ার পূর্ণ সুমধুর আযান রিমাইন্ডার"
+                if (fullSound != null) setSound(fullSound, audioAttrs)
+                enableVibration(true)
+            }
+            nm.createNotificationChannel(fullChan)
+
+            // 2. Azan Hayya 'alal-Falah Channel
+            val falahSound = soundUriForMode(context, AzanSoundMode.HAYYA_ALAL_FALAH)
+            val falahChan = NotificationChannel(
+                CHANNEL_AZAN_FALAH,
+                "নামাযের আযান (হাইয়া আলাল ফালাহ)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "হাইয়া আলাল ফালাহ ধ্বনির সংক্ষিপ্ত আযান রিমাইন্ডার"
+                if (falahSound != null) setSound(falahSound, audioAttrs)
+                enableVibration(true)
+            }
+            nm.createNotificationChannel(falahChan)
+
+            // 3. Soft Tone Channel
+            val toneSound = soundUriForMode(context, AzanSoundMode.TONE_ONLY)
+            val toneChan = NotificationChannel(
+                CHANNEL_AZAN_TONE,
+                "নামাযের অ্যালার্ট (কোমল সুর)",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "শান্ত ও কোমল সংকেত সুর"
+                if (toneSound != null) setSound(toneSound, audioAttrs)
+            }
+            nm.createNotificationChannel(toneChan)
+
+            // 4. Silent Channel
+            val silentChan = NotificationChannel(
+                CHANNEL_AZAN_SILENT,
+                "নামাযের রিমাইন্ডার (নীরব)",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "শব্দহীন ও নীরব নোটিফিকেশন"
+                setSound(null, null)
+                enableVibration(false)
+            }
+            nm.createNotificationChannel(silentChan)
+
             val prayerChannel = NotificationChannel(
                 CHANNEL_ID,
                 strings.reminderNotificationChannelName,
@@ -900,6 +1173,24 @@ object WazifaReminderScheduler {
             settings.naykAamalReminderHour to settings.naykAamalReminderMinute
         }
         updateSingleReminder(context, WAQT_NAYK_AAMAL, settings.naykAamalReminderEnabled, nightHour, nightMinute)
+
+        // Waqt End Warnings (15 min before the end of each waqt):
+        val zuhrEndMin = (times.asrMinutes - 15).coerceIn(0, 1439)
+        updateSingleReminder(context, "${WAQT_END_PREFIX}zuhr", settings.waqtEndWarningEnabled, zuhrEndMin / 60, zuhrEndMin % 60)
+        val asrEndMin = (times.maghribMinutes - 15).coerceIn(0, 1439)
+        updateSingleReminder(context, "${WAQT_END_PREFIX}asr", settings.waqtEndWarningEnabled, asrEndMin / 60, asrEndMin % 60)
+        val maghribEndMin = (times.ishaMinutes - 15).coerceIn(0, 1439)
+        updateSingleReminder(context, "${WAQT_END_PREFIX}maghrib", settings.waqtEndWarningEnabled, maghribEndMin / 60, maghribEndMin % 60)
+        val ishaEndMin = (times.fajrMinutes - 15 + 1440) % 1440
+        updateSingleReminder(context, "${WAQT_END_PREFIX}isha", settings.waqtEndWarningEnabled, ishaEndMin / 60, ishaEndMin % 60)
+
+        // Pre-Sunrise Fajr warning (15 min before sunrise)
+        val preSunriseMin = (times.sunriseMinutes - 15).coerceIn(0, 1439)
+        updateSingleReminder(context, WAQT_PRE_SUNRISE, settings.preSunriseAlertEnabled, preSunriseMin / 60, preSunriseMin % 60)
+
+        // Ishraq prayer alert (20 min after sunrise)
+        val ishraqMin = (times.sunriseMinutes + 20).coerceIn(0, 1439)
+        updateSingleReminder(context, WAQT_ISHRAQ, settings.ishraqAlertEnabled, ishraqMin / 60, ishraqMin % 60)
     }
 
     private fun updateSingleReminder(
@@ -990,6 +1281,13 @@ object WazifaReminderScheduler {
             WAQT_MAKRUH_SUNSET -> 1034
             WAQT_NIGHT_SURAHS -> 1035
             WAQT_EARLY_SLEEP -> 1036
+            "${WAQT_END_PREFIX}fajr" -> 1041
+            "${WAQT_END_PREFIX}zuhr" -> 1042
+            "${WAQT_END_PREFIX}asr" -> 1043
+            "${WAQT_END_PREFIX}maghrib" -> 1044
+            "${WAQT_END_PREFIX}isha" -> 1045
+            WAQT_PRE_SUNRISE -> 1046
+            WAQT_ISHRAQ -> 1047
             else -> 1001
         }
         val intent = Intent(context, WazifaReminderReceiver::class.java).apply {
@@ -1042,7 +1340,7 @@ object WazifaReminderScheduler {
             AppLanguage.URDU -> "نیا اپ ڈیٹ دستیاب ہے (v${updateInfo.latestVersionName})"
             AppLanguage.ENGLISH -> "Update Available (v${updateInfo.latestVersionName})"
         }
-        val notes = updateInfo.releaseNotes.get(language).take(140)
+        val notes = updateInfo.releaseNotes.get(language).take(600)
         val body = if (notes.isNotBlank()) notes else when (language) {
             AppLanguage.BANGLA -> "নতুন ফিচার ও উন্নতি পেতে অ্যাপটি আপডেট করুন।"
             AppLanguage.URDU -> "نئے فیچرز کے لیے ایپ اپ ڈیٹ کریں۔"

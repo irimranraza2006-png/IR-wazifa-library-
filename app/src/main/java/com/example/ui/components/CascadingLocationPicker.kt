@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,6 +123,18 @@ fun CascadingLocationPicker(
     var activeExactLng by remember { mutableStateOf(customLng) }
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
     var gpsStatusError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialResolved, customLat, customLng) {
+        if (!startEmptyForWizard || (customLat != null && customLng != null && customLocationName.isNotBlank())) {
+            selectedCountry = initialResolved.country
+            selectedDivision = initialResolved.division
+            selectedDistrict = initialResolved.district
+            selectedThana = initialResolved.thana
+            selectedArea = initialResolved.area
+            activeExactLat = customLat
+            activeExactLng = customLng
+        }
+    }
 
     val coroutineScope = rememberCoroutineScope()
     var gpsDetecting by remember { mutableStateOf(false) }

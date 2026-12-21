@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -8,18 +9,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -27,11 +31,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Man
 import androidx.compose.material.icons.filled.Visibility
@@ -45,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -307,13 +315,78 @@ enum class VisualGuideTopic(
         AppLanguage.BANGLA -> subtitleBn
     }
 
+    fun subtitle(lang: AppLanguage, gender: UserGenderMode): String {
+        if (this == GHUSL && gender == UserGenderMode.MALE) {
+            return when (lang) {
+                AppLanguage.URDU -> "مردوں کے لیے سر کے بالوں سمیت پورے جسم پر پانی بہانا فرض ہے"
+                AppLanguage.ENGLISH -> "Men must pour water through all hair roots and across the entire body"
+                AppLanguage.BANGLA -> "পুরুষদের মাথা ও দাঁড়ির গোড়াসহ সমস্ত দেহে পানি পৌঁছানো ফরয"
+            }
+        }
+        return subtitle(lang)
+    }
+
     fun steps(lang: AppLanguage): List<String> = when (lang) {
         AppLanguage.URDU -> stepsUr
         AppLanguage.ENGLISH -> stepsEn
         AppLanguage.BANGLA -> stepsBn
     }
 
+    fun steps(lang: AppLanguage, gender: UserGenderMode): List<String> {
+        if (this == SAJDAH_SAHW_WITR && gender == UserGenderMode.FEMALE) {
+            return when (lang) {
+                AppLanguage.URDU -> listOf(
+                    "۱۔ وتر قنوت: تیسری رکعت میں قراءت کے بعد دوپٹے کے اندر سے کندھوں تک ہاتھ اٹھا کر تکبیر کہیں، سینے پر ہاتھ باندھیں اور دعائے قنوت پڑھیں۔",
+                    "۲۔ سجدہ سہو (سلام): آخری قعدہ میں بائیں سرین پر بیٹھ کر صرف التحیات پڑھیں اور دائیں جانب ایک سلام پھیریں۔",
+                    "۳۔ تکمیلِ نماز: سمٹ کر دو سجدے کریں، پھر دوبارہ بیٹھ کر التحیات، درود شریف اور دعا پڑھ کر دونوں طرف سلام پھیر دیں۔"
+                )
+                AppLanguage.ENGLISH -> listOf(
+                    "1. Witr Qunoot: In the 3rd rakat after Qira'at, raise hands up to the shoulders inside your scarf, fold hands gently over the chest, and recite Dua Qunoot.",
+                    "2. Sajdah Sahw (Salam): Sit modestly on the left hip with both feet rightwards, recite Tashahhud only, and turn once to the right with Salam.",
+                    "3. Completion: Perform two compact Sajdahs, sit again to recite Tashahhud, Durood, and Dua, then complete Salam to both sides."
+                )
+                AppLanguage.BANGLA -> listOf(
+                    "১. বিতর কুনুত: বিতর নামাজে ৩য় রাকাতে কিরাতের পর ওড়নার ভেতরে কাঁধ পর্যন্ত হাত তুলে তাকবীর বলে বুকের ওপর হাত বেঁধে দোয়ায়ে কুনুত পড়া ওয়াজিব।",
+                    "২. সিজদায়ে সাহু (সালাম): শেষ বৈঠকে নিতম্বের ওপর বসে উভয় পা ডান দিকে রেখে কেবল তাশাহ্‌হুদ পড়ে ডান দিকে এক সালাম ফেরান।",
+                    "৩. সিজদা ও সমাপ্তি: সংকুচিতভাবে পরপর ২টি সিজদা করে আবার বসে তাশাহ্‌হুদ, দরূদ শরীফ ও দোয়ায়ে মাসূরা পড়ে উভয় দিকে সালাম ফেরান।"
+                )
+            }
+        }
+        if (this == GHUSL && gender == UserGenderMode.MALE) {
+            return when (lang) {
+                AppLanguage.URDU -> listOf(
+                    "۱۔ کلی کرنا: اس طرح کلی کرنا کہ پورے منہ میں پانی پہنچ جائے (روزہ نہ ہو تو غرغرہ بھی سنت ہے)۔",
+                    "۲۔ ناک میں پانی: ناک کی نرم ہڈی تک پانی پہنچانا۔",
+                    "۳۔ پورا جسم دھونا: سر کے بالوں اور داڑھی کی جڑوں سے پاؤں کے تلووں تک پورا جسم دھونا کہ ایک بال بھی خشک نہ رہے۔"
+                )
+                AppLanguage.ENGLISH -> listOf(
+                    "1. Rinse Mouth: Rinse the mouth thoroughly so water reaches every part (gargle if not fasting).",
+                    "2. Clean Nostrils: Draw water up to the soft bone of the nostrils.",
+                    "3. Wash Whole Body: Pour water over head hair, beard roots, and the entire body down to the soles leaving nothing dry."
+                )
+                AppLanguage.BANGLA -> listOf(
+                    "১. কুলি করা: ভালোভাবে কুলি করা (রোজা না থাকলে গড়গড়াসহ মুখের ভেতরের প্রতিটি অংশে পানি পৌঁছানো)।",
+                    "২. নাকে পানি: নাকের নরম জায়গা পর্যন্ত পানি পৌঁছানো।",
+                    "৩. সারা দেহ ধৌত: মাথার চুল ও দাঁড়ির গোড়া থেকে পায়ের তলা পর্যন্ত সম্পূর্ণ শরীরে পানি পৌঁছানো যেন একটি চুলও শুকনো না থাকে।"
+                )
+            }
+        }
+        return steps(lang)
+    }
+
     companion object {
+        fun topicsForGender(gender: UserGenderMode): List<VisualGuideTopic> {
+            val namazTopic = if (gender == UserGenderMode.FEMALE) NAMAZ_FEMALE else NAMAZ_MALE
+            return listOf(
+                namazTopic,
+                WUDU,
+                GHUSL,
+                TAYAMMUM,
+                MASAH,
+                SAJDAH_SAHW_WITR
+            )
+        }
+
         fun detectForText(text: String, gender: UserGenderMode): VisualGuideTopic? {
             val lower = text.lowercase()
             return when {
@@ -362,7 +435,13 @@ fun VisualGuideInlineCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
-    val lang = LocalAppSettings.current.language
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val gender = when (topic) {
+        VisualGuideTopic.NAMAZ_FEMALE -> UserGenderMode.FEMALE
+        VisualGuideTopic.NAMAZ_MALE -> UserGenderMode.MALE
+        else -> settings.userGenderMode
+    }
     var showFullDialog by remember { mutableStateOf(false) }
 
     Surface(
@@ -384,14 +463,7 @@ fun VisualGuideInlineCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = when (topic) {
-                        VisualGuideTopic.WUDU, VisualGuideTopic.GHUSL -> Icons.Filled.WaterDrop
-                        VisualGuideTopic.TAYAMMUM -> Icons.Filled.Landscape
-                        VisualGuideTopic.MASAH -> Icons.Filled.Healing
-                        VisualGuideTopic.SAJDAH_SAHW_WITR -> Icons.Filled.AutoAwesome
-                        VisualGuideTopic.NAMAZ_FEMALE -> Icons.Filled.Woman
-                        VisualGuideTopic.NAMAZ_MALE -> Icons.Filled.Man
-                    },
+                    imageVector = topicIcon(topic),
                     contentDescription = null,
                     tint = colors.primaryAccent,
                     modifier = Modifier.size(18.dp)
@@ -413,21 +485,20 @@ fun VisualGuideInlineCard(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            Image(
-                painter = painterResource(id = topic.drawableRes),
-                contentDescription = topic.title(lang),
-                contentScale = ContentScale.Fit,
+            VisualGuidePoseDiagram(
+                topic = topic,
+                stepIndex = 0,
+                gender = gender,
+                lang = lang,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFFAF6EC))
+                    .aspectRatio(16f / 10f)
             )
             Text(
                 text = when (lang) {
-                    AppLanguage.URDU -> "سلائیڈ کر کے ہر مرحلہ دیکھنے کے لیے ٹیپ کریں"
-                    AppLanguage.ENGLISH -> "Tap to open step-by-step interactive slider"
-                    else -> "ট্যাপ করে প্রতিটি ধাপ স্লাইড করে দেখুন"
+                    AppLanguage.URDU -> "مکمل کتاب کی شکل میں ہر مرحلہ دیکھنے کے لیے ٹیپ کریں"
+                    AppLanguage.ENGLISH -> "Tap to open full-screen chapter-by-chapter 2D guide"
+                    else -> "ট্যাপ করে পূর্ণ-স্ক্রিন কিতাব আকারে প্রতিটি ধাপ দেখুন"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
@@ -438,6 +509,15 @@ fun VisualGuideInlineCard(
     if (showFullDialog) {
         VisualGuideFullscreenDialog(topic = topic, onDismiss = { showFullDialog = false })
     }
+}
+
+private fun topicIcon(topic: VisualGuideTopic) = when (topic) {
+    VisualGuideTopic.WUDU, VisualGuideTopic.GHUSL -> Icons.Filled.WaterDrop
+    VisualGuideTopic.TAYAMMUM -> Icons.Filled.Landscape
+    VisualGuideTopic.MASAH -> Icons.Filled.Healing
+    VisualGuideTopic.SAJDAH_SAHW_WITR -> Icons.Filled.AutoAwesome
+    VisualGuideTopic.NAMAZ_FEMALE -> Icons.Filled.Woman
+    VisualGuideTopic.NAMAZ_MALE -> Icons.Filled.Man
 }
 
 private fun splitStepHeadlineAndBody(rawStep: String): Pair<String, String> {
@@ -453,12 +533,18 @@ private fun splitStepHeadlineAndBody(rawStep: String): Pair<String, String> {
 @Composable
 private fun VisualGuideStepPager(
     topic: VisualGuideTopic,
-    lang: AppLanguage
+    lang: AppLanguage,
+    gender: UserGenderMode,
+    chapterNumber: Int? = null,
+    onNextChapter: (() -> Unit)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
-    val steps = remember(topic, lang) { topic.steps(lang).ifEmpty { listOf(topic.subtitle(lang)) } }
+    val steps = remember(topic, lang, gender) {
+        topic.steps(lang, gender).ifEmpty { listOf(topic.subtitle(lang, gender)) }
+    }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { steps.size })
     val scope = rememberCoroutineScope()
+    var showOverviewSheet by remember(topic) { mutableStateOf(false) }
 
     LaunchedEffect(topic) {
         pagerState.scrollToPage(0)
@@ -466,22 +552,34 @@ private fun VisualGuideStepPager(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Topic title & step counter badge
+        // Chapter title + step badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                if (chapterNumber != null) {
+                    val babPrefix = when (lang) {
+                        AppLanguage.URDU -> "باب ${formatDigits(chapterNumber, lang)}"
+                        AppLanguage.ENGLISH -> "Chapter $chapterNumber"
+                        else -> "বাব ${formatDigits(chapterNumber, lang)}"
+                    }
+                    Text(
+                        text = babPrefix,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.secondaryAccent
+                    )
+                }
                 Text(
                     text = topic.title(lang),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.primaryAccent
                 )
                 Text(
-                    text = topic.subtitle(lang),
+                    text = topic.subtitle(lang, gender),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText
                 )
@@ -502,12 +600,12 @@ private fun VisualGuideStepPager(
                     text = stepLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = colors.primaryAccent,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
         }
 
-        // Swipeable HorizontalPager: 1 step per slide
+        // Swipeable HorizontalPager: distinct 2D pose + camera angle per step
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -521,7 +619,7 @@ private fun VisualGuideStepPager(
                 else -> "ধাপ ${formatDigits(page + 1, lang)}"
             }
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = colors.glassSurface,
                 border = BorderStroke(1.dp, colors.glassBorder),
                 modifier = Modifier
@@ -531,26 +629,25 @@ private fun VisualGuideStepPager(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = topic.drawableRes),
-                            contentDescription = "${topic.title(lang)} — $stepChipText",
-                            contentScale = ContentScale.Fit,
+                        VisualGuidePoseDiagram(
+                            topic = topic,
+                            stepIndex = page,
+                            gender = gender,
+                            lang = lang,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFFAF6EC))
+                                .aspectRatio(16f / 10f)
                         )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = colors.primaryAccent,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(8.dp)
+                                .padding(10.dp)
                         ) {
                             Text(
                                 text = stepChipText,
@@ -562,7 +659,7 @@ private fun VisualGuideStepPager(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = colors.glassSurfaceStrong,
                         border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
@@ -570,19 +667,19 @@ private fun VisualGuideStepPager(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (stepHeading.isNotBlank()) {
                                 Text(
                                     text = stepHeading,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = colors.titleText
                                 )
                             }
                             Text(
                                 text = stepGuidance,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = colors.bodyText
                             )
                         }
@@ -591,27 +688,80 @@ private fun VisualGuideStepPager(
             }
         }
 
-        // Pager dot indicators
-        if (steps.size > 1) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(steps.size) { index ->
-                    val isSelected = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .height(8.dp)
-                            .width(if (isSelected) 22.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isSelected) colors.primaryAccent
-                                else colors.mutedText.copy(alpha = 0.35f)
-                            )
-                    )
+        // Optional static reference overview chart toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (steps.size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(steps.size) { index ->
+                        val isSelected = pagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .height(8.dp)
+                                .width(if (isSelected) 22.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) colors.primaryAccent
+                                    else colors.mutedText.copy(alpha = 0.35f)
+                                )
+                        )
+                    }
                 }
+            } else {
+                Spacer(modifier = Modifier.width(1.dp))
+            }
+
+            TextButton(
+                onClick = { showOverviewSheet = !showOverviewSheet },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("visual_guide_overview_chart_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Image,
+                    contentDescription = null,
+                    tint = colors.secondaryAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        showOverviewSheet && lang == AppLanguage.URDU -> "مکمل چارٹ چھپائیں"
+                        showOverviewSheet && lang == AppLanguage.ENGLISH -> "Hide Full Reference"
+                        showOverviewSheet -> "চার্ট লুকান"
+                        lang == AppLanguage.URDU -> "مکمل چارٹ دیکھیں"
+                        lang == AppLanguage.ENGLISH -> "View Full Reference"
+                        else -> "রেফারেন্স চার্ট দেখুন"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = colors.secondaryAccent
+                )
+            }
+        }
+
+        if (showOverviewSheet) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFFAF6EC),
+                border = BorderStroke(1.dp, colors.glassBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Image(
+                    painter = painterResource(id = topic.drawableRes),
+                    contentDescription = topic.title(lang),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .padding(6.dp)
+                )
             }
         }
 
@@ -627,7 +777,7 @@ private fun VisualGuideStepPager(
                     scope.launch { pagerState.animateScrollToPage(prev) }
                 },
                 enabled = pagerState.currentPage > 0,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
@@ -651,41 +801,70 @@ private fun VisualGuideStepPager(
                 )
             }
 
-            Button(
-                onClick = {
-                    val next = (pagerState.currentPage + 1).coerceAtMost(steps.lastIndex)
-                    scope.launch { pagerState.animateScrollToPage(next) }
-                },
-                enabled = pagerState.currentPage < steps.lastIndex,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("visual_guide_next_btn")
-            ) {
-                Text(
-                    text = when (lang) {
-                        AppLanguage.URDU -> "اگلا"
-                        AppLanguage.ENGLISH -> "Next"
-                        else -> "পরবর্তী"
+            val atLastStep = pagerState.currentPage >= steps.lastIndex
+            if (atLastStep && onNextChapter != null) {
+                Button(
+                    onClick = onNextChapter,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.secondaryAccent),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("visual_guide_next_bab_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "اگلا باب"
+                            AppLanguage.ENGLISH -> "Next Bab"
+                            else -> "পরবর্তী বাব"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val next = (pagerState.currentPage + 1).coerceAtMost(steps.lastIndex)
+                        scope.launch { pagerState.animateScrollToPage(next) }
                     },
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
+                    enabled = !atLastStep,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("visual_guide_next_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "اگلا"
+                            AppLanguage.ENGLISH -> "Next"
+                            else -> "পরবর্তী"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisualGuideHubDialog(
     initialGender: UserGenderMode,
@@ -693,101 +872,277 @@ fun VisualGuideHubDialog(
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
-    var selectedTopic by remember {
-        mutableStateOf(
-            if (initialGender == UserGenderMode.FEMALE) VisualGuideTopic.NAMAZ_FEMALE
-            else VisualGuideTopic.NAMAZ_MALE
-        )
-    }
+    val topics = remember(initialGender) { VisualGuideTopic.topicsForGender(initialGender) }
+    var selectedTopic by remember(initialGender) { mutableStateOf(topics.first()) }
+    var showToc by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        BackHandler {
+            if (showToc) showToc = false else onDismiss()
+        }
+
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.glassSurfaceStrong,
-            border = BorderStroke(1.dp, colors.glassBorder),
+            color = colors.bgBottom,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .testTag("visual_guide_hub_dialog")
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Full-screen Book Top Bar
+                Surface(
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, colors.glassBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.URDU -> "۲ڈی تصویری گائیڈ (۷ موضوعات)"
-                            AppLanguage.ENGLISH -> "2D Visual Fiqh Guide (7 Topics)"
-                            else -> "২ডি চিত্র সহায়িকা (৭টি বিষয়)"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.titleText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = when (lang) {
-                                AppLanguage.URDU -> "بند کریں"
-                                AppLanguage.ENGLISH -> "Close"
-                                else -> "বন্ধ করুন"
-                            },
-                            tint = colors.titleText
-                        )
-                    }
-                }
-
-                // Selector Chips across all 7 topics (≥48dp touch targets)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    VisualGuideTopic.entries.forEach { topic ->
-                        val active = selectedTopic == topic
-                        val isPurification = topic in setOf(
-                            VisualGuideTopic.WUDU,
-                            VisualGuideTopic.GHUSL,
-                            VisualGuideTopic.TAYAMMUM,
-                            VisualGuideTopic.MASAH
-                        )
-                        val activeAccent = if (isPurification) colors.secondaryAccent else colors.primaryAccent
-                        Surface(
-                            onClick = { selectedTopic = topic },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) activeAccent else colors.glassSurface,
-                            border = BorderStroke(1.dp, if (active) activeAccent else colors.glassBorder),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { if (showToc) showToc = false else onDismiss() },
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("visual_guide_tab_${topic.name.lowercase()}")
+                                .size(48.dp)
+                                .testTag("visual_guide_back_btn")
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = when (lang) {
+                                    AppLanguage.URDU -> "واپس"
+                                    AppLanguage.ENGLISH -> "Back"
+                                    else -> "ফিরে যান"
+                                },
+                                tint = colors.titleText
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
-                                    text = topic.tabLabel(lang),
-                                    color = if (active) Color.White else colors.titleText,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "۲ڈی فقہ و نماز کتاب"
+                                        AppLanguage.ENGLISH -> "2D Fiqh & Salah Kitab"
+                                        else -> "২ডি ফিকহ ও নামায কিতাব"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.titleText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            val genderTag = when {
+                                initialGender == UserGenderMode.FEMALE && lang == AppLanguage.URDU -> "خواتین سیکشن"
+                                initialGender == UserGenderMode.FEMALE && lang == AppLanguage.ENGLISH -> "Female Edition"
+                                initialGender == UserGenderMode.FEMALE -> "মহিলা সংস্করণ"
+                                lang == AppLanguage.URDU -> "مرد حضرات سیکشن"
+                                lang == AppLanguage.ENGLISH -> "Male Edition"
+                                else -> "পুরুষ সংস্করণ"
+                            }
+                            Text(
+                                text = "$genderTag • ${formatDigits(topics.size, lang)} ${
+                                    when (lang) {
+                                        AppLanguage.URDU -> "ابواب"
+                                        AppLanguage.ENGLISH -> "Chapters"
+                                        else -> "বাব"
+                                    }
+                                }",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryAccent
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { showToc = !showToc },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("visual_guide_toc_toggle")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.FormatListBulleted,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when {
+                                    showToc && lang == AppLanguage.URDU -> "پڑھیں"
+                                    showToc && lang == AppLanguage.ENGLISH -> "Read"
+                                    showToc -> "পড়ুন"
+                                    lang == AppLanguage.URDU -> "فہرست"
+                                    lang == AppLanguage.ENGLISH -> "Contents"
+                                    else -> "সূচীপত্র"
+                                },
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
 
-                VisualGuideStepPager(topic = selectedTopic, lang = lang)
+                if (showToc) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(topics, key = { _, item -> item.name }) { index, topic ->
+                            val isActive = selectedTopic == topic
+                            val stepCount = topic.steps(lang, initialGender).size
+                            Surface(
+                                onClick = {
+                                    selectedTopic = topic
+                                    showToc = false
+                                },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isActive) colors.primaryAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isActive) colors.primaryAccent else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 68.dp)
+                                    .testTag("visual_guide_toc_item_${topic.name.lowercase()}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isActive) colors.primaryAccent else colors.secondaryAccent.copy(alpha = 0.18f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = formatDigits(index + 1, lang),
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isActive) Color.White else colors.secondaryAccent
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "باب ${formatDigits(index + 1, lang)}: ${topic.tabLabel(lang)}"
+                                                AppLanguage.ENGLISH -> "Bab ${index + 1}: ${topic.tabLabel(lang)}"
+                                                else -> "বাব ${formatDigits(index + 1, lang)}: ${topic.tabLabel(lang)}"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.titleText
+                                        )
+                                        Text(
+                                            text = topic.subtitle(lang, initialGender),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.mutedText,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colors.glassSurface
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "${formatDigits(stepCount, lang)} مراحل"
+                                                AppLanguage.ENGLISH -> "$stepCount steps"
+                                                else -> "${formatDigits(stepCount, lang)} ধাপ"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primaryAccent,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val activeIndex = topics.indexOf(selectedTopic).coerceAtLeast(0)
+                    val nextTopic = topics.getOrNull(activeIndex + 1)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Chapter strip inside reader for instant Bab switching (>=48dp touch targets)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "ابواب:"
+                                    AppLanguage.ENGLISH -> "Babs:"
+                                    else -> "বাব:"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.mutedText
+                            )
+                            topics.forEachIndexed { idx, topic ->
+                                val active = selectedTopic == topic
+                                Surface(
+                                    onClick = { selectedTopic = topic },
+                                    shape = CircleShape,
+                                    color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) colors.primaryAccent else colors.glassBorder
+                                    ),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("visual_guide_tab_${topic.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = formatDigits(idx + 1, lang),
+                                            color = if (active) Color.White else colors.titleText,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        VisualGuideStepPager(
+                            topic = selectedTopic,
+                            lang = lang,
+                            gender = initialGender,
+                            chapterNumber = activeIndex + 1,
+                            onNextChapter = nextTopic?.let { target -> { selectedTopic = target } }
+                        )
+                    }
+                }
             }
         }
     }
@@ -799,48 +1154,84 @@ fun VisualGuideFullscreenDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
-    val lang = LocalAppSettings.current.language
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val effectiveGender = when (topic) {
+        VisualGuideTopic.NAMAZ_FEMALE -> UserGenderMode.FEMALE
+        VisualGuideTopic.NAMAZ_MALE -> UserGenderMode.MALE
+        else -> settings.userGenderMode
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        BackHandler { onDismiss() }
+
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.glassSurfaceStrong,
+            color = colors.bgBottom,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("visual_guide_fullscreen_dialog")
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.URDU -> "مرحلہ وار ۲ڈی رہنمائی"
-                            AppLanguage.ENGLISH -> "Step-by-Step 2D Guide"
-                            else -> "ধাপে ধাপে ২ডি চিত্র সহায়িকা"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.titleText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = when (lang) {
-                                AppLanguage.URDU -> "بند کریں"
-                                AppLanguage.ENGLISH -> "Close"
-                                else -> "বন্ধ করুন"
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("visual_guide_fullscreen_back")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = when (lang) {
+                                    AppLanguage.URDU -> "واپس"
+                                    AppLanguage.ENGLISH -> "Back"
+                                    else -> "ফিরে যান"
+                                },
+                                tint = colors.titleText
+                            )
+                        }
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "مرحلہ وار ۲ڈی کتاب"
+                                AppLanguage.ENGLISH -> "Step-by-Step 2D Kitab"
+                                else -> "ধাপে ধাপে ২ডি কিতাব"
                             },
-                            tint = colors.titleText
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.titleText,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
-                VisualGuideStepPager(topic = topic, lang = lang)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    VisualGuideStepPager(
+                        topic = topic,
+                        lang = lang,
+                        gender = effectiveGender
+                    )
+                }
             }
         }
     }

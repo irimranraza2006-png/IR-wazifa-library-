@@ -1,0 +1,134 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.SettingsStore
+import com.example.data.model.AzanSoundMode
+import com.example.data.model.UserGenderMode
+import com.example.ui.components.RatingPromptPolicy
+import com.example.ui.components.VisualGuideTopic
+import com.example.util.ArabicTextValidator
+import com.example.util.LocationHierarchy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CoreFeaturesPolishedTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("ir_wazifa_feedback_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    @Test
+    fun arabicTextValidator_normalizesHonorificsCorrectly() {
+        val nabiTest = "নবী করীম (সাঃ) এর সুন্নাত"
+        val normalizedNabi = ArabicTextValidator.normalizeHonorifics(nabiTest)
+        assertTrue(
+            "Expected full Durood honorific with diacritics",
+            normalizedNabi.contains("صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ")
+        )
+        assertFalse(
+            "Shortcut (সাঃ) should not remain in text",
+            normalizedNabi.contains("(সাঃ)")
+        )
+
+        val sahabiTest = "হযরত আবু বকর সিদ্দিক (রাঃ)"
+        val normalizedSahabi = ArabicTextValidator.normalizeHonorifics(sahabiTest)
+        assertTrue(
+            "Expected full Razi Allahu Ta'ala Anhu with diacritics",
+            normalizedSahabi.contains("رَضِيَ اللّٰهُ تَعَالَى عَنْهُ")
+        )
+
+        val awliyaTest = "ইমাম আহমদ রেযা খান (রহঃ)"
+        val normalizedAwliya = ArabicTextValidator.normalizeHonorifics(awliyaTest)
+        assertTrue(
+            "Expected full Rahmatullah Ta'ala Alayh with diacritics",
+            normalizedAwliya.contains("رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ")
+        )
+    }
+
+    @Test
+    fun visualGuideTopic_segregatesByGenderCorrectly() {
+        val allTopics = VisualGuideTopic.values()
+        assertEquals("Expected exactly 7 visual guide topics", 7, allTopics.size)
+
+        val maleTopics = VisualGuideTopic.topicsForGender(UserGenderMode.MALE)
+        assertTrue("Male topics must contain NAMAZ_MALE", maleTopics.contains(VisualGuideTopic.NAMAZ_MALE))
+        assertFalse("Male topics must NOT contain NAMAZ_FEMALE", maleTopics.contains(VisualGuideTopic.NAMAZ_FEMALE))
+
+        val femaleTopics = VisualGuideTopic.topicsForGender(UserGenderMode.FEMALE)
+        assertTrue("Female topics must contain NAMAZ_FEMALE", femaleTopics.contains(VisualGuideTopic.NAMAZ_FEMALE))
+        assertFalse("Female topics must NOT contain NAMAZ_MALE", femaleTopics.contains(VisualGuideTopic.NAMAZ_MALE))
+
+        // Both genders must have WUDU, GHUSL, TAYAMMUM, MASAH, SAJDAH_SAHW_WITR
+        listOf(
+            VisualGuideTopic.WUDU,
+            VisualGuideTopic.GHUSL,
+            VisualGuideTopic.TAYAMMUM,
+            VisualGuideTopic.MASAH,
+            VisualGuideTopic.SAJDAH_SAHW_WITR
+        ).forEach { commonTopic ->
+            assertTrue("Male guide should have $commonTopic", maleTopics.contains(commonTopic))
+            assertTrue("Female guide should have $commonTopic", femaleTopics.contains(commonTopic))
+        }
+    }
+
+    @Test
+    fun locationHierarchy_resolvesSaidpurCorrectly() {
+        val result = LocationHierarchy.findNearestHierarchy(
+            latitude = 25.7785,
+            longitude = 88.8974,
+            areaHint = "Saidpur"
+        )
+        assertNotNull("Should resolve Saidpur location", result)
+        assertEquals("Saidpur", result.thana.nameEn)
+        assertEquals("Nilphamari", result.district.nameEn)
+        assertEquals("Rangpur Division", result.division.nameEn)
+    }
+
+    @Test
+    fun settingsStore_azanModeAndAlertsRoundtrip() = runBlocking {
+        val store = SettingsStore(context)
+
+        store.setAzanSoundMode(AzanSoundMode.HAYYA_ALAL_FALAH)
+        store.setWaqtEndWarningEnabled(true)
+        store.setPreSunriseAlertEnabled(true)
+        store.setIshraqAlertEnabled(true)
+
+        val settings = store.settingsFlow.first()
+        assertEquals(AzanSoundMode.HAYYA_ALAL_FALAH, settings.azanSoundMode)
+        assertTrue(settings.waqtEndWarningEnabled)
+        assertTrue(settings.preSunriseAlertEnabled)
+        assertTrue(settings.ishraqAlertEnabled)
+
+        store.setAzanSoundMode(AzanSoundMode.SILENT)
+        val updated = store.settingsFlow.first()
+        assertEquals(AzanSoundMode.SILENT, updated.azanSoundMode)
+    }
+
+    @Test
+    fun ratingPromptPolicy_hasUserRatedAndMarkRated() {
+        assertFalse("User should not have rated initially", RatingPromptPolicy.hasUserRated(context))
+
+        RatingPromptPolicy.markUserRated(context)
+
+        assertTrue("User should be marked as rated after markUserRated", RatingPromptPolicy.hasUserRated(context))
+    }
+}

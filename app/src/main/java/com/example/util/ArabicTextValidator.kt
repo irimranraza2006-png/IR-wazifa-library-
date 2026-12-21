@@ -17,6 +17,10 @@ object ArabicTextValidator {
     const val FULL_RA_FEMALE_PLURAL = "رَضِيَ اللّٰهُ تَعَالَى عَنْهُنَّ"
     const val FULL_RAH_MALE = "رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
     const val FULL_RAH_FEMALE = "رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهَا"
+    const val FULL_ALAIHIS_SALAM = "عَلَيْهِ السَّلَامُ"
+    const val FULL_ALAIHAS_SALAM = "عَلَيْهَا السَّلَامُ"
+    const val FULL_AZZA_WA_JALLA = "عَزَّ وَجَلَّ"
+    const val FULL_JALLA_JALAALUHU = "جَلَّ جَلَالُهُ"
     const val FULL_DB_MALE = "دَامَتْ بَرَكَاتُهُ الْعَالِيَةُ"
     const val FULL_DB_FEMALE = "دَامَتْ بَرَكَاتُهَا الْعَالِيَةُ"
     const val FULL_DB_PLURAL = "دَامَتْ بَرَكَاتُهُمُ الْعَالِيَةُ"
@@ -37,10 +41,11 @@ object ArabicTextValidator {
 
     private val ABBREVIATED_OR_SYMBOL_PATTERNS = listOf(
         Regex("ﷺ"),
-        Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)"),
-        Regex("\\(\\s*(?:রাঃ?|রাদি\\.?|RA)\\s*\\)"),
+        Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|স\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)"),
+        Regex("\\(\\s*(?:রাঃ?|রাদি\\.?|রাযি\\.?|RA)\\s*\\)"),
         Regex("\\(\\s*(?:রহঃ?|রহ\\.|RH)\\s*\\)"),
-        Regex("(?<=\\s|^)(?:সাঃ|রাদি\\.|রহ\\.)(?=\\s|,|।|$)")
+        Regex("\\(\\s*(?:আঃ?|আ\\.|AS)\\s*\\)"),
+        Regex("(?<=\\s|^)(?:সাঃ|রাদি\\.|রহ\\.|রাঃ|আঃ)(?=\\s|,|।|$)")
     )
 
     data class ValidationResult(
@@ -96,9 +101,8 @@ object ArabicTextValidator {
     }
 
     /**
-     * Deterministic safe normalizer for AI outputs, notes, and user-facing strings.
-     * Replaces only unambiguous symbols, transliterations, and honorific forms;
-     * never blindly guesses ambiguous gender/number abbreviations.
+     * Deterministic safe normalizer for AI outputs, downloaded Hadith texts, notes, and user-facing strings.
+     * Replaces abbreviated symbols, transliterated honorifics, and short abbreviations with full diacritic Arabic forms.
      */
     fun normalizeHonorifics(input: String): String {
         if (input.isBlank()) return input
@@ -111,21 +115,34 @@ object ArabicTextValidator {
             Regex("صلی\\s+اللہ\\s+تعالیٰ\\s+علیہ\\s+(?:وآلہ\\s+)?وسلم") to FULL_SAW,
             Regex("صلی\\s+اللہ\\s+علیہ\\s+(?:وآلہ\\s+)?وسلم") to FULL_SAW,
             Regex("صلى\\s+الله\\s+عليه\\s+و(?:آله\\s+)?سلم") to FULL_SAW,
-            Regex("সাল্লাল্লাহু\\s+আলাইহি\\s*(?:ওয়া|ওয়া|ও)?\\s*সাল্লামা?") to FULL_SAW,
-            Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)") to FULL_SAW,
-            Regex("(?<=[\\s\\u0980-\\u09FF])সাঃ(?=[\\s,।.;:!\\)]|$)") to FULL_SAW,
-            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহা") to FULL_RA_FEMALE,
-            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহুম") to FULL_RA_PLURAL,
-            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহুন্না") to FULL_RA_FEMALE_PLURAL,
-            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহু") to FULL_RA_MALE,
-            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہا") to FULL_RA_FEMALE,
-            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہن") to FULL_RA_FEMALE_PLURAL,
-            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہم") to FULL_RA_PLURAL,
-            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہ") to FULL_RA_MALE,
+            Regex("(?:সাল্লাল্লাহু|ছাল্লাল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আলাইহি\\s*(?:ওয়া|ওয়া|ও)?\\s*(?:আলিহী\\s*(?:ওয়া|ওয়া)\\s*)?সাল্লামা?") to FULL_SAW,
+            Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|স\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)") to FULL_SAW,
+            Regex("(?<=[\\s\\u0980-\\u09FF])(?:সাঃ|সঃ)(?=[\\s,।.;:!\\)]|$)") to FULL_SAW,
+            Regex("(?:আয়েশা|আয়েশা|ফাতেমা|ফাতিমা|খাদিজা|খাদীজা|হাফসা|যয়নব|জয়নব|উম্মে\\s+সালামা|মাইমুনা|সুয়াইদা|আসমা|রুকাইয়া)\\s*\\(\\s*(?:রাঃ?|রা\\.|রাদি\\.?|রাযি\\.?|RA)\\s*\\)") to "$0".let { "" }, // handled below
+            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহা") to FULL_RA_FEMALE,
+            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহুম") to FULL_RA_PLURAL,
+            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহুন্না") to FULL_RA_FEMALE_PLURAL,
+            Regex("(?:রাদিয়াল্লাহু|রাদিয়াল্লাহু|রাদ্বিয়াল্লাহু|রাযিয়াল্লাহু|রাযিয়াল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আনহু") to FULL_RA_MALE,
+            Regex("\\(\\s*(?:রাঃ?|রা\\.|রাদি\\.?|রাযি\\.?|RA)\\s*\\)") to FULL_RA_MALE,
+            Regex("(?<=[\\s\\u0980-\\u09FF])(?:রাঃ|রাদি\\.)(?=[\\s,।.;:!\\)]|$)") to FULL_RA_MALE,
+            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہا|رضي\\s+الله\\s+عنها") to FULL_RA_FEMALE,
+            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہن|رضي\\s+الله\\s+عنهن") to FULL_RA_FEMALE_PLURAL,
+            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہم|رضي\\s+الله\\s+عنهم") to FULL_RA_PLURAL,
+            Regex("رضی\\s+اللہ\\s+(?:تعالیٰ\\s+)?عنہ|رضي\\s+الله\\s+عنه") to FULL_RA_MALE,
             Regex("(?:রহমাতুল্লাহি|রাহমাতুল্লাহি|রহমতুল্লাহি)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আলাইহা") to FULL_RAH_FEMALE,
             Regex("(?:রহমাতুল্লাহি|রাহমাতুল্লাহি|রহমতুল্লাহি)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আলাইহি|রাহিমাহুল্লাহ") to FULL_RAH_MALE,
-            Regex("رحمۃ\\s+اللہ\\s+(?:تعالیٰ\\s+)?علیہا|رحمة\\s+الله\\s+عليها") to FULL_RAH_FEMALE,
-            Regex("رحمۃ\\s+اللہ\\s+(?:تعالیٰ\\s+)?علیہ|رحمة\\s+الله\\s+عليه") to FULL_RAH_MALE,
+            Regex("\\(\\s*(?:রহঃ?|রহ\\.|রাহি\\.?|RH)\\s*\\)") to FULL_RAH_MALE,
+            Regex("(?<=[\\s\\u0980-\\u09FF])(?:রহঃ|রহ\\.)(?=[\\s,।.;:!\\)]|$)") to FULL_RAH_MALE,
+            Regex("رحمۃ\\s+اللہ\\s+(?:تعالیٰ\\s+)?علیہا|رحمة\\s+الله\\s+عليها|رحمها\\s+الله") to FULL_RAH_FEMALE,
+            Regex("رحمۃ\\s+اللہ\\s+(?:تعالیٰ\\s+)?علیہ|رحمة\\s+الله\\s+عليه|رحمه\\s+الله") to FULL_RAH_MALE,
+            Regex("আলাইহাস\\s+সালাম") to FULL_ALAIHAS_SALAM,
+            Regex("আলাইহিস\\s+সালাম") to FULL_ALAIHIS_SALAM,
+            Regex("\\(\\s*(?:আঃ?|আ\\.|AS)\\s*\\)") to FULL_ALAIHIS_SALAM,
+            Regex("(?<=[\\s\\u0980-\\u09FF])আঃ(?=[\\s,।.;:!\\)]|$)") to FULL_ALAIHIS_SALAM,
+            Regex("علیہ\\s+السلام|عليه\\s+السلام") to FULL_ALAIHIS_SALAM,
+            Regex("علیہا\\s+السلام|عليها\\s+السلام") to FULL_ALAIHAS_SALAM,
+            Regex("আজ্জা\\s*(?:ওয়া|ওয়া)\\s*জাল্লা|আযযা\\s*(?:ওয়া|ওয়া)\\s*জাল্লা") to FULL_AZZA_WA_JALLA,
+            Regex("জাল্লা\\s*জালালুহু|জাল্লাল্লাহু\\s+তাআলা|সুবহানাহু\\s*(?:ওয়া|ওয়া)\\s*তাআলা|\\(জাল্লা\\.?\\)") to FULL_JALLA_JALAALUHU,
             Regex("دامت\\s+برکاتہم\\s+العالیہ") to FULL_DB_PLURAL,
             Regex("دامت\\s+برکاتہا\\s+العالیہ") to FULL_DB_FEMALE,
             Regex("دامت\\s+برکاتہ\\s+العالیہ") to FULL_DB_MALE,
@@ -142,7 +159,10 @@ object ArabicTextValidator {
             Regex("আল্লাহু\\s+আকবার") to "اللّٰهُ أَكْبَرُ",
             Regex("জাযাকাল্লাহু?\\s+খাইরান|জাযাকাল্লাহ") to "جَزَاكَ اللّٰهُ خَيْرًا"
         )
+        val femaleRaPattern = Regex("(আয়েশা|আয়েশা|ফাতেমা|ফাতিমা|খাদিজা|খাদীজা|হাফসা|যয়নব|জয়নব|উম্মে\\s+সালামা|মাইমুনা|আসমা|রুকাইয়া)\\s*\\(\\s*(?:রাঃ?|রা\\.|রাদি\\.?|রাযি\\.?|RA)\\s*\\)")
+        out = femaleRaPattern.replace(out) { m -> "${m.groupValues[1]} $FULL_RA_FEMALE" }
         for ((rx, repl) in replacements) {
+            if (repl.isEmpty()) continue
             out = rx.replace(out, repl)
         }
         return out

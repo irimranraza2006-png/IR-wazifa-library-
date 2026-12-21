@@ -11,6 +11,7 @@ import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.data.model.AzanSoundMode
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.CardDensity
@@ -201,6 +202,11 @@ data class ShajrahUiState(
         }
 }
 
+data class OfflineStorageStats(
+    val cacheSizeBytes: Long = 0L,
+    val syncedCatalogSizeBytes: Long = 0L
+)
+
 private data class NavUiState(
     val activeTab: MainTab = MainTab.HOME,
     val selectedProfileId: String? = null,
@@ -284,6 +290,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private var scopedAiChatJob: Job? = null
     private var networkCallbackRegistered = false
     private var hasSyncedLibraryOnConnect = false
+    private var hasSyncedProfileOnConnect = false
 
     private val connectivityManager by lazy {
         getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -312,6 +319,51 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch {
                 runCatching { ruhaniRepository.syncFromOnline() }
             }
+        }
+        if (triggerSyncIfNeeded && ready && !hasSyncedProfileOnConnect) {
+            hasSyncedProfileOnConnect = true
+            viewModelScope.launch {
+                runCatching {
+                    val current = repository.settingsFlow.first()
+                    sheetAnalyticsRepository.syncReturningUserIfNeeded(current)
+                }
+            }
+        }
+    }
+
+    private val _storageStats = MutableStateFlow(OfflineStorageStats())
+    val storageStatsFlow: StateFlow<OfflineStorageStats> = _storageStats.asStateFlow()
+
+    fun refreshStorageStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
+            val cacheSize = computeDirectorySize(context.cacheDir)
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v29.json.gz")
+            val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
+            _storageStats.value = OfflineStorageStats(
+                cacheSizeBytes = cacheSize,
+                syncedCatalogSizeBytes = catalogSize
+            )
+        }
+    }
+
+    private fun computeDirectorySize(dir: java.io.File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        var total = 0L
+        dir.listFiles()?.forEach { file ->
+            total += if (file.isDirectory) computeDirectorySize(file) else file.length()
+        }
+        return total
+    }
+
+    fun clearOfflineCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
+            runCatching {
+                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+            }
+            refreshStorageStats()
+            _snackbarMessages.tryEmit("ক্যাশ ডেটা সফলভাবে পরিষ্কার করা হয়েছে")
         }
     }
 
@@ -425,6 +477,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             repository.checkAndApplyDailyAutoReset()
             val initialSettings = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), initialSettings)
+            launch {
+                runCatching { sheetAnalyticsRepository.syncReturningUserIfNeeded(initialSettings) }
+            }
         }
         viewModelScope.launch {
             quranRepository.initialize()
@@ -611,6 +666,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openRuhaniIlaj(initialQuery: String = "", startInAiChat: Boolean = false) {
+        if (startInAiChat) {
+            startNewAiChatSession()
+        }
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
             isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
         )
@@ -787,6 +845,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val allowedItems = catalog.items.filter { it.collectionId in allowedIds }
             catalog.copy(collections = allowedCols, items = allowedItems, totalItemCount = allowedItems.size)
         }
+        val localExtractedMemories = if (currentSettings.aiIncludeProfileMemory) {
+            RuhaniAiChatService.extractLocalMemories(text, lang)
+        } else {
+            emptyList()
+        }
+        if (localExtractedMemories.isNotEmpty()) {
+            mergeDiscoveredMemories(localExtractedMemories)
+        }
+
         aiChatJob?.cancel()
         aiChatJob = viewModelScope.launch {
             val crossBookRef = withContext(Dispatchers.IO) {
@@ -1326,6 +1393,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         // Reuse an empty active session if already empty
         if (_ruhaniAiChat.value.messages.isEmpty()) return
 
+        // Remove any other stale 0-message sessions so history stays clean
+        val emptyKeys = aiSessionsById.filterValues { it.messages.isEmpty() }.keys.toList()
+        emptyKeys.forEach { k ->
+            aiSessionsById.remove(k)
+            aiSessionTitles.remove(k)
+        }
+
         val newId = "chat_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}"
         val emptySession = StoredChatSession(
             id = newId,
@@ -1446,22 +1520,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun initializeAiChatAndMemories() {
-        val (loadedSessions, activeId) = loadPersistedAiSessions()
+        val (loadedSessions, _) = loadPersistedAiSessions()
         val loadedMemories = loadPersistedAiMemories()
         aiSessionsById.clear()
-        loadedSessions.forEach { s ->
+        loadedSessions.filter { it.messages.isNotEmpty() }.forEach { s ->
             aiSessionsById[s.id] = s
             if (s.title.isNotBlank()) aiSessionTitles[s.id] = s.title
         }
-        if (aiSessionsById.isEmpty()) {
-            val initId = "chat_${System.currentTimeMillis()}"
-            aiSessionsById[initId] = StoredChatSession(initId, "", System.currentTimeMillis(), emptyList())
-        }
-        val activeSession = aiSessionsById[activeId]
-            ?: aiSessionsById.values.sortedByDescending { it.updatedAtMs }.first()
+        // Always boot with a fresh blank session active while keeping all prior non-empty chats in History
+        val freshId = "chat_${System.currentTimeMillis()}"
+        aiSessionsById[freshId] = StoredChatSession(freshId, "", System.currentTimeMillis(), emptyList())
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
-            activeSessionId = activeSession.id,
-            messages = if (_ruhaniAiChat.value.messages.isEmpty()) activeSession.messages else _ruhaniAiChat.value.messages,
+            activeSessionId = freshId,
+            messages = if (_ruhaniAiChat.value.messages.isEmpty()) emptyList() else _ruhaniAiChat.value.messages,
             sessions = buildAiSessionSummaries(),
             userMemories = loadedMemories
         )
@@ -3226,6 +3297,22 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun acceptConsentAndSyncSheet() {
+        viewModelScope.launch {
+            repository.settingsStore.acceptTermsConsent()
+            val updated = repository.settingsFlow.first()
+            val synced = runCatching {
+                sheetAnalyticsRepository.registerOrUpdateUser(updated, consentAccepted = true)
+            }.getOrDefault(false)
+            val msg = when (updated.language) {
+                AppLanguage.URDU -> if (synced) "پروفائل گوگل شیٹ سے سنک ہو گیا" else "رضامندی محفوظ ہو گئی — آن لائن ہونے پر سنک ہو جائے گا"
+                AppLanguage.ENGLISH -> if (synced) "Consent saved and profile synced to Sheet" else "Consent saved — will sync once online"
+                else -> if (synced) "সম্মতি সংরক্ষিত ও গুগল শিটে প্রোফাইল যুক্ত হয়েছে" else "সম্মতি সংরক্ষিত হয়েছে — অনলাইন হলে স্বয়ংক্রিয়ভাবে যুক্ত হবে"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
     fun setPostPrayerZikrReminderEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.settingsStore.setPostPrayerZikrReminderEnabled(enabled)
@@ -3260,6 +3347,35 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
         }
     }
+
+    fun setAzanSoundMode(mode: AzanSoundMode) {
+        viewModelScope.launch {
+            repository.settingsStore.setAzanSoundMode(mode)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setWaqtEndWarningEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setWaqtEndWarningEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setPreSunriseAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setPreSunriseAlertEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
+    fun setIshraqAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setIshraqAlertEnabled(enabled)
+            WazifaReminderScheduler.syncAllReminders(getApplication(), repository.settingsFlow.first())
+        }
+    }
+
 
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -3692,6 +3808,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val _downloadingHadithPackId = MutableStateFlow<String?>(null)
     val downloadingHadithPackIdFlow: StateFlow<String?> = _downloadingHadithPackId.asStateFlow()
 
+    private val _hadithDownloadProgress = MutableStateFlow<HadithPackDownloadManager.HadithDownloadProgress?>(null)
+    val hadithDownloadProgressFlow: StateFlow<HadithPackDownloadManager.HadithDownloadProgress?> = _hadithDownloadProgress.asStateFlow()
+
     private val _hadithPacksStatusMessage = MutableStateFlow<String?>(null)
     val hadithPacksStatusMessageFlow: StateFlow<String?> = _hadithPacksStatusMessage.asStateFlow()
 
@@ -3743,7 +3862,17 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (_downloadingHadithPackId.value != null) return
         viewModelScope.launch {
             _downloadingHadithPackId.value = collectionMeta.collectionId
-            when (val res = hadithPackDownloadManager.downloadAndImportPack(collectionMeta, pack)) {
+            _hadithDownloadProgress.value = HadithPackDownloadManager.HadithDownloadProgress(
+                collectionId = collectionMeta.collectionId,
+                downloadedPercent = 0,
+                remainingPercent = 100,
+                stageBn = "ডাউনলোড শুরু হচ্ছে..."
+            )
+            when (
+                val res = hadithPackDownloadManager.downloadAndImportPack(collectionMeta, pack) { prog ->
+                    _hadithDownloadProgress.value = prog
+                }
+            ) {
                 is HadithPackDownloadManager.PackDownloadResult.Success -> {
                     refreshHadithCounts()
                     _hadithPacksStatusMessage.value = "${collectionMeta.titleBn}: ${res.importedCount}টি হাদিস অফলাইনে যুক্ত হয়েছে।"
@@ -3756,6 +3885,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             _downloadingHadithPackId.value = null
+            _hadithDownloadProgress.value = null
         }
     }
 

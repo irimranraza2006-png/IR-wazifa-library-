@@ -52,6 +52,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -109,6 +110,7 @@ fun HadithLibraryScreen(
     remotePacks: Map<String, HadithPackDownloadManager.RemoteHadithPack> = emptyMap(),
     isCheckingPacks: Boolean = false,
     downloadingPackId: String? = null,
+    downloadProgress: HadithPackDownloadManager.HadithDownloadProgress? = null,
     packStatusMessage: String? = null,
     onCheckOnlinePacks: () -> Unit = {},
     onDownloadPack: (HadithCollectionMeta) -> Unit = {},
@@ -782,24 +784,65 @@ fun HadithLibraryScreen(
                             if (localCount == 0) {
                                 item {
                                     if (remotePack != null) {
-                                        Button(
-                                            onClick = { onDownloadPack(col) },
-                                            enabled = !isDownloading,
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .testTag("hadith_download_${col.collectionId}")
-                                        ) {
-                                            if (isDownloading) {
-                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("ডাউনলোড হচ্ছে...")
-                                            } else {
-                                                Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("ডাউনলোড করুন (${remotePack.entryCount}টি হাদিস)")
+                                        val activeProg = if (isDownloading && downloadProgress?.collectionId == col.collectionId) downloadProgress else null
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { onDownloadPack(col) },
+                                                enabled = !isDownloading,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("hadith_download_${col.collectionId}")
+                                            ) {
+                                                if (isDownloading) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    val pctLabel = activeProg?.let {
+                                                        "ডাউনলোড: ${it.downloadedPercent}% • বাকি: ${it.remainingPercent}%"
+                                                    } ?: "ডাউনলোড হচ্ছে..."
+                                                    Text(pctLabel)
+                                                } else {
+                                                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("ডাউনলোড করুন (${remotePack.entryCount}টি হাদিস)")
+                                                }
+                                            }
+                                            if (activeProg != null) {
+                                                LiquidGlassCard(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("hadith_download_progress_card"),
+                                                    cornerRadius = 14.dp,
+                                                    contentPadding = PaddingValues(12.dp)
+                                                ) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = activeProg.stageBn,
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                                color = colors.titleText,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            Text(
+                                                                text = "${activeProg.downloadedPercent}% (বাকি ${activeProg.remainingPercent}%)",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = colors.primaryAccent
+                                                            )
+                                                        }
+                                                        LinearProgressIndicator(
+                                                            progress = { (activeProg.downloadedPercent / 100f).coerceIn(0f, 1f) },
+                                                            color = colors.primaryAccent,
+                                                            trackColor = colors.glassBorder,
+                                                            modifier = Modifier.fillMaxWidth().height(6.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     } else {
@@ -971,6 +1014,45 @@ fun HadithLibraryScreen(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (downloadingPackId != null && downloadProgress != null) {
+                        val dlCol = collections.firstOrNull { it.collectionId == downloadingPackId }
+                        item(key = "hadith_active_download_banner") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("hadith_active_download_banner"),
+                                cornerRadius = 16.dp,
+                                strongSurface = true,
+                                contentPadding = PaddingValues(14.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${dlCol?.titleBn ?: downloadProgress.collectionId} • ${downloadProgress.stageBn}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.titleText,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${downloadProgress.downloadedPercent}% / বাকি ${downloadProgress.remainingPercent}%",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primaryAccent
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (downloadProgress.downloadedPercent / 100f).coerceIn(0f, 1f) },
+                                        color = colors.primaryAccent,
+                                        trackColor = colors.glassBorder,
+                                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (!packStatusMessage.isNullOrBlank()) {
                         item {
                             InfoBannerCard(
@@ -979,92 +1061,8 @@ fun HadithLibraryScreen(
                             )
                         }
                     }
-                    item(key = "hadith_daily_card") {
-                        val ctx = LocalContext.current
-                        val clipboard = LocalClipboardManager.current
-                        val currentHijri = remember(settings) { HijriDateHelper.fromSettings(settings) }
-                        val daily = remember(currentHijri.month) {
-                            PrayerQazaMotivationHelper.dailyHadithForDate(
-                                hijriMonth = currentHijri.month,
-                                dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-                            )
-                        }
-                        DailyHadithCard(
-                            hadith = daily,
-                            onCopy = { text -> clipboard.setText(AnnotatedString(text)) },
-                            onShare = { text ->
-                                runCatching {
-                                    ctx.startActivity(
-                                        Intent.createChooser(
-                                            Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, text)
-                                            },
-                                            null
-                                        )
-                                    )
-                                }
-                            },
-                            onShareCard = { h ->
-                                shareCardPayload = ShareCardPayload(
-                                    title = when (appLang) {
-                                        AppLanguage.URDU -> "آج کی حدیث"
-                                        AppLanguage.ENGLISH -> "Hadith of the Day"
-                                        else -> "আজকের হাদিস"
-                                    },
-                                    arabic = h.arabicLine,
-                                    body = when (appLang) {
-                                        AppLanguage.URDU -> h.textUr
-                                        AppLanguage.ENGLISH -> h.textEn
-                                        else -> h.textBn
-                                    },
-                                    source = if (isUrduUi) h.sourceUr else h.sourceBn
-                                )
-                            }
-                        )
-                    }
                     val downloadedCanonical = offlineBooks.filter { (collectionCounts[it.collectionId] ?: 0) > 0 }
                     if (downloadedCanonical.isNotEmpty()) {
-                        val totalHadithsStored = downloadedCanonical.sumOf { collectionCounts[it.collectionId] ?: 0 }
-                        val approxMb = String.format("%.1f", totalHadithsStored * 1.15 / 1024.0)
-                        item(key = "hadith_storage_manager") {
-                            LiquidGlassCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("hadith_storage_manager_card"),
-                                cornerRadius = 16.dp,
-                                contentPadding = PaddingValues(14.dp)
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Filled.Storage, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            text = when (appLang) {
-                                                AppLanguage.URDU -> "آف لائن اسٹوریج منیجر"
-                                                AppLanguage.ENGLISH -> "Offline Storage Manager"
-                                                else -> "অফলাইন স্টোরেজ ম্যানেজার"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.titleText,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        StatusPill(
-                                            label = "~$approxMb MB",
-                                            isReady = true
-                                        )
-                                    }
-                                    Text(
-                                        text = when (appLang) {
-                                            AppLanguage.URDU -> "${downloadedCanonical.size} کتب • $totalHadithsStored احادیث محفوظ ہیں۔"
-                                            AppLanguage.ENGLISH -> "${downloadedCanonical.size} books • $totalHadithsStored hadiths stored locally."
-                                            else -> "${downloadedCanonical.size}টি কিতাব • মোট ${totalHadithsStored}টি হাদিস ফোনে সংরক্ষিত আছে।"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.mutedText
-                                    )
-                                }
-                            }
-                        }
                         item {
                             Text(
                                 text = if (isUrduUi) "ڈاؤن لوڈ شدہ کتب" else "ডাউনলোডকৃত কিতাবসমূহ",
@@ -1113,10 +1111,12 @@ fun HadithLibraryScreen(
                     }
                     items(canonicalOnlineBooks.filter { (collectionCounts[it.collectionId] ?: 0) == 0 }, key = { "dl_${it.collectionId}" }) { col ->
                         val remote = remotePacks[col.collectionId]
+                        val activeProg = if (downloadingPackId == col.collectionId && downloadProgress?.collectionId == col.collectionId) downloadProgress else null
                         HadithCollectionCard(
                             col = col,
                             isUrduUi = isUrduUi,
                             badgeText = when {
+                                activeProg != null -> "${activeProg.downloadedPercent}%"
                                 downloadingPackId == col.collectionId -> "..."
                                 remote != null -> if (isUrduUi) "ڈاؤن لوڈ" else "ডাউনলোড"
                                 else -> if (isUrduUi) "آن لائن" else "অপেক্ষমাণ"
@@ -1302,6 +1302,17 @@ private fun HadithEntryCard(
                     )
                 }
             }
+            val needsEnglishFallback = entry.banglaTranslation.isBlank() &&
+                entry.sharh.isNotBlank() &&
+                appLang != AppLanguage.ENGLISH &&
+                preferredLang != HadithTranslationLanguage.URDU &&
+                !showBoth
+            val needsUrduFallback = entry.banglaTranslation.isBlank() &&
+                entry.sharh.isBlank() &&
+                entry.urduTranslation.isNotBlank() &&
+                preferredLang != HadithTranslationLanguage.URDU &&
+                !showBoth
+
             if ((showBoth || preferredLang == HadithTranslationLanguage.BANGLA) && entry.banglaTranslation.isNotBlank()) {
                 Text(
                     text = entry.banglaTranslation,
@@ -1309,32 +1320,45 @@ private fun HadithEntryCard(
                     color = colors.bodyText
                 )
             }
-            if ((showBoth || preferredLang == HadithTranslationLanguage.URDU) && entry.urduTranslation.isNotBlank()) {
+            if ((showBoth || preferredLang == HadithTranslationLanguage.URDU || needsUrduFallback) && entry.urduTranslation.isNotBlank()) {
+                if (needsUrduFallback) {
+                    Text(
+                        text = "উর্দু পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
                         text = entry.urduTranslation,
                         fontFamily = fonts.urdu,
                         fontSize = translationSizeSp.sp,
-                        color = colors.mutedText,
+                        color = if (needsUrduFallback) colors.bodyText else colors.mutedText,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
-            if (entry.sharh.isNotBlank() && (appLang == AppLanguage.ENGLISH || showBoth || (entry.banglaTranslation.isBlank() && entry.urduTranslation.isBlank()))) {
+            if (entry.sharh.isNotBlank() && (appLang == AppLanguage.ENGLISH || showBoth || entry.banglaTranslation.isBlank())) {
+                if (needsEnglishFallback) {
+                    Text(
+                        text = "ইংরেজি পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
                 Text(
                     text = entry.sharh,
                     fontSize = (translationSizeSp - 0.5f).coerceAtLeast(13f).sp,
                     color = colors.bodyText
                 )
             }
-            if (entry.reference.isNotBlank() || entry.grading.isNotBlank() || entry.publisher.contains("hadith-api")) {
-                val metaLine = buildList {
-                    if (entry.reference.isNotBlank()) add(entry.reference)
-                    if (entry.grading.isNotBlank()) add(entry.grading)
-                    if (entry.publisher.contains("hadith-api")) add("উৎস: ওপেন-সোর্স fawazahmed0/hadith-api")
-                }.joinToString(" | ")
+            if (entry.grading.isNotBlank()) {
+                val gradeLine = buildList {
+                    add(entry.grading)
+                    if (entry.gradingSource.isNotBlank()) add(entry.gradingSource)
+                }.joinToString(" • ")
                 Text(
-                    text = metaLine,
+                    text = gradeLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText
                 )

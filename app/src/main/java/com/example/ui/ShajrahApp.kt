@@ -159,6 +159,7 @@ fun ShajrahApp(
     var appUnlockedThisSession by remember { mutableStateOf(false) }
     var isLibraryBookReaderOpen by remember { mutableStateOf(false) }
     var showExitRatingDialog by remember { mutableStateOf(false) }
+    var promptedExitRatingThisSession by remember { mutableStateOf(false) }
     var showMissedCheckInDialog by remember { mutableStateOf(false) }
     var missedCheckInEvaluatedThisSession by remember { mutableStateOf(false) }
     val sessionStartMs = remember { System.currentTimeMillis() }
@@ -588,8 +589,9 @@ fun ShajrahApp(
                                 onOpenNamazAhkam = {
                                     viewModel.openNamazAhkam()
                                 },
-                                onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+                                onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
                                 onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+                                onEnableSheetSync = viewModel::acceptConsentAndSyncSheet,
                                 onShowMessage = viewModel::showMessage,
                                 onBack = viewModel::closeUserProfile
                             )
@@ -683,8 +685,8 @@ fun ShajrahApp(
                                 }
                             }
                             BackHandler(enabled = target.tab == MainTab.HOME && onboardingAndTourDone && !anyOverlayOpen) {
-                                if (RatingPromptPolicy.shouldShowOnExit(appContext, sessionStartMs)) {
-                                    RatingPromptPolicy.markExitPromptShown(appContext)
+                                if (!RatingPromptPolicy.hasUserRated(appContext) && !promptedExitRatingThisSession) {
+                                    promptedExitRatingThisSession = true
                                     showExitRatingDialog = true
                                 } else {
                                     (appContext as? Activity)?.finish()
@@ -861,7 +863,7 @@ fun ShajrahApp(
                         initialNaykAamalReminder = uiState.settings.naykAamalReminderEnabled,
                         initialTermsConsentAccepted = uiState.settings.termsConsentAccepted,
                         cloudSyncState = cloudSyncState,
-                        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+                        onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
                         onSelectLanguage = viewModel::syncAllLanguages,
                         onToggleElderMode = viewModel::setElderFriendlyMode,
                         onSelectCity = viewModel::selectPrayerCity,
@@ -1260,6 +1262,7 @@ private fun HadithLibraryRoute(
     val remotePacks by viewModel.remoteHadithPacksFlow.collectAsStateWithLifecycle()
     val isCheckingPacks by viewModel.isCheckingHadithPacksFlow.collectAsStateWithLifecycle()
     val downloadingPackId by viewModel.downloadingHadithPackIdFlow.collectAsStateWithLifecycle()
+    val downloadProgress by viewModel.hadithDownloadProgressFlow.collectAsStateWithLifecycle()
     val packStatusMessage by viewModel.hadithPacksStatusMessageFlow.collectAsStateWithLifecycle()
     HadithLibraryScreen(
         collections = viewModel.hadithCollections,
@@ -1269,6 +1272,7 @@ private fun HadithLibraryRoute(
         remotePacks = remotePacks,
         isCheckingPacks = isCheckingPacks,
         downloadingPackId = downloadingPackId,
+        downloadProgress = downloadProgress,
         packStatusMessage = packStatusMessage,
         onCheckOnlinePacks = viewModel::checkOnlineHadithPacks,
         onDownloadPack = viewModel::downloadHadithPack,
@@ -1413,6 +1417,8 @@ private fun SettingsTabRoute(
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
     val isCheckingContentUpdate by viewModel.isCheckingContentUpdate.collectAsStateWithLifecycle()
     val contentUpdateStatus by viewModel.contentUpdateStatus.collectAsStateWithLifecycle()
+    val storageStats by viewModel.storageStatsFlow.collectAsStateWithLifecycle()
+    val hadithCollectionCounts by viewModel.hadithCollectionCountsFlow.collectAsStateWithLifecycle()
     SettingsScreen(
         settings = uiState.settings,
         profiles = uiState.profiles,
@@ -1459,7 +1465,7 @@ private fun SettingsTabRoute(
         onSetWaqtReminder = viewModel::setWaqtReminder,
         onResetTodayProgress = viewModel::resetTodayProgress,
         cloudSyncState = cloudSyncState,
-        onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
+        onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
         onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
         onSyncNowToCloud = viewModel::syncNowToCloud,
         onRestoreFromCloud = viewModel::restoreFromCloud,
@@ -1478,6 +1484,16 @@ private fun SettingsTabRoute(
         onSetMakruhAlertEnabled = viewModel::setMakruhAlertEnabled,
         onSetNightSurahsReminderEnabled = viewModel::setNightSurahsReminderEnabled,
         onSetEarlySleepReminderEnabled = viewModel::setEarlySleepReminderEnabled,
+        onSetAzanSoundMode = viewModel::setAzanSoundMode,
+        onSetWaqtEndWarningEnabled = viewModel::setWaqtEndWarningEnabled,
+        onSetPreSunriseAlertEnabled = viewModel::setPreSunriseAlertEnabled,
+        onSetIshraqAlertEnabled = viewModel::setIshraqAlertEnabled,
+        storageStats = storageStats,
+        hadithCollections = viewModel.hadithCollections,
+        hadithCollectionCounts = hadithCollectionCounts,
+        onDeleteHadithPack = viewModel::deleteHadithPack,
+        onClearOfflineCache = viewModel::clearOfflineCache,
+        onOpenHadithTab = { viewModel.selectTab(MainTab.HADITH) },
         onReopenOnboarding = viewModel::reopenOnboarding,
         catalogVersion = uiState.ruhaniCatalog.version,
         catalogBookCount = uiState.ruhaniCatalog.collections.size,

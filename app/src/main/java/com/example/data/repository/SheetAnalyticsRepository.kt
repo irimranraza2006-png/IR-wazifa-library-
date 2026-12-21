@@ -44,6 +44,8 @@ class SheetAnalyticsRepository(private val context: Context) {
             "https://script.google.com/macros/s/AKfycbxMNzF09R98XpwExD6ICeh2Qu9iF40zGuTq8BvFgwMjM700S60day3KyPGqauuNKw4/exec"
         private const val PREFS_NAME = "ir_wazifa_sheet_analytics_prefs"
         private const val KEY_DEVICE_ID = "analytics_device_id"
+        private const val KEY_LAST_PROFILE_SIGNATURE = "last_synced_profile_signature"
+        private const val KEY_PENDING_PROFILE_SYNC = "pending_profile_sync"
     }
 
     private fun deviceId(): String {
@@ -71,19 +73,34 @@ class SheetAnalyticsRepository(private val context: Context) {
         return Triple(district, thana, combined)
     }
 
+    private fun buildProfileSignature(settings: AppSettings): String {
+        val (district, thana, _) = resolveDistrictAndThana(settings)
+        return listOf(
+            settings.userDisplayName.trim(),
+            settings.userPhoneNumber.trim(),
+            settings.userEmail.trim(),
+            district,
+            thana,
+            settings.userGenderMode.key,
+            BuildConfig.VERSION_CODE.toString()
+        ).joinToString("|")
+    }
+
     suspend fun registerOrUpdateUser(
         settings: AppSettings,
         consentAccepted: Boolean
     ): Boolean {
         if (!consentAccepted) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val signature = buildProfileSignature(settings)
         val (district, thana, combined) = resolveDistrictAndThana(settings)
         val payload = JSONObject().apply {
             put("eventType", "user_register")
             put("timestamp", nowIso())
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
-            put("phone", settings.userPhoneNumber)
-            put("email", settings.userEmail)
+            put("phone", settings.userPhoneNumber.trim())
+            put("email", settings.userEmail.trim())
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)
@@ -92,7 +109,28 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("appVersion", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
         }
-        return postJson(payload)
+        val sent = postJson(payload)
+        prefs.edit().apply {
+            if (sent) {
+                putString(KEY_LAST_PROFILE_SIGNATURE, signature)
+                putBoolean(KEY_PENDING_PROFILE_SYNC, false)
+            } else {
+                putBoolean(KEY_PENDING_PROFILE_SYNC, true)
+            }
+        }.apply()
+        return sent
+    }
+
+    suspend fun syncReturningUserIfNeeded(settings: AppSettings): Boolean {
+        if (!settings.onboardingCompleted || !settings.termsConsentAccepted) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isPending = prefs.getBoolean(KEY_PENDING_PROFILE_SYNC, false)
+        val lastSignature = prefs.getString(KEY_LAST_PROFILE_SIGNATURE, null).orEmpty()
+        val currentSignature = buildProfileSignature(settings)
+        if (!isPending && lastSignature == currentSignature) {
+            return false
+        }
+        return registerOrUpdateUser(settings, consentAccepted = true)
     }
 
     suspend fun syncQuizProgress(

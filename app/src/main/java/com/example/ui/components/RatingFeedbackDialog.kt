@@ -92,6 +92,17 @@ object RatingPromptPolicy {
         return if (isEveningOrNight) elapsed >= ONE_DAY_MS else elapsed >= FOUR_DAYS_MS
     }
 
+    fun hasUserRated(context: Context): Boolean =
+        context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_USER_HAS_RATED, false)
+
+    fun markUserRated(context: Context) {
+        context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_USER_HAS_RATED, true)
+            .apply()
+    }
+
     fun markExitPromptShown(context: Context) {
         context.getSharedPreferences(FEEDBACK_PREFS, Context.MODE_PRIVATE)
             .edit()

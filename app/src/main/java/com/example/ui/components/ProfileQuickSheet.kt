@@ -128,7 +128,8 @@ fun ProfileQuickSheet(
                 UserAvatarCircle(
                     avatarPath = draftAvatar,
                     displayName = draftName,
-                    size = 76.dp
+                    size = 76.dp,
+                    genderMode = draftGender
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

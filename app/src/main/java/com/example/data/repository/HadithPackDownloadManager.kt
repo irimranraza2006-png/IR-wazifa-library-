@@ -132,6 +132,13 @@ class HadithPackDownloadManager(
         data class Failed(val reasonBn: String) : PackDownloadResult()
     }
 
+    data class HadithDownloadProgress(
+        val collectionId: String,
+        val downloadedPercent: Int,
+        val remainingPercent: Int,
+        val stageBn: String
+    )
+
     fun isSafeUrl(rawUrl: String): Boolean = runCatching {
         val parsed = URL(rawUrl.trim())
         parsed.protocol.equals("https", ignoreCase = true) &&
@@ -217,21 +224,35 @@ class HadithPackDownloadManager(
 
     suspend fun downloadAndImportPack(
         collectionMeta: HadithCollectionMeta,
-        pack: RemoteHadithPack
+        pack: RemoteHadithPack,
+        onProgress: (HadithDownloadProgress) -> Unit = {}
     ): PackDownloadResult = withContext(Dispatchers.IO) {
         if (!isSafeUrl(pack.downloadUrl)) {
             return@withContext PackDownloadResult.Failed("অসুরক্ষিত বা অননুমোদিত ডাউনলোড লিংক।")
         }
         if (pack.isMultiLangCdnPack) {
-            return@withContext downloadAndImportMultiLangCdnPack(collectionMeta, pack)
+            return@withContext downloadAndImportMultiLangCdnPack(collectionMeta, pack, onProgress)
         }
         val cacheDir = File(context.cacheDir, "hadith_packs").apply { mkdirs() }
         val tmpFile = File(cacheDir, "${collectionMeta.collectionId}.download.tmp")
         try {
-            val jsonText = downloadStringSafe(pack.downloadUrl, tmpFile)
+            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 2, 98, "সংযোগ স্থাপন হচ্ছে..."))
+            val expectedBytes = (pack.approxSizeKb.coerceAtLeast(1500) * 1024L)
+            val jsonText = downloadStringSafe(pack.downloadUrl, tmpFile, expectedBytes) { frac ->
+                val pct = (frac * 88f).toInt().coerceIn(2, 88)
+                onProgress(
+                    HadithDownloadProgress(
+                        collectionId = collectionMeta.collectionId,
+                        downloadedPercent = pct,
+                        remainingPercent = 100 - pct,
+                        stageBn = "মূল কিতাব ডাউনলোড হচ্ছে..."
+                    )
+                )
+            }
                 ?: return@withContext PackDownloadResult.NotAvailable(
                     "${collectionMeta.titleBn}-এর অনলাইন প্যাক এখনো পাওয়া যায়নি।"
                 )
+            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 92, 8, "অফলাইন ডাটাবেসে সংরক্ষণ হচ্ছে..."))
             val imported = if (pack.isAhmedBasetFormat) {
                 importAhmedBasetBook(collectionMeta, jsonText)
             } else {
@@ -240,6 +261,7 @@ class HadithPackDownloadManager(
             if (imported <= 0) {
                 return@withContext PackDownloadResult.Failed("ডাউনলোড করা প্যাকে কোনো বৈধ হাদিস পাওয়া যায়নি।")
             }
+            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 100, 0, "সম্পন্ন!"))
             PackDownloadResult.Success(collectionMeta.collectionId, imported, pack.version)
         } catch (e: Exception) {
             Log.e(TAG, "Failed downloading hadith pack ${collectionMeta.collectionId}", e)
@@ -251,21 +273,59 @@ class HadithPackDownloadManager(
 
     private suspend fun downloadAndImportMultiLangCdnPack(
         collectionMeta: HadithCollectionMeta,
-        pack: RemoteHadithPack
+        pack: RemoteHadithPack,
+        onProgress: (HadithDownloadProgress) -> Unit = {}
     ): PackDownloadResult {
         val cacheDir = File(context.cacheDir, "hadith_packs").apply { mkdirs() }
         val tmpAr = File(cacheDir, "${collectionMeta.collectionId}_ara.tmp")
         val tmpBn = File(cacheDir, "${collectionMeta.collectionId}_ben.tmp")
         val tmpUr = File(cacheDir, "${collectionMeta.collectionId}_urd.tmp")
         val tmpEn = File(cacheDir, "${collectionMeta.collectionId}_eng.tmp")
+        fun emitStage(base: Int, span: Int, frac: Float, stage: String) {
+            val pct = (base + (span * frac)).toInt().coerceIn(1, 99)
+            onProgress(
+                HadithDownloadProgress(
+                    collectionId = collectionMeta.collectionId,
+                    downloadedPercent = pct,
+                    remainingPercent = 100 - pct,
+                    stageBn = stage
+                )
+            )
+        }
         return try {
-            val araRaw = downloadStringSafe(pack.downloadUrl, tmpAr)
+            val approxPerEdition = ((pack.approxSizeKb.coerceAtLeast(3000) / 4L) * 1024L).coerceAtLeast(500_000L)
+            emitStage(1, 29, 0f, "আরবি মূল কিতাব ডাউনলোড হচ্ছে...")
+            val araRaw = downloadStringSafe(pack.downloadUrl, tmpAr, approxPerEdition) { f ->
+                emitStage(1, 29, f, "আরবি মূল কিতাব ডাউনলোড হচ্ছে...")
+            }
                 ?: return PackDownloadResult.Failed("আরবি মূল কিতাব ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ যাচাই করুন।")
-            // Translation editions are best-effort so partial availability never breaks canonical Arabic
-            val bnRaw = if (pack.banglaUrl.isNotBlank()) runCatching { downloadStringSafe(pack.banglaUrl, tmpBn) }.getOrNull() else null
-            val urRaw = if (pack.urduUrl.isNotBlank()) runCatching { downloadStringSafe(pack.urduUrl, tmpUr) }.getOrNull() else null
-            val enRaw = if (pack.englishUrl.isNotBlank()) runCatching { downloadStringSafe(pack.englishUrl, tmpEn) }.getOrNull() else null
 
+            // Translation editions are best-effort so partial availability never breaks canonical Arabic
+            val bnRaw = if (pack.banglaUrl.isNotBlank()) {
+                runCatching {
+                    downloadStringSafe(pack.banglaUrl, tmpBn, approxPerEdition) { f ->
+                        emitStage(30, 26, f, "বাংলা অনুবাদ ডাউনলোড হচ্ছে...")
+                    }
+                }.getOrNull()
+            } else null
+
+            val urRaw = if (pack.urduUrl.isNotBlank()) {
+                runCatching {
+                    downloadStringSafe(pack.urduUrl, tmpUr, approxPerEdition) { f ->
+                        emitStage(56, 20, f, "উর্দু অনুবাদ ডাউনলোড হচ্ছে...")
+                    }
+                }.getOrNull()
+            } else null
+
+            val enRaw = if (pack.englishUrl.isNotBlank()) {
+                runCatching {
+                    downloadStringSafe(pack.englishUrl, tmpEn, approxPerEdition) { f ->
+                        emitStage(76, 16, f, "ইংরেজি অনুবাদ ডাউনলোড হচ্ছে...")
+                    }
+                }.getOrNull()
+            } else null
+
+            emitStage(92, 6, 0.3f, "হাদিসগুলো সাজিয়ে সংরক্ষণ হচ্ছে...")
             val imported = importFawazApiEditions(
                 collectionMeta = collectionMeta,
                 araJson = araRaw,
@@ -276,6 +336,7 @@ class HadithPackDownloadManager(
             if (imported <= 0) {
                 PackDownloadResult.Failed("প্যাক থেকে কোনো বৈধ হাদিস পার্স করা যায়নি।")
             } else {
+                onProgress(HadithDownloadProgress(collectionMeta.collectionId, 100, 0, "সম্পন্ন!"))
                 PackDownloadResult.Success(collectionMeta.collectionId, imported, pack.version)
             }
         } catch (e: Exception) {
@@ -289,7 +350,8 @@ class HadithPackDownloadManager(
     /**
      * Merges canonical Arabic edition with optional Bangla, Urdu, and English editions
      * from `fawazahmed0/hadith-api` JSON schema (`metadata.sections`, `metadata.section_details`, `hadiths[]`).
-     * English text is persisted inside `sharh` to avoid any destructive Room schema migration.
+     * Takes the union of all `hadithnumber` keys across editions so entries missing/blank in one edition
+     * (such as Sahih Muslim Muqaddamah #1-#55) still appear cleanly with available Arabic/translations.
      */
     internal suspend fun importFawazApiEditions(
         collectionMeta: HadithCollectionMeta,
@@ -299,41 +361,88 @@ class HadithPackDownloadManager(
         engJson: String?
     ): Int = withContext(Dispatchers.IO) {
         val araRoot = JSONObject(araJson)
-        val araHadiths = araRoot.optJSONArray("hadiths") ?: return@withContext 0
+        val araHadiths = araRoot.optJSONArray("hadiths")
 
         val metaObj = araRoot.optJSONObject("metadata")
         val secNames = parseSectionMap(metaObj)
+        val bnMeta = benJson?.let { runCatching { JSONObject(it).optJSONObject("metadata") }.getOrNull() }
+        val urMeta = urdJson?.let { runCatching { JSONObject(it).optJSONObject("metadata") }.getOrNull() }
+        val enMeta = engJson?.let { runCatching { JSONObject(it).optJSONObject("metadata") }.getOrNull() }
+
+        val bnSecNames = parseSectionMap(bnMeta)
+        val urSecNames = parseSectionMap(urMeta)
+        val enSecNames = parseSectionMap(enMeta)
+
         val secRanges = parseSectionRanges(metaObj)
+            .ifEmpty { parseSectionRanges(enMeta) }
+            .ifEmpty { parseSectionRanges(bnMeta) }
+            .ifEmpty { parseSectionRanges(urMeta) }
+
+        val araMap = LinkedHashMap<String, String>()
+        val araGrades = HashMap<String, Pair<String, String>>()
+        val araSecByNum = HashMap<String, String>()
+        if (araHadiths != null) {
+            for (i in 0 until araHadiths.length()) {
+                val h = araHadiths.optJSONObject(i) ?: continue
+                val numKey = normalizeHadithNumber(h.opt("hadithnumber")?.toString().orEmpty())
+                if (numKey.isEmpty()) continue
+                val txt = h.optString("text", "").trim()
+                if (txt.isNotEmpty() || !araMap.containsKey(numKey)) {
+                    araMap[numKey] = txt
+                }
+                val refBook = h.optJSONObject("reference")?.opt("book")?.toString()?.trim().orEmpty()
+                if (refBook.isNotEmpty()) araSecByNum[numKey] = refBook
+                val gArr = h.optJSONArray("grades")
+                if (gArr != null && gArr.length() > 0) {
+                    val g0 = gArr.optJSONObject(0)
+                    val gStr = g0?.optString("grade", "").orEmpty()
+                    val gSrc = g0?.optString("name", "").orEmpty()
+                    if (gStr.isNotBlank()) araGrades[numKey] = gStr to gSrc
+                }
+            }
+        }
 
         val bnMap = benJson?.let { parseTextByHadithNumber(it) }.orEmpty()
         val urMap = urdJson?.let { parseTextByHadithNumber(it) }.orEmpty()
         val enMap = engJson?.let { parseTextByHadithNumber(it) }.orEmpty()
-        val enSecNames = engJson?.let { runCatching { parseSectionMap(JSONObject(it).optJSONObject("metadata")) }.getOrDefault(emptyMap()) }.orEmpty()
+        val enSecByNum = engJson?.let { parseSectionIdByHadithNumber(it) }.orEmpty()
 
-        val entities = ArrayList<HadithEntryEntity>(araHadiths.length())
-        for (i in 0 until araHadiths.length()) {
-            val h = araHadiths.optJSONObject(i) ?: continue
-            val numKey = normalizeHadithNumber(h.opt("hadithnumber")?.toString().orEmpty())
-            if (numKey.isEmpty()) continue
-            val numericVal = numKey.toDoubleOrNull() ?: (i + 1).toDouble()
+        val allNumKeys = LinkedHashSet<String>(maxOf(araMap.size, bnMap.size, urMap.size, enMap.size))
+        allNumKeys.addAll(araMap.keys)
+        allNumKeys.addAll(bnMap.keys)
+        allNumKeys.addAll(urMap.keys)
+        allNumKeys.addAll(enMap.keys)
 
-            val arText = ArabicTextValidator.normalizeHonorifics(h.optString("text", "").trim())
+        val sortedKeys = allNumKeys.sortedWith(compareBy<String> { it.toDoubleOrNull() ?: Double.MAX_VALUE }.thenBy { it })
+
+        val entities = ArrayList<HadithEntryEntity>(sortedKeys.size)
+        for (numKey in sortedKeys) {
+            val arText = ArabicTextValidator.normalizeHonorifics(araMap[numKey].orEmpty())
             val bnText = ArabicTextValidator.normalizeHonorifics(bnMap[numKey].orEmpty())
             val urText = ArabicTextValidator.normalizeHonorifics(urMap[numKey].orEmpty())
             val enText = enMap[numKey].orEmpty().trim()
             if (arText.isBlank() && bnText.isBlank() && urText.isBlank() && enText.isBlank()) continue
 
-            val sectionNum = secRanges.firstOrNull { numericVal >= it.first && numericVal <= it.last }?.sectionId ?: "1"
-            val sectionTitle = enSecNames[sectionNum]?.takeIf { it.isNotBlank() }
-                ?: secNames[sectionNum]?.takeIf { it.isNotBlank() }
-                ?: "Chapter $sectionNum"
+            val numericVal = numKey.toDoubleOrNull() ?: 1.0
+            val sectionNum = secRanges.firstOrNull { numericVal >= it.first && numericVal <= it.last }?.sectionId
+                ?: araSecByNum[numKey]
+                ?: enSecByNum[numKey]
+                ?: "0"
 
-            val gradeStr = h.optJSONArray("grades")?.let { gArr ->
-                if (gArr.length() > 0) gArr.optJSONObject(0)?.optString("grade", "").orEmpty() else ""
-            }.orEmpty()
-            val gradeSrc = h.optJSONArray("grades")?.let { gArr ->
-                if (gArr.length() > 0) gArr.optJSONObject(0)?.optString("name", "").orEmpty() else ""
-            }.orEmpty()
+            val rawEnTitle = enSecNames[sectionNum].orEmpty()
+            val rawBnTitle = bnSecNames[sectionNum].orEmpty()
+            val rawUrTitle = urSecNames[sectionNum].orEmpty()
+            val rawArTitle = secNames[sectionNum].orEmpty()
+
+            val sectionTitle = localizeSectionTitle(
+                sectionNum = sectionNum,
+                rawEn = rawEnTitle,
+                rawBn = rawBnTitle,
+                rawUr = rawUrTitle,
+                rawAr = rawArTitle
+            )
+
+            val (gradeStr, gradeSrc) = araGrades[numKey] ?: ("" to "")
 
             entities.add(
                 HadithEntryEntity(
@@ -349,7 +458,7 @@ class HadithPackDownloadManager(
                     narrator = "",
                     chapterId = "${collectionMeta.collectionId}_sec_$sectionNum",
                     babId = "sec_$sectionNum",
-                    hadithNumber = numKey.padStart(4, '0'),
+                    hadithNumber = padHadithNumber(numKey),
                     volume = sectionTitle,
                     page = "",
                     grading = gradeStr,
@@ -364,6 +473,38 @@ class HadithPackDownloadManager(
         dao.deleteEntriesForCollection(collectionMeta.collectionId)
         entities.chunked(250).forEach { batch -> dao.upsertEntries(batch) }
         entities.size
+    }
+
+    private fun padHadithNumber(numKey: String): String {
+        val dot = numKey.indexOf('.')
+        return if (dot > 0) {
+            numKey.substring(0, dot).padStart(4, '0') + numKey.substring(dot)
+        } else {
+            numKey.padStart(4, '0')
+        }
+    }
+
+    internal fun localizeSectionTitle(
+        sectionNum: String,
+        rawEn: String,
+        rawBn: String = "",
+        rawUr: String = "",
+        rawAr: String = ""
+    ): String {
+        val cleanedBn = rawBn.trim()
+        if (cleanedBn.isNotBlank() && ArabicTextValidator.containsBanglaScript(cleanedBn)) {
+            return cleanedBn
+        }
+        val key = rawEn.trim().lowercase()
+        val mapped = SECTION_BN_MAP[key] ?: SECTION_BN_MAP.entries.firstOrNull { (k, _) ->
+            key.isNotBlank() && (key == k || key.startsWith(k) || k.startsWith(key))
+        }?.value
+        if (!mapped.isNullOrBlank()) return mapped
+
+        if (rawEn.isNotBlank()) return rawEn.trim()
+        if (rawAr.isNotBlank()) return rawAr.trim()
+        if (rawUr.isNotBlank()) return rawUr.trim()
+        return if (sectionNum == "0") "মুকাদ্দিমা (ভূমিকা)" else "অধ্যায় $sectionNum"
     }
 
     private data class SectionRange(val sectionId: String, val first: Double, val last: Double)
@@ -400,13 +541,28 @@ class HadithPackDownloadManager(
     private fun parseTextByHadithNumber(rawJson: String): Map<String, String> {
         val root = JSONObject(rawJson)
         val arr = root.optJSONArray("hadiths") ?: return emptyMap()
-        val map = HashMap<String, String>(arr.length())
+        val map = LinkedHashMap<String, String>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val key = normalizeHadithNumber(o.opt("hadithnumber")?.toString().orEmpty())
             val txt = o.optString("text", "").trim()
             if (key.isNotEmpty() && txt.isNotEmpty()) {
                 map[key] = txt
+            }
+        }
+        return map
+    }
+
+    private fun parseSectionIdByHadithNumber(rawJson: String): Map<String, String> {
+        val root = JSONObject(rawJson)
+        val arr = root.optJSONArray("hadiths") ?: return emptyMap()
+        val map = HashMap<String, String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val key = normalizeHadithNumber(o.opt("hadithnumber")?.toString().orEmpty())
+            val refBook = o.optJSONObject("reference")?.opt("book")?.toString()?.trim().orEmpty()
+            if (key.isNotEmpty() && refBook.isNotEmpty()) {
+                map[key] = refBook
             }
         }
         return map
@@ -483,7 +639,7 @@ class HadithPackDownloadManager(
                 if (id < 0) continue
                 val en = ch.optString("english", "").trim()
                 val ar = ch.optString("arabic", "").trim()
-                chapterTitles[id] = en.ifBlank { ar }.ifBlank { "Chapter $id" }
+                chapterTitles[id] = localizeSectionTitle(id.toString(), en, rawAr = ar)
             }
         }
         val hArr = root.optJSONArray("hadiths") ?: return@withContext 0
@@ -501,7 +657,7 @@ class HadithPackDownloadManager(
                 if (enBody.isNotBlank()) append(enBody)
             }.trim()
             if (ar.isBlank() && fullEnglish.isBlank()) continue
-            val chTitle = chapterTitles[chId] ?: "Chapter $chId"
+            val chTitle = chapterTitles[chId] ?: "অধ্যায় $chId"
             entities.add(
                 HadithEntryEntity(
                     hadithId = "${collectionMeta.collectionId}_$idInBook",
@@ -530,7 +686,12 @@ class HadithPackDownloadManager(
         entities.size
     }
 
-    private fun downloadStringSafe(rawUrl: String, tmpFile: File): String? {
+    private fun downloadStringSafe(
+        rawUrl: String,
+        tmpFile: File,
+        fallbackExpectedBytes: Long = 1_200_000L,
+        onFraction: (Float) -> Unit = {}
+    ): String? {
         if (!isSafeUrl(rawUrl)) return null
         var conn: HttpURLConnection? = null
         return try {
@@ -545,9 +706,27 @@ class HadithPackDownloadManager(
                 Log.w(TAG, "HTTP $code for $rawUrl")
                 return null
             }
+            val totalLen = conn.contentLengthLong.takeIf { it > 0L } ?: fallbackExpectedBytes.coerceAtLeast(100_000L)
+            var downloaded = 0L
+            var lastReportedPct = -1
             conn.inputStream.use { input ->
-                tmpFile.outputStream().use { output -> input.copyTo(output) }
+                tmpFile.outputStream().use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        val frac = (downloaded.toFloat() / totalLen.toFloat()).coerceIn(0f, 0.98f)
+                        val pctBucket = (frac * 100f).toInt()
+                        if (pctBucket != lastReportedPct) {
+                            lastReportedPct = pctBucket
+                            onFraction(frac)
+                        }
+                    }
+                }
             }
+            onFraction(1f)
             openMaybeGzip(tmpFile).bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn?.disconnect()
@@ -567,3 +746,105 @@ class HadithPackDownloadManager(
         }
     }
 }
+
+private val SECTION_BN_MAP: Map<String, String> = mapOf(
+    "introduction" to "মুকাদ্দিমা (ভূমিকা)",
+    "revelation" to "ওহীর সূচনা (বদউল ওহী)",
+    "belief" to "কিতাবুল ঈমান (ঈমান অধ্যায়)",
+    "the book of faith" to "কিতাবুল ঈমান (ঈমান অধ্যায়)",
+    "faith" to "কিতাবুল ঈমান (ঈমান অধ্যায়)",
+    "book of faith" to "কিতাবুল ঈমান (ঈমান অধ্যায়)",
+    "knowledge" to "কিতাবুল ইলম (জ্ঞান অধ্যায়)",
+    "ablutions (wudu')" to "কিতাবুল ওযু ও পবিত্রতা",
+    "purification (kitab al-taharah)" to "কিতাবুত তাহারাত (পবিত্রতা)",
+    "purification" to "কিতাবুত তাহারাত (পবিত্রতা)",
+    "the book of purification" to "কিতাবুত তাহারাত (পবিত্রতা)",
+    "bathing (ghusl)" to "কিতাবুল গোসল",
+    "menstrual periods" to "হায়েয ও পবিত্রতার বিধান",
+    "the book of menstruation" to "হায়েয অধ্যায়",
+    "rubbing hands and feet with dust (tayammum)" to "তায়াম্মুম অধ্যায়",
+    "prayers (salat)" to "কিতাবুস সালাত (নামায)",
+    "prayer (kitab al-salat)" to "কিতাবুস সালাত (নামায)",
+    "the book of prayers" to "কিতাবুস সালাত (নামায)",
+    "times of the prayers" to "নামাযের ওয়াক্তসমূহ",
+    "the times of prayer" to "নামাযের ওয়াক্তসমূহ",
+    "call to prayers (adhaan)" to "আযান ও ইকামাত",
+    "friday prayer" to "জুমআর নামায",
+    "fear prayer" to "সালাতুল খাওফ",
+    "the two festivals (eids)" to "ঈদাইনের নামায",
+    "witr prayer" to "বিতর নামায",
+    "invoking allah for rain (istisqaa)" to "সালাতুল ইস্তিসকা",
+    "eclipses" to "সূর্য ও চন্দ্রগ্রহণের নামায",
+    "prostration during recital of qur'an" to "তিলাওয়াতে সিজদা",
+    "shortening the prayers (at-taqseer)" to "কসর ও মুসাফিরের নামায",
+    "prayer at night (tahajjud)" to "তাহাজ্জুদ ও রাতের নামায",
+    "virtues of prayer at makkah and madinah" to "মক্কা ও মদীনার নামাযের ফযীলত",
+    "actions while praying" to "নামাযের আদব ও আমল",
+    "forgetfulness in prayer" to "সিজদায়ে সাহু",
+    "funerals (al-janaa'iz)" to "কিতাবুল জানায়িয (কাফন-দাফন)",
+    "the book of prayer - funerals" to "কিতাবুল জানায়িয (কাফন-দাফন)",
+    "obligatory charity tax (zakat)" to "কিতাবুয যাকাত",
+    "the book of zakat" to "কিতাবুয যাকাত",
+    "hajj (pilgrimage)" to "কিতাবুল হজ্জ",
+    "the book of pilgrimage" to "কিতাবুল হজ্জ",
+    "fasting" to "কিতাবুস সাওম (রোযা)",
+    "the book of fasting" to "কিতাবুস সাওম (রোযা)",
+    "praying at night in ramadaan (taraweeh)" to "তারাবীহ নামায",
+    "virtues of the night of qadr" to "শবে কদরের ফযীলত",
+    "retiring to a mosque for remembrance of allah (i'tikaf)" to "ইতিকাফ অধ্যায়",
+    "sales and trade" to "ক্রয়-বিক্রয় ও ব্যবসা",
+    "the book of transactions" to "লেনদেন ও ব্যবসা",
+    "sacrifices" to "কিতাবুল কুরবানী",
+    "wedlock, marriage (nikah)" to "কিতাবুন নিকাহ (বিবাহ)",
+    "the book of marriage" to "কিতাবুন নিকাহ (বিবাহ)",
+    "divorce" to "কিতাবুত তালাক",
+    "supporting the family" to "পরিবারের ভরণপোষণ",
+    "food, meals" to "খাদ্য ও পানীয়ের আদব",
+    "sacrifice on occasion of birth (`aqiqa)" to "আকীকা অধ্যায়",
+    "hunting, slaughtering" to "শিকার ও যবেহ",
+    "al-adha festival sacrifice (adaahi)" to "কুরবানী অধ্যায়",
+    "drinks" to "পানীয়ের বিধান",
+    "patients" to "রোগী ও শুশ্রূষা",
+    "medicine" to "চিকিৎসা ও দোয়া",
+    "dress" to "পোশাক ও শালীনতা",
+    "good manners and form (al-adab)" to "কিতাবুল আদব (শিষ্টাচার)",
+    "asking permission" to "অনুমতি প্রার্থনা ও সালাম",
+    "invocations" to "কিতাবুদ দোয়া ও যিকির",
+    "the book of supplications" to "কিতাবুদ দোয়া ও যিকির",
+    "to make the heart tender (ar-riqaq)" to "কিতাবুর রিকাক (নরম হৃদয়)",
+    "divine will (al-qadar)" to "তাকদীর অধ্যায়",
+    "oaths and vows" to "কসম ও মান্নত",
+    "expiation for unfulfilled oaths" to "কসমের কাফফারা",
+    "laws of inheritance (al-faraa'id)" to "ফারায়েয (উত্তরাধিকার)",
+    "limits and punishments set by allah (hudood)" to "হুদূদ ও দণ্ডবিধি",
+    "dreams" to "স্বপ্নের ব্যাখ্যা",
+    "afflictions and the end of the world" to "ফিতনা ও কিয়ামতের আলামত",
+    "judgments (ahkaam)" to "বিচার ও ফয়সালা",
+    "wishes" to "আকাঙ্ক্ষা ও নিয়ত",
+    "accepting information given by a truthful person" to "খবরে ওয়াহিদ ও বর্ণনা",
+    "holding fast to the qur'an and sunnah" to "কুরআন ও সুন্নাহ আঁকড়ে ধরা",
+    "oneness, uniqueness of allah (tawheed)" to "কিতাবুত তাওহীদ",
+    "the book of repentance" to "কিতাবুত তাওবা",
+    "virtues of the qur'an" to "কুরআনের ফযীলত",
+    "virtues and merits of the prophet (pbuh) and his companions" to "সীরাত ও সাহাবায়ে কিরামের মর্যাদা",
+    "companions of the prophet" to "সাহাবায়ে কিরামের ফযীলত",
+    "virtues of the companions" to "সাহাবায়ে কিরামের মর্যাদা",
+    "jihad (fighting for allah's cause)" to "জিহাদ ও আত্মরক্ষার বিধান",
+    "the book of jihad and expeditions" to "জিহাদ ও মাগাযী",
+    "wills and testaments (wasaayaa)" to "ওসিয়ত অধ্যায়",
+    "distribution of water" to "পানি বণ্টন ও সেচ",
+    "agriculture" to "কৃষিকাজ ও চাষাবাদ",
+    "loans, payment of loans, freezing of property, bankruptcy" to "ঋণ ও পরিশোধের বিধান",
+    "renting" to "ইজারা ও ভাড়া",
+    "representation, authorization, business by proxy" to "ওকালত ও প্রতিনিধিত্ব",
+    "lost things picked up by someone (luqatah)" to "কুড়িয়ে পাওয়া বস্তুর বিধান",
+    "oppressions" to "জুলুম ও অধিকার রক্ষা",
+    "partnership" to "অংশীদারি ব্যবসা",
+    "mortgaging" to "বন্ধক (রাহন)",
+    "manumission of slaves" to "দাসমুক্তি",
+    "gifts" to "হাদিয়া ও উপহার",
+    "witnesses" to "সাক্ষ্য ও প্রমাণ",
+    "peacemaking" to "আপস ও মীমাংসা",
+    "conditions" to "শর্তাবলি",
+    "the sunnah" to "সুন্নাতের অনুসরণ"
+)

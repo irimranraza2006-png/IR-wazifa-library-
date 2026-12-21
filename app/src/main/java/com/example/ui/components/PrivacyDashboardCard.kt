@@ -1,7 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
@@ -34,6 +42,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,24 +85,32 @@ fun PrivacyDashboardCard(
     val context = LocalContext.current
     val lang = settings.language
     val deviceSecure = isDeviceSecureLockAvailable(context)
+    var expanded by remember { mutableStateOf(false) }
 
     LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("privacy_dashboard_card"),
-        cornerRadius = 22.dp,
-        borderColor = colors.primaryAccent.copy(alpha = 0.28f),
-        contentPadding = PaddingValues(16.dp)
+        cornerRadius = 20.dp,
+        strongSurface = expanded,
+        borderColor = if (expanded) colors.primaryAccent.copy(alpha = 0.45f) else colors.glassBorder,
+        contentPadding = PaddingValues(0.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("privacy_dashboard_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -98,7 +118,7 @@ fun PrivacyDashboardCard(
                         imageVector = Icons.Filled.Shield,
                         contentDescription = null,
                         tint = colors.primaryAccent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -108,9 +128,9 @@ fun PrivacyDashboardCard(
                             AppLanguage.URDU -> "پرائیویسی اور سیکیورٹی ڈیش بورڈ"
                             AppLanguage.ENGLISH -> "Privacy & Security Dashboard"
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = colors.titleText,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = when (lang) {
@@ -122,7 +142,25 @@ fun PrivacyDashboardCard(
                         color = colors.mutedText
                     )
                 }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = colors.mutedText
+                )
             }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.55f))
 
             // 1. App Lock (Biometric / Device Credential)
             PrivacyToggleRow(
@@ -373,6 +411,8 @@ fun PrivacyDashboardCard(
             }
         }
     }
+}
+}
 }
 
 @Composable

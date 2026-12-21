@@ -1101,16 +1101,17 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
 
     val genderMode = LocalAppSettings.current.userGenderMode
     val isFemaleMode = genderMode == com.example.data.model.UserGenderMode.FEMALE
-    // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Parda & Kantho (Female only)
+    // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Daily Sunnah Duas, 7 = Parda & Kantho (Female only)
     var tab by remember(isFemaleMode) { mutableIntStateOf(0) }
     val tabs = remember(isFemaleMode) {
         buildList {
             add("৬ কলেমা")
-            add("পাক-নাপাকি")
+            add("পাক-নাপাকি ও গোসল")
             add("নামায ও অযু")
             add("জুমুআহ ও ঈদ")
             add("জানাযা")
             add("সফর ও কসর")
+            add("দৈনন্দিন দোয়া ও সুন্নাত")
             if (isFemaleMode) add("পর্দা ও কণ্ঠ (মহিলা)")
         }
     }
@@ -1176,6 +1177,26 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
             }
 
             1 -> {
+                item(key = "guide_ghusl_summary") {
+                    LiquidGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        strongSurface = true,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "ফরয গোসলের সুন্নাত ও পরিপূর্ণ ধাপ (৪ দফা)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TaharahKitabBank.GHUSL_FARD_CHECKLIST.forEach { (_, text) ->
+                                Text(text = text, style = MaterialTheme.typography.bodySmall, color = colors.titleText)
+                            }
+                        }
+                    }
+                }
                 items(TaharahKitabBank.RULES, key = { "guide_taharah_${it.id}" }) { rule ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1196,6 +1217,7 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                     3 -> TaharahKitabBank.JUMMAH_EID_GUIDE
                     4 -> IslamicContentBank.JANAZA_QUICK_GUIDE
                     5 -> IslamicContentBank.SAFAR_QASR_GUIDE
+                    6 -> TaharahKitabBank.DAILY_MASNOON_DUAS
                     else -> TaharahKitabBank.WOMEN_HIJAB_VOICE_GUIDE
                 }
                 items(steps, key = { "guide_${tab}_${it.stepNumber}" }) { step ->

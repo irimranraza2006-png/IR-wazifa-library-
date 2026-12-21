@@ -202,10 +202,16 @@ fun OnboardingOverlay(
         }
     }
 
-    // Keep local avatarPath in sync if ViewModel updated it after Google sign-in
-    LaunchedEffect(initialAvatarPath) {
+    // Keep local fields in sync if ViewModel finishes loading saved values slightly after composition
+    LaunchedEffect(initialAvatarPath, initialPhoneNumber, initialDisplayName) {
         if (initialAvatarPath.isNotBlank() && avatarPath.isBlank()) {
             avatarPath = initialAvatarPath
+        }
+        if (initialPhoneNumber.isNotBlank() && phoneNumber.isBlank()) {
+            phoneNumber = initialPhoneNumber
+        }
+        if (initialDisplayName.isNotBlank() && displayName.isBlank()) {
+            displayName = initialDisplayName
         }
     }
 
@@ -246,7 +252,6 @@ fun OnboardingOverlay(
             if (detected != null) {
                 val nearest = detected.hierarchy
                 val label = "${nearest.formattedAddress(currentLanguage)} (GPS)"
-                onSelectCity(PrayerTimeCalculator.cityById(nearest.district.id))
                 onUpdateGpsLocation(detected.latitude, detected.longitude, label)
                 gpsStatusError = false
                 gpsStatusMessage = when (currentLanguage) {
@@ -455,7 +460,6 @@ fun OnboardingOverlay(
                             gpsStatusMessage = gpsStatusMessage,
                             gpsStatusError = gpsStatusError,
                             onRequestAutoLocation = { requestAutoLocation() },
-                            onSelectCity = onSelectCity,
                             onUpdateGpsLocation = onUpdateGpsLocation,
                             enablePrayerReminders = enablePrayerReminders,
                             onTogglePrayerReminders = { enablePrayerReminders = it },
@@ -468,18 +472,17 @@ fun OnboardingOverlay(
                             onOpenTermsDialog = { showTermsDialog = true },
                             onBack = { activeStep = 1 },
                             onFinish = {
-                                if (termsAccepted) {
-                                    onFinishWithProfile(
-                                        displayName.trim(),
-                                        avatarPath,
-                                        phoneNumber.trim(),
-                                        userEmail.trim(),
-                                        genderMode,
-                                        enablePrayerReminders,
-                                        enableNaykReminder,
-                                        true
-                                    )
-                                }
+                                termsAccepted = true
+                                onFinishWithProfile(
+                                    displayName.trim(),
+                                    avatarPath,
+                                    phoneNumber.trim(),
+                                    userEmail.trim(),
+                                    genderMode,
+                                    enablePrayerReminders,
+                                    enableNaykReminder,
+                                    true
+                                )
                             }
                         )
                     }
@@ -781,7 +784,8 @@ private fun AccountProfileStep(
                         avatarPath = avatarPath,
                         displayName = displayName.ifBlank { cloudUser.displayName },
                         size = 56.dp,
-                        borderColor = colors.doneAccent
+                        borderColor = colors.doneAccent,
+                        genderMode = genderMode
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(
@@ -920,7 +924,8 @@ private fun AccountProfileStep(
                     UserAvatarCircle(
                         avatarPath = avatarPath,
                         displayName = displayName,
-                        size = 64.dp
+                        size = 64.dp,
+                        genderMode = genderMode
                     )
                     TextButton(
                         onClick = onPickPhoto,
@@ -1215,7 +1220,6 @@ private fun LocationAndPreferencesStep(
     gpsStatusMessage: String,
     gpsStatusError: Boolean,
     onRequestAutoLocation: () -> Unit,
-    onSelectCity: (PrayerCity) -> Unit,
     onUpdateGpsLocation: (Double, Double, String) -> Unit,
     enablePrayerReminders: Boolean,
     onTogglePrayerReminders: (Boolean) -> Unit,
@@ -1230,6 +1234,10 @@ private fun LocationAndPreferencesStep(
     onFinish: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    var termsTapNudgeCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(termsAccepted) {
+        if (termsAccepted) termsTapNudgeCount = 0
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1386,10 +1394,7 @@ private fun LocationAndPreferencesStep(
                 customLng = customLng,
                 customLocationName = customLocationName,
                 startEmptyForWizard = false,
-                onLocationSelected = { lat, lng, label, districtId ->
-                    PrayerTimeCalculator.PRESET_CITIES
-                        .firstOrNull { it.id == districtId }
-                        ?.let { onSelectCity(it) }
+                onLocationSelected = { lat, lng, label, _ ->
                     onUpdateGpsLocation(lat, lng, label)
                 }
             )
@@ -1488,115 +1493,138 @@ private fun LocationAndPreferencesStep(
             }
         }
 
-        // Consent Line with clickable highlighted "নির্দেশনা ও শর্তাবলী" + right square checkbox
+        // Consent Line with LEFT Checkbox + clickable highlighted "নির্দেশনা ও শর্তাবলী"
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = if (termsAccepted) {
-                colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
-            } else {
-                colors.glassSurface
+            color = when {
+                termsAccepted -> colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+                termsTapNudgeCount > 0 -> Color(0xFFD97706).copy(alpha = if (colors.isDark) 0.16f else 0.10f)
+                else -> colors.glassSurface
             },
             border = BorderStroke(
-                1.dp,
-                if (termsAccepted) colors.doneAccent.copy(alpha = 0.45f) else colors.glassBorder
+                if (termsTapNudgeCount > 0 && !termsAccepted) 1.5.dp else 1.dp,
+                when {
+                    termsAccepted -> colors.doneAccent.copy(alpha = 0.45f)
+                    termsTapNudgeCount > 0 -> Color(0xFFD97706)
+                    else -> colors.glassBorder
+                }
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                val consentAnnotated = remember(currentLanguage, colors.primaryAccent) {
-                    buildAnnotatedString {
-                        when (currentLanguage) {
-                            AppLanguage.BANGLA -> {
-                                append("আমাদের ")
-                                withLink(
-                                    LinkAnnotation.Clickable(
-                                        tag = "terms_link",
-                                        styles = TextLinkStyles(
-                                            style = SpanStyle(
-                                                color = colors.primaryAccent,
-                                                fontWeight = FontWeight.Bold,
-                                                textDecoration = TextDecoration.Underline
-                                            )
-                                        ),
-                                        linkInteractionListener = { onOpenTermsDialog() }
-                                    )
-                                ) {
-                                    append("নির্দেশনা ও শর্তাবলীর")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Checkbox(
+                        checked = termsAccepted,
+                        onCheckedChange = onToggleTermsAccepted,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = colors.primaryAccent,
+                            uncheckedColor = if (termsTapNudgeCount > 0) Color(0xFFD97706) else colors.mutedText,
+                            checkmarkColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("onboard_terms_checkbox")
+                    )
+
+                    val consentAnnotated = remember(currentLanguage, colors.primaryAccent) {
+                        buildAnnotatedString {
+                            when (currentLanguage) {
+                                AppLanguage.BANGLA -> {
+                                    append("আমাদের ")
+                                    withLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "terms_link",
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = colors.primaryAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textDecoration = TextDecoration.Underline
+                                                )
+                                            ),
+                                            linkInteractionListener = { onOpenTermsDialog() }
+                                        )
+                                    ) {
+                                        append("নির্দেশনা ও শর্তাবলীর")
+                                    }
+                                    append(" সাথে আমি সম্মত")
                                 }
-                                append(" সাথে আমি সম্মত")
-                            }
-                            AppLanguage.URDU -> {
-                                append("میں ہماری ")
-                                withLink(
-                                    LinkAnnotation.Clickable(
-                                        tag = "terms_link",
-                                        styles = TextLinkStyles(
-                                            style = SpanStyle(
-                                                color = colors.primaryAccent,
-                                                fontWeight = FontWeight.Bold,
-                                                textDecoration = TextDecoration.Underline
-                                            )
-                                        ),
-                                        linkInteractionListener = { onOpenTermsDialog() }
-                                    )
-                                ) {
-                                    append("ہدایات اور شرائط")
+                                AppLanguage.URDU -> {
+                                    append("میں ہماری ")
+                                    withLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "terms_link",
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = colors.primaryAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textDecoration = TextDecoration.Underline
+                                                )
+                                            ),
+                                            linkInteractionListener = { onOpenTermsDialog() }
+                                        )
+                                    ) {
+                                        append("ہدایات اور شرائط")
+                                    }
+                                    append(" سے متفق ہوں")
                                 }
-                                append(" سے متفق ہوں")
-                            }
-                            AppLanguage.ENGLISH -> {
-                                append("I agree to our ")
-                                withLink(
-                                    LinkAnnotation.Clickable(
-                                        tag = "terms_link",
-                                        styles = TextLinkStyles(
-                                            style = SpanStyle(
-                                                color = colors.primaryAccent,
-                                                fontWeight = FontWeight.Bold,
-                                                textDecoration = TextDecoration.Underline
-                                            )
-                                        ),
-                                        linkInteractionListener = { onOpenTermsDialog() }
-                                    )
-                                ) {
-                                    append("Instructions & Terms")
+                                AppLanguage.ENGLISH -> {
+                                    append("I agree to our ")
+                                    withLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "terms_link",
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = colors.primaryAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textDecoration = TextDecoration.Underline
+                                                )
+                                            ),
+                                            linkInteractionListener = { onOpenTermsDialog() }
+                                        )
+                                    ) {
+                                        append("Instructions & Terms")
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Text(
+                        text = consentAnnotated,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("onboard_terms_link_text")
+                    )
                 }
 
-                Text(
-                    text = consentAnnotated,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.bodyText,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("onboard_terms_link_text")
-                )
-
-                Checkbox(
-                    checked = termsAccepted,
-                    onCheckedChange = onToggleTermsAccepted,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.primaryAccent,
-                        uncheckedColor = colors.mutedText,
-                        checkmarkColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("onboard_terms_checkbox")
-                )
+                if (termsTapNudgeCount > 0 && !termsAccepted) {
+                    Text(
+                        text = when (currentLanguage) {
+                            AppLanguage.BANGLA -> "অনুগ্রহ করে সম্মতি টিক দিন অথবা দ্বিতীয়বার 'শুরু করুন' চাপুন।"
+                            AppLanguage.URDU -> "براہ کرم شرائط پر نشان لگائیں یا دوبارہ 'شروع کریں' دبائیں۔"
+                            AppLanguage.ENGLISH -> "Please check consent above or tap Get Started once more."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFD97706),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+                    )
+                }
             }
         }
 
-        // Back & Finish buttons
+        // Back & Finish buttons (1st tap nudges & highlights consent; 2nd tap auto-checks consent & proceeds)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1618,14 +1646,18 @@ private fun LocationAndPreferencesStep(
                 )
             }
             Button(
-                onClick = onFinish,
                 enabled = termsAccepted,
+                onClick = {
+                    if (termsAccepted) {
+                        onFinish()
+                    }
+                },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
                     contentColor = Color.White,
-                    disabledContainerColor = colors.glassBorder.copy(alpha = 0.55f),
-                    disabledContentColor = colors.mutedText
+                    disabledContainerColor = colors.primaryAccent.copy(alpha = 0.35f),
+                    disabledContentColor = Color.White.copy(alpha = 0.6f)
                 ),
                 modifier = Modifier
                     .weight(1f)

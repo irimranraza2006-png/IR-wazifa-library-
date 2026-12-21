@@ -1,5 +1,15 @@
 package com.example.ui.screens
 
+import android.media.MediaPlayer
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import com.example.data.model.AzanSoundMode
+import com.example.data.model.UserGenderMode
+import com.example.data.repository.HadithCollectionMeta
+import com.example.ui.OfflineStorageStats
+import androidx.compose.runtime.DisposableEffect
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -233,6 +243,16 @@ fun SettingsScreen(
     onSetMakruhAlertEnabled: (Boolean) -> Unit = {},
     onSetNightSurahsReminderEnabled: (Boolean) -> Unit = {},
     onSetEarlySleepReminderEnabled: (Boolean) -> Unit = {},
+    onSetAzanSoundMode: (AzanSoundMode) -> Unit = {},
+    onSetWaqtEndWarningEnabled: (Boolean) -> Unit = {},
+    onSetPreSunriseAlertEnabled: (Boolean) -> Unit = {},
+    onSetIshraqAlertEnabled: (Boolean) -> Unit = {},
+    storageStats: OfflineStorageStats = OfflineStorageStats(),
+    hadithCollections: List<HadithCollectionMeta> = emptyList(),
+    hadithCollectionCounts: Map<String, Int> = emptyMap(),
+    onDeleteHadithPack: (HadithCollectionMeta) -> Unit = {},
+    onClearOfflineCache: () -> Unit = {},
+    onOpenHadithTab: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
     catalogVersion: Int = 26,
     catalogBookCount: Int = 312,
@@ -260,6 +280,54 @@ fun SettingsScreen(
     val strings = LocalStrings.current
     val context = LocalContext.current
     val lang = settings.language
+
+    var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playingSoundMode by remember { mutableStateOf<AzanSoundMode?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewPlayer?.runCatching {
+                if (isPlaying) stop()
+                release()
+            }
+            previewPlayer = null
+        }
+    }
+
+    fun playPreviewSound(mode: AzanSoundMode) {
+        previewPlayer?.runCatching {
+            if (isPlaying) stop()
+            release()
+        }
+        previewPlayer = null
+        playingSoundMode = null
+
+        val soundResId = when (mode) {
+            AzanSoundMode.FULL_AZAN -> R.raw.azan_full_call
+            AzanSoundMode.HAYYA_ALAL_FALAH -> R.raw.azan_hayya_falah
+            AzanSoundMode.TONE_ONLY -> R.raw.wazifa_soft_tone
+            AzanSoundMode.SILENT -> null
+        } ?: return
+
+        val player = MediaPlayer.create(context, soundResId) ?: return
+        player.setOnCompletionListener {
+            it.release()
+            previewPlayer = null
+            playingSoundMode = null
+        }
+        previewPlayer = player
+        playingSoundMode = mode
+        player.start()
+    }
+
+    fun stopPreviewSound() {
+        previewPlayer?.runCatching {
+            if (isPlaying) stop()
+            release()
+        }
+        previewPlayer = null
+        playingSoundMode = null
+    }
 
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -354,7 +422,20 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        BrandLogoSquircle(size = 46.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryAccent.copy(alpha = 0.16f),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = strings.settingsTitle,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -587,7 +668,9 @@ fun SettingsScreen(
                             Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
                             Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "সোনালি"),
                             Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFFBE185D), if (lang == AppLanguage.ENGLISH) "Rose" else if (lang == AppLanguage.URDU) "گلابی" else "গোলাপি")
-                        ).forEach { (palette, swatchColor, label) ->
+                        ).filter { (palette, _, _) ->
+                            palette != com.example.data.model.AppAccentPalette.ROSE || settings.userGenderMode == UserGenderMode.FEMALE
+                        }.forEach { (palette, swatchColor, label) ->
                             val selected = settings.accentPalette == palette
                             Surface(
                                 onClick = { onSetAccentPalette(palette) },
@@ -1665,10 +1748,7 @@ fun SettingsScreen(
                                     customLng = settings.gpsLongitude,
                                     customLocationName = settings.gpsLocationLabel,
                                     startEmptyForWizard = false,
-                                    onLocationSelected = { lat, lng, label, districtId ->
-                                        PrayerTimeCalculator.PRESET_CITIES
-                                            .firstOrNull { it.id == districtId }
-                                            ?.let { onSelectPrayerCity(it) }
+                                    onLocationSelected = { lat, lng, label, _ ->
                                         onUpdateGpsLocation(lat, lng, label)
                                     }
                                 )
@@ -1987,6 +2067,266 @@ fun SettingsScreen(
                         },
                         switchTag = "settings_early_sleep_switch"
                     )
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                    // 15 min Waqt End Warning Switch
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "ওয়াক্ত শেষ হওয়ার ১৫ মিনিট পূর্বে সতর্কবার্তা"
+                            AppLanguage.URDU -> "وقت ختم ہونے سے ۱۵ منٹ قبل الرٹ"
+                            AppLanguage.ENGLISH -> "15 min Waqt End Warning"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "ওয়াক্ত পার হওয়ার আগেই নামায আদায়ে স্মরণ করিয়ে দেবে"
+                            AppLanguage.URDU -> "وقت گزرنے سے قبل نماز ادا کرنے کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Alerts you 15 minutes before the waqt expires"
+                        },
+                        checked = settings.waqtEndWarningEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetWaqtEndWarningEnabled(true) }
+                            } else {
+                                onSetWaqtEndWarningEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_waqt_end_warning_switch"
+                    )
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                    // Pre-Sunrise Fajr Ending Alert Switch
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "সূর্যোদয় আসন্ন সতর্কবার্তা (ফজর সমাপ্তি)"
+                            AppLanguage.URDU -> "طلوعِ آفتاب قریب الرٹ (اختتامِ فجر)"
+                            AppLanguage.ENGLISH -> "Pre-Sunrise Fajr Ending Alert"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "সূর্যোদয়ের ১৫ মিনিট আগে ফজরের ওয়াক্ত শেষ হওয়ার শেষ সতর্কবার্তা"
+                            AppLanguage.URDU -> "طلوع سے ۱۵ منٹ قبل فجر کی آخری یاددہانی"
+                            AppLanguage.ENGLISH -> "Alerts 15 min before sunrise so you do not miss Fajr"
+                        },
+                        checked = settings.preSunriseAlertEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetPreSunriseAlertEnabled(true) }
+                            } else {
+                                onSetPreSunriseAlertEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_pre_sunrise_alert_switch"
+                    )
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                    // Ishraq Prayer Time Alert Switch
+                    CompactSwitchRow(
+                        title = when (lang) {
+                            AppLanguage.BANGLA -> "ইশরাক নামাযের ওয়াক্ত শুরু অ্যালার্ট"
+                            AppLanguage.URDU -> "نمازِ اشراق وقت شروع الرٹ"
+                            AppLanguage.ENGLISH -> "Ishraq Prayer Time Alert"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.BANGLA -> "সূর্যোদয়ের ২০ মিনিট পর মাকরূহ সময় শেষ হলে ইশরাকের নফল নামাযের স্মরণ"
+                            AppLanguage.URDU -> "طلوع کے ۲۰ منٹ بعد مکروہ وقت ختم ہونے پر اشراق کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Alerts 20 min after sunrise when forbidden window ends"
+                        },
+                        checked = settings.ishraqAlertEnabled,
+                        onCheckedChange = { nextEnabled ->
+                            if (nextEnabled) {
+                                requestNotificationPermissionAndRun { onSetIshraqAlertEnabled(true) }
+                            } else {
+                                onSetIshraqAlertEnabled(false)
+                            }
+                        },
+                        switchTag = "settings_ishraq_alert_switch"
+                    )
+
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                    // Azan Sound Mode Selector & Preview
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_azan_sound_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.VolumeUp,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "আযান ও রিমাইন্ডার সাউন্ড"
+                                            AppLanguage.URDU -> "اذان و یاددہانی کی آواز"
+                                            AppLanguage.ENGLISH -> "Azan & Reminder Sound"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                if (playingSoundMode != null) {
+                                    GlassPillButton(
+                                        onClick = { stopPreviewSound() },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("btn_stop_sound_preview")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Stop,
+                                                contentDescription = "Stop",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.BANGLA -> "বন্ধ করুন"
+                                                    AppLanguage.URDU -> "بند کریں"
+                                                    AppLanguage.ENGLISH -> "Stop"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "নামাযের ওয়াক্ত শুরু হলে কোন ধরনের আযান বা সুর শুনতে চান নির্বাচন করুন:"
+                                    AppLanguage.URDU -> "نماز کا وقت شروع ہونے پر کس قسم کی آواز سننا چاہتے ہیں منتخب کریں:"
+                                    AppLanguage.ENGLISH -> "Select the audio alert style played at the start of prayer times:"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+
+                            val soundOptions = listOf(
+                                Triple(AzanSoundMode.FULL_AZAN, "পূর্ণ সুমধুর আযান", "হৃদয়স্পর্শী পূর্ণ আযান ধ্বনি"),
+                                Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "হাইয়া আলাল ফালাহ", "সংক্ষিপ্ত আযান ধ্বনি (কল্যাণের দিকে এসো)"),
+                                Triple(AzanSoundMode.TONE_ONLY, "কোমল সুর (টোন)", "শান্ত ও পরিমিত সংকেত সুর"),
+                                Triple(AzanSoundMode.SILENT, "নীরব (শুধু নোটিফিকেশন)", "শব্দহীন ও নীরব বার্তা")
+                            )
+
+                            soundOptions.forEach { (mode, labelBn, subBn) ->
+                                val selected = settings.azanSoundMode == mode
+                                val isCurrentlyPlaying = playingSoundMode == mode
+                                Surface(
+                                    onClick = { onSetAzanSoundMode(mode) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f) else colors.glassSurface,
+                                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sound_mode_${mode.name}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                contentDescription = null,
+                                                tint = if (selected) colors.primaryAccent else colors.mutedText,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> labelBn
+                                                        AppLanguage.URDU -> when (mode) {
+                                                            AzanSoundMode.FULL_AZAN -> "مکمل اذان"
+                                                            AzanSoundMode.HAYYA_ALAL_FALAH -> "حی علی الفلاح"
+                                                            AzanSoundMode.TONE_ONLY -> "ہلکی ٹون"
+                                                            AzanSoundMode.SILENT -> "خاموش (صرف اطلاع)"
+                                                        }
+                                                        AppLanguage.ENGLISH -> when (mode) {
+                                                            AzanSoundMode.FULL_AZAN -> "Full Azan Call"
+                                                            AzanSoundMode.HAYYA_ALAL_FALAH -> "Hayya 'alal-Falah Only"
+                                                            AzanSoundMode.TONE_ONLY -> "Soft Tone"
+                                                            AzanSoundMode.SILENT -> "Silent (Notification Only)"
+                                                        }
+                                                    },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (selected) colors.titleText else colors.bodyText,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> subBn
+                                                        AppLanguage.URDU -> when (mode) {
+                                                            AzanSoundMode.FULL_AZAN -> "مکمل خوبصورت اذان"
+                                                            AzanSoundMode.HAYYA_ALAL_FALAH -> "مختصر اذان کا حصہ"
+                                                            AzanSoundMode.TONE_ONLY -> "پرسکون الرٹ ٹون"
+                                                            AzanSoundMode.SILENT -> "بغیر آواز اطلاع"
+                                                        }
+                                                        AppLanguage.ENGLISH -> when (mode) {
+                                                            AzanSoundMode.FULL_AZAN -> "Melodious complete adhan"
+                                                            AzanSoundMode.HAYYA_ALAL_FALAH -> "Short call to success"
+                                                            AzanSoundMode.TONE_ONLY -> "Peaceful alert chime"
+                                                            AzanSoundMode.SILENT -> "Visual alert without audio"
+                                                        }
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText
+                                                )
+                                            }
+                                        }
+
+                                        if (mode != AzanSoundMode.SILENT) {
+                                            IconButton(
+                                                onClick = {
+                                                    if (isCurrentlyPlaying) stopPreviewSound()
+                                                    else playPreviewSound(mode)
+                                                },
+                                                modifier = Modifier.testTag("preview_sound_${mode.name}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isCurrentlyPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                                    contentDescription = "Preview Sound",
+                                                    tint = if (isCurrentlyPlaying) MaterialTheme.colorScheme.error else colors.primaryAccent
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
                     reminders.forEachIndexed { idx, item ->
                         if (idx > 0) {
@@ -2591,6 +2931,221 @@ fun SettingsScreen(
                 }
             }
 
+            // Offline Storage & File Manager Accordion
+            item(key = "section_storage_manager") {
+                val downloadedPacks = hadithCollections.filter { (hadithCollectionCounts[it.collectionId] ?: 0) > 0 }
+                val cacheMb = String.format(Locale.US, "%.1f MB", storageStats.cacheSizeBytes / (1024.0 * 1024.0))
+
+                CompactAccordionCard(
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "অফলাইন স্টোরেজ ও ফাইল ব্যবস্থাপনা"
+                        AppLanguage.URDU -> "آف لائن اسٹوریج و فائل منیجر"
+                        AppLanguage.ENGLISH -> "Offline Storage & Cache Manager"
+                    },
+                    subtitle = when (lang) {
+                        AppLanguage.BANGLA -> "ক্যাশ: $cacheMb, অফলাইন হাদিস প্যাক: ${formatDigits(downloadedPacks.size, lang)}টি"
+                        AppLanguage.URDU -> "کیش: $cacheMb، آف لائن حدیث پیک: ${formatDigits(downloadedPacks.size, lang)}"
+                        AppLanguage.ENGLISH -> "Cache: $cacheMb, Offline Hadith: ${downloadedPacks.size} packs"
+                    },
+                    icon = Icons.Filled.Folder,
+                    expanded = expandedSection == "storage_manager",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "storage_manager") null else "storage_manager"
+                    },
+                    testTag = "settings_storage_accordion"
+                ) {
+                    // 1. Hadith Offline Packs
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "হাদিস অফলাইন সংগ্রহ"
+                                        AppLanguage.URDU -> "حدیث آف لائن ذخیرہ"
+                                        AppLanguage.ENGLISH -> "Hadith Offline Packs"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                GlassPillButton(
+                                    onClick = onOpenHadithTab,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("btn_open_hadith_tab")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "হাদিস লাইব্রেরি"
+                                            AppLanguage.URDU -> "حدیث لائبریری"
+                                            AppLanguage.ENGLISH -> "Hadith Library"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            if (downloadedPacks.isEmpty()) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কোনো অতিরিক্ত হাদিস প্যাক ডাউনলোড করা নেই (সহীহ বুখারী ও মুসলিমের মৌলিক অংশ প্রি-ইন্সটল্ড রয়েছে)।"
+                                        AppLanguage.URDU -> "کوئی اضافی پیک ڈاؤن لوڈ نہیں ہے۔"
+                                        AppLanguage.ENGLISH -> "No additional offline packs downloaded (core Bukhari & Muslim are pre-installed)."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText
+                                )
+                            } else {
+                                downloadedPacks.forEach { pack ->
+                                    val count = hadithCollectionCounts[pack.collectionId] ?: 0
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (lang == AppLanguage.URDU) pack.titleUr else pack.titleBn,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.bodyText,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "${formatDigits(count, lang)} ${when (lang) {
+                                                    AppLanguage.BANGLA -> "টি সংরক্ষিত হাদিস"
+                                                    AppLanguage.URDU -> "احادیث محفوظ"
+                                                    AppLanguage.ENGLISH -> "cached hadiths"
+                                                }}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteHadithPack(pack) },
+                                            modifier = Modifier.testTag("delete_hadith_pack_${pack.collectionId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DeleteOutline,
+                                                contentDescription = "Delete Pack",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Quran 30 Para Bundle
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআন ৩০ পারা অফলাইন ট্রান্সলেশন"
+                                        AppLanguage.URDU -> "قرآن ۳۰ پارے آف لائن ترجمہ"
+                                        AppLanguage.ENGLISH -> "Quran 30 Para Offline Bundle"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "সম্পূর্ণ ৩০ পারা প্রি-বান্ডল্ড (বাংলা, উর্দু ও ইংরেজি অনুবাদসহ অফলাইনে ১০০% সচল)"
+                                        AppLanguage.URDU -> "مکمل ۳۰ پارے پری بنڈلڈ، بغیر انٹرنیٹ ۱۰۰٪ فعال"
+                                        AppLanguage.ENGLISH -> "Full 30 Paras pre-bundled (100% offline with BN, UR & EN translations)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. App Temporary Cache & Clear
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "সাময়িক ক্যাশ ফাইল ($cacheMb)"
+                                        AppLanguage.URDU -> "عارضی کیش فائلیں ($cacheMb)"
+                                        AppLanguage.ENGLISH -> "Temporary App Cache ($cacheMb)"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "অস্থায়ী চিত্র ও নেটওয়ার্ক ক্যাশ মুক্ত করতে পরিষ্কার করুন"
+                                        AppLanguage.URDU -> "عارضی ڈیٹا صاف کرنے کے لیے ٹیپ کریں"
+                                        AppLanguage.ENGLISH -> "Free up storage by clearing image and network caches"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Button(
+                                onClick = onClearOfflineCache,
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.secondaryAccent),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("btn_clear_cache")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "ক্যাশ পরিষ্কার"
+                                        AppLanguage.URDU -> "صاف کریں"
+                                        AppLanguage.ENGLISH -> "Clear Cache"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 5.5 Developer Profile & Direct WhatsApp Support Card (Imran Raza)
             item(key = "section_developer_support") {
                 fun openWhatsApp(prefillMessage: String) {
@@ -2659,6 +3214,24 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.mutedText
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.primaryAccent.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME} (IR Wazifa Library)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -2852,54 +3425,7 @@ fun SettingsScreen(
             }
 
             // 6. Clean About Card
-            item(key = "section_about") {
-                LiquidGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        BrandLogoSquircle(size = 46.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "IR Wazifa Library",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.primaryAccent.copy(alpha = 0.16f)
-                                ) {
-                                    Text(
-                                        text = "v${BuildConfig.VERSION_NAME}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = strings.aboutDescription,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
+
         }
     }
 

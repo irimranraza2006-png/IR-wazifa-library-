@@ -1774,5 +1774,130 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("arbaeen", "আরবাঈন", "আরবায়িন", "মালফুযাত") to
                 listOf("আরবাঈন", "আরবায়িন", "মালফুযাত")
         )
+
+        private data class LocalMemoryRule(
+            val cues: List<String>,
+            val factBn: String,
+            val factUr: String,
+            val factEn: String
+        )
+
+        private val LOCAL_MEMORY_RULES: List<LocalMemoryRule> = listOf(
+            LocalMemoryRule(
+                cues = listOf("মাথা ব্যথা", "মাইগ্রেন", "headache", "migraine"),
+                factBn = "স্বাস্থ্য ও দোয়ার আগ্রহ: মাথা ব্যথা বা মাইগ্রেনের উপশম",
+                factUr = "صحت و دعا کی ضرورت: سر درد اور شفا",
+                factEn = "Health focus: relief from headache or migraine"
+            ),
+            LocalMemoryRule(
+                cues = listOf("ঘুম", "অনিদ্রা", "দুঃস্বপ্ন", "insomnia", "nightmare"),
+                factBn = "দোয়ার আগ্রহ: শান্তিপূর্ণ ঘুম ও দুঃস্বপ্ন থেকে সুরক্ষা",
+                factUr = "دعا کی ضرورت: پرُسکون نیند اور حفاظت",
+                factEn = "Prayer focus: peaceful sleep and protection from nightmares"
+            ),
+            LocalMemoryRule(
+                cues = listOf("ঋণ", "দেনা", "কর্জ", "debt", "loan", "রিজিক", "রোযগার", "rizq"),
+                factBn = "আমলের লক্ষ্য: হালাল রিজিক, বরকত ও ঋণমুক্তি",
+                factUr = "عمل کا ہدف: حلال رزق، برکت اور قرض سے نجات",
+                factEn = "Spiritual goal: halal rizq, barakah, and freedom from debt"
+            ),
+            LocalMemoryRule(
+                cues = listOf("পরীক্ষা", "পড়াশোনা", "স্মরণশক্তি", "মেধা", "হিফজ", "exam", "hifz"),
+                factBn = "লক্ষ্য: পড়াশোনা, স্মরণশক্তি বৃদ্ধি ও পরীক্ষায় সাফল্য",
+                factUr = "ہدف: تعلیم، حافظہ اور امتحان میں کامیابی",
+                factEn = "Goal: study focus, memory strength, and exam success"
+            ),
+            LocalMemoryRule(
+                cues = listOf("মা-বাবা", "পিতা-মাতা", "মায়ের জন্য", "বাবার জন্য", "সন্তান", "স্বামী", "স্ত্রী", "বিবাহ", "সংসার"),
+                factBn = "পারিবারিক দোয়া: মা-বাবা, সন্তান ও সংসারের কল্যাণ",
+                factUr = "خاندانی دعا: والدین، اولاد اور گھر کی خیر و برکت",
+                factEn = "Family focus: duas for parents, children, and home peace"
+            ),
+            LocalMemoryRule(
+                cues = listOf("রুটিন", "আমলের রুটিন", "ফজর থেকে এশা", "তাহাজ্জুদ", "মামুলাত", "daily routine"),
+                factBn = "পছন্দ: ফজর থেকে এশা নিয়মিত আমল ও তাহাজ্জুদের রুটিন",
+                factUr = "ترجیح: فجر سے عشاء تک روزانہ معمولات",
+                factEn = "Preference: structured daily Fajr-to-Isha & Tahajjud routine"
+            ),
+            LocalMemoryRule(
+                cues = listOf("তাওবা", "ইস্তিগফার", "ক্ষমা", "গুনাহ", "tauba", "istighfar"),
+                factBn = "আধ্যাত্মিক লক্ষ্য: তাওবা, ইস্তিগফার ও গুনাহ মাফের আমল",
+                factUr = "روحانی ہدف: توبہ، استغفار اور مغفرت",
+                factEn = "Spiritual goal: regular tawbah and istighfar"
+            ),
+            LocalMemoryRule(
+                cues = listOf("সংক্ষেপে", "ছোট করে", "briefly", "concise", "short answer"),
+                factBn = "উত্তরের পছন্দ: সংক্ষিপ্ত ও পয়েন্টভিত্তিক উত্তর",
+                factUr = "جواب کا انداز: مختصر اور واضح",
+                factEn = "Style preference: concise, point-by-point answers"
+            ),
+            LocalMemoryRule(
+                cues = listOf("বিস্তারিত", "দলিলসহ", "detailed", "in detail"),
+                factBn = "উত্তরের পছন্দ: দলিল ও সূত্রসহ বিস্তারিত ব্যাখ্যা",
+                factUr = "جواب کا انداز: دلائل و حوالہ جات کے ساتھ تفصیلی",
+                factEn = "Style preference: detailed answers with book references"
+            ),
+            LocalMemoryRule(
+                cues = listOf("উর্দুতে", "in urdu", "urdu mein"),
+                factBn = "ভাষার পছন্দ: উত্তরের সাথে উর্দু রেফারেন্স বা উর্দু ভাষা",
+                factUr = "زبان کی ترجیح: اردو میں جواب",
+                factEn = "Language preference: Urdu responses or references"
+            ),
+            LocalMemoryRule(
+                cues = listOf("ইংরেজিতে", "in english"),
+                factBn = "ভাষার পছন্দ: ইংরেজিতে ব্যাখ্যা",
+                factUr = "زبان کی ترجیح: انگریزی میں وضاحت",
+                factEn = "Language preference: English explanations"
+            )
+        )
+
+        fun extractLocalMemories(userMessage: String, appLanguage: AppLanguage): List<String> {
+            val clean = userMessage.trim()
+            if (clean.length < 4) return emptyList()
+            val normalized = clean.lowercase()
+            val results = mutableListOf<String>()
+
+            // Detect user self-introductions such as "আমার নাম ..."
+            val nameRegex = Regex("""(?:আমার\s+নাম|my\s+name\s+is|میرا\s+نام)\s+([^\n,.।!?]{2,28})""", RegexOption.IGNORE_CASE)
+            nameRegex.find(clean)?.groupValues?.getOrNull(1)?.trim()?.let { rawName ->
+                val cleanedName = rawName.replace(Regex("""\s+(হলো|হল|হয়|hai|is)$""", RegexOption.IGNORE_CASE), "").trim()
+                if (cleanedName.length in 2..24) {
+                    results.add(
+                        when (appLanguage) {
+                            AppLanguage.URDU -> "صارف کا نام: $cleanedName"
+                            AppLanguage.ENGLISH -> "User name: $cleanedName"
+                            AppLanguage.BANGLA -> "ব্যবহারকারীর নাম: $cleanedName"
+                        }
+                    )
+                }
+            }
+
+            // Detect user city/region mentions such as "আমি সৈয়দপুর থাকি" or "আমি ঢাকা থেকে"
+            val cityRegex = Regex("""(?:আমি|আমার\s+বাসা|আমার\s+বাড়ি)\s+([^\s,.।!?]{2,22})\s+(?:থাকি|থেকে|জেলায়|শহরে|এলাকায়)""")
+            cityRegex.find(clean)?.groupValues?.getOrNull(1)?.trim()?.let { place ->
+                if (place.length in 2..20) {
+                    results.add(
+                        when (appLanguage) {
+                            AppLanguage.URDU -> "علاقہ: $place"
+                            AppLanguage.ENGLISH -> "User location: $place"
+                            AppLanguage.BANGLA -> "অবস্থান: $place"
+                        }
+                    )
+                }
+            }
+
+            for (rule in LOCAL_MEMORY_RULES) {
+                if (rule.cues.any { cue -> normalized.contains(cue) }) {
+                    val fact = when (appLanguage) {
+                        AppLanguage.URDU -> rule.factUr
+                        AppLanguage.ENGLISH -> rule.factEn
+                        AppLanguage.BANGLA -> rule.factBn
+                    }
+                    if (fact !in results) results.add(fact)
+                }
+                if (results.size >= 3) break
+            }
+            return results.distinct().take(3)
+        }
     }
 }

@@ -16,6 +16,7 @@ import com.example.data.model.AppAccentPalette
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AzanSoundMode
 import com.example.data.model.CardDensity
 import com.example.data.model.ChillaTrackerItem
 import com.example.data.model.DailyResetMode
@@ -178,6 +179,10 @@ class SettingsStore(private val context: Context) {
         val TERMS_CONSENT_ACCEPTED = booleanPreferencesKey("terms_consent_accepted")
         val QUIZ_TOTAL_ANSWERED = intPreferencesKey("quiz_total_answered")
         val QUIZ_TOTAL_CORRECT = intPreferencesKey("quiz_total_correct")
+        val AZAN_SOUND_MODE = stringPreferencesKey("azan_sound_mode")
+        val WAQT_END_WARNING_ENABLED = booleanPreferencesKey("waqt_end_warning_enabled")
+        val PRE_SUNRISE_ALERT_ENABLED = booleanPreferencesKey("pre_sunrise_alert_enabled")
+        val ISHRAQ_ALERT_ENABLED = booleanPreferencesKey("ishraq_alert_enabled")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -330,7 +335,11 @@ class SettingsStore(private val context: Context) {
             hadithTranslationLang = if (prefs[Keys.HADITH_TRANSLATION_LANG] == "ur") "ur" else "bn",
             hadithArabicFontSizeSp = (prefs[Keys.HADITH_ARABIC_FONT_SIZE] ?: 24f).coerceIn(18f, 40f),
             hadithTranslationFontSizeSp = (prefs[Keys.HADITH_TRANSLATION_FONT_SIZE] ?: 15f).coerceIn(12f, 24f),
-            hadithShowBothTranslations = prefs[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] ?: false
+            hadithShowBothTranslations = prefs[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] ?: false,
+            azanSoundMode = AzanSoundMode.fromKey(prefs[Keys.AZAN_SOUND_MODE]),
+            waqtEndWarningEnabled = prefs[Keys.WAQT_END_WARNING_ENABLED] ?: true,
+            preSunriseAlertEnabled = prefs[Keys.PRE_SUNRISE_ALERT_ENABLED] ?: true,
+            ishraqAlertEnabled = prefs[Keys.ISHRAQ_ALERT_ENABLED] ?: true
         )
     }
 
@@ -703,6 +712,10 @@ class SettingsStore(private val context: Context) {
             it[Keys.HADITH_ARABIC_FONT_SIZE] = settings.hadithArabicFontSizeSp.coerceIn(18f, 40f)
             it[Keys.HADITH_TRANSLATION_FONT_SIZE] = settings.hadithTranslationFontSizeSp.coerceIn(12f, 24f)
             it[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] = settings.hadithShowBothTranslations
+            it[Keys.AZAN_SOUND_MODE] = settings.azanSoundMode.key
+            it[Keys.WAQT_END_WARNING_ENABLED] = settings.waqtEndWarningEnabled
+            it[Keys.PRE_SUNRISE_ALERT_ENABLED] = settings.preSunriseAlertEnabled
+            it[Keys.ISHRAQ_ALERT_ENABLED] = settings.ishraqAlertEnabled
             if (settings.lastShownHijriPopupStamp.isNotBlank()) {
                 it[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] = settings.lastShownHijriPopupStamp
             }
@@ -737,7 +750,16 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun updateGpsLocation(lat: Double, lng: Double, label: String) {
+        val resolvedDistrictId = com.example.util.LocationHierarchy
+            .findNearestHierarchy(lat, lng, label.ifBlank { null })
+            .district.id
+        val matchedCityId = com.example.util.PrayerTimeCalculator.cityById(resolvedDistrictId).id
+        updateResolvedLocation(matchedCityId, lat, lng, label)
+    }
+
+    suspend fun updateResolvedLocation(cityId: String, lat: Double, lng: Double, label: String) {
         context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.PRAYER_CITY_ID] = cityId
             prefs[Keys.GPS_LAT_STR] = lat.toString()
             prefs[Keys.GPS_LNG_STR] = lng.toString()
             prefs[Keys.GPS_LOCATION_LABEL] = label
@@ -986,6 +1008,22 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setHadithShowBothTranslations(enabled: Boolean) {
         context.shajrahDataStore.edit { it[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] = enabled }
+    }
+
+    suspend fun setAzanSoundMode(mode: AzanSoundMode) {
+        context.shajrahDataStore.edit { it[Keys.AZAN_SOUND_MODE] = mode.key }
+    }
+
+    suspend fun setWaqtEndWarningEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.WAQT_END_WARNING_ENABLED] = enabled }
+    }
+
+    suspend fun setPreSunriseAlertEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.PRE_SUNRISE_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun setIshraqAlertEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.ISHRAQ_ALERT_ENABLED] = enabled }
     }
 
     suspend fun updateNaykAamalReminder(
