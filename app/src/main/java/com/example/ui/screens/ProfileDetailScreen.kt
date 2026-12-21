@@ -63,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -100,8 +101,11 @@ import com.example.data.local.NamazDailyLogEntity
 import com.example.data.local.NaflDailyLogEntity
 import com.example.data.model.HanafiPrayerSpecs
 import com.example.data.model.PrayerFardStatus
+import com.example.data.model.UserGenderMode
 import com.example.ui.components.NamazWaqtTrackingCard
+import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.ui.components.performHapticTap
+import com.example.util.PrayerQazaMotivationHelper
 import com.example.util.SurahLinkResolver
 
 @Composable
@@ -138,6 +142,8 @@ fun ProfileDetailScreen(
     onToggleSunnahCategory: (isMuakkadah: Boolean, rakats: Int, done: Boolean) -> Unit = { _, _, _ -> },
     onSetWitrStatus: (PrayerFardStatus) -> Unit = {},
     onAdjustNafl: (deltaRakats: Int, deltaPrayers: Int) -> Unit = { _, _ -> },
+    todayNamazLogsByWaqt: Map<String, NamazDailyLogEntity> = emptyMap(),
+    onMarkPreviousWaqtQazaDone: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -148,6 +154,7 @@ fun ProfileDetailScreen(
     val language = settings.language
 
     var guidelinesExpanded by remember(profile.id) { mutableStateOf(false) }
+    val expandedCompletedSections = remember(profile.id) { mutableStateMapOf<String, Boolean>() }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingAmal by remember { mutableStateOf<AmalItem?>(null) }
     var pendingDeleteAmalId by remember { mutableStateOf<String?>(null) }
@@ -467,6 +474,22 @@ fun ProfileDetailScreen(
 
             val showNamazTracking = profile.id in HanafiPrayerSpecs.ALL.keys
             if (showNamazTracking) {
+                val isFemalePaused = settings.userGenderMode == UserGenderMode.FEMALE &&
+                    settings.sistersPrivateLog.pauseActive
+                val missedPrev = PrayerQazaMotivationHelper.findMissedPreviousWaqt(
+                    currentWaqtId = profile.id,
+                    todayLogsByWaqt = todayNamazLogsByWaqt,
+                    isFemalePaused = isFemalePaused
+                )
+                if (missedPrev != null) {
+                    item(key = "prev_qaza_alert_${profile.id}") {
+                        PreviousWaqtQazaAlertCard(
+                            info = missedPrev,
+                            onMarkQazaDone = { onMarkPreviousWaqtQazaDone(missedPrev.missedWaqtId) },
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                        )
+                    }
+                }
                 item(key = "namaz_tracking_${profile.id}") {
                     NamazWaqtTrackingCard(
                         waqtId = profile.id,
@@ -521,7 +544,22 @@ fun ProfileDetailScreen(
                     }
                 }
 
-                items(section.amals, key = { it.id }) { amal ->
+                val pendingAmals = section.amals.filter {
+                    it.id == highlightAmalId || progressMap[it.id]?.completed != true
+                }
+                val completedAmals = section.amals.filter {
+                    it.id != highlightAmalId && progressMap[it.id]?.completed == true
+                }
+                val showCompletedSeparately = pendingAmals.isNotEmpty() && completedAmals.isNotEmpty()
+                val visibleAmals = if (!showCompletedSeparately) {
+                    section.amals
+                } else if (expandedCompletedSections[section.id] == true) {
+                    pendingAmals
+                } else {
+                    pendingAmals
+                }
+
+                items(visibleAmals, key = { it.id }) { amal ->
                     AmalGlassCard(
                         amal = amal,
                         progress = progressMap[amal.id],
@@ -546,6 +584,80 @@ fun ProfileDetailScreen(
                         onOpenShajra = onOpenShajra,
                         onOpenSurahQueue = onOpenSurahQueue
                     )
+                }
+
+                if (showCompletedSeparately) {
+                    val isExpanded = expandedCompletedSections[section.id] == true
+                    item(key = "completed_toggle_${section.id}") {
+                        Surface(
+                            onClick = { expandedCompletedSections[section.id] = !isExpanded },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                            border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("completed_toggle_${section.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.URDU -> "مکمل شدہ (${formatDigits(completedAmals.size, language)})"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Completed (${completedAmals.size})"
+                                        else -> "সম্পন্ন হয়েছে (${formatDigits(completedAmals.size, language)}টি)"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.doneAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (isExpanded) "লুকান" else "দেখুন",
+                                    tint = colors.doneAccent
+                                )
+                            }
+                        }
+                    }
+                    if (isExpanded) {
+                        items(completedAmals, key = { it.id }) { amal ->
+                            AmalGlassCard(
+                                amal = amal,
+                                progress = progressMap[amal.id],
+                                isBookmarked = amal.id in bookmarkIds,
+                                isPinned = amal.id in settings.pinnedAmalIds,
+                                isHighlighted = amal.id == highlightAmalId,
+                                onToggleComplete = { onToggleComplete(amal) },
+                                onToggleBookmark = { onToggleBookmark(amal.id) },
+                                onTogglePin = { onTogglePinAmal(amal.id) },
+                                onOpenCounter = { onOpenCounter(amal.id) },
+                                onQuickIncrement = { nextCount, target ->
+                                    onQuickIncrementCounter(amal.id, nextCount, target)
+                                },
+                                onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
+                                onEditCustom = {
+                                    editingAmal = amal
+                                    showAddEditDialog = true
+                                },
+                                onDeleteCustom = {
+                                    pendingDeleteAmalId = amal.id
+                                },
+                                onOpenShajra = onOpenShajra,
+                                onOpenSurahQueue = onOpenSurahQueue
+                            )
+                        }
+                    }
                 }
 
             }

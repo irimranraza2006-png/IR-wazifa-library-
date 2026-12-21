@@ -149,6 +149,13 @@ import com.example.util.HijriDateAmalEngine
 import com.example.util.HijriDateAmalPlan
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerTimeCalculator
+import android.content.Intent
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import com.example.ui.components.DailyHadithCard
+import com.example.ui.components.PreviousWaqtQazaAlertCard
+import com.example.util.PrayerQazaMotivationHelper
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -179,6 +186,7 @@ fun HomeScreen(
         HijriDateAmalEngine.forTodayAndTomorrow(settings = s, catalog = c, candidateItems = emptyList())
     },
     todayNamazLogs: List<com.example.data.local.NamazDailyLogEntity> = emptyList(),
+    onMarkPreviousWaqtQazaDone: (String) -> Unit = {},
     onAutoCheckMissedWaqts: (com.example.util.DailyPrayerTimes) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -1078,6 +1086,23 @@ fun HomeScreen(
                 }
             }
 
+            // Previous missed Fard prayer alert with verified Ahl-e-Sunnat Hadith (skipped during Female pause)
+            val isFemalePausedHome = uiState.settings.userGenderMode == UserGenderMode.FEMALE &&
+                uiState.settings.sistersPrivateLog.pauseActive
+            val homeMissedPrevious = PrayerQazaMotivationHelper.findMissedPreviousWaqt(
+                currentWaqtId = activePrayerWaqtId,
+                todayLogsByWaqt = todayNamazLogs.associateBy { it.waqtId },
+                isFemalePaused = isFemalePausedHome
+            )
+            if (homeMissedPrevious != null) {
+                item(key = "home_previous_waqt_qaza_alert") {
+                    PreviousWaqtQazaAlertCard(
+                        info = homeMissedPrevious,
+                        onMarkQazaDone = { onMarkPreviousWaqtQazaDone(homeMissedPrevious.missedWaqtId) }
+                    )
+                }
+            }
+
             item(key = "section_label") {
                 Row(
                     modifier = Modifier
@@ -1710,6 +1735,56 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Verified Daily Hadith Card with real Copy & Share intents
+            item(key = "home_daily_hadith_card") {
+                val context = LocalContext.current
+                val clipboard = LocalClipboardManager.current
+                val dailyHadith = remember(hijriDate.month, nowCalendar.get(Calendar.DAY_OF_YEAR)) {
+                    PrayerQazaMotivationHelper.dailyHadithForDate(
+                        hijriMonth = hijriDate.month,
+                        dayOfYear = nowCalendar.get(Calendar.DAY_OF_YEAR)
+                    )
+                }
+                DailyHadithCard(
+                    hadith = dailyHadith,
+                    onCopy = { text ->
+                        clipboard.setText(AnnotatedString(text))
+                        onShowMessage(
+                            when (language) {
+                                AppLanguage.URDU -> "حدیث کاپی ہو گئی"
+                                AppLanguage.ENGLISH -> "Hadith copied"
+                                else -> "হাদিস কপি হয়েছে"
+                            }
+                        )
+                    },
+                    onShareCard = { h ->
+                        moodSharePayload = ShareCardPayload(
+                            title = when (language) {
+                                AppLanguage.URDU -> "آج کی حدیث"
+                                AppLanguage.ENGLISH -> "Hadith of the Day"
+                                else -> "আজকের হাদিস"
+                            },
+                            arabic = h.arabicLine,
+                            body = when (language) {
+                                AppLanguage.URDU -> h.textUr
+                                AppLanguage.ENGLISH -> h.textEn
+                                else -> h.textBn
+                            },
+                            source = if (language == AppLanguage.URDU) h.sourceUr else h.sourceBn
+                        )
+                    },
+                    onShare = { text ->
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, null))
+                        }
+                    }
+                )
             }
 
             // Slim Quick Resume Quran bar when lastRead exists

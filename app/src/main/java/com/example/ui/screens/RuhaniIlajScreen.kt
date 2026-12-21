@@ -251,6 +251,9 @@ fun RuhaniIlajScreen(
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
     var activeAiScope by remember { mutableStateOf<RuhaniAiScope?>(null) }
     var selectedSector by remember { mutableStateOf<LibrarySector?>(null) }
+    var baharIndexBookId by remember { mutableStateOf<String?>(null) }
+    var baharIndexQuery by remember { mutableStateOf("") }
+    var cameFromBaharIndex by remember { mutableStateOf(false) }
     var showBaharComingSoon by remember { mutableStateOf(false) }
     var baharComingSoonVolume by remember { mutableStateOf<Int?>(null) }
     var selectedMonthNumber by remember { mutableStateOf<Int?>(null) }
@@ -267,6 +270,10 @@ fun RuhaniIlajScreen(
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
+
+    val languageVisibleCollections = remember(catalog.collections, lang) {
+        catalog.collections.filter { isCollectionVisibleForLanguage(it, lang) }
+    }
 
     LaunchedEffect(initialSectorKey) {
         if (!initialSectorKey.isNullOrBlank()) {
@@ -351,8 +358,9 @@ fun RuhaniIlajScreen(
         else onLoadItemsByIds(savedIds)
     }
 
-    fun openBook(colId: String, fromMonth: Int? = null) {
+    fun openBook(colId: String, fromMonth: Int? = null, fromBaharIndex: Boolean = false) {
         cameFromMonthNumber = fromMonth
+        cameFromBaharIndex = fromBaharIndex
         selectedBookId = colId
         bookQuery = ""
         selectedCategory = RuhaniCategory.ALL
@@ -364,10 +372,20 @@ fun RuhaniIlajScreen(
         selectedBatchIds.clear()
     }
 
+    fun openBaharIndex(colId: String) {
+        baharIndexBookId = colId
+        baharIndexQuery = ""
+        selectedBookId = null
+        showAiChat = false
+        activeAiScope = null
+        showSavedOnlyView = false
+    }
+
     LaunchedEffect(initialBookId, initialTargetSerial) {
         val targetId = initialBookId
         if (!targetId.isNullOrBlank()) {
             selectedSector = null
+            baharIndexBookId = null
             selectedMonthNumber = null
             showAiChat = false
             activeAiScope = null
@@ -388,6 +406,11 @@ fun RuhaniIlajScreen(
         forceAmalCardMode = false
         multiSelectMode = false
         selectedBatchIds.clear()
+        if (cameFromBaharIndex) {
+            cameFromBaharIndex = false
+        } else {
+            baharIndexBookId = null
+        }
         if (cameFromMonthNumber != null) {
             selectedMonthNumber = cameFromMonthNumber
             cameFromMonthNumber = null
@@ -403,10 +426,11 @@ fun RuhaniIlajScreen(
 
     val isInScopedAi = activeAiScope != null
     val isInIsolatedBook = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId != null
+    val isInBaharIndex = !isInScopedAi && !showAiChat && !showSavedOnlyView && !isInIsolatedBook && baharIndexBookId != null
     val isReadingFullScreenBook = isInIsolatedBook && selectedBookMeta != null &&
         (!isAmalCollectionId(selectedBookId!!) || !forceAmalCardMode)
-    val isInMonthDetail = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && selectedMonthNumber != null
-    val isInExternalSearch = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && selectedMonthNumber == null && externalSearchQuery.isNotBlank()
+    val isInMonthDetail = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber != null
+    val isInExternalSearch = !isInScopedAi && !showAiChat && !showSavedOnlyView && selectedBookId == null && baharIndexBookId == null && selectedMonthNumber == null && externalSearchQuery.isNotBlank()
 
     LaunchedEffect(isReadingFullScreenBook) {
         onFullScreenReaderChanged(isReadingFullScreenBook)
@@ -421,6 +445,7 @@ fun RuhaniIlajScreen(
         !multiSelectMode &&
         !showSavedOnlyView &&
         !isInIsolatedBook &&
+        !isInBaharIndex &&
         !isInMonthDetail &&
         selectedSector == null &&
         !isInExternalSearch &&
@@ -435,6 +460,10 @@ fun RuhaniIlajScreen(
             }
             showSavedOnlyView -> showSavedOnlyView = false
             isInIsolatedBook -> exitOpenedBook()
+            isInBaharIndex -> {
+                baharIndexBookId = null
+                baharIndexQuery = ""
+            }
             isInMonthDetail -> selectedMonthNumber = null
             selectedSector != null -> selectedSector = null
             isInExternalSearch -> externalSearchQuery = ""
@@ -524,6 +553,10 @@ fun RuhaniIlajScreen(
                                 }
                                 showSavedOnlyView -> showSavedOnlyView = false
                                 isInIsolatedBook -> exitOpenedBook()
+                                isInBaharIndex -> {
+                                    baharIndexBookId = null
+                                    baharIndexQuery = ""
+                                }
                                 isInMonthDetail -> selectedMonthNumber = null
                                 isInExternalSearch -> externalSearchQuery = ""
                                 isShelfSearchExpanded -> {
@@ -547,6 +580,10 @@ fun RuhaniIlajScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
+                val baharIndexMeta = remember(catalog.collections, baharIndexBookId) {
+                    baharIndexBookId?.let { id -> catalog.collections.firstOrNull { it.id == id } }
+                }
+
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
@@ -556,6 +593,7 @@ fun RuhaniIlajScreen(
                                 AppLanguage.ENGLISH -> "Bookmarks & Notes"
                             }
                             selectedBookMeta != null -> selectedBookMeta.title
+                            baharIndexMeta != null -> baharIndexMeta.title
                             selectedMonthNumber != null -> shortMonthLabelFor(selectedMonthNumber!!, lang)
                             else -> when (lang) {
                                 AppLanguage.BANGLA -> "লাইব্রেরি"
@@ -575,8 +613,13 @@ fun RuhaniIlajScreen(
                                 "${formatDigits(savedItems.size, lang)} ${strings.amalsCountSuffix}"
                             selectedBookMeta != null ->
                                 "${formatDigits(filteredBookItems.size, lang)} / ${formatDigits(bookAllItems.size, lang)} ${strings.amalsCountSuffix}"
+                            baharIndexMeta != null -> when (lang) {
+                                AppLanguage.BANGLA -> "সূচিপত্র (বাবভিত্তিক) • ${formatDigits(baharIndexMeta.count, lang)}টি বাব"
+                                AppLanguage.URDU -> "فہرستِ ابواب • ${formatDigits(baharIndexMeta.count, lang)} ابواب"
+                                AppLanguage.ENGLISH -> "Chapter Index • ${baharIndexMeta.count} chapters"
+                            }
                             selectedMonthNumber != null -> {
-                                val mCount = dedicatedBooksForMonth(selectedMonthNumber!!, catalog.collections).size
+                                val mCount = dedicatedBooksForMonth(selectedMonthNumber!!, languageVisibleCollections).size
                                 when (lang) {
                                     AppLanguage.BANGLA -> "${arabicMonthNameFor(selectedMonthNumber!!)} • ${formatDigits(mCount, lang)}টি বই"
                                     AppLanguage.URDU -> "${arabicMonthNameFor(selectedMonthNumber!!)} • ${formatDigits(mCount, lang)} کتب"
@@ -586,9 +629,9 @@ fun RuhaniIlajScreen(
                             isInExternalSearch ->
                                 "${formatDigits(externalSearchItems.size, lang)} ${strings.amalsCountSuffix}"
                             else -> when (lang) {
-                                AppLanguage.BANGLA -> "১২ মাস • ${formatDigits(catalog.collections.size, lang)}টি কিতাব"
-                                AppLanguage.URDU -> "۱۲ ماہ • ${formatDigits(catalog.collections.size, lang)} کتب"
-                                AppLanguage.ENGLISH -> "12 Months • ${catalog.collections.size} Books"
+                                AppLanguage.BANGLA -> "১২ মাস • ${formatDigits(languageVisibleCollections.size, lang)}টি কিতাব"
+                                AppLanguage.URDU -> "۱۲ ماہ • ${formatDigits(languageVisibleCollections.size, lang)} کتب"
+                                AppLanguage.ENGLISH -> "12 Months • ${languageVisibleCollections.size} Books"
                             }
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -1595,14 +1638,216 @@ fun RuhaniIlajScreen(
                     }
                 }
 
+                // 3.5 BAHAR-E-SHARIAT BAB / CHAPTER INDEX SCREEN (before opening FullScreenBookReader)
+                baharIndexBookId != null && selectedBookId == null -> {
+                    val activeBaharId = baharIndexBookId!!
+                    val activeBaharMeta = remember(catalog.collections, activeBaharId) {
+                        catalog.collections.firstOrNull { it.id == activeBaharId }
+                    }
+                    val baharItems by produceState<List<RuhaniIlajItem>>(
+                        initialValue = emptyList(),
+                        key1 = activeBaharId,
+                        key2 = catalog.version
+                    ) {
+                        value = onLoadBookItems(activeBaharId).sortedBy { it.serial }
+                    }
+                    val filteredBaharChapters = remember(baharItems, baharIndexQuery) {
+                        val q = baharIndexQuery.trim()
+                        if (q.isEmpty()) baharItems
+                        else baharItems.filter {
+                            it.title.contains(q, ignoreCase = true) ||
+                                it.body.contains(q, ignoreCase = true) ||
+                                it.serial.toString().contains(q)
+                        }
+                    }
+                    val lastReadId = bookLastReadMap[activeBaharId]
+                    val lastReadItem = remember(baharItems, lastReadId) {
+                        if (lastReadId.isNullOrBlank()) null
+                        else baharItems.firstOrNull { it.id == lastReadId }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("bahar_bab_index_list"),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item(key = "bahar_index_actions") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (activeBaharMeta != null) {
+                                    BookScopedAiBannerButton(
+                                        lang = lang,
+                                        onClick = { openScopedAi(buildBookAiScope(activeBaharMeta, lang)) }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            pendingTargetSerial = baharItems.firstOrNull()?.serial
+                                            openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.primaryAccent,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("bahar_index_read_start_btn")
+                                    ) {
+                                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "শুরু থেকে পড়ুন"
+                                                AppLanguage.URDU -> "شروع سے پڑھیں"
+                                                AppLanguage.ENGLISH -> "Read from Start"
+                                            },
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (lastReadItem != null) {
+                                        Button(
+                                            onClick = {
+                                                pendingTargetSerial = lastReadItem.serial
+                                                openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = colors.doneAccent,
+                                                contentColor = Color.White
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("bahar_index_resume_btn")
+                                        ) {
+                                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
+                                                    AppLanguage.URDU -> "جاری رکھیں"
+                                                    AppLanguage.ENGLISH -> "Resume"
+                                                },
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = baharIndexQuery,
+                                    onValueChange = { baharIndexQuery = it },
+                                    placeholder = {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "বাব বা মাসআলার বিষয় খুঁজুন..."
+                                                AppLanguage.URDU -> "باب یا مسئلہ تلاش کریں..."
+                                                AppLanguage.ENGLISH -> "Search chapters or topics..."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = colors.primaryAccent) },
+                                    trailingIcon = {
+                                        if (baharIndexQuery.isNotEmpty()) {
+                                            IconButton(onClick = { baharIndexQuery = "" }) {
+                                                Icon(Icons.Filled.Clear, contentDescription = strings.clearSearchDesc)
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("bahar_index_search_input")
+                                )
+                            }
+                        }
+
+                        if (filteredBaharChapters.isEmpty()) {
+                            item(key = "bahar_index_empty") {
+                                EmptyRuhaniSearchCard(strings.noResultsFound)
+                            }
+                        } else {
+                            itemsIndexed(filteredBaharChapters, key = { _, it -> "bahar_idx_${it.id}" }) { idx, chItem ->
+                                val num = chItem.serial.takeIf { it > 0 } ?: (idx + 1)
+                                Surface(
+                                    onClick = {
+                                        pendingTargetSerial = chItem.serial
+                                        openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.glassSurfaceStrong,
+                                    border = BorderStroke(0.9.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("bahar_bab_row_$num")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = colors.primaryAccent.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = formatDigits(num, lang),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = chItem.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val preview = chItem.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim()
+                                            if (preview.isNotBlank()) {
+                                                Text(
+                                                    text = preview,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 4. MONTH DETAIL VIEW: Clean serial 2-column book grid for ONLY the opened Hijri month + Scoped Month AI
                 selectedMonthNumber != null -> {
                     val activeMonth = selectedMonthNumber!!
-                    val monthBooks = remember(activeMonth, catalog.collections) {
-                        dedicatedBooksForMonth(activeMonth, catalog.collections)
+                    val monthBooks = remember(activeMonth, languageVisibleCollections) {
+                        dedicatedBooksForMonth(activeMonth, languageVisibleCollections)
                     }
-                    val refBooks = remember(activeMonth, catalog.collections) {
-                        referenceBooksForMonth(activeMonth, catalog.collections)
+                    val refBooks = remember(activeMonth, languageVisibleCollections) {
+                        referenceBooksForMonth(activeMonth, languageVisibleCollections)
                     }
                     val monthRows = remember(monthBooks) { monthBooks.chunked(2) }
                     val refRows = remember(refBooks) { refBooks.chunked(2) }
@@ -1709,8 +1954,8 @@ fun RuhaniIlajScreen(
                     val trimmedSearch = shelfQuery.trim()
                     val isFilteringBooks = trimmedSearch.isNotEmpty()
                     val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
-                    val genderAllowedCollections = remember(catalog.collections, settings.userGenderMode) {
-                        catalog.collections.filter { isBookAllowedForGender(it, settings.userGenderMode) }
+                    val genderAllowedCollections = remember(languageVisibleCollections, settings.userGenderMode) {
+                        languageVisibleCollections.filter { isBookAllowedForGender(it, settings.userGenderMode) }
                     }
                     val activeSector = selectedSector?.takeUnless { !isFemaleMode && it == LibrarySector.WOMEN }
                     val coreBooks = remember(genderAllowedCollections) {
@@ -1853,9 +2098,9 @@ fun RuhaniIlajScreen(
                                         urVol2Count = urVol2Count,
                                         bnVol3Count = bnVol3Count,
                                         urVol3Count = urVol3Count,
-                                        onOpenBanglaVol1 = { openBook("bahar_e_shariat_bn_vol1", fromMonth = null) },
-                                        onOpenUrduVol1 = { openBook("bahar_e_shariat_ur_vol1", fromMonth = null) },
-                                        onOpenVolumeBook = { bookId -> openBook(bookId, fromMonth = null) }
+                                        onOpenBanglaVol1 = { openBaharIndex("bahar_e_shariat_bn_vol1") },
+                                        onOpenUrduVol1 = { openBaharIndex("bahar_e_shariat_ur_vol1") },
+                                        onOpenVolumeBook = { bookId -> openBaharIndex(bookId) }
                                     )
                                 }
                             }
@@ -1863,7 +2108,7 @@ fun RuhaniIlajScreen(
                                 item(key = "sector_monthly_12_grid") {
                                     HijriMonthFourColumnGrid(
                                         currentMonth = currentHijriMonth,
-                                        collections = catalog.collections,
+                                        collections = languageVisibleCollections,
                                         lang = lang,
                                         onSelectMonth = { monthNum ->
                                             selectedMonthNumber = monthNum
@@ -1906,11 +2151,11 @@ fun RuhaniIlajScreen(
                                 LibrarySectorGrid(
                                     genderMode = settings.userGenderMode,
                                     accentPalette = settings.accentPalette,
-                                    collections = catalog.collections,
+                                    collections = genderAllowedCollections,
                                     lang = lang,
                                     onSelectSector = { sector ->
                                         if (sector == LibrarySector.BAHAR_E_SHARIAT &&
-                                            booksForSector(sector, catalog.collections).isEmpty()
+                                            booksForSector(sector, genderAllowedCollections).isEmpty()
                                         ) {
                                             showBaharComingSoon = true
                                         } else {

@@ -175,6 +175,9 @@ class SettingsStore(private val context: Context) {
         val HADITH_ARABIC_FONT_SIZE = floatPreferencesKey("hadith_arabic_font_size")
         val HADITH_TRANSLATION_FONT_SIZE = floatPreferencesKey("hadith_translation_font_size")
         val HADITH_SHOW_BOTH_TRANSLATIONS = booleanPreferencesKey("hadith_show_both_translations")
+        val TERMS_CONSENT_ACCEPTED = booleanPreferencesKey("terms_consent_accepted")
+        val QUIZ_TOTAL_ANSWERED = intPreferencesKey("quiz_total_answered")
+        val QUIZ_TOTAL_CORRECT = intPreferencesKey("quiz_total_correct")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -286,6 +289,9 @@ class SettingsStore(private val context: Context) {
             khatamGoalDays = (prefs[Keys.KHATAM_GOAL_DAYS] ?: 30).coerceIn(7, 365),
             selectedQariId = prefs[Keys.SELECTED_QARI_ID] ?: "ar.alafasy",
             quizBestScore = prefs[Keys.QUIZ_BEST_SCORE] ?: 0,
+            quizTotalAnswered = prefs[Keys.QUIZ_TOTAL_ANSWERED] ?: 0,
+            quizTotalCorrect = prefs[Keys.QUIZ_TOTAL_CORRECT] ?: 0,
+            termsConsentAccepted = prefs[Keys.TERMS_CONSENT_ACCEPTED] ?: false,
             jummahChecklistDone = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON]),
             hijriDayOffset = (prefs[Keys.HIJRI_DAY_OFFSET] ?: 0).coerceIn(-2, 2),
             hijriNewDayAtMaghrib = prefs[Keys.HIJRI_NEW_DAY_AT_MAGHRIB] ?: true,
@@ -871,6 +877,12 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun acceptTermsConsent() {
+        context.shajrahDataStore.edit {
+            it[Keys.TERMS_CONSENT_ACCEPTED] = true
+        }
+    }
+
     suspend fun completeCoachTour() {
         context.shajrahDataStore.edit {
             it[Keys.LAST_COACH_TOUR_VERSION] = com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
@@ -1173,6 +1185,17 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { prefs ->
             val prev = prefs[Keys.QUIZ_BEST_SCORE] ?: 0
             if (score > prev) prefs[Keys.QUIZ_BEST_SCORE] = score
+        }
+    }
+
+    suspend fun recordQuizAttempt(answeredDelta: Int, correctDelta: Int, roundScore: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            val prevBest = prefs[Keys.QUIZ_BEST_SCORE] ?: 0
+            if (roundScore > prevBest) prefs[Keys.QUIZ_BEST_SCORE] = roundScore
+            val prevAnswered = prefs[Keys.QUIZ_TOTAL_ANSWERED] ?: 0
+            val prevCorrect = prefs[Keys.QUIZ_TOTAL_CORRECT] ?: 0
+            prefs[Keys.QUIZ_TOTAL_ANSWERED] = (prevAnswered + answeredDelta.coerceAtLeast(0))
+            prefs[Keys.QUIZ_TOTAL_CORRECT] = (prevCorrect + correctDelta.coerceAtLeast(0))
         }
     }
 

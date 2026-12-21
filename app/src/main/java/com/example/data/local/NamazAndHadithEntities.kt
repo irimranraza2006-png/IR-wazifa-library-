@@ -175,6 +175,13 @@ interface NamazTrackingDao {
     suspend fun insertAuditLog(entity: NamazAuditLogEntity)
 }
 
+data class HadithSectionSummary(
+    val chapterId: String,
+    val babId: String,
+    val volume: String,
+    val count: Int
+)
+
 @Dao
 interface HadithLibraryDao {
     @Query("SELECT * FROM hadith_bookmarks ORDER BY createdAt DESC")
@@ -198,8 +205,14 @@ interface HadithLibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReadingState(entity: HadithReadingStateEntity)
 
-    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId AND chapterId = :chapterId AND babId = :babId ORDER BY hadithNumber ASC")
+    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId AND chapterId = :chapterId AND babId = :babId ORDER BY CAST(hadithNumber AS INTEGER) ASC, hadithNumber ASC")
     fun observeEntriesForBab(collectionId: String, chapterId: String, babId: String): Flow<List<HadithEntryEntity>>
+
+    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId ORDER BY CAST(hadithNumber AS INTEGER) ASC, hadithNumber ASC LIMIT :limit")
+    fun observeEntriesForCollection(collectionId: String, limit: Int = 500): Flow<List<HadithEntryEntity>>
+
+    @Query("SELECT chapterId, babId, volume, COUNT(*) AS count FROM hadith_entries WHERE collectionId = :collectionId GROUP BY chapterId, babId, volume ORDER BY MIN(CAST(hadithNumber AS INTEGER)), hadithNumber ASC")
+    fun observeSectionSummaries(collectionId: String): Flow<List<HadithSectionSummary>>
 
     @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND chapterId = :chapterId AND babId = :babId")
     suspend fun countEntriesForBab(collectionId: String, chapterId: String, babId: String): Int
@@ -207,8 +220,11 @@ interface HadithLibraryDao {
     @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId")
     suspend fun countEntriesForCollection(collectionId: String): Int
 
-    @Query("SELECT * FROM hadith_entries WHERE arabicText LIKE '%' || :query || '%' OR banglaTranslation LIKE '%' || :query || '%' OR urduTranslation LIKE '%' || :query || '%' OR hadithNumber LIKE '%' || :query || '%' LIMIT :limit")
-    suspend fun searchEntries(query: String, limit: Int = 40): List<HadithEntryEntity>
+    @Query("SELECT * FROM hadith_entries WHERE collectionId = :collectionId AND (arabicText LIKE '%' || :query || '%' OR banglaTranslation LIKE '%' || :query || '%' OR urduTranslation LIKE '%' || :query || '%' OR sharh LIKE '%' || :query || '%' OR volume LIKE '%' || :query || '%' OR hadithNumber LIKE '%' || :query || '%') ORDER BY CAST(hadithNumber AS INTEGER) ASC, hadithNumber ASC LIMIT :limit")
+    suspend fun searchEntriesInCollection(collectionId: String, query: String, limit: Int = 120): List<HadithEntryEntity>
+
+    @Query("SELECT * FROM hadith_entries WHERE arabicText LIKE '%' || :query || '%' OR banglaTranslation LIKE '%' || :query || '%' OR urduTranslation LIKE '%' || :query || '%' OR sharh LIKE '%' || :query || '%' OR volume LIKE '%' || :query || '%' OR hadithNumber LIKE '%' || :query || '%' LIMIT :limit")
+    suspend fun searchEntries(query: String, limit: Int = 60): List<HadithEntryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEntries(entries: List<HadithEntryEntity>)

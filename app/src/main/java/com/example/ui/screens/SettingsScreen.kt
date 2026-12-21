@@ -120,7 +120,6 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Sync
@@ -141,17 +140,19 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
 import com.example.R
 import com.example.data.model.CardDensity
 import com.example.data.model.EyeComfortMode
 import com.example.data.model.IslamicContentBank
+import com.example.notifications.WazifaReminderScheduler
 import com.example.ui.CloudSyncUiState
 import com.example.ui.components.CascadingLocationPicker
 import com.example.ui.components.PrivacyDashboardCard
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
-import com.example.util.WazifaPdfExporter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -265,6 +266,7 @@ fun SettingsScreen(
     var showCloudRestoreConfirm by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showReleaseNotesDialog by remember { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showRatingDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>("appearance") }
     var showAdvancedDisplay by remember { mutableStateOf(false) }
@@ -2129,6 +2131,105 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.4f))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "প্রতিটি চ্যানেলের সাউন্ড ও গুরুত্ব আলাদা সাজান:"
+                                        AppLanguage.URDU -> "ہر چینل کی آواز اور اہمیت الگ ترتیب دیں:"
+                                        AppLanguage.ENGLISH -> "Customize each notification channel:"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            fun openChannelSettings(channelId: String) {
+                                WazifaReminderScheduler.ensureAllChannels(context, lang)
+                                runCatching {
+                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    } else {
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    Triple(
+                                        WazifaReminderScheduler.CHANNEL_ID,
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نماز اوقات"
+                                            AppLanguage.ENGLISH -> "Prayer"
+                                            else -> "নামাজের ওয়াক্ত"
+                                        },
+                                        "channel_chip_namaz"
+                                    ),
+                                    Triple(
+                                        WazifaReminderScheduler.CHANNEL_WAZIFA_QUIET_ID,
+                                        when (lang) {
+                                            AppLanguage.URDU -> "پرسکون وظائف"
+                                            AppLanguage.ENGLISH -> "Quiet Wazifa"
+                                            else -> "শান্ত ওযীফা"
+                                        },
+                                        "channel_chip_wazifa"
+                                    ),
+                                    Triple(
+                                        WazifaReminderScheduler.CHANNEL_QAZA_GENTLE_ID,
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نرم قضا"
+                                            AppLanguage.ENGLISH -> "Gentle Qaza"
+                                            else -> "নম্র কাজা"
+                                        },
+                                        "channel_chip_qaza"
+                                    )
+                                ).forEach { (chId, label, tag) ->
+                                    Surface(
+                                        onClick = { openChannelSettings(chId) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.glassSurfaceStrong,
+                                        border = BorderStroke(1.dp, colors.glassBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag(tag)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2487,42 +2588,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-
-                    GlassPillButton(
-                        onClick = {
-                            WazifaPdfExporter.exportAndShareRoutinePdf(
-                                context = context,
-                                profiles = profiles,
-                                chillas = settings.chillaItems,
-                                personalDuas = settings.personalDuas,
-                                language = lang
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_export_pdf_btn"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PictureAsPdf,
-                                contentDescription = null,
-                                tint = Color(0xFFD9383A),
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (lang == AppLanguage.ENGLISH) "Export Printable Routine PDF" else "আমার ওযীফা রুটিন PDF এক্সপোর্ট করুন",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
             }
 
@@ -2728,6 +2793,64 @@ fun SettingsScreen(
                 }
             }
 
+            // 5.9 Privacy Policy, Data Safety & Attributions Card
+            item(key = "section_privacy_policy_attributions") {
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_privacy_policy_card"),
+                    cornerRadius = 20.dp,
+                    borderColor = colors.doneAccent.copy(alpha = 0.34f),
+                    onClick = { showPrivacyPolicyDialog = true },
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Security,
+                                    contentDescription = null,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "গোপনীয়তা নীতি, তথ্য নিরাপত্তা ও তথ্যসূত্র"
+                                    AppLanguage.URDU -> "پرائیویسی پالیسی، ڈیٹا سیفٹی اور حوالہ جات"
+                                    AppLanguage.ENGLISH -> "Privacy Policy, Data Safety & Attributions"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "বিজ্ঞাপন-মুক্ত • অফলাইন সংরক্ষণ • কিতাব ও ওপেন-সোর্স হাদিস উৎস" +
+                                        if (settings.termsConsentAccepted) " • শর্তাবলী সম্মত" else ""
+                                    AppLanguage.URDU -> "اشتہارات سے پاک • مقامی ڈیٹا اور کتب و حدیث کے مستند حوالہ جات"
+                                    AppLanguage.ENGLISH -> "Ad-free • On-device storage, permissions & scholarly attributions"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
             // 6. Clean About Card
             item(key = "section_about") {
                 LiquidGlassCard(
@@ -2848,25 +2971,25 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val notes = when (lang) {
                         AppLanguage.BANGLA -> listOf(
-                            "• লাইট / ডে কালার থিম ও অ্যাকসেন্ট প্যালেট সুইচিং সম্পূর্ণ ঠিক করা হয়েছে এবং ব্যাকআপ/রিস্টোরে প্রতিটি ভাষা আলাদাভাবে সংরক্ষিত থাকে।",
-                            "• এআই সহকারী এখন ভিডিও স্ক্রিপ্ট, পোস্টার/থাম্বনেইল কপি, আমল, পরামর্শ ও ১২ মাসের কিতাবী তথ্যে আরও নির্ভুল ও পরিষ্কার উত্তর দেয়।",
-                            "• লোডিংয়ের সময় দরূদ শরীফ পাঠের বার্তা, শেয়ার বাটন এবং কেবল প্রাসঙ্গিক সূরা পড়ার সংক্ষিপ্ত বাটন যুক্ত করা হয়েছে।",
-                            "• কুরআন রিডারে লেখা বড় করলে ডাবল লাইন ছাড়াই একক লাইনে রিফ্লো, অটো-স্ক্রল, আয়াত জাম্প স্লাইডার ও জুম সাইজ সেভিং যুক্ত হয়েছে।",
-                            "• আপডেট পপআপে 'পরে দেখব' চাপলে ঐ সংস্করণের জন্য আর বারবার পপআপ আসবে না।"
+                            "• লাইট / ডে / সেপিয়া / AMOLED থিম, অ্যাকসেন্ট প্যালেট এবং প্রতিটি ভাষা সেটিংস আলাদাভাবে সংরক্ষিত থাকে।",
+                            "• ৭টি ২ডি চিত্র সহায়িকা (ওযু, গোসল, তায়াম্মুম, মাসাহ, পুরুষ/মহিলা নামাজ ও বিতর/সিজদায়ে সাহু) হালকা ও দ্রুত WebP-তে যুক্ত হয়েছে।",
+                            "• হাদিস লাইব্রেরিতে ডাউনলোডকৃত সিহাহ সিত্তাহ কিতাবে অধ্যায়/বাব অনুযায়ী ব্রাউজিং, বইয়ের ভেতর সার্চ এবং ছবি শেয়ার কার্ড স্টুডিও যুক্ত হয়েছে।",
+                            "• টুলস স্ক্রিনে সার্চ ও ক্যাটাগরি ফিল্টার এবং সেটিংসে ৩টি নোটিফিকেশন চ্যানেল সরাসরি সাজানোর সুবিধা যোগ হয়েছে।",
+                            "• প্লে-স্টোর মানসম্মত গোপনীয়তা নীতি, তথ্য নিরাপত্তা বিবরণী ও ওপেন-সোর্স কৃতজ্ঞতা যুক্ত করা হয়েছে।"
                         )
                         AppLanguage.URDU -> listOf(
-                            "• لائٹ / ڈے کلر تھیم سوئچنگ درست کر دی گئی ہے اور بیک اپ میں ہر زبان الگ محفوظ رہتی ہے۔",
-                            "• AI اب ویڈیو اسکرپٹ، پوسٹر/تھمب نیل، وظائف، مشورے اور 12 ماہ کی کتب سے صاف اور درست جواب دیتا ہے۔",
-                            "• لوڈنگ کے دوران درود شریف کا پیغام، شیئر بٹن اور صرف متعلقہ سورت کھولنے کے مختصر بٹن شامل ہیں۔",
-                            "• قرآن ریڈر میں سنگل لائن ری فلو، آٹو اسکرول، آیت جمپ سلائیڈر اور زوم سائز سیونگ شامل ہیں۔",
-                            "• اپ ڈیٹ پاپ اپ میں 'بعد میں' دبانے پر وہ ورژن دوبارہ بار بار نہیں دکھے گا۔"
+                            "• لائٹ / ڈے / سیپیا / AMOLED تھیم اور ہر زبان کی ترتیب الگ محفوظ رہتی ہے۔",
+                            "• ۷ موضوعات کی ۲ڈی تصویری گائیڈ (وضو، غسل، تیمم، مسح، نماز اور سجدہ سہو) ہلکے WebP فارمیٹ میں شامل ہیں۔",
+                            "• حدیث لائبریری میں ڈاؤن لوڈ شدہ صحاح ستہ کے ابواب، کتاب کے اندر تلاش اور شیئر کارڈ اسٹوڈیو شامل ہے۔",
+                            "• ٹولز اسکرین میں تلاش اور زمرہ فلٹر نیز نوٹیفکیشن چینلز کی براہِ راست سیٹنگز شامل ہیں۔",
+                            "• پلے اسٹور کے مطابق پرائیویسی پالیسی اور مستند حوالہ جات شامل کیے گئے ہیں۔"
                         )
                         AppLanguage.ENGLISH -> listOf(
-                            "• Fixed Light/Day theme switching atomically and preserved independent language settings across backup & restore.",
-                            "• Upgraded AI Assistant for Video Scripts, Poster/Thumbnail copy, Amals, Advice, and grounded 12-month book insights with zero clutter.",
-                            "• Added Durood Sharif loading prompt, Reply Share button, and compact Surah pills only when a Surah is truly mentioned.",
-                            "• Quran Reader now supports single-line reflow when enlarged, smooth Auto-scroll, Ayah jump slider, and persistent pinch zoom.",
-                            "• 'Later' on the app update prompt now mutes notifications for that specific version until a newer release arrives."
+                            "• Supports Light, Dark, Warm Sepia, and AMOLED themes plus independent per-section languages.",
+                            "• 7 modest 2D Visual Guides (Wudu, Ghusl, Tayammum, Masah, Male/Female Salah, Witr & Sajdah Sahw) optimized as WebP.",
+                            "• Hadith Library supports chapter-by-chapter Sihah Sittah browsing, in-book search, pagination, and Social Share Card Studio.",
+                            "• Added instant Search & Category Filters in Tools and 1-tap per-channel notification controls in Settings.",
+                            "• Added Play Store Privacy Policy, Data Safety disclosures, scholarly attributions, and R8 release rules."
                         )
                     }
                     notes.forEach { line ->
@@ -2894,6 +3017,93 @@ fun SettingsScreen(
                     )
                 }
             }
+        )
+    }
+
+    if (showPrivacyPolicyDialog) {
+        val policySections = remember(lang) {
+            when (lang) {
+                AppLanguage.BANGLA -> listOf(
+                    "১. ডিভাইস-লোকাল ও অফলাইন সংরক্ষণ" to "আপনার দৈনিক ওযীফা, নামাজের হিসাব, কাজা লেজার, বুকমার্ক, তাসবীহ এবং ব্যক্তিগত নোট আপনার ডিভাইসের অভ্যন্তরীণ Room ও DataStore-এ নিরাপদে সংরক্ষিত থাকে। কোনো বিজ্ঞাপন বা তৃতীয়-পক্ষের ট্র্যাকিং SDK এতে নেই।",
+                    "২. ঐচ্ছিক Google সাইন-ইন ও ক্লাউড ব্যাকআপ" to "লগইন ছাড়াই অ্যাপের সব অফলাইন সুবিধা কাজ করে। আপনি স্বেচ্ছায় Google দিয়ে সাইন-ইন করলে কেবল আপনার ব্যক্তিগত আমল ও বুকমার্ক Firebase-এ নিরাপদে ব্যাকআপ/সিঙ্ক করা হয়।",
+                    "৩. ঐচ্ছিক AI সহকারী ও মিডিয়া" to "রূহানী AI সহকারী সেটিংস থেকে যেকোনো সময় বন্ধ করা বা চ্যাট হিস্ট্রি মুছে ফেলা যায়। ছবি বা ফন্ট বেছে নেওয়ার ক্ষেত্রে কেবল আপনার নির্বাচিত ফাইল পড়ার জন্য Android Photo Picker / Document Picker ব্যবহৃত হয় — ব্রড স্টোরেজ পারমিশন নেওয়া হয় না।",
+                    "৪. প্রয়োজনীয় অনুমতি (Permissions)" to "• আনুমানিক অবস্থান (Coarse Location): কেবল আপনার শহরের সূর্যোদয়, সূর্যাস্ত, নামাজের ওয়াক্ত ও কিবলার দিক নির্ণয়ের জন্য।\n• নোটিফিকেশন (Notifications): কেবল নামাজের ওয়াক্ত, কাজা সতর্কতা ও ওযীফার রিমাইন্ডার পাঠানোর জন্য।",
+                    "৫. কিতাব ও ওপেন-সোর্স তথ্যসূত্র (Attributions)" to "• ওযীফা, শাজরাহ, নামাযের আহকাম ও মাসায়েল: আহলে সুন্নাত ওয়াল জামাআত (হানাফী) ও মাকতাবাতুল মদীনা / দাওয়াতে ইসলামীর প্রকাশিত কিতাবসমূহ থেকে সংকলিত।\n• সিহাহ সিত্তাহ ও মিশকাতুল মাসাবীহ হাদিস প্যাক: fawazahmed0/hadith-api ও AhmedBaset/hadith-json ওপেন-সোর্স CDN।"
+                )
+                AppLanguage.URDU -> listOf(
+                    "۱۔ آف لائن اور مقامی ڈیٹا اسٹوریج" to "آپ کے روزانہ وظائف، نماز ٹریکنگ، قضا لیجر، تسبیح، بُک مارکس اور ذاتی نوٹس آپ کی ڈیوائس میں محفوظ رہتے ہیں۔ اس ایپ میں کوئی اشتہار یا تھرڈ پارٹی ٹریکر شامل نہیں۔",
+                    "۲۔ اختیاری Google کلاؤڈ بیک اپ" to "بغیر لاگ ان کے بھی تمام آف لائن سہولیات مکمل کام کرتی ہیں۔ اگر آپ چاہیں تو Google سائن ان کے ذریعے اپنا ڈیٹا محفوظ بیک اپ کر سکتے ہیں۔",
+                    "۳۔ اختیاری AI اور فوٹو پکر" to "AI فیچر کسی بھی وقت سیٹنگز سے بند کیا یا صاف کیا جا سکتا ہے۔ تصاویر منتخب کرنے کے لیے صرف محفوظ Android Photo Picker استعمال ہوتا ہے۔",
+                    "۴۔ اجازتیں (Permissions)" to "• مقامی مقام (Coarse Location): صرف نماز کے اوقات اور قبلہ کی سمت معلوم کرنے کے لیے۔\n• اطلاعات (Notifications): صرف نماز، قضا اور وظائف کی یاددہانی کے لیے۔",
+                    "۵۔ مستند حوالہ جات (Attributions)" to "• وظائف، شجرہ اور فقہی مسائل: اہلِ سنت والجماعت (حنفی) اور مکتبۃ المدینہ / دعوتِ اسلامی کی مستند کتب سے ماخوذ۔\n• آن لائن صحاح ستہ و مشکوٰۃ پیک: fawazahmed0/hadith-api اور AhmedBaset/hadith-json اوپن سورس CDN۔"
+                )
+                AppLanguage.ENGLISH -> listOf(
+                    "1. On-Device Offline Storage" to "Your daily wazifa progress, prayer tracker, Qaza ledger, Tasbih counts, bookmarks, and notes are stored locally on your device using Android Room & DataStore. The app contains zero ads and zero ad-tracking SDKs.",
+                    "2. Optional Google Sign-In & Cloud Backup" to "All core features work offline without an account. Signing in with Google is completely optional and is used solely to back up and restore your own progress via Firebase Auth & Firestore.",
+                    "3. Optional AI Assistant & Media Picker" to "You can disable cloud AI or clear chat memory/history anytime from Privacy Dashboard. Image attachments and font imports use Android's zero-permission Photo Picker & Document Picker — no broad media storage permissions are requested.",
+                    "4. Minimal App Permissions" to "• Coarse Location: Used only when you enable GPS to calculate local Hanafi prayer times and Qibla direction.\n• Notifications: Used solely for your configured Salah, Qaza, and Wazifa alerts.",
+                    "5. Scholarly & Open-Source Attributions" to "• Hanafi Fiqh, Shajrah & Wazifa catalog curated from classical Ahl-e-Sunnat wal Jamaat texts & Maktaba-tul-Madina / Dawat-e-Islami literature.\n• Downloadable Sihah Sittah & Mishkatul Masabih packs powered by open-source fawazahmed0/hadith-api & AhmedBaset/hadith-json."
+                )
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showPrivacyPolicyDialog = false },
+            containerColor = colors.glassSurfaceStrong,
+            titleContentColor = colors.titleText,
+            textContentColor = colors.bodyText,
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "গোপনীয়তা নীতি ও তথ্যসূত্র"
+                        AppLanguage.URDU -> "پرائیویسی پالیسی اور حوالہ جات"
+                        AppLanguage.ENGLISH -> "Privacy Policy & Attributions"
+                    },
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    policySections.forEach { (heading, body) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = heading,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.bodyText
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPrivacyPolicyDialog = false },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("privacy_policy_close_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "বুঝেছি"
+                            AppLanguage.URDU -> "سمجھ گیا"
+                            AppLanguage.ENGLISH -> "Close"
+                        },
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            modifier = Modifier.testTag("privacy_policy_dialog")
         )
     }
 

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.AppUpdateInfo
+import com.example.data.model.PrayerFardStatus
 import com.example.data.model.QuranReaderRequest
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.FloatingGlassNavBar
@@ -105,7 +106,6 @@ import com.example.ui.components.MissedAmalCheckInDialog
 import com.example.ui.components.OnboardingOverlay
 import com.example.ui.components.RatingFeedbackDialog
 import com.example.ui.components.RatingPromptPolicy
-import com.example.ui.components.WhatsNewDialog
 import com.example.ui.screens.AmalStatsScreen
 import com.example.ui.screens.IslamicToolsScreen
 import com.example.ui.screens.NamazAhkamScreen
@@ -190,8 +190,7 @@ fun ShajrahApp(
     }
 
     val onboardingAndTourDone = uiState.settings.onboardingCompleted &&
-        uiState.settings.lastOnboardingVersion >= com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION &&
-        uiState.settings.lastCoachTourVersion >= com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
+        uiState.settings.lastOnboardingVersion >= com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
     LaunchedEffect(splashHoldActive, uiState.isLoading, onboardingAndTourDone) {
         if (!splashHoldActive && !uiState.isLoading && onboardingAndTourDone && !missedCheckInEvaluatedThisSession) {
             missedCheckInEvaluatedThisSession = true
@@ -547,9 +546,25 @@ fun ShajrahApp(
                         }
 
                         ScreenDestination.UserProfile -> {
+                            val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+                            val trackableProfiles = remember(uiState.profiles) {
+                                uiState.profiles.filter { it.id != "juma" }
+                            }
+                            val todayAmalTotal = remember(trackableProfiles) {
+                                trackableProfiles.sumOf { it.trackableAmals.size }
+                            }
+                            val todayAmalDone = remember(trackableProfiles, uiState.progressMap) {
+                                trackableProfiles.sumOf { p ->
+                                    p.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+                                }
+                            }
                             UserProfileScreen(
                                 settings = uiState.settings,
                                 cloudSyncState = cloudSyncState,
+                                leaderboardState = leaderboardState,
+                                todayAmalDone = todayAmalDone,
+                                todayAmalTotal = todayAmalTotal,
+                                onRefreshLeaderboard = viewModel::refreshLeaderboard,
                                 onSaveProfile = { name, avatar, gender, phone, email ->
                                     viewModel.updateUserProfile(
                                         displayName = name,
@@ -648,7 +663,11 @@ fun ShajrahApp(
                                         viewModel.toggleSunnahCategory(profile.id, isMuakkadah, rakats, done)
                                     },
                                     onSetWitrStatus = { status -> viewModel.setWitrStatus(status) },
-                                    onAdjustNafl = { dRakats, dPrayers -> viewModel.adjustTodayNafl(dRakats, dPrayers) }
+                                    onAdjustNafl = { dRakats, dPrayers -> viewModel.adjustTodayNafl(dRakats, dPrayers) },
+                                    todayNamazLogsByWaqt = todayNamazLogs.associateBy { it.waqtId },
+                                    onMarkPreviousWaqtQazaDone = { prevId ->
+                                        viewModel.setFardStatus(prevId, PrayerFardStatus.QAZA_CONFIRMED)
+                                    }
                                 )
                             }
                         }
@@ -706,6 +725,9 @@ fun ShajrahApp(
                                         onMarkHijriPopupShown = viewModel::markHijriPopupShown,
                                         onLoadHijriPlans = viewModel::loadHijriDateAmalPlans,
                                         todayNamazLogs = todayNamazLogs,
+                                        onMarkPreviousWaqtQazaDone = { prevId ->
+                                            viewModel.setFardStatus(prevId, PrayerFardStatus.QAZA_CONFIRMED)
+                                        },
                                         onAutoCheckMissedWaqts = viewModel::autoCheckMissedWaqts,
                                         onShowMessage = viewModel::showMessage
                                     )
@@ -834,8 +856,10 @@ fun ShajrahApp(
                         initialDisplayName = uiState.settings.userDisplayName,
                         initialAvatarPath = uiState.settings.userAvatarPath,
                         initialPhoneNumber = uiState.settings.userPhoneNumber,
+                        initialEmail = uiState.settings.userEmail,
                         initialGenderMode = uiState.settings.userGenderMode,
                         initialNaykAamalReminder = uiState.settings.naykAamalReminderEnabled,
+                        initialTermsConsentAccepted = uiState.settings.termsConsentAccepted,
                         cloudSyncState = cloudSyncState,
                         onSignInGoogleCloud = { ctx -> viewModel.signInWithGoogleCloud(ctx) },
                         onSelectLanguage = viewModel::syncAllLanguages,
@@ -847,28 +871,7 @@ fun ShajrahApp(
                     )
                 }
 
-                // Arrow-Guided Interactive In-App Walkthrough Tour (runs once after onboarding completes for first-time installs)
-                val needsCoachTour = !needsOnboarding &&
-                    uiState.settings.lastCoachTourVersion < com.example.data.model.AppSettings.CURRENT_COACH_TOUR_VERSION
-                if (!splashHoldActive && !uiState.isLoading && needsCoachTour &&
-                    destination is ScreenDestination.MainTabs && uiState.activeTab == MainTab.HOME
-                ) {
-                    com.example.ui.components.AppWalkthroughOverlay(
-                        language = uiState.settings.language,
-                        onFinish = viewModel::completeCoachTour
-                    )
-                }
-
-                // Smart "What's New" Update Demo Dialog (shown once per future versionCode when Welcome revision didn't bump)
-                val showWhatsNew = !splashHoldActive && !uiState.isLoading && onboardingAndTourDone &&
-                    uiState.settings.lastSeenWhatsNewVersionCode < BuildConfig.VERSION_CODE &&
-                    !showMissedCheckInDialog && !showExitRatingDialog
-                if (showWhatsNew) {
-                    WhatsNewDialog(
-                        language = uiState.settings.language,
-                        onDismiss = { viewModel.markWhatsNewSeen(BuildConfig.VERSION_CODE) }
-                    )
-                }
+                // Demo walkthrough tour & "What's New" popups intentionally removed for a clean launch experience.
 
                 // Occasional Smart Exit Rating Prompt (never spams; live wired to Google Sheet)
                 if (showExitRatingDialog) {
@@ -1269,8 +1272,13 @@ private fun HadithLibraryRoute(
         packStatusMessage = packStatusMessage,
         onCheckOnlinePacks = viewModel::checkOnlineHadithPacks,
         onDownloadPack = viewModel::downloadHadithPack,
+        onDeletePack = viewModel::deleteHadithPack,
         observeEntriesForBab = viewModel::observeHadithEntriesForBab,
+        observeEntriesForCollection = viewModel::observeEntriesForCollection,
+        observeEntriesForCollectionPaged = viewModel::observeEntriesForCollection,
+        observeSectionSummaries = viewModel::observeHadithSectionSummaries,
         onSearchEntries = viewModel::searchHadithEntries,
+        onSearchCollectionEntries = viewModel::searchHadithEntriesInCollection,
         onToggleBookmark = viewModel::toggleHadithBookmark,
         onSaveLastRead = viewModel::saveHadithLastRead,
         onSelectTranslationLang = viewModel::setHadithTranslationLang,
@@ -1384,6 +1392,7 @@ private fun ToolsTabRoute(
         onDeletePersonalDua = viewModel::deletePersonalDua,
         onUpdateQazaCounts = viewModel::updateQazaCounts,
         onUpdateQuizBestScore = viewModel::updateQuizBestScore,
+        onRecordQuizRound = viewModel::recordQuizRoundResult,
         onOpenNaykAamal = { viewModel.openNaykAamal() },
         onOpenNamazAhkam = viewModel::openNamazAhkam,
         onOpenHadithLibrary = viewModel::openHadithLibrary,

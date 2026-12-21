@@ -52,6 +52,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="com.example.ACTION_WAZIFA_REMINDER" />
+                <action android:name="com.example.ACTION_MARK_WAQT_PRAYED" />
+                <action android:name="com.example.ACTION_SNOOZE_WAQT" />
             </intent-filter>
         </receiver>
 

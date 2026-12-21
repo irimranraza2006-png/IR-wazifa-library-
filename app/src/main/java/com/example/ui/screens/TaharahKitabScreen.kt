@@ -59,6 +59,7 @@ import com.example.data.model.TaharahKitabBank
 import com.example.data.model.TaharahRuleEntry
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.VisualGuideHubDialog
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -78,6 +79,8 @@ fun TaharahKitabView(
     var selectedCategory by remember { mutableStateOf(TaharahCategory.ALL) }
     var showFullBookReader by remember { mutableStateOf(false) }
     var bookLangUrdu by remember { mutableStateOf(false) }
+    var showVisualGuide2D by remember { mutableStateOf(false) }
+    val settings = LocalAppSettings.current
 
     if (showFullBookReader) {
         Column(
@@ -187,6 +190,13 @@ fun TaharahKitabView(
         }
     }
 
+    if (showVisualGuide2D) {
+        VisualGuideHubDialog(
+            initialGender = settings.userGenderMode,
+            onDismiss = { showVisualGuide2D = false }
+        )
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -194,6 +204,39 @@ fun TaharahKitabView(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "taharah_2d_visual_card") {
+            LiquidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("taharah_open_2d_guide_card"),
+                cornerRadius = 18.dp,
+                strongSurface = true,
+                borderColor = colors.secondaryAccent.copy(alpha = 0.45f),
+                onClick = { showVisualGuide2D = true },
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(22.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "২ডি চিত্র সহায়িকা (ওযু, গোসল ও নামাজ)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "পুরুষ ও মহিলাদের আলাদা ২ডি পদ্ধতি দেখতে ট্যাপ করুন",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
+        }
         item(key = "taharah_hero") {
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),

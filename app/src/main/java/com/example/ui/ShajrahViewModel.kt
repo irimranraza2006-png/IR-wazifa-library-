@@ -53,11 +53,13 @@ import com.example.data.model.WeeklyNamazReport
 import com.example.data.repository.HadithCollectionMeta
 import com.example.data.repository.HadithLibraryRepository
 import com.example.data.repository.HadithPackDownloadManager
+import com.example.data.repository.LeaderboardResult
 import com.example.data.repository.NamazTrackingRepository
 import com.example.data.repository.QuranRepository
 import com.example.data.repository.RuhaniAiChatService
 import com.example.data.repository.RuhaniIlajRepository
 import com.example.data.repository.ShajrahRepository
+import com.example.data.repository.SheetAnalyticsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
@@ -123,6 +125,11 @@ data class CloudSyncUiState(
     val user: CloudUserSummary? = null,
     val isBusy: Boolean = false,
     val remoteMeta: CloudBackupMeta? = null
+)
+
+data class LeaderboardUiState(
+    val isLoading: Boolean = false,
+    val result: LeaderboardResult? = null
 )
 
 data class QuranUiState(
@@ -251,8 +258,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val ruhaniRepository = RuhaniIlajRepository(application)
     private val ruhaniAiChatService = RuhaniAiChatService(application)
     private val cloudSyncRepository = CloudSyncRepository(application)
+    private val sheetAnalyticsRepository = SheetAnalyticsRepository(application)
     private val naykAamalStore by lazy { NaykAamalStore(application) }
     private val namazAhkamStore by lazy { NamazAhkamStore(application) }
+    private val _leaderboardState = MutableStateFlow(LeaderboardUiState())
+    val leaderboardState: StateFlow<LeaderboardUiState> = _leaderboardState.asStateFlow()
     private val _duplicateAmalAlert = MutableStateFlow<DuplicateAmalMatch?>(null)
     val duplicateAmalAlert: StateFlow<DuplicateAmalMatch?> = _duplicateAmalAlert.asStateFlow()
 
@@ -2219,7 +2229,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val willBeCompleted = !(current?.completed ?: false)
         viewModelScope.launch {
             repository.toggleCompleted(amal, current)
-            syncTodayStreakAndWidget()
+            syncTodayStreakAndWidget(pushToSheet = true)
             if (willBeCompleted) {
                 autoTickNaykAamalFor(amal, completedCount = amal.countTarget.coerceAtLeast(1))
             }
@@ -2236,8 +2246,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             ?: uiState.value.quickCounterAmal?.takeIf { it.id == amalId }
         viewModelScope.launch {
             repository.updateCounter(amalId, count, target, autoComplete)
-            syncTodayStreakAndWidget()
-            if (autoComplete && prevCount < target && count >= target) {
+            val crossedTarget = autoComplete && prevCount < target && count >= target
+            syncTodayStreakAndWidget(pushToSheet = crossedTarget)
+            if (crossedTarget) {
                 val tickedNums = if (matchedAmal != null) {
                     autoTickNaykAamalFor(matchedAmal, completedCount = count, silent = true)
                 } else emptyList()
@@ -2295,7 +2306,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         return newlyTicked
     }
 
-    private suspend fun syncTodayStreakAndWidget() {
+    private suspend fun syncTodayStreakAndWidget(pushToSheet: Boolean = false) {
         val profiles = repository.profilesFlow.first().filter { it.id != "juma" }
         val progress = repository.progressMapFlow.first()
         val total = profiles.sumOf { it.trackableAmals.size }
@@ -2316,6 +2327,17 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             streak = streak,
             cityId = settings.prayerCityId
         )
+        if (pushToSheet && settings.termsConsentAccepted) {
+            val totalAmalScore = settings.dailyAmalHistory.values.sum()
+            viewModelScope.launch {
+                sheetAnalyticsRepository.syncAmalProgress(
+                    settings = settings,
+                    totalAmalScore = totalAmalScore,
+                    streakDays = streak,
+                    todayScore = completed
+                )
+            }
+        }
     }
 
     fun selectPrayerCity(city: com.example.util.PrayerCity) {
@@ -2834,17 +2856,23 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         displayName: String,
         avatarPath: String,
         phoneNumber: String,
+        email: String,
         genderMode: UserGenderMode,
         enableAutoReminders: Boolean,
-        enableNaykAamalReminder: Boolean
+        enableNaykAamalReminder: Boolean,
+        termsConsentAccepted: Boolean
     ) {
         viewModelScope.launch {
             repository.settingsStore.updateUserProfile(
                 displayName = displayName,
                 avatarPath = avatarPath,
                 genderMode = genderMode,
-                phoneNumber = phoneNumber
+                phoneNumber = phoneNumber,
+                email = email.takeIf { it.isNotBlank() }
             )
+            if (termsConsentAccepted) {
+                repository.settingsStore.acceptTermsConsent()
+            }
             if (genderMode == UserGenderMode.FEMALE) {
                 repository.settingsStore.updateAccentPalette(com.example.data.model.AppAccentPalette.ROSE)
             }
@@ -2866,6 +2894,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 val updated = repository.settingsFlow.first()
                 WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            }
+            val finalSettings = repository.settingsFlow.first()
+            if (finalSettings.termsConsentAccepted) {
+                sheetAnalyticsRepository.registerOrUpdateUser(finalSettings, true)
             }
         }
     }
@@ -3028,7 +3060,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 limit = 4
             )
             val hadithHits = runCatching {
-                hadithLibraryRepository.searchVerifiedEntries(clean).take(4)
+                hadithLibraryRepository.searchVerifiedEntriesForAi(clean, limit = 6)
             }.getOrDefault(emptyList())
             val asksAboutHadith = listOf("হাদিস", "হাদীস", "hadith", "হাদিস শরীফ", "বুখারী", "মুসলিম", "তিরমিযী", "আবু দাউদ", "মিশকাত", "সুনান")
                 .any { normClean.contains(it) }
@@ -3111,8 +3143,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         }
                         append("• [$meta]\n")
                         if (h.arabicText.isNotBlank()) append("  মূল আরবি: ${h.arabicText.take(400)}\n")
-                        val tr = h.banglaTranslation.ifBlank { h.urduTranslation }
+                        val tr = h.banglaTranslation.ifBlank { h.urduTranslation }.ifBlank { h.sharh }
                         if (tr.isNotBlank()) append("  অনুবাদ: ${tr.take(420)}\n")
+                        if (h.sharh.isNotBlank() && h.sharh != tr) {
+                            append("  ইংরেজি অনুবাদ: ${h.sharh.take(320)}\n")
+                        }
                     }
                 } else if (asksAboutHadith) {
                     append("হাদিস লাইব্রেরি স্ট্যাটাস: এই ডিভাইসে এখনো কোনো যাচাইকৃত মূল হাদিস গ্রন্থ ইম্পোর্ট করা হয়নি। তাই নিশ্চিত না হয়ে কোনো হাদিস নম্বর, সনদ বা তাহকীক/গ্রেডিং বানিয়ে লিখবেন না; প্রয়োজন হলে বিনীতভাবে তা জানিয়ে দিন।\n")
@@ -3184,6 +3219,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             )
             val updated = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            if (updated.termsConsentAccepted) {
+                sheetAnalyticsRepository.registerOrUpdateUser(updated, true)
+            }
             _snackbarMessages.tryEmit("প্রোফাইল সংরক্ষিত হয়েছে")
         }
     }
@@ -3504,6 +3542,29 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun recordQuizRoundResult(answeredDelta: Int, correctDelta: Int, roundScore: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.recordQuizAttempt(answeredDelta, correctDelta, roundScore)
+            val updated = repository.settingsFlow.first()
+            if (updated.termsConsentAccepted) {
+                sheetAnalyticsRepository.syncQuizProgress(
+                    settings = updated,
+                    bestScore = updated.quizBestScore,
+                    totalAnswered = updated.quizTotalAnswered,
+                    totalCorrect = updated.quizTotalCorrect
+                )
+            }
+        }
+    }
+
+    fun refreshLeaderboard() {
+        viewModelScope.launch {
+            _leaderboardState.value = _leaderboardState.value.copy(isLoading = true)
+            val result = sheetAnalyticsRepository.fetchLeaderboard()
+            _leaderboardState.value = LeaderboardUiState(isLoading = false, result = result)
+        }
+    }
+
     fun toggleJummahChecklistItem(itemId: String) {
         viewModelScope.launch {
             repository.settingsStore.toggleJummahChecklistItem(itemId)
@@ -3609,7 +3670,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val hadithCollections: List<HadithCollectionMeta>
-        get() = hadithLibraryRepository.collections
+        get() = hadithLibraryRepository.canonicalLibraryBooks
 
     val hadithBookmarksFlow: StateFlow<List<HadithBookmarkEntity>> =
         hadithLibraryRepository.observeBookmarks()
@@ -3634,7 +3695,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val _hadithPacksStatusMessage = MutableStateFlow<String?>(null)
     val hadithPacksStatusMessageFlow: StateFlow<String?> = _hadithPacksStatusMessage.asStateFlow()
 
+    fun observeEntriesForCollection(collectionId: String, limit: Int = 500) =
+        hadithLibraryRepository.observeEntriesForCollection(collectionId, limit)
+
+    fun observeHadithSectionSummaries(collectionId: String) =
+        hadithLibraryRepository.observeSectionSummaries(collectionId)
+
+    suspend fun searchHadithEntriesInCollection(collectionId: String, query: String) =
+        hadithLibraryRepository.searchEntriesInCollection(collectionId, query)
+
     fun refreshHadithCounts() {
+        if (_remoteHadithPacks.value.isEmpty()) {
+            _remoteHadithPacks.value = hadithPackDownloadManager.loadBundledManifest()
+        }
         viewModelScope.launch {
             runCatching { hadithLibraryRepository.getCollectionCounts() }
                 .onSuccess { _hadithCollectionCounts.value = it }
@@ -3683,6 +3756,17 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             _downloadingHadithPackId.value = null
+        }
+    }
+
+    fun deleteHadithPack(collectionMeta: HadithCollectionMeta) {
+        viewModelScope.launch {
+            runCatching {
+                hadithLibraryRepository.deleteDownloadedPack(collectionMeta.collectionId)
+            }.onSuccess {
+                refreshHadithCounts()
+                _hadithPacksStatusMessage.value = "${collectionMeta.titleBn}: অফলাইন ডেটা মুছে ফেলা হয়েছে।"
+            }
         }
     }
 

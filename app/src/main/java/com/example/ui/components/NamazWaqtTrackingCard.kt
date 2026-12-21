@@ -89,14 +89,9 @@ fun NamazWaqtTrackingCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${spec.labelBn} নামাজ ট্র্যাকিং",
+                        text = "${spec.labelBn} নামাজ",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.titleText
-                    )
-                    Text(
-                        text = "অজিফা/নেক আমল থেকে সম্পূর্ণ পৃথক হিসাব",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText
                     )
                 }
                 FardStatusBadge(status = fardStatus)

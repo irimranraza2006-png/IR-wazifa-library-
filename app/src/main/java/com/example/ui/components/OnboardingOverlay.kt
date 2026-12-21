@@ -1,10 +1,8 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,10 +43,12 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Face3
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
@@ -58,8 +58,11 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -72,25 +75,34 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.model.AppLanguage
@@ -98,11 +110,13 @@ import com.example.data.model.UserGenderMode
 import com.example.ui.CloudSyncUiState
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.AvatarStorageHelper
+import com.example.util.GpsLocationDetector
 import com.example.util.LocationHierarchy
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
 import com.example.util.UserAvatarCircle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -116,8 +130,10 @@ fun OnboardingOverlay(
     initialDisplayName: String = "",
     initialAvatarPath: String = "",
     initialPhoneNumber: String = "",
+    initialEmail: String = "",
     initialGenderMode: UserGenderMode = UserGenderMode.MALE,
     initialNaykAamalReminder: Boolean = true,
+    initialTermsConsentAccepted: Boolean = false,
     cloudSyncState: CloudSyncUiState = CloudSyncUiState(),
     onSignInGoogleCloud: (Context) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
@@ -129,35 +145,51 @@ fun OnboardingOverlay(
         displayName: String,
         avatarPath: String,
         phoneNumber: String,
+        email: String,
         genderMode: UserGenderMode,
         enableAutoReminders: Boolean,
-        enableNaykAamalReminder: Boolean
-    ) -> Unit = { _, _, _, _, enableAuto, _ -> onFinish(enableAuto) },
+        enableNaykAamalReminder: Boolean,
+        termsConsentAccepted: Boolean
+    ) -> Unit = { _, _, _, _, _, enableAuto, _, _ -> onFinish(enableAuto) },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var displayName by remember(initialDisplayName) { mutableStateOf(initialDisplayName) }
     var avatarPath by remember(initialAvatarPath) { mutableStateOf(initialAvatarPath) }
     var phoneNumber by remember(initialPhoneNumber) { mutableStateOf(initialPhoneNumber) }
+    var userEmail by remember(initialEmail) { mutableStateOf(initialEmail) }
     var genderMode by remember(initialGenderMode) { mutableStateOf(initialGenderMode) }
     var enablePrayerReminders by remember { mutableStateOf(true) }
     var enableNaykReminder by remember(initialNaykAamalReminder) { mutableStateOf(initialNaykAamalReminder) }
+    var termsAccepted by remember(initialTermsConsentAccepted) { mutableStateOf(initialTermsConsentAccepted) }
+    var showTermsDialog by remember { mutableStateOf(false) }
 
-    // 0 = Welcome & Features, 1 = Google Sign-In & Profile, 2 = Location & Reminders
+    // 0 = Welcome & Features, 1 = Google Sign-In & Profile, 2 = Location, Reminders & Terms Consent
     var activeStep by remember { mutableIntStateOf(0) }
     var showManualLocationPicker by remember { mutableStateOf(false) }
     var gpsStatusMessage by remember { mutableStateOf("") }
     var gpsStatusError by remember { mutableStateOf(false) }
+    var gpsDetecting by remember { mutableStateOf(false) }
     var hasUserCustomizedAvatar by remember { mutableStateOf(false) }
 
-    // Auto-fill Google name & profile photo cleanly once signed in
-    LaunchedEffect(cloudSyncState.user?.uid, cloudSyncState.user?.displayName, cloudSyncState.user?.photoUrl) {
+    // Auto-fill Google name, email & profile photo cleanly once signed in
+    LaunchedEffect(
+        cloudSyncState.user?.uid,
+        cloudSyncState.user?.displayName,
+        cloudSyncState.user?.email,
+        cloudSyncState.user?.photoUrl
+    ) {
         val googleUser = cloudSyncState.user ?: return@LaunchedEffect
         val googleName = googleUser.displayName.trim()
         if (googleName.isNotBlank() && displayName.isBlank()) {
             displayName = googleName
+        }
+        val googleEmail = googleUser.email.trim()
+        if (googleEmail.isNotBlank() && userEmail.isBlank()) {
+            userEmail = googleEmail
         }
         val googlePhoto = googleUser.photoUrl.trim()
         if (googlePhoto.isNotBlank() && !hasUserCustomizedAvatar && avatarPath.isBlank()) {
@@ -199,44 +231,39 @@ fun OnboardingOverlay(
         )
     }
 
-    @SuppressLint("MissingPermission")
-    fun readBestLastKnownLocation(ctx: Context): Pair<Double, Double>? {
-        return runCatching {
-            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-            val providers = listOf(
-                LocationManager.GPS_PROVIDER,
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER
-            )
-            val best = providers
-                .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
-                .minByOrNull { it.accuracy }
-            best?.let { it.latitude to it.longitude }
-        }.getOrNull()
-    }
-
     fun applyDetectedGps() {
-        val loc = readBestLastKnownLocation(context)
-        if (loc != null) {
-            val nearest = LocationHierarchy.findNearestHierarchy(loc.first, loc.second)
-            val label = "${nearest.formattedAddress(currentLanguage)} (GPS)"
-            onSelectCity(PrayerTimeCalculator.cityById(nearest.district.id))
-            onUpdateGpsLocation(loc.first, loc.second, label)
-            gpsStatusError = false
-            gpsStatusMessage = when (currentLanguage) {
-                AppLanguage.BANGLA -> "লোকেশন স্বয়ংক্রিয়ভাবে সেট হয়েছে: $label"
-                AppLanguage.URDU -> "لوکیشن خودکار طور پر سیٹ ہو گئی: $label"
-                AppLanguage.ENGLISH -> "Location auto-detected: $label"
+        if (gpsDetecting) return
+        gpsDetecting = true
+        gpsStatusError = false
+        gpsStatusMessage = when (currentLanguage) {
+            AppLanguage.BANGLA -> "জিপিএস ও জেলা-থানা নির্ণয় করা হচ্ছে…"
+            AppLanguage.URDU -> "جی پی ایس اور علاقہ تلاش کیا جا رہا ہے…"
+            AppLanguage.ENGLISH -> "Detecting GPS district & thana…"
+        }
+        coroutineScope.launch {
+            val detected = GpsLocationDetector.detect(context)
+            gpsDetecting = false
+            if (detected != null) {
+                val nearest = detected.hierarchy
+                val label = "${nearest.formattedAddress(currentLanguage)} (GPS)"
+                onSelectCity(PrayerTimeCalculator.cityById(nearest.district.id))
+                onUpdateGpsLocation(detected.latitude, detected.longitude, label)
+                gpsStatusError = false
+                gpsStatusMessage = when (currentLanguage) {
+                    AppLanguage.BANGLA -> "লোকেশন স্বয়ংক্রিয়ভাবে সেট হয়েছে: $label"
+                    AppLanguage.URDU -> "لوکیشن خودکار طور پر سیٹ ہو گئی: $label"
+                    AppLanguage.ENGLISH -> "Location auto-detected: $label"
+                }
+                showManualLocationPicker = false
+            } else {
+                gpsStatusError = true
+                gpsStatusMessage = when (currentLanguage) {
+                    AppLanguage.BANGLA -> "এই মুহূর্তে জিপিএস পাওয়া যায়নি। নিচ থেকে ম্যানুয়ালি এলাকা নির্বাচন করুন।"
+                    AppLanguage.URDU -> "فی الحال جی پی ایس دستیاب نہیں۔ نیچے سے دستی طور پر اپنا علاقہ منتخب کریں۔"
+                    AppLanguage.ENGLISH -> "GPS signal unavailable right now. Please select your area manually below."
+                }
+                showManualLocationPicker = true
             }
-            showManualLocationPicker = false
-        } else {
-            gpsStatusError = true
-            gpsStatusMessage = when (currentLanguage) {
-                AppLanguage.BANGLA -> "এই মুহূর্তে জিপিএস পাওয়া যায়নি। নিচ থেকে ম্যানুয়ালি এলাকা নির্বাচন করুন।"
-                AppLanguage.URDU -> "فی الحال جی پی ایس دستیاب نہیں۔ نیچے سے دستی طور پر اپنا علاقہ منتخب کریں۔"
-                AppLanguage.ENGLISH -> "GPS signal unavailable right now. Please select your area manually below."
-            }
-            showManualLocationPicker = true
         }
     }
 
@@ -307,6 +334,17 @@ fun OnboardingOverlay(
             .testTag("onboarding_overlay"),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
+        )
         LiquidGlassCard(
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -351,30 +389,23 @@ fun OnboardingOverlay(
                             )
                         }
                     }
-                    TextButton(
-                        onClick = {
-                            onFinishWithProfile(
-                                displayName.trim(),
-                                avatarPath,
-                                phoneNumber.trim(),
-                                genderMode,
-                                false,
-                                enableNaykReminder
+                    if (activeStep < 2) {
+                        TextButton(
+                            onClick = { activeStep = 2 },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("onboarding_skip_btn")
+                        ) {
+                            Text(
+                                text = when (currentLanguage) {
+                                    AppLanguage.BANGLA -> "এড়িয়ে যান"
+                                    AppLanguage.URDU -> "چھوڑیں"
+                                    AppLanguage.ENGLISH -> "Skip"
+                                },
+                                color = colors.mutedText,
+                                fontWeight = FontWeight.SemiBold
                             )
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("onboarding_skip_btn")
-                    ) {
-                        Text(
-                            text = when (currentLanguage) {
-                                AppLanguage.BANGLA -> "এড়িয়ে যান"
-                                AppLanguage.URDU -> "چھوڑیں"
-                                AppLanguage.ENGLISH -> "Skip"
-                            },
-                            color = colors.mutedText,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        }
                     }
                 }
 
@@ -398,6 +429,8 @@ fun OnboardingOverlay(
                             avatarPath = avatarPath,
                             phoneNumber = phoneNumber,
                             onPhoneNumberChange = { phoneNumber = it.take(24) },
+                            userEmail = userEmail,
+                            onUserEmailChange = { userEmail = it.take(80) },
                             genderMode = genderMode,
                             onGenderModeChange = { genderMode = it },
                             onSignInGoogle = { onSignInGoogleCloud(context) },
@@ -430,21 +463,39 @@ fun OnboardingOverlay(
                             onToggleNaykReminder = { enableNaykReminder = it },
                             elderFriendlyMode = elderFriendlyMode,
                             onToggleElderMode = onToggleElderMode,
+                            termsAccepted = termsAccepted,
+                            onToggleTermsAccepted = { termsAccepted = it },
+                            onOpenTermsDialog = { showTermsDialog = true },
                             onBack = { activeStep = 1 },
                             onFinish = {
-                                onFinishWithProfile(
-                                    displayName.trim(),
-                                    avatarPath,
-                                    phoneNumber.trim(),
-                                    genderMode,
-                                    enablePrayerReminders,
-                                    enableNaykReminder
-                                )
+                                if (termsAccepted) {
+                                    onFinishWithProfile(
+                                        displayName.trim(),
+                                        avatarPath,
+                                        phoneNumber.trim(),
+                                        userEmail.trim(),
+                                        genderMode,
+                                        enablePrayerReminders,
+                                        enableNaykReminder,
+                                        true
+                                    )
+                                }
                             }
                         )
                     }
                 }
             }
+        }
+
+        if (showTermsDialog) {
+            TermsAndInstructionsDialog(
+                currentLanguage = currentLanguage,
+                onAccept = {
+                    termsAccepted = true
+                    showTermsDialog = false
+                },
+                onDismiss = { showTermsDialog = false }
+            )
         }
     }
 }
@@ -593,9 +644,9 @@ private fun WelcomeFeaturesStep(
         ) {
             Text(
                 text = when (currentLanguage) {
-                    AppLanguage.BANGLA -> "শুরু করুন"
-                    AppLanguage.URDU -> "شروع کریں"
-                    AppLanguage.ENGLISH -> "Get Started"
+                    AppLanguage.BANGLA -> "এগিয়ে যান"
+                    AppLanguage.URDU -> "آگے بڑھیں"
+                    AppLanguage.ENGLISH -> "Continue"
                 },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
@@ -670,6 +721,8 @@ private fun AccountProfileStep(
     avatarPath: String,
     phoneNumber: String,
     onPhoneNumberChange: (String) -> Unit,
+    userEmail: String,
+    onUserEmailChange: (String) -> Unit,
     genderMode: UserGenderMode,
     onGenderModeChange: (UserGenderMode) -> Unit,
     onSignInGoogle: () -> Unit,
@@ -950,6 +1003,34 @@ private fun AccountProfileStep(
                         .fillMaxWidth()
                         .testTag("onboard_phone_input")
                 )
+
+                OutlinedTextField(
+                    value = userEmail,
+                    onValueChange = onUserEmailChange,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    label = {
+                        Text(
+                            when (currentLanguage) {
+                                AppLanguage.BANGLA -> "ইমেইল (ঐচ্ছিক)"
+                                AppLanguage.URDU -> "ای میل (اختیاری)"
+                                AppLanguage.ENGLISH -> "Email (Optional)"
+                            }
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Email, contentDescription = null, tint = colors.primaryAccent)
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.primaryAccent,
+                        unfocusedBorderColor = colors.glassBorder,
+                        focusedTextColor = colors.titleText,
+                        unfocusedTextColor = colors.titleText
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboard_email_input")
+                )
             }
         }
 
@@ -1142,6 +1223,9 @@ private fun LocationAndPreferencesStep(
     onToggleNaykReminder: (Boolean) -> Unit,
     elderFriendlyMode: Boolean,
     onToggleElderMode: (Boolean) -> Unit,
+    termsAccepted: Boolean,
+    onToggleTermsAccepted: (Boolean) -> Unit,
+    onOpenTermsDialog: () -> Unit,
     onBack: () -> Unit,
     onFinish: () -> Unit
 ) {
@@ -1404,6 +1488,114 @@ private fun LocationAndPreferencesStep(
             }
         }
 
+        // Consent Line with clickable highlighted "নির্দেশনা ও শর্তাবলী" + right square checkbox
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (termsAccepted) {
+                colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+            } else {
+                colors.glassSurface
+            },
+            border = BorderStroke(
+                1.dp,
+                if (termsAccepted) colors.doneAccent.copy(alpha = 0.45f) else colors.glassBorder
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val consentAnnotated = remember(currentLanguage, colors.primaryAccent) {
+                    buildAnnotatedString {
+                        when (currentLanguage) {
+                            AppLanguage.BANGLA -> {
+                                append("আমাদের ")
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "terms_link",
+                                        styles = TextLinkStyles(
+                                            style = SpanStyle(
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                textDecoration = TextDecoration.Underline
+                                            )
+                                        ),
+                                        linkInteractionListener = { onOpenTermsDialog() }
+                                    )
+                                ) {
+                                    append("নির্দেশনা ও শর্তাবলীর")
+                                }
+                                append(" সাথে আমি সম্মত")
+                            }
+                            AppLanguage.URDU -> {
+                                append("میں ہماری ")
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "terms_link",
+                                        styles = TextLinkStyles(
+                                            style = SpanStyle(
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                textDecoration = TextDecoration.Underline
+                                            )
+                                        ),
+                                        linkInteractionListener = { onOpenTermsDialog() }
+                                    )
+                                ) {
+                                    append("ہدایات اور شرائط")
+                                }
+                                append(" سے متفق ہوں")
+                            }
+                            AppLanguage.ENGLISH -> {
+                                append("I agree to our ")
+                                withLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "terms_link",
+                                        styles = TextLinkStyles(
+                                            style = SpanStyle(
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                textDecoration = TextDecoration.Underline
+                                            )
+                                        ),
+                                        linkInteractionListener = { onOpenTermsDialog() }
+                                    )
+                                ) {
+                                    append("Instructions & Terms")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = consentAnnotated,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.bodyText,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("onboard_terms_link_text")
+                )
+
+                Checkbox(
+                    checked = termsAccepted,
+                    onCheckedChange = onToggleTermsAccepted,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.primaryAccent,
+                        uncheckedColor = colors.mutedText,
+                        checkmarkColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("onboard_terms_checkbox")
+                )
+            }
+        }
+
         // Back & Finish buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1427,10 +1619,13 @@ private fun LocationAndPreferencesStep(
             }
             Button(
                 onClick = onFinish,
+                enabled = termsAccepted,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = Color.White,
+                    disabledContainerColor = colors.glassBorder.copy(alpha = 0.55f),
+                    disabledContentColor = colors.mutedText
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -1439,9 +1634,9 @@ private fun LocationAndPreferencesStep(
             ) {
                 Text(
                     text = when (currentLanguage) {
-                        AppLanguage.BANGLA -> "بِسْمِ اللّٰهِ — অ্যাপে প্রবেশ করুন"
-                        AppLanguage.URDU -> "بِسْمِ اللّٰهِ — شروع کریں"
-                        AppLanguage.ENGLISH -> "بِسْمِ اللّٰهِ — Enter App"
+                        AppLanguage.BANGLA -> "শুরু করুন"
+                        AppLanguage.URDU -> "شروع کریں"
+                        AppLanguage.ENGLISH -> "Get Started"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -1451,3 +1646,116 @@ private fun LocationAndPreferencesStep(
         }
     }
 }
+
+@Composable
+private fun TermsAndInstructionsDialog(
+    currentLanguage: AppLanguage,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.glassSurfaceStrong,
+        titleContentColor = colors.titleText,
+        textContentColor = colors.bodyText,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Gavel,
+                contentDescription = null,
+                tint = colors.primaryAccent
+            )
+        },
+        title = {
+            Text(
+                text = when (currentLanguage) {
+                    AppLanguage.BANGLA -> "নির্দেশনা ও শর্তাবলী"
+                    AppLanguage.URDU -> "ہدایات اور شرائط"
+                    AppLanguage.ENGLISH -> "Instructions & Terms"
+                },
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val points = when (currentLanguage) {
+                    AppLanguage.BANGLA -> listOf(
+                        "১. তথ্য সংগ্রহের উদ্দেশ্য" to "আপনার নাম, মোবাইল নম্বর (ঐচ্ছিক), ইমেইল (ঐচ্ছিক) এবং জেলা ও থানার তথ্য শুধুমাত্র কমিউনিটি কানেকশন, দৈনিক কুইজ ও নেক আমলের অগ্রগতি ট্র্যাকিং, মাসিক পুরস্কার/গিফট পাঠানো এবং অ্যাপের মানোন্নয়নে ব্যবহৃত হবে।",
+                        "২. তথ্যের নিরাপত্তা ও গোপনীয়তা" to "আপনার ব্যক্তিগত ফোন নম্বর বা ইমেইল কোনো তৃতীয় পক্ষের কাছে বিক্রি বা শেয়ার করা হয় না। লিডারবোর্ডে শুধুমাত্র আপনার নাম এবং জেলা ও থানার নাম প্রদর্শিত হয়।",
+                        "৩. সঠিক লোকেশন ও নামাযের সময়" to "জিপিএস অনুমতি দিলে আপনার জেলা ও থানার ওপর ভিত্তি করে হানাফি নামায ও সাহরি-ইফতারের সময়সূচি নির্ভুলভাবে গণনা করা হয়। চাইলে ম্যানুয়ালিও পরিবর্তন করতে পারবেন।",
+                        "৪. কিতাব ও আক্বীদা নির্দেশনা" to "এই অ্যাপে সংযুক্ত সকল হাদিস, কিতাব ও মাসআলা আহলে সুন্নাত ওয়াল জামাত (হানাফি ফিকহ) অনুসারে যাচাইকৃত উৎস থেকে সংকলিত। জটিল ব্যক্তিগত মাসআলায় নিকটস্থ হক্কানী আলেমের পরামর্শ নিন।"
+                    )
+                    AppLanguage.URDU -> listOf(
+                        "۱۔ معلومات جمع کرنے کا مقصد" to "آپ کا نام، موبائل نمبر (اختیاری)، ای میل اور ضلع/تھانہ کی معلومات صرف کمیونٹی رابطے، ماہانہ کوئز و اعمال ٹریکنگ اور انعامات پہنچانے کے لیے استعمال ہوتی ہیں۔",
+                        "۲۔ رازداری اور تحفظ" to "آپ کا فون نمبر یا ای میل کسی تیسرے فریق کو نہیں دیا جاتا۔ لیڈر بورڈ میں صرف نام اور ضلع/تھانہ نظر آتا ہے۔",
+                        "۳۔ اوقاتِ نماز کی درستگی" to "جی پی ایس کی مدد سے آپ کے ضلع اور علاقے کے مطابق حنفی اوقاتِ نماز خودکار طور پر طے کیے جاتے ہیں۔",
+                        "۴۔ عقیدہ و فقہ کی رہنمائی" to "اس ایپ کا تمام مواد اہلِ سنت والجماعت (فقہِ حنفی) کی مستند کتب سے لیا گیا ہے۔"
+                    )
+                    AppLanguage.ENGLISH -> listOf(
+                        "1. Why Profile & Location Are Collected" to "Your name, optional phone, optional email, and district/thana are used solely for community connection, quiz & amal tracking, monthly gift outreach, and app analytics.",
+                        "2. Privacy Guarantee" to "Your phone number and email are never sold or shown publicly. Community leaderboards display only your name and district/thana.",
+                        "3. Accurate Hanafi Prayer Times" to "Location is used to calculate accurate district & thana-level prayer, Sehri, and Iftar times.",
+                        "4. Authentic Ahl-e-Sunnat Sources" to "All books and hadiths follow verified Ahl-e-Sunnat wal Jamaat (Hanafi) scholarship."
+                    )
+                }
+                points.forEach { (heading, body) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = heading,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = body,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.bodyText
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryAccent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("terms_dialog_accept_btn")
+            ) {
+                Text(
+                    text = when (currentLanguage) {
+                        AppLanguage.BANGLA -> "সম্মত আছি"
+                        AppLanguage.URDU -> "متفق ہوں"
+                        AppLanguage.ENGLISH -> "I Agree"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = when (currentLanguage) {
+                        AppLanguage.BANGLA -> "বন্ধ করুন"
+                        AppLanguage.URDU -> "بند کریں"
+                        AppLanguage.ENGLISH -> "Close"
+                    },
+                    color = colors.mutedText
+                )
+            }
+        }
+    )
+}
+

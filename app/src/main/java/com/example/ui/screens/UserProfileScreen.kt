@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,20 +32,26 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Face3
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Button
@@ -62,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,31 +78,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.AmalStreakCalculator
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.SistersPrivateLog
 import com.example.data.model.UserGenderMode
+import com.example.data.repository.LeaderboardRow
 import com.example.i18n.formatDigits
 import com.example.ui.CloudSyncUiState
+import com.example.ui.LeaderboardUiState
 import com.example.ui.components.ImageCropRotateDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.HijriDateHelper
+import com.example.util.LocationHierarchy
 import com.example.util.PrayerTimeCalculator
 import com.example.util.UserAvatarCircle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun UserProfileScreen(
     settings: AppSettings,
     cloudSyncState: CloudSyncUiState,
+    leaderboardState: LeaderboardUiState = LeaderboardUiState(),
+    todayAmalDone: Int = 0,
+    todayAmalTotal: Int = 0,
+    onRefreshLeaderboard: () -> Unit = {},
     onSaveProfile: (
         displayName: String,
         avatarPath: String,
@@ -127,16 +147,42 @@ fun UserProfileScreen(
         mutableStateOf(settings.userEmail.ifBlank { cloudSyncState.user?.email.orEmpty() })
     }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+    var showLeaderboardDialog by remember { mutableStateOf(false) }
 
     val hijriInfo = remember(settings) { HijriDateHelper.fromSettings(settings) }
-    val cityLabel = remember(settings.prayerCityId, settings.gpsLocationLabel, lang) {
+    val resolvedLoc = remember(settings.prayerCityId, settings.gpsLatitude, settings.gpsLongitude, settings.gpsLocationLabel) {
+        LocationHierarchy.resolveInitial(
+            cityId = settings.prayerCityId,
+            gpsLat = settings.gpsLatitude,
+            gpsLng = settings.gpsLongitude,
+            savedLabel = settings.gpsLocationLabel
+        )
+    }
+    val districtThanaLabel = remember(resolvedLoc, lang) {
+        "${resolvedLoc.district.label(lang)} • ${resolvedLoc.thana.label(lang)}"
+    }
+    val cityLabel = remember(settings.prayerCityId, settings.gpsLocationLabel, districtThanaLabel, lang) {
         if (settings.gpsLatitude != null && settings.gpsLongitude != null && settings.gpsLocationLabel.isNotBlank()) {
             settings.gpsLocationLabel
         } else {
-            PrayerTimeCalculator.cityById(settings.prayerCityId).displayName(lang)
+            districtThanaLabel
         }
     }
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val streakSummary = remember(settings.dailyAmalHistory, settings.sistersPrivateLog.pausedDates, todayKey) {
+        AmalStreakCalculator.compute(
+            history = settings.dailyAmalHistory,
+            todayKey = todayKey,
+            excusedDates = settings.sistersPrivateLog.pausedDates
+        )
+    }
+    val quizAccuracyPercent = remember(settings.quizTotalAnswered, settings.quizTotalCorrect) {
+        if (settings.quizTotalAnswered > 0) {
+            ((settings.quizTotalCorrect * 100f) / settings.quizTotalAnswered).roundToInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+    }
     val sistersLog = settings.sistersPrivateLog
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -342,6 +388,181 @@ fun UserProfileScreen(
                                     .fillMaxWidth()
                                     .testTag("profile_name_input")
                             )
+                        }
+                    }
+                }
+
+                // Spiritual & Quiz Progress Summary + Community Leaderboard Card
+                item(key = "profile_spiritual_quiz_stats_card") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_spiritual_quiz_stats_card"),
+                        cornerRadius = 22.dp,
+                        strongSurface = true,
+                        borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
+                        contentPadding = PaddingValues(16.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "আমল ও কুইজ অগ্রগতি"
+                                            AppLanguage.URDU -> "اعمال اور کوئز کی کارکردگی"
+                                            AppLanguage.ENGLISH -> "Spiritual & Quiz Summary"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LocationOn,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = districtThanaLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (settings.termsConsentAccepted) colors.doneAccent.copy(alpha = 0.4f) else colors.glassBorder
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (settings.termsConsentAccepted) {
+                                            when (lang) {
+                                                AppLanguage.URDU -> "شیٹ سنک آن"
+                                                AppLanguage.ENGLISH -> "Sheet Sync On"
+                                                else -> "শিট সিঙ্ক সক্রিয়"
+                                            }
+                                        } else {
+                                            when (lang) {
+                                                AppLanguage.URDU -> "مقامی موڈ"
+                                                AppLanguage.ENGLISH -> "Local Only"
+                                                else -> "শুধু লোকাল"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (settings.termsConsentAccepted) colors.doneAccent else colors.mutedText,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ProfileStatBox(
+                                    icon = Icons.Filled.LocalFireDepartment,
+                                    accent = Color(0xFFD97706),
+                                    value = when (lang) {
+                                        AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, lang)} دن"
+                                        AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d"
+                                        else -> "${formatDigits(streakSummary.currentStreak, lang)} দিন"
+                                    },
+                                    label = when (lang) {
+                                        AppLanguage.URDU -> "مسلسل اسٹریک"
+                                        AppLanguage.ENGLISH -> "Amal Streak"
+                                        else -> "আমল স্ট্রিক"
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ProfileStatBox(
+                                    icon = Icons.Filled.TaskAlt,
+                                    accent = colors.doneAccent,
+                                    value = "${formatDigits(todayAmalDone, lang)}/${formatDigits(todayAmalTotal.coerceAtLeast(todayAmalDone), lang)}",
+                                    label = when (lang) {
+                                        AppLanguage.URDU -> "آج کے اعمال"
+                                        AppLanguage.ENGLISH -> "Today's Amals"
+                                        else -> "আজকের আমল"
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ProfileStatBox(
+                                    icon = Icons.Filled.Quiz,
+                                    accent = colors.primaryAccent,
+                                    value = if (settings.quizTotalAnswered > 0) {
+                                        "${formatDigits(quizAccuracyPercent, lang)}%"
+                                    } else {
+                                        "—"
+                                    },
+                                    label = when (lang) {
+                                        AppLanguage.URDU -> "کوئز درستگی (${formatDigits(settings.quizTotalAnswered, lang)})"
+                                        AppLanguage.ENGLISH -> "Quiz Accuracy (${settings.quizTotalAnswered}Q)"
+                                        else -> "কুইজ সঠিক (${formatDigits(settings.quizTotalAnswered, lang)} প্রশ্ন)"
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ProfileStatBox(
+                                    icon = Icons.Filled.EmojiEvents,
+                                    accent = colors.secondaryAccent,
+                                    value = formatDigits(settings.quizBestScore, lang),
+                                    label = when (lang) {
+                                        AppLanguage.URDU -> "کوئز بہترین اسکور"
+                                        AppLanguage.ENGLISH -> "Best Quiz Score"
+                                        else -> "সর্বোচ্চ কুইজ স্কোর"
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    onRefreshLeaderboard()
+                                    showLeaderboardDialog = true
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_open_leaderboard_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "লিডারবোর্ড দেখুন"
+                                        AppLanguage.URDU -> "لیڈر بورڈ دیکھیں"
+                                        AppLanguage.ENGLISH -> "View Community Leaderboard"
+                                    },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -959,6 +1180,404 @@ fun UserProfileScreen(
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLeaderboardDialog) {
+        CommunityLeaderboardDialog(
+            lang = lang,
+            leaderboardState = leaderboardState,
+            consentAccepted = settings.termsConsentAccepted,
+            onRefresh = onRefreshLeaderboard,
+            onDismiss = { showLeaderboardDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ProfileStatBox(
+    icon: ImageVector,
+    accent: Color,
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.glassSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityLeaderboardDialog(
+    lang: AppLanguage,
+    leaderboardState: LeaderboardUiState,
+    consentAccepted: Boolean,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Quiz Top, 1 = Amal Top
+    val result = leaderboardState.result
+    val rows: List<LeaderboardRow> = if (selectedTab == 0) {
+        result?.quizTop.orEmpty()
+    } else {
+        result?.amalTop.orEmpty()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.glassSurfaceStrong,
+            border = BorderStroke(1.dp, colors.glassBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .testTag("community_leaderboard_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        tint = Color(0xFFD97706),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "কমিউনিটি লিডারবোর্ড"
+                            AppLanguage.URDU -> "کمیونٹی لیڈر بورڈ"
+                            AppLanguage.ENGLISH -> "Community Leaderboard"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("leaderboard_refresh_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh Leaderboard",
+                            tint = colors.primaryAccent
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("leaderboard_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close",
+                            tint = colors.titleText
+                        )
+                    }
+                }
+
+                // 2 Tabs: Quiz Top / Amal Top (>= 48dp touch target)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        0 to when (lang) {
+                            AppLanguage.URDU -> "کوئز ٹاپ"
+                            AppLanguage.ENGLISH -> "Quiz Top"
+                            else -> "কুইজ টপ"
+                        },
+                        1 to when (lang) {
+                            AppLanguage.URDU -> "اعمال ٹاپ"
+                            AppLanguage.ENGLISH -> "Amal Top"
+                            else -> "আমল টপ"
+                        }
+                    ).forEach { (idx, label) ->
+                        val active = selectedTab == idx
+                        Surface(
+                            onClick = { selectedTab = idx },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(if (idx == 0) "leaderboard_tab_quiz" else "leaderboard_tab_amal")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) Color.White else colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!consentAccepted) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.primaryAccent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "آپ کا اپنا اسکور تب شیٹ پر جائے گا جب آپ شرائط و ضوابط سے اتفاق کریں گے۔"
+                                AppLanguage.ENGLISH -> "Your scores upload only after accepting Terms & Privacy consent during setup."
+                                else -> "নির্দেশনা ও শর্তাবলীতে সম্মতি দিলে আপনার কুইজ ও আমলের অগ্রগতিও এখানে যুক্ত হবে।"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.titleText,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                when {
+                    leaderboardState.isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(color = colors.primaryAccent)
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "لیڈر بورڈ لوڈ ہو رہا ہے..."
+                                        AppLanguage.ENGLISH -> "Loading leaderboard..."
+                                        else -> "লিডারবোর্ড লোড হচ্ছে..."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+                    result?.isError == true -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "انٹرنیٹ یا گوگل شیٹ سے ڈیٹا لوڈ نہیں ہو سکا۔"
+                                    AppLanguage.ENGLISH -> "Could not load leaderboard right now. Check connection and try again."
+                                    else -> "ইন্টারনেট বা গুগল শিট থেকে লিডারবোর্ড লোড করা যায়নি।"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.mutedText
+                            )
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "دوبارہ کوشش کریں"
+                                        AppLanguage.ENGLISH -> "Retry"
+                                        else -> "আবার চেষ্টা করুন"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    rows.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "ابھی تک کوئی ریکارڈ دستیاب نہیں ہے۔"
+                                    AppLanguage.ENGLISH -> "No leaderboard entries yet."
+                                    else -> "এখনো কোনো স্কোর লিডারবোর্ডে যুক্ত হয়নি।"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.mutedText
+                            )
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(rows, key = { "${selectedTab}_${it.rank}_${it.name}" }) { row ->
+                                val rankColor = when (row.rank) {
+                                    1 -> Color(0xFFD97706)
+                                    2 -> Color(0xFF64748B)
+                                    3 -> Color(0xFFB45309)
+                                    else -> colors.primaryAccent
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (row.rank <= 3) rankColor.copy(alpha = 0.40f) else colors.glassBorder
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = rankColor.copy(alpha = if (colors.isDark) 0.25f else 0.14f),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = formatDigits(row.rank, lang),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = rankColor,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = row.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (row.districtThana.isNotBlank()) {
+                                                Text(
+                                                    text = row.districtThana,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = if (selectedTab == 0) {
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "بہترین ${formatDigits(row.primaryScore, lang)}"
+                                                        AppLanguage.ENGLISH -> "Best ${row.primaryScore}"
+                                                        else -> "সর্বোচ্চ ${formatDigits(row.primaryScore, lang)}"
+                                                    }
+                                                } else {
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "کل ${formatDigits(row.primaryScore, lang)}"
+                                                        AppLanguage.ENGLISH -> "Total ${row.primaryScore}"
+                                                        else -> "মোট ${formatDigits(row.primaryScore, lang)}"
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                text = if (selectedTab == 0) {
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "درست ${formatDigits(row.secondaryScore, lang)}"
+                                                        AppLanguage.ENGLISH -> "Correct ${row.secondaryScore}"
+                                                        else -> "সঠিক ${formatDigits(row.secondaryScore, lang)}"
+                                                    }
+                                                } else {
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "اسٹریک ${formatDigits(row.secondaryScore, lang)} دن"
+                                                        AppLanguage.ENGLISH -> "Streak ${row.secondaryScore}d"
+                                                        else -> "স্ট্রিক ${formatDigits(row.secondaryScore, lang)} দিন"
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText
+                                            )
+                                        }
                                     }
                                 }
                             }

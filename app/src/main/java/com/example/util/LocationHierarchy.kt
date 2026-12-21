@@ -24,7 +24,9 @@ data class LocationThana(
     val nameBn: String,
     val nameEn: String,
     val nameUr: String = nameEn,
-    val areas: List<LocationArea>
+    val areas: List<LocationArea>,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     fun label(lang: AppLanguage): String = when (lang) {
         AppLanguage.BANGLA -> nameBn
@@ -160,7 +162,7 @@ object LocationHierarchy {
 
     val COUNTRIES: List<LocationCountry> by lazy {
         listOf(
-            buildBangladesh(),
+            enrichBangladeshThanaCoords(buildBangladesh()),
             buildIndia(),
             buildPakistan(),
             buildSaudiArabia(),
@@ -168,6 +170,27 @@ object LocationHierarchy {
             buildQatar(),
             buildUk(),
             buildUsa()
+        )
+    }
+
+    private fun enrichBangladeshThanaCoords(country: LocationCountry): LocationCountry {
+        return country.copy(
+            divisions = country.divisions.map { division ->
+                division.copy(
+                    districts = division.districts.map { district ->
+                        district.copy(
+                            thanas = district.thanas.map { thana ->
+                                val coords = BdUpazilaCoords.find(district.id, thana.nameEn)
+                                if (coords != null) {
+                                    thana.copy(latitude = coords.first, longitude = coords.second)
+                                } else {
+                                    thana
+                                }
+                            }
+                        )
+                    }
+                )
+            }
         )
     }
 
@@ -1300,26 +1323,79 @@ object LocationHierarchy {
         return null
     }
 
-    fun findNearestHierarchy(latitude: Double, longitude: Double): SelectedLocationHierarchy {
-        val lat1 = Math.toRadians(latitude)
-        val lon1 = Math.toRadians(longitude)
-        var bestDist = Double.MAX_VALUE
+    private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val rLat1 = Math.toRadians(lat1)
+        val rLon1 = Math.toRadians(lon1)
+        val rLat2 = Math.toRadians(lat2)
+        val rLon2 = Math.toRadians(lon2)
+        val dLat = rLat2 - rLat1
+        val dLon = rLon2 - rLon1
+        val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
+            cos(rLat1) * cos(rLat2) * sin(dLon / 2.0) * sin(dLon / 2.0)
+        return 6371.0 * 2.0 * atan2(sqrt(a), sqrt((1.0 - a).coerceAtLeast(0.0)))
+    }
+
+    private fun thanaMatchesHint(thana: LocationThana, areaHint: String?): Boolean {
+        if (areaHint.isNullOrBlank()) return false
+        val hintLower = areaHint.lowercase()
+        if (hintLower.contains(thana.nameEn.lowercase()) || hintLower.contains(thana.nameBn)) {
+            return true
+        }
+        val cleanName = thana.nameEn.lowercase()
+            .replace("sadar", "")
+            .replace("upazila", "")
+            .trim()
+        return cleanName.length >= 4 && hintLower.contains(cleanName)
+    }
+
+    fun findNearestHierarchy(
+        latitude: Double,
+        longitude: Double,
+        areaHint: String? = null
+    ): SelectedLocationHierarchy {
+        // 1. First match against all thanas that have exact coordinates (e.g., all 494 BD upazilas/thanas)
+        var bestThanaScore = Double.MAX_VALUE
+        var bestThanaRealKm = Double.MAX_VALUE
+        var bestThanaSelection: SelectedLocationHierarchy? = null
+
+        for (c in COUNTRIES) {
+            for (div in c.divisions) {
+                for (dist in div.districts) {
+                    for (thana in dist.thanas) {
+                        val tLat = thana.latitude ?: continue
+                        val tLon = thana.longitude ?: continue
+                        val realKm = haversineKm(latitude, longitude, tLat, tLon)
+                        val hintBonus = if (realKm <= 45.0 && thanaMatchesHint(thana, areaHint)) 12.0 else 0.0
+                        val effectiveScore = (realKm - hintBonus).coerceAtLeast(0.0)
+                        if (effectiveScore < bestThanaScore ||
+                            (effectiveScore == bestThanaScore && realKm < bestThanaRealKm)
+                        ) {
+                            bestThanaScore = effectiveScore
+                            bestThanaRealKm = realKm
+                            bestThanaSelection = SelectedLocationHierarchy(c, div, dist, thana, thana.areas.first())
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bestThanaSelection != null && bestThanaRealKm <= 80.0) {
+            return bestThanaSelection
+        }
+
+        // 2. Fallback to nearest District centroid (e.g., outside Bangladesh)
+        var bestDistKm = Double.MAX_VALUE
         var bestSelection = defaultSelection()
 
         for (c in COUNTRIES) {
             for (div in c.divisions) {
                 for (dist in div.districts) {
-                    val lat2 = Math.toRadians(dist.latitude)
-                    val lon2 = Math.toRadians(dist.longitude)
-                    val dLat = lat2 - lat1
-                    val dLon = lon2 - lon1
-                    val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
-                        cos(lat1) * cos(lat2) * sin(dLon / 2.0) * sin(dLon / 2.0)
-                    val d = 2.0 * atan2(sqrt(a), sqrt((1.0 - a).coerceAtLeast(0.0)))
-                    if (d < bestDist) {
-                        bestDist = d
-                        val thana = dist.thanas.first()
-                        bestSelection = SelectedLocationHierarchy(c, div, dist, thana, thana.areas.first())
+                    val dKm = haversineKm(latitude, longitude, dist.latitude, dist.longitude)
+                    if (dKm < bestDistKm) {
+                        bestDistKm = dKm
+                        val matchedThana = dist.thanas.firstOrNull { thanaMatchesHint(it, areaHint) }
+                            ?: dist.thanas.first()
+                        bestSelection = SelectedLocationHierarchy(c, div, dist, matchedThana, matchedThana.areas.first())
                     }
                 }
             }
@@ -1343,10 +1419,15 @@ object LocationHierarchy {
                             cleanLabel.contains(dist.nameEn, ignoreCase = true) ||
                             cleanLabel.contains(dist.nameUr, ignoreCase = true)
                         if (distMatch) {
-                            val thana = dist.thanas.firstOrNull { t ->
+                            val explicitThana = dist.thanas.firstOrNull { t ->
                                 cleanLabel.contains(t.nameBn, ignoreCase = true) ||
                                     cleanLabel.contains(t.nameEn, ignoreCase = true)
-                            } ?: dist.thanas.first()
+                            }
+                            val thana = explicitThana ?: if (gpsLat != null && gpsLng != null) {
+                                findNearestHierarchy(gpsLat, gpsLng, cleanLabel).thana
+                            } else {
+                                dist.thanas.first()
+                            }
                             val area = thana.areas.firstOrNull { a ->
                                 cleanLabel.contains(a.nameBn, ignoreCase = true) ||
                                     cleanLabel.contains(a.nameEn, ignoreCase = true)

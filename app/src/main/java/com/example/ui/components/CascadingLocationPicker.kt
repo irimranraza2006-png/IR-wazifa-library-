@@ -1,10 +1,7 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.pm.PackageManager
-import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -52,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +65,7 @@ import androidx.core.content.ContextCompat
 import com.example.data.model.AppLanguage
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.util.GpsLocationDetector
 import com.example.util.LocationArea
 import com.example.util.LocationCountry
 import com.example.util.LocationDistrict
@@ -74,6 +73,7 @@ import com.example.util.LocationDivision
 import com.example.util.LocationHierarchy
 import com.example.util.LocationThana
 import com.example.util.PrayerTimeCalculator
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import kotlin.math.roundToInt
 
@@ -123,6 +123,9 @@ fun CascadingLocationPicker(
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
     var gpsStatusError by remember { mutableStateOf(false) }
 
+    val coroutineScope = rememberCoroutineScope()
+    var gpsDetecting by remember { mutableStateOf(false) }
+
     fun emitSelection(
         country: LocationCountry?,
         division: LocationDivision?,
@@ -134,8 +137,8 @@ fun CascadingLocationPicker(
         exactLng: Double? = null
     ) {
         if (district == null) return
-        val lat = exactLat ?: district.latitude
-        val lng = exactLng ?: district.longitude
+        val lat = exactLat ?: thana?.latitude ?: district.latitude
+        val lng = exactLng ?: thana?.longitude ?: district.longitude
         val areaLabel = when {
             useCustomArea && customArea.isNotBlank() -> customArea.trim()
             area != null -> area.label(language)
@@ -151,33 +154,44 @@ fun CascadingLocationPicker(
     }
 
     fun applyDetectedGps() {
-        val loc = readCoarseGpsCoords(context)
-        if (loc != null) {
-            val nearest = LocationHierarchy.findNearestHierarchy(loc.first, loc.second)
-            selectedCountry = nearest.country
-            selectedDivision = nearest.division
-            selectedDistrict = nearest.district
-            selectedThana = nearest.thana
-            selectedArea = nearest.area
-            useCustomArea = false
-            customAreaInput = ""
-            activeExactLat = loc.first
-            activeExactLng = loc.second
+        if (gpsDetecting) return
+        gpsDetecting = true
+        gpsStatusError = false
+        gpsStatusMessage = when (language) {
+            AppLanguage.BANGLA -> "জিপিএস ও থানা নির্ণয় করা হচ্ছে…"
+            AppLanguage.URDU -> "جی پی ایس اور علاقہ تلاش کیا جا رہا ہے…"
+            AppLanguage.ENGLISH -> "Detecting GPS district & thana…"
+        }
+        coroutineScope.launch {
+            val detected = GpsLocationDetector.detect(context)
+            gpsDetecting = false
+            if (detected != null) {
+                val nearest = detected.hierarchy
+                selectedCountry = nearest.country
+                selectedDivision = nearest.division
+                selectedDistrict = nearest.district
+                selectedThana = nearest.thana
+                selectedArea = nearest.area
+                useCustomArea = false
+                customAreaInput = ""
+                activeExactLat = detected.latitude
+                activeExactLng = detected.longitude
 
-            val label = "${nearest.formattedAddress(language)} (GPS)"
-            onLocationSelected(loc.first, loc.second, label, nearest.district.id)
-            gpsStatusError = false
-            gpsStatusMessage = when (language) {
-                AppLanguage.BANGLA -> "জিপিএস লোকেশন সেট হয়েছে: $label"
-                AppLanguage.URDU -> "جی پی ایس لوکیشن سیٹ ہو گئی: $label"
-                AppLanguage.ENGLISH -> "GPS Location set: $label"
-            }
-        } else {
-            gpsStatusError = true
-            gpsStatusMessage = when (language) {
-                AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি। নিচের ড্রপডাউন থেকে দেশ, বিভাগ, জেলা ও থানা বেছে নিন।"
-                AppLanguage.URDU -> "جی پی ایس دستیاب نہیں۔ نیچے ڈراپ ڈاؤن سے ملک، صوبہ، ضلع اور علاقہ منتخب کریں۔"
-                AppLanguage.ENGLISH -> "GPS unavailable. Please select Country, Division, District & Thana below."
+                val label = "${nearest.formattedAddress(language)} (GPS)"
+                onLocationSelected(detected.latitude, detected.longitude, label, nearest.district.id)
+                gpsStatusError = false
+                gpsStatusMessage = when (language) {
+                    AppLanguage.BANGLA -> "জিপিএস লোকেশন সেট হয়েছে: $label"
+                    AppLanguage.URDU -> "جی پی ایس لوکیشن سیٹ ہو گئی: $label"
+                    AppLanguage.ENGLISH -> "GPS Location set: $label"
+                }
+            } else {
+                gpsStatusError = true
+                gpsStatusMessage = when (language) {
+                    AppLanguage.BANGLA -> "জিপিএস পাওয়া যায়নি। নিচের ড্রপডাউন থেকে দেশ, বিভাগ, জেলা ও থানা বেছে নিন।"
+                    AppLanguage.URDU -> "جی پی ایس دستیاب نہیں۔ نیچے ڈراپ ڈاؤن سے ملک، صوبہ، ضلع اور علاقہ منتخب کریں۔"
+                    AppLanguage.ENGLISH -> "GPS unavailable. Please select Country, Division, District & Thana below."
+                }
             }
         }
     }
@@ -785,18 +799,3 @@ private fun MiniLocationStat(
     }
 }
 
-@SuppressLint("MissingPermission")
-private fun readCoarseGpsCoords(context: Context): Pair<Double, Double>? {
-    return runCatching {
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.GPS_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
-        val best = providers
-            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
-            .maxByOrNull { it.time }
-        best?.let { it.latitude to it.longitude }
-    }.getOrNull()
-}

@@ -923,7 +923,8 @@ fun CalculatorsHubSubView(
 @Composable
 fun IslamicQuizSubView(
     bestScore: Int,
-    onNewBestScore: (Int) -> Unit
+    onNewBestScore: (Int) -> Unit,
+    onRecordQuizRound: (answeredDelta: Int, correctDelta: Int, roundScore: Int) -> Unit = { _, _, _ -> }
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
@@ -1076,6 +1077,7 @@ fun IslamicQuizSubView(
                                     } else {
                                         finished = true
                                         if (score > bestScore) onNewBestScore(score)
+                                        onRecordQuizRound(questions.size, score, score)
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),

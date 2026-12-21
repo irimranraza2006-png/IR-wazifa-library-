@@ -5,6 +5,7 @@ import com.example.data.local.HadithBookmarkEntity
 import com.example.data.local.HadithEntryEntity
 import com.example.data.local.HadithLibraryDao
 import com.example.data.local.HadithReadingStateEntity
+import com.example.data.local.HadithSectionSummary
 import com.example.util.ArabicTextValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -336,7 +337,7 @@ class HadithLibraryRepository(
             titleUr = "مشکوٰۃ المصابیح",
             arabicTitle = "مشكاة المصابيح",
             compilerBn = "ইমাম খতীব তাবরীযী $rah",
-            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক প্রকাশিত হলে ডাউনলোড করে অফলাইনে পড়া যাবে।",
+            publisherNoteBn = "যাচাইকৃত বাবভিত্তিক অনলাইন প্যাক (আরবি + ইংরেজি) ডাউনলোড করে অফলাইনে পড়া যাবে।",
             comingSoon = true,
             isDownloadable = true,
             chapters = listOf(
@@ -352,10 +353,22 @@ class HadithLibraryRepository(
         )
     )
 
+    /**
+     * Canonical Hadith Library collections shown strictly in the dedicated Hadith tab
+     * (6 Sihah Sittah + Mishkatul Masabih). Short notes & 40-hadith booklets live only
+     * inside Library -> Hadith Notes to eliminate cross-screen duplication.
+     */
+    val canonicalLibraryBooks: List<HadithCollectionMeta>
+        get() = collections.filter { it.isDownloadable }
+
     suspend fun getCollectionCounts(): Map<String, Int> = withContext(Dispatchers.IO) {
         collections.associate { col ->
             col.collectionId to dao.countEntriesForCollection(col.collectionId)
         }
+    }
+
+    suspend fun deleteDownloadedPack(collectionId: String) = withContext(Dispatchers.IO) {
+        dao.deleteEntriesForCollection(collectionId)
     }
 
     suspend fun ensureAssetSeeded(context: Context) = withContext(Dispatchers.IO) {
@@ -422,6 +435,21 @@ class HadithLibraryRepository(
         babId: String
     ): Flow<List<HadithEntryEntity>> = dao.observeEntriesForBab(collectionId, chapterId, babId)
 
+    fun observeEntriesForCollection(
+        collectionId: String,
+        limit: Int = 500
+    ): Flow<List<HadithEntryEntity>> = dao.observeEntriesForCollection(collectionId, limit)
+
+    fun observeSectionSummaries(collectionId: String): Flow<List<HadithSectionSummary>> =
+        dao.observeSectionSummaries(collectionId)
+
+    suspend fun searchEntriesInCollection(collectionId: String, query: String): List<HadithEntryEntity> =
+        withContext(Dispatchers.IO) {
+            val cleaned = query.trim()
+            if (cleaned.isEmpty()) return@withContext emptyList()
+            dao.searchEntriesInCollection(collectionId, cleaned, limit = 120)
+        }
+
     suspend fun toggleBookmark(
         hadithId: String,
         collectionId: String,
@@ -470,7 +498,54 @@ class HadithLibraryRepository(
         withContext(Dispatchers.IO) {
             val cleaned = query.trim()
             if (cleaned.isEmpty()) return@withContext emptyList()
-            dao.searchEntries(cleaned, limit = 40)
+            val direct = dao.searchEntries(cleaned, limit = 60)
+            if (direct.isNotEmpty()) return@withContext direct
+            searchVerifiedEntriesForAi(cleaned, limit = 40)
+        }
+
+    suspend fun searchVerifiedEntriesForAi(query: String, limit: Int = 5): List<HadithEntryEntity> =
+        withContext(Dispatchers.IO) {
+            val cleaned = query.trim()
+            if (cleaned.isEmpty()) return@withContext emptyList()
+            val direct = dao.searchEntries(cleaned, limit = limit)
+            if (direct.size >= limit) return@withContext direct
+
+            val stopWords = setOf(
+                "হাদিস", "হাদীস", "শরীফ", "সম্পর্কে", "বলুন", "বলেন", "কি", "কী", "হয়", "হবে", "কেন",
+                "কোন", "কত", "নম্বর", "থেকে", "এবং", "ও", "বা", "এর", "একটি", "জানতে", "চাই",
+                "hadith", "about", "what", "does", "say", "from", "the", "and", "for", "with", "into",
+                "حدیث", "شریف", "کے", "بارے", "میں", "بتائیں", "کیا", "ہے", "اور", "سے"
+            )
+            val tokens = cleaned
+                .replace(Regex("[?,!।:;\"'()\\[\\]\\-]+"), " ")
+                .split(Regex("\\s+"))
+                .map { it.trim() }
+                .filter { it.length >= 2 && it.lowercase() !in stopWords }
+                .distinct()
+                .take(5)
+
+            if (tokens.isEmpty()) return@withContext direct
+
+            val merged = LinkedHashMap<String, Pair<HadithEntryEntity, Int>>()
+            direct.forEach { e -> merged[e.hadithId] = e to 10 }
+            tokens.forEach { token ->
+                dao.searchEntries(token, limit = 25).forEach { entry ->
+                    val hay = buildString {
+                        append(entry.banglaTranslation).append(' ')
+                        append(entry.urduTranslation).append(' ')
+                        append(entry.sharh).append(' ')
+                        append(entry.volume).append(' ')
+                        append(entry.hadithNumber)
+                    }.lowercase()
+                    val prev = merged[entry.hadithId]?.second ?: 0
+                    val bonus = if (hay.contains(token.lowercase())) 2 else 1
+                    merged[entry.hadithId] = entry to (prev + bonus)
+                }
+            }
+            merged.values
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .take(limit)
         }
 
     suspend fun exportBackupJsonObject(): JSONObject = withContext(Dispatchers.IO) {

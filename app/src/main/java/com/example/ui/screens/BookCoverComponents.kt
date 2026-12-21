@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -714,6 +715,7 @@ internal fun FullScreenBookReader(
     var showJumpPageDialog by remember { mutableStateOf(false) }
     var jumpPageInput by remember { mutableStateOf("") }
     var readerFontStyleKey by remember { mutableStateOf("default") }
+    var verticalPdfScrollMode by remember { mutableStateOf(true) }
     var tocQuery by remember { mutableStateOf("") }
 
     val bodySp = settings.bodyFontSizeSp.coerceIn(14f, 24f)
@@ -729,6 +731,7 @@ internal fun FullScreenBookReader(
     }
     val totalPages = pages.size.coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
+    val verticalListState = rememberLazyListState()
 
     val savedChapterIdx = remember(orderedChapters, lastReadItemId) {
         if (lastReadItemId.isNullOrBlank()) -1
@@ -1143,6 +1146,50 @@ internal fun FullScreenBookReader(
                                         }
                                     }
                                 }
+                                // Reading Direction Toggle: Continuous PDF Vertical Scroll vs Horizontal Page Flip
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        true to when (lang) {
+                                            AppLanguage.BANGLA -> "লম্বালম্বি (PDF স্ক্রল)"
+                                            AppLanguage.URDU -> "عمودی اسکرول (PDF)"
+                                            AppLanguage.ENGLISH -> "Vertical (PDF Scroll)"
+                                        },
+                                        false to when (lang) {
+                                            AppLanguage.BANGLA -> "ডান-বাম (পৃষ্ঠা উল্টানো)"
+                                            AppLanguage.URDU -> "بائیں دائیں (صفحہ)"
+                                            AppLanguage.ENGLISH -> "Left/Right Flip"
+                                        }
+                                    ).forEach { (isVertical, label) ->
+                                        val selected = verticalPdfScrollMode == isVertical
+                                        Surface(
+                                            onClick = { verticalPdfScrollMode = isVertical },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) readerTheme.accent else readerTheme.bg,
+                                            border = BorderStroke(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) readerTheme.accent else readerTheme.divider
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag(if (isVertical) "book_reader_mode_vertical" else "book_reader_mode_horizontal")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (selected) Color.White else readerTheme.text,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1158,7 +1205,186 @@ internal fun FullScreenBookReader(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
-                HorizontalPager(
+                if (verticalPdfScrollMode) {
+                    LazyColumn(
+                        state = verticalListState,
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = if (!isFullScreenChromeHidden && totalPages > 1) 24.dp else 12.dp,
+                            top = 10.dp,
+                            bottom = 28.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("full_screen_book_vertical_list")
+                    ) {
+                        itemsIndexed(pages, key = { idx, _ -> "vpage_$idx" }) { _, page ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = readerTheme.bg,
+                                shadowElevation = 2.dp,
+                                border = BorderStroke(1.dp, readerTheme.divider.copy(alpha = 0.85f)),
+                                modifier = Modifier
+                                    .widthIn(max = 740.dp)
+                                    .fillMaxWidth()
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onTap = { isFullScreenChromeHidden = !isFullScreenChromeHidden }
+                                        )
+                                    }
+                            ) {
+                                SelectionContainer {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = collection.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = readerTheme.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = readerTheme.accent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.5f))
+                                        when (page) {
+                                            is ReaderBookPage.TitleCoverPage -> {
+                                                Text(
+                                                    text = collection.title,
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    color = readerTheme.text,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                                )
+                                                if (collection.subtitle.isNotBlank()) {
+                                                    Text(
+                                                        text = collection.subtitle,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = readerTheme.muted,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "নিচে স্ক্রল করে PDF-এর মতো পুরো বই পড়ুন • ডান-বাম মোড উপরে 'Aa' থেকে বদলাতে পারবেন"
+                                                        AppLanguage.URDU -> "نیچے اسکرول کر کے پوری کتاب پڑھیں"
+                                                        AppLanguage.ENGLISH -> "Scroll vertically like a PDF • Switch to flip mode under Aa"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = readerTheme.accent,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                                )
+                                                if (savedStartPage > 0) {
+                                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                                        Surface(
+                                                            onClick = { scope.launch { verticalListState.animateScrollToItem(savedStartPage) } },
+                                                            shape = CircleShape,
+                                                            color = readerTheme.accent,
+                                                            modifier = Modifier.heightIn(min = 48.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (lang == AppLanguage.URDU) "پڑھنا جاری رکھیں" else "পড়া চালিয়ে যান",
+                                                                color = Color.White,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            is ReaderBookPage.ChapterContentPage -> {
+                                                val ch = page.chapter
+                                                val isQuranChapter = collection.id == "panj_surah" ||
+                                                    "surah" in ch.title.lowercase() ||
+                                                    "সূরা" in ch.title
+                                                if (page.showChapterHeading && ch.title.isNotBlank()) {
+                                                    Text(
+                                                        text = ch.title,
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
+                                                        color = readerTheme.accent,
+                                                        fontWeight = FontWeight.Bold,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                                if (page.showArabicBlock && ch.arabic.isNotBlank()) {
+                                                    if (haizActive && isQuranChapter) {
+                                                        HaizMaskedArabicChip(lang = lang)
+                                                    } else {
+                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                            Text(
+                                                                text = ch.arabic,
+                                                                fontFamily = fonts.arabic,
+                                                                fontSize = arabicSp.sp,
+                                                                lineHeight = arabicLineHeightSp.sp,
+                                                                color = readerTheme.text,
+                                                                textAlign = TextAlign.Right,
+                                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                page.bodyParagraphs.forEach { para ->
+                                                    val isArabicOrUrdu = remember(para) { looksMostlyArabic(para) }
+                                                    if (isArabicOrUrdu) {
+                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                            Text(
+                                                                text = para,
+                                                                fontFamily = if ("bahar_e_shariat_ur" in collection.id || lang == AppLanguage.URDU) fonts.urdu else fonts.arabic,
+                                                                fontSize = (arabicSp - 2f).coerceIn(18f, 32f).sp,
+                                                                lineHeight = ((arabicSp - 2f).coerceIn(18f, 32f) * 1.90f).sp,
+                                                                color = readerTheme.text,
+                                                                textAlign = TextAlign.Right,
+                                                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        val chosenBodyFont = when (readerFontStyleKey) {
+                                                            "serif" -> FontFamily.Serif
+                                                            "sans" -> FontFamily.SansSerif
+                                                            else -> null
+                                                        }
+                                                        IslamicRichText(
+                                                            text = para,
+                                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                                fontSize = bodySp.sp,
+                                                                lineHeight = (bodySp * 1.78f).sp,
+                                                                fontFamily = chosenBodyFont
+                                                            ),
+                                                            color = readerTheme.text,
+                                                            arabicColor = readerTheme.accent,
+                                                            textAlign = TextAlign.Start,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()
@@ -1546,7 +1772,10 @@ internal fun FullScreenBookReader(
                                 detectTapGestures { offset ->
                                     val frac = (offset.y / scrubberTrackHeightPx).coerceIn(0f, 1f)
                                     val target = (frac * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1)
-                                    scope.launch { pagerState.scrollToPage(target) }
+                                    scope.launch {
+                                        if (verticalPdfScrollMode) verticalListState.scrollToItem(target)
+                                        else pagerState.scrollToPage(target)
+                                    }
                                 }
                             }
                             .pointerInput(totalPages) {
@@ -1560,8 +1789,9 @@ internal fun FullScreenBookReader(
                                         val frac = (change.position.y / scrubberTrackHeightPx).coerceIn(0f, 1f)
                                         scrubberFraction = frac
                                         val target = (frac * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1)
-                                        if (target != pagerState.currentPage) {
-                                            scope.launch { pagerState.scrollToPage(target) }
+                                        scope.launch {
+                                            if (verticalPdfScrollMode) verticalListState.scrollToItem(target)
+                                            else if (target != pagerState.currentPage) pagerState.scrollToPage(target)
                                         }
                                     },
                                     onDragEnd = { scrubberDragging = false },

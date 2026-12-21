@@ -2453,6 +2453,19 @@ private fun AssistantChatBubble(
                                 onOpenBookBySource = onOpenBookBySource
                             )
                         }
+                        val matchedGuide = remember(message.id, message.text, settings.userGenderMode) {
+                            if (message.isStreaming) null
+                            else com.example.ui.components.VisualGuideTopic.detectForText(
+                                text = message.text,
+                                gender = settings.userGenderMode
+                            )
+                        }
+                        if (matchedGuide != null) {
+                            com.example.ui.components.VisualGuideInlineCard(
+                                topic = matchedGuide,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
                     }
                 }
 

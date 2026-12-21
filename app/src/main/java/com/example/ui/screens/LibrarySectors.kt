@@ -54,6 +54,10 @@ import com.example.ui.theme.LocalLiquidGlassColors
 internal enum class LibrarySector(val key: String) {
     WOMEN("women"),
     NAMAZ_MASALA("namaz_masala"),
+    ROZA_ITIKAF("roza_itikaf"),
+    ZAKAT_SADAQAH("zakat_sadaqah"),
+    HAJJ_QURBANI("hajj_qurbani"),
+    NIKAH_FAMILY("nikah_family"),
     WAZAIF_DUA("wazaif_dua"),
     REMEDIES("remedies"),
     MONTHLY_12("monthly_12"),
@@ -73,9 +77,47 @@ private val WOMEN_KEYWORDS = listOf(
 
 private val NAMAZ_MASALA_IDS = setOf(
     "namaz_ahkam", "namaz_fajar", "namaz_tawajo", "namaz_witr_sawal",
-    "angothay_chomnay", "hajj_ka_sawab", "nafil_roza", "ilm_e_deen",
-    "fuzool_baat", "muskurana_sunnat", "miswak_fazilat", "gharelu_masjid",
-    "saya_arsh", "tangdasti_nemat", "loh_e_mahfooz", "nasihat_786"
+    "angothay_chomnay", "miswak_fazilat", "gharelu_masjid",
+    "ramadan_wuzu_ke_aham_masail_hissa_1"
+)
+
+private val ROZA_ITIKAF_IDS = setOf(
+    "nafil_roza",
+    "ramadan_rozay_kay_zarori_masail",
+    "ramadan_fatawa_e_ahlesunnat_ahkam_e_roza_o_itikaf_qist_9",
+    "ramadan_itikaf_ki_10_madani_baharain",
+    "ramadan_yume_tatil_atikaf",
+    "ramadan_khawateen_ke_itikaf_ke_masail",
+    "ramadan_ramzan_ke_fatawa"
+)
+
+private val ZAKAT_SADAQAH_IDS = setOf(
+    "ramadan_faizan_e_zakat",
+    "ramadan_sadqa_e_fitr_or_zakat_pamphlet",
+    "ramadan_zakat",
+    "ramadan_ushar_kay_ahkam",
+    "ramadan_fitray_kay_zarori_masail",
+    "tangdasti_nemat"
+)
+
+private val HAJJ_QURBANI_IDS = setOf(
+    "hajj_ka_sawab",
+    "zilhajj_aasan_hajj",
+    "zilhajj_hajj_o_umrah_aik_nazar_main",
+    "zilhajj_ahram_aur_khushboo_dar_sabun",
+    "zilhajj_qurbani_kay_fatawa",
+    "zilhajj_qurbani_kiyon_kartay_hain",
+    "zilhajj_safar_e_hajj_ki_ihtiyatain",
+    "zilhajj_gosht_ke_wo_hissay_jin_ka_khana_mana_hai",
+    "zilhajj_zinda_janwaron_ki_tol_kar_khareed_o_farokht",
+    "zilhajj_makkah_mukarrama_ki_masajid"
+)
+
+private val NIKAH_FAMILY_IDS = setOf(
+    "ramadan_sunnat_e_nikah",
+    "gharelo_jhagron",
+    "naam_rakhnay",
+    "jannati_auratein"
 )
 
 private val REMEDIES_IDS = setOf(
@@ -97,24 +139,50 @@ internal fun isBookAllowedForGender(
     UserGenderMode.MALE -> !isWomenCollection(col)
 }
 
+/**
+ * Prevents language clutter in Library views:
+ * - Bangla / English UI hides `_ur` paired books (`bahar_e_shariat_ur_vol*`, `hadith_note_*_ur`)
+ * - Urdu UI hides `_bn` paired books (`bahar_e_shariat_bn_vol*`, `hadith_note_*_bn`)
+ */
+internal fun isCollectionVisibleForLanguage(
+    col: RuhaniCollectionMeta,
+    lang: AppLanguage
+): Boolean {
+    val id = col.id.lowercase()
+    val hasUrTag = id.contains("_ur_") || id.endsWith("_ur")
+    val hasBnTag = id.contains("_bn_") || id.endsWith("_bn")
+    return when (lang) {
+        AppLanguage.URDU -> !hasBnTag
+        AppLanguage.BANGLA, AppLanguage.ENGLISH -> !hasUrTag
+    }
+}
+
 internal fun orderedLibrarySectors(genderMode: UserGenderMode): List<LibrarySector> =
     if (genderMode == UserGenderMode.FEMALE) {
         listOf(
             LibrarySector.WOMEN,
+            LibrarySector.BAHAR_E_SHARIAT,
             LibrarySector.NAMAZ_MASALA,
+            LibrarySector.ROZA_ITIKAF,
+            LibrarySector.ZAKAT_SADAQAH,
+            LibrarySector.HAJJ_QURBANI,
+            LibrarySector.NIKAH_FAMILY,
             LibrarySector.WAZAIF_DUA,
             LibrarySector.REMEDIES,
             LibrarySector.MONTHLY_12,
-            LibrarySector.BAHAR_E_SHARIAT,
             LibrarySector.HADITH_NOTES
         )
     } else {
         listOf(
+            LibrarySector.BAHAR_E_SHARIAT,
             LibrarySector.NAMAZ_MASALA,
+            LibrarySector.ROZA_ITIKAF,
+            LibrarySector.ZAKAT_SADAQAH,
+            LibrarySector.HAJJ_QURBANI,
+            LibrarySector.NIKAH_FAMILY,
             LibrarySector.WAZAIF_DUA,
             LibrarySector.REMEDIES,
             LibrarySector.MONTHLY_12,
-            LibrarySector.BAHAR_E_SHARIAT,
             LibrarySector.HADITH_NOTES
         )
     }
@@ -131,11 +199,19 @@ internal fun booksForSector(
 ): List<RuhaniCollectionMeta> = when (sector) {
     LibrarySector.WOMEN -> collections.filter { isWomenCollection(it) }
     LibrarySector.NAMAZ_MASALA -> collections.filter { it.id in NAMAZ_MASALA_IDS }
+    LibrarySector.ROZA_ITIKAF -> collections.filter { it.id in ROZA_ITIKAF_IDS }
+    LibrarySector.ZAKAT_SADAQAH -> collections.filter { it.id in ZAKAT_SADAQAH_IDS }
+    LibrarySector.HAJJ_QURBANI -> collections.filter { it.id in HAJJ_QURBANI_IDS }
+    LibrarySector.NIKAH_FAMILY -> collections.filter { it.id in NIKAH_FAMILY_IDS }
     LibrarySector.REMEDIES -> collections.filter { it.id in REMEDIES_IDS }
     LibrarySector.WAZAIF_DUA -> {
         val core = coreNonMonthlyBooks(collections)
         core.filter {
             it.id !in NAMAZ_MASALA_IDS &&
+                it.id !in ROZA_ITIKAF_IDS &&
+                it.id !in ZAKAT_SADAQAH_IDS &&
+                it.id !in HAJJ_QURBANI_IDS &&
+                it.id !in NIKAH_FAMILY_IDS &&
                 it.id !in REMEDIES_IDS &&
                 !isWomenCollection(it) &&
                 !isBaharEShariatCollection(it) &&
@@ -156,9 +232,29 @@ internal fun sectorTitleFor(sector: LibrarySector, lang: AppLanguage): String = 
         AppLanguage.ENGLISH -> "Women's Books"
     }
     LibrarySector.NAMAZ_MASALA -> when (lang) {
-        AppLanguage.BANGLA -> "নামায ও মাসআলা"
-        AppLanguage.URDU -> "نماز و مسائل"
-        AppLanguage.ENGLISH -> "Namaz & Masala"
+        AppLanguage.BANGLA -> "নামাযের মাসআলা"
+        AppLanguage.URDU -> "مسائلِ نماز"
+        AppLanguage.ENGLISH -> "Namaz Masala"
+    }
+    LibrarySector.ROZA_ITIKAF -> when (lang) {
+        AppLanguage.BANGLA -> "রোযা ও ইতিকাফ"
+        AppLanguage.URDU -> "روزہ و اعتکاف"
+        AppLanguage.ENGLISH -> "Roza & Itikaf"
+    }
+    LibrarySector.ZAKAT_SADAQAH -> when (lang) {
+        AppLanguage.BANGLA -> "যাকাত ও সদকা"
+        AppLanguage.URDU -> "زکوٰۃ و صدقات"
+        AppLanguage.ENGLISH -> "Zakat & Sadaqah"
+    }
+    LibrarySector.HAJJ_QURBANI -> when (lang) {
+        AppLanguage.BANGLA -> "হজ ও কুরবানী"
+        AppLanguage.URDU -> "حج و قربانی"
+        AppLanguage.ENGLISH -> "Hajj & Qurbani"
+    }
+    LibrarySector.NIKAH_FAMILY -> when (lang) {
+        AppLanguage.BANGLA -> "নিকাহ ও পরিবার"
+        AppLanguage.URDU -> "نکاح و عائلی مسائل"
+        AppLanguage.ENGLISH -> "Nikah & Family"
     }
     LibrarySector.WAZAIF_DUA -> when (lang) {
         AppLanguage.BANGLA -> "ওযীফা ও দোয়া"
@@ -192,8 +288,10 @@ private data class SectorVisual(
     val endColor: Color,
     val icon: ImageVector,
     val subtitleBn: String,
+    val subtitleUr: String,
     val subtitleEn: String,
     val badgeOverrideBn: String? = null,
+    val badgeOverrideUr: String? = null,
     val badgeOverrideEn: String? = null
 )
 
@@ -208,20 +306,55 @@ private fun visualForSector(
             endColor = Color(0xFF701A43),
             icon = Icons.Filled.Favorite,
             subtitleBn = "খাওয়াতীন, পর্দা ও নামায",
+            subtitleUr = "خواتین، پردہ اور نماز",
             subtitleEn = "Khawateen, hijab & namaz"
         )
         LibrarySector.NAMAZ_MASALA -> SectorVisual(
             startColor = if (isRose) Color(0xFF9D174D) else Color(0xFF1D4ED8),
             endColor = if (isRose) Color(0xFF581C3E) else Color(0xFF1E3A8A),
             icon = Icons.Filled.Mosque,
-            subtitleBn = "আহকাম ও মাসনূন পদ্ধতি",
-            subtitleEn = "Rulings & prayer guide"
+            subtitleBn = "তাহারাত, অযু ও নামায ফিকহ",
+            subtitleUr = "طہارت، وضو اور نماز کے مسائل",
+            subtitleEn = "Wudu & Salah jurisprudence"
+        )
+        LibrarySector.ROZA_ITIKAF -> SectorVisual(
+            startColor = if (isRose) Color(0xFF7E22CE) else Color(0xFF0E7490),
+            endColor = if (isRose) Color(0xFF4A115A) else Color(0xFF155E75),
+            icon = Icons.Filled.Schedule,
+            subtitleBn = "সাহরী, ইফতার ও ইতিকাফ বিধান",
+            subtitleUr = "سحری، افطار اور اعتکاف کے احکام",
+            subtitleEn = "Fasting & Itikaf rulings"
+        )
+        LibrarySector.ZAKAT_SADAQAH -> SectorVisual(
+            startColor = if (isRose) Color(0xFF0F766E) else Color(0xFF047857),
+            endColor = if (isRose) Color(0xFF134E4A) else Color(0xFF065F46),
+            icon = Icons.Filled.AutoAwesome,
+            subtitleBn = "যাকাত, উশর ও ফিতরা ফতোয়া",
+            subtitleUr = "زکوٰۃ، عشر اور صدقہ فطر",
+            subtitleEn = "Zakat, Ushr & Sadaqah rules"
+        )
+        LibrarySector.HAJJ_QURBANI -> SectorVisual(
+            startColor = if (isRose) Color(0xFFB45309) else Color(0xFF9A3412),
+            endColor = if (isRose) Color(0xFF6B2B1A) else Color(0xFF7C2D12),
+            icon = Icons.Filled.Mosque,
+            subtitleBn = "ইহরাম, উমরাহ ও কুরবানী",
+            subtitleUr = "احرام، عمرہ اور قربانی کے مسائل",
+            subtitleEn = "Hajj, Umrah & Qurbani guide"
+        )
+        LibrarySector.NIKAH_FAMILY -> SectorVisual(
+            startColor = if (isRose) Color(0xFFBE185D) else Color(0xFF6D28D9),
+            endColor = if (isRose) Color(0xFF701A43) else Color(0xFF4C1D95),
+            icon = Icons.Filled.Favorite,
+            subtitleBn = "বিবাহ, দেনমোহর ও পরিবার",
+            subtitleUr = "نکاح، مہر اور عائلی احکام",
+            subtitleEn = "Marriage & family fiqh"
         )
         LibrarySector.WAZAIF_DUA -> SectorVisual(
             startColor = if (isRose) Color(0xFF831843) else Color(0xFF047857),
             endColor = if (isRose) Color(0xFF4A1030) else Color(0xFF064E3B),
             icon = Icons.Filled.AutoAwesome,
             subtitleBn = "দরূদ, ইস্তিগফার ও ওযীফা",
+            subtitleUr = "درود، استغفار اور وظائف",
             subtitleEn = "Durood, duas & wazaif"
         )
         LibrarySector.REMEDIES -> SectorVisual(
@@ -229,31 +362,37 @@ private fun visualForSector(
             endColor = if (isRose) Color(0xFF581C87) else Color(0xFF115E59),
             icon = Icons.Filled.LocalHospital,
             subtitleBn = "রোগমুক্তি ও ভেষজ উপায়",
+            subtitleUr = "روحانی و طبّی علاج",
             subtitleEn = "Spiritual & herbal care"
         )
         LibrarySector.MONTHLY_12 -> SectorVisual(
-            startColor = if (isRose) Color(0xFFB45309) else Color(0xFFB45309),
+            startColor = Color(0xFFB45309),
             endColor = if (isRose) Color(0xFF6B2B1A) else Color(0xFF78350F),
             icon = Icons.Filled.CalendarMonth,
             subtitleBn = "সারা বছরের বিশেষ কিতাব",
+            subtitleUr = "۱۲ مہینوں کی کتب",
             subtitleEn = "Books by Hijri month"
         )
         LibrarySector.BAHAR_E_SHARIAT -> SectorVisual(
             startColor = if (isRose) Color(0xFF7E22CE) else Color(0xFF4338CA),
             endColor = if (isRose) Color(0xFF4A115A) else Color(0xFF312E81),
             icon = Icons.Filled.AutoStories,
-            subtitleBn = "খণ্ড ১, ২ ও ৩ (বাংলা ও উর্দু)",
-            subtitleEn = "Vol 1, 2 & 3 (BN & UR)",
+            subtitleBn = "খণ্ড ১, ২ ও ৩ (সূচিপত্রসহ)",
+            subtitleUr = "جلد ۱، ۲ اور ۳ (فہرست ابواب)",
+            subtitleEn = "Vol 1, 2 & 3 (Chapter Index)",
             badgeOverrideBn = "৩ খণ্ড পূর্ণ",
+            badgeOverrideUr = "۳ جلدیں",
             badgeOverrideEn = "3 Vols Ready"
         )
         LibrarySector.HADITH_NOTES -> SectorVisual(
             startColor = if (isRose) Color(0xFF0F766E) else Color(0xFF0369A1),
             endColor = if (isRose) Color(0xFF134E4A) else Color(0xFF0C4A6E),
             icon = Icons.Filled.MenuBook,
-            subtitleBn = "বাংলা ও উর্দু সারসংক্ষেপ",
-            subtitleEn = "Bengali & Urdu notes",
+            subtitleBn = "৪০ হাদিস ও অধ্যয়ন নোট",
+            subtitleUr = "چہل احادیث اور مطالعہ نوٹس",
+            subtitleEn = "40-hadith booklets & notes",
             badgeOverrideBn = "৪টি কিতাব",
+            badgeOverrideUr = "۴ کتب",
             badgeOverrideEn = "4 Books"
         )
     }
@@ -284,7 +423,7 @@ internal fun LibrarySectorGrid(
                     val vis = visualForSector(sector, accentPalette)
                     val bookCount = booksForSector(sector, collections).size
                     val isTopHighlight = (genderMode == UserGenderMode.FEMALE && sector == LibrarySector.WOMEN) ||
-                        (genderMode == UserGenderMode.MALE && sector == LibrarySector.NAMAZ_MASALA)
+                        (sector == LibrarySector.BAHAR_E_SHARIAT)
                     Surface(
                         onClick = { onSelectSector(sector) },
                         shape = RoundedCornerShape(18.dp),
@@ -331,7 +470,11 @@ internal fun LibrarySectorGrid(
                                         )
                                     }
                                     val badgeText = when {
-                                        vis.badgeOverrideBn != null -> if (lang == AppLanguage.ENGLISH) vis.badgeOverrideEn.orEmpty() else vis.badgeOverrideBn
+                                        vis.badgeOverrideBn != null -> when (lang) {
+                                            AppLanguage.URDU -> vis.badgeOverrideUr ?: vis.badgeOverrideBn
+                                            AppLanguage.ENGLISH -> vis.badgeOverrideEn.orEmpty()
+                                            else -> vis.badgeOverrideBn
+                                        }
                                         else -> formatDigits(bookCount, lang)
                                     }
                                     Surface(
@@ -362,7 +505,11 @@ internal fun LibrarySectorGrid(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (lang == AppLanguage.ENGLISH) vis.subtitleEn else vis.subtitleBn,
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> vis.subtitleUr
+                                            AppLanguage.ENGLISH -> vis.subtitleEn
+                                            else -> vis.subtitleBn
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                         color = Color.White.copy(alpha = 0.86f),
                                         maxLines = 1,
@@ -441,6 +588,17 @@ internal fun WomenNamazGuideBanner(
     }
 }
 
+private data class BaharVolumeCardSpec(
+    val volumeNumber: Int,
+    val bookId: String,
+    val count: Int,
+    val subtitleBn: String,
+    val subtitleUr: String,
+    val subtitleEn: String,
+    val gradientStart: Color,
+    val gradientEnd: Color
+)
+
 @Composable
 internal fun BaharEShariatVolumesHub(
     lang: AppLanguage,
@@ -455,233 +613,178 @@ internal fun BaharEShariatVolumesHub(
     onOpenVolumeBook: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalLiquidGlassColors.current
     val isUrdu = lang == AppLanguage.URDU
     val aiBadgeText = when (lang) {
         AppLanguage.BANGLA -> "AI যুক্ত"
         AppLanguage.URDU -> "AI منسلک"
         AppLanguage.ENGLISH -> "AI Ready"
     }
-    val readLabel = when (lang) {
-        AppLanguage.BANGLA -> "পড়ুন"
-        AppLanguage.URDU -> "مطالعہ کریں"
-        AppLanguage.ENGLISH -> "Read"
+    val openTocLabel = when (lang) {
+        AppLanguage.BANGLA -> "সূচিপত্র ও পড়ুন"
+        AppLanguage.URDU -> "فہرست ابواب و مطالعہ"
+        AppLanguage.ENGLISH -> "Index & Read"
     }
 
-    val vol1Count = if (isUrdu) urCount else bnCount
-    val vol1Subtitle = when (lang) {
-        AppLanguage.BANGLA -> "আকীদা, ঈমান, তাহারাত ও নামায — ${formatDigits(vol1Count, lang)}টি বাব"
-        AppLanguage.URDU -> "عقائد، ایمان، طہارت اور نماز — ${formatDigits(vol1Count, lang)} ابواب"
-        AppLanguage.ENGLISH -> "Aqeedah, Taharah & Salah — $vol1Count chapters"
-    }
+    val volumes = listOf(
+        BaharVolumeCardSpec(
+            volumeNumber = 1,
+            bookId = if (isUrdu) "bahar_e_shariat_ur_vol1" else "bahar_e_shariat_bn_vol1",
+            count = if (isUrdu) urCount else bnCount,
+            subtitleBn = "আকীদা, ঈমান, তাহারাত ও নামায",
+            subtitleUr = "عقائد، ایمان، طہارت اور نماز",
+            subtitleEn = "Aqeedah, Taharah & Salah",
+            gradientStart = Color(0xFF312E81),
+            gradientEnd = Color(0xFF4338CA)
+        ),
+        BaharVolumeCardSpec(
+            volumeNumber = 2,
+            bookId = if (isUrdu) "bahar_e_shariat_ur_vol2" else "bahar_e_shariat_bn_vol2",
+            count = if (isUrdu) urVol2Count else bnVol2Count,
+            subtitleBn = "নিকাহ, মুহাররামাত, তালাক ও পরিবার",
+            subtitleUr = "نکاح، محرمات اور عائلی مسائل",
+            subtitleEn = "Nikah, Mahr & Family Fiqh",
+            gradientStart = Color(0xFF0F766E),
+            gradientEnd = Color(0xFF115E59)
+        ),
+        BaharVolumeCardSpec(
+            volumeNumber = 3,
+            bookId = if (isUrdu) "bahar_e_shariat_ur_vol3" else "bahar_e_shariat_bn_vol3",
+            count = if (isUrdu) urVol3Count else bnVol3Count,
+            subtitleBn = "লেনদেন, হিবা, ওয়াকফ ও মুআমালাত",
+            subtitleUr = "معاملات، ہبہ اور بیع و شرا",
+            subtitleEn = "Transactions, Hiba & Muamalat",
+            gradientStart = Color(0xFF6D28D9),
+            gradientEnd = Color(0xFF4C1D95)
+        )
+    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Volume 1 Hero Card — follows Settings language automatically
-        Surface(
-            onClick = { if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1() },
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Transparent,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.2.dp, Color(0xFFFDE68A).copy(alpha = 0.40f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("bahar_vol1_hero_card")
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF312E81), Color(0xFF4338CA), Color(0xFF5B21B6))
-                        )
-                    )
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFFDE68A).copy(alpha = 0.22f),
-                            border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.5f))
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "খণ্ড ১"
-                                    AppLanguage.URDU -> "جلد اول"
-                                    AppLanguage.ENGLISH -> "Volume 1"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFDE68A),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.16f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color(0xFFA7F3D0),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = aiBadgeText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFA7F3D0),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "বাহারে শরীয়ত — ১ম খণ্ড"
-                                AppLanguage.URDU -> "بہارِ شریعت — جلد اول"
-                                AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume 1"
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = vol1Subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                    }
-
-                    Button(
-                        onClick = { if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1() },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF312E81)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag(if (isUrdu) "bahar_open_ur_vol1" else "bahar_open_bn_vol1")
-                    ) {
-                        Text(
-                            text = readLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
+        volumes.forEach { spec ->
+            val countText = when (lang) {
+                AppLanguage.BANGLA -> "${formatDigits(spec.count, lang)}টি বাব"
+                AppLanguage.URDU -> "${formatDigits(spec.count, lang)} ابواب"
+                AppLanguage.ENGLISH -> "${spec.count} chapters"
             }
-        }
-
-        // Volumes 2 & 3 — Clean cards matching Settings language
-        val volCards = listOf(
-            Triple(
-                2,
-                if (isUrdu) "bahar_e_shariat_ur_vol2" else "bahar_e_shariat_bn_vol2",
-                if (isUrdu) urVol2Count else bnVol2Count
-            ),
-            Triple(
-                3,
-                if (isUrdu) "bahar_e_shariat_ur_vol3" else "bahar_e_shariat_bn_vol3",
-                if (isUrdu) urVol3Count else bnVol3Count
-            )
-        )
-        volCards.forEach { (volNum, targetBookId, count) ->
-            val volSubtitle = when (volNum) {
-                2 -> when (lang) {
-                    AppLanguage.BANGLA -> "নিকাহ, মুহাররামাত ও পারিবারিক মাসআলা — ${formatDigits(count, lang)}টি বাব"
-                    AppLanguage.URDU -> "نکاح، محرمات اور عائلی مسائل — ${formatDigits(count, lang)} ابواب"
-                    AppLanguage.ENGLISH -> "Nikah & family rulings — $count chapters"
-                }
-                else -> when (lang) {
-                    AppLanguage.BANGLA -> "লেনদেন, হিবা ও মুআমালাত — ${formatDigits(count, lang)}টি বাব"
-                    AppLanguage.URDU -> "معاملات، ہبہ اور بیع و شرا — ${formatDigits(count, lang)} ابواب"
-                    AppLanguage.ENGLISH -> "Transactions & Muamalat — $count chapters"
+            val sub = when (lang) {
+                AppLanguage.BANGLA -> "${spec.subtitleBn} • $countText"
+                AppLanguage.URDU -> "${spec.subtitleUr} • $countText"
+                AppLanguage.ENGLISH -> "${spec.subtitleEn} • $countText"
+            }
+            val clickAction = {
+                if (spec.volumeNumber == 1) {
+                    if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1()
+                } else {
+                    onOpenVolumeBook(spec.bookId)
                 }
             }
             Surface(
-                onClick = { onOpenVolumeBook(targetBookId) },
-                shape = RoundedCornerShape(20.dp),
-                color = colors.glassSurfaceStrong,
-                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.30f)),
+                onClick = clickAction,
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Transparent,
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.1.dp, Color(0xFFFDE68A).copy(alpha = 0.36f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("bahar_vol${volNum}_card")
+                    .testTag("bahar_vol${spec.volumeNumber}_card")
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(volNum, lang)}"
-                                    AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(volNum, lang)}"
-                                    AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume $volNum"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(spec.gradientStart, spec.gradientEnd)
                             )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Surface(
                                 shape = CircleShape,
-                                color = colors.primaryAccent.copy(alpha = 0.14f)
+                                color = Color(0xFFFDE68A).copy(alpha = 0.22f),
+                                border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = aiBadgeText,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = colors.primaryAccent,
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "খণ্ড ${formatDigits(spec.volumeNumber, lang)}"
+                                        AppLanguage.URDU -> "جلد ${formatDigits(spec.volumeNumber, lang)}"
+                                        AppLanguage.ENGLISH -> "Volume ${spec.volumeNumber}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFDE68A),
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.16f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = Color(0xFFA7F3D0),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = aiBadgeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFA7F3D0),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
-                        Text(
-                            text = volSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.mutedText
-                        )
-                    }
-                    Button(
-                        onClick = { onOpenVolumeBook(targetBookId) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryAccent,
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag(if (isUrdu) "bahar_open_ur_vol$volNum" else "bahar_open_bn_vol$volNum")
-                    ) {
-                        Text(
-                            text = readLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(spec.volumeNumber, lang)}"
+                                    AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(spec.volumeNumber, lang)}"
+                                    AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume ${spec.volumeNumber}"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+
+                        Button(
+                            onClick = clickAction,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = spec.gradientStart
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(if (isUrdu) "bahar_open_ur_vol${spec.volumeNumber}" else "bahar_open_bn_vol${spec.volumeNumber}")
+                        ) {
+                            Text(
+                                text = openTocLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }

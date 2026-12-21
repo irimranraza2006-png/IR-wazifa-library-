@@ -1,6 +1,8 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -83,13 +86,23 @@ class ExampleRobolectricTest {
                 composeTestRule.onAllNodesWithTag("home_shajra_card").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Complete Welcome Overlay / Walkthrough Tour / What's New sequentially, waiting for async DataStore writes
+        // Complete Welcome Overlay (Skip to final step, verify Consent Gate enables Finish button, then proceed)
         if (composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isNotEmpty()) {
             composeTestRule.onNodeWithTag("onboarding_skip_btn").performClick()
             composeTestRule.waitUntil(timeoutMillis = 8_000) {
                 Thread.sleep(100)
                 composeTestRule.mainClock.advanceTimeBy(200)
-                composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isEmpty()
+                composeTestRule.onAllNodesWithTag("onboard_terms_checkbox").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeTestRule.onNodeWithTag("onboarding_next_btn").assertIsNotEnabled()
+            composeTestRule.onNodeWithTag("onboard_terms_checkbox").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("onboarding_next_btn").assertIsEnabled()
+            composeTestRule.onNodeWithTag("onboarding_next_btn").performScrollTo().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 8_000) {
+                Thread.sleep(100)
+                composeTestRule.mainClock.advanceTimeBy(200)
+                composeTestRule.onAllNodesWithTag("onboarding_overlay").fetchSemanticsNodes().isEmpty()
             }
             composeTestRule.mainClock.advanceTimeBy(400)
             composeTestRule.waitForIdle()
@@ -118,7 +131,14 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. Open Fajr profile detail and return
+        // 1. Dismiss first-open notification prompt if triggered after onboarding, then open Fajr profile detail and return
+        composeTestRule.mainClock.advanceTimeBy(800)
+        composeTestRule.waitForIdle()
+        if (composeTestRule.onAllNodesWithTag("notif_prompt_later_btn").fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag("notif_prompt_later_btn").performClick()
+            composeTestRule.mainClock.advanceTimeBy(250)
+            composeTestRule.waitForIdle()
+        }
         composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
             .performScrollToNode(hasTestTag("profile_card_fajr"))
         composeTestRule.onNodeWithTag("profile_card_fajr").performClick()
@@ -131,10 +151,16 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // 2. Open Shajrah-e-Aaliya and return
+        if (composeTestRule.onAllNodesWithTag("notif_prompt_later_btn").fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag("notif_prompt_later_btn").performClick()
+            composeTestRule.mainClock.advanceTimeBy(250)
+            composeTestRule.waitForIdle()
+        }
+        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
+            .performScrollToNode(hasTestTag("home_prayer_timetable_card"))
+        composeTestRule.waitForIdle()
         composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
             .performScrollToNode(hasTestTag("home_shajra_card"))
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performTouchInput { swipeUp(startY = centerY, endY = top + (height * 0.15f)) }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_shajra_card").performClick()
         composeTestRule.waitUntil(timeoutMillis = 15_000) {

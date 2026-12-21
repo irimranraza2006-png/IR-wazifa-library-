@@ -12,10 +12,33 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep source file names and line numbers for readable crash stack traces in Play Console
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# App models & BuildConfig
+-keep class com.example.BuildConfig { *; }
+-keep class com.example.data.model.** { *; }
+-keep class com.example.data.local.** { *; }
+
+# Room entities, DAOs, and Kotlin serialization/JSON helpers
+-keep class * extends androidx.room.RoomDatabase
+-dontwarn org.xerial.snappy.**
+
+# AndroidX Credential Manager & Google Identity
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.playservices.**
+
+# Firebase AI Logic, Auth, Firestore, App Check
+-keep class com.google.firebase.ai.** { *; }
+-keep class com.google.firebase.firestore.** { *; }
+-keep class com.google.firebase.auth.** { *; }
+-keep class com.google.firebase.appcheck.** { *; }
+
+# Keep org.json & Kotlin coroutines metadata
+-keep class org.json.** { *; }
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+

@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-21",
+  "source": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/",
+  "attributionNote": "Arabic matn is canonical. Bangla, Urdu, and English translations are served on-demand from the open-source fawazahmed0/hadith-api CDN (not official Maktaba-tul-Madina / Dawat-e-Islami editions).",
+  "packs": [
+    {
+      "collectionId": "sahih_bukhari",
+      "apiSlug": "bukhari",
+      "version": 1,
+      "titleBn": "সহীহ বুখারী",
+      "titleUr": "صحیح بخاری",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-bukhari.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-bukhari.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-bukhari.min.json",
+      "entryCount": 7563,
+      "approxSizeKb": 9500,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "sahih_muslim",
+      "apiSlug": "muslim",
+      "version": 1,
+      "titleBn": "সহীহ মুসলিম",
+      "titleUr": "صحیح مسلم",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-muslim.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-muslim.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-muslim.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-muslim.min.json",
+      "entryCount": 7563,
+      "approxSizeKb": 9200,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "sunan_abu_dawud",
+      "apiSlug": "abudawud",
+      "version": 1,
+      "titleBn": "সুনানে আবু দাউদ",
+      "titleUr": "سنن ابو داؤد",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-abudawud.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-abudawud.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-abudawud.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-abudawud.min.json",
+      "entryCount": 5274,
+      "approxSizeKb": 6200,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "jami_tirmidhi",
+      "apiSlug": "tirmidhi",
+      "version": 1,
+      "titleBn": "জামে তিরমিযী",
+      "titleUr": "جامع ترمذی",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-tirmidhi.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-tirmidhi.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-tirmidhi.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-tirmidhi.min.json",
+      "entryCount": 3956,
+      "approxSizeKb": 5100,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "sunan_nasai",
+      "apiSlug": "nasai",
+      "version": 1,
+      "titleBn": "সুনানে নাসাঈ",
+      "titleUr": "سنن نسائی",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-nasai.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-nasai.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-nasai.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-nasai.min.json",
+      "entryCount": 5758,
+      "approxSizeKb": 6300,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "sunan_ibn_majah",
+      "apiSlug": "ibnmajah",
+      "version": 1,
+      "titleBn": "সুনানে ইবনে মাজাহ",
+      "titleUr": "سنن ابن ماجہ",
+      "downloadUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-ibnmajah.min.json",
+      "banglaUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ben-ibnmajah.min.json",
+      "urduUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/urd-ibnmajah.min.json",
+      "englishUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-ibnmajah.min.json",
+      "entryCount": 4341,
+      "approxSizeKb": 4900,
+      "publisherNoteBn": "মূল আরবি + বাংলা, উর্দু ও ইংরেজি অনুবাদ (ওপেন-সোর্স fawazahmed0/hadith-api CDN)"
+    },
+    {
+      "collectionId": "mishkat",
+      "version": 1,
+      "bookFormat": "ahmedbaset",
+      "titleBn": "মিশকাতুল মাসাবীহ",
+      "titleUr": "مشکوٰۃ المصابیح",
+      "downloadUrl": "https://raw.githubusercontent.com/AhmedBaset/hadith-json/main/db/by_book/other_books/mishkat_almasabih.json",
+      "entryCount": 4428,
+      "approxSizeKb": 4100,
+      "publisherNoteBn": "মূল আরবি + ইংরেজি অনুবাদ (ওপেন-সোর্স AhmedBaset/hadith-json)"
+    }
+  ]
+}
