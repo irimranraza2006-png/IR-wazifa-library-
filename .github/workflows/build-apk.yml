@@ -222,8 +222,8 @@ jobs:
       - name: Build Debug APK
         run: |
           set -euo pipefail
-          AUTO_CODE=$((100 + GITHUB_RUN_NUMBER))
-          AUTO_NAME="2.7.${GITHUB_RUN_NUMBER}"
+          AUTO_CODE=$((200 + GITHUB_RUN_NUMBER))
+          AUTO_NAME="2.8.${GITHUB_RUN_NUMBER}"
           echo "AUTO_VERSION_CODE=$AUTO_CODE" >> "$GITHUB_ENV"
           echo "AUTO_VERSION_NAME=$AUTO_NAME" >> "$GITHUB_ENV"
           echo "Building APK versionCode=$AUTO_CODE versionName=$AUTO_NAME"

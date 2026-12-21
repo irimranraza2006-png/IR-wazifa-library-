@@ -246,7 +246,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
 
         val coreBody = if (isExcusedPause) {
             when (language) {
-                AppLanguage.BANGLA -> "এই ওয়াক্তে শান্তভাবে যিকির, দরূদ শরীফ (صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ), أَسْتَغْفِرُ اللَّه বা দ্বীনি পাঠের মাধ্যমে সময়টুকু কাজে লাগান।"
+                AppLanguage.BANGLA -> "এই ওয়াক্তে শান্তভাবে যিকির, দরূদ শরীফ (صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ), أَسْتَغْفِرُ اللَّه বা দ্বীনি পাঠের মাধ্যমে সময়টুকু কাজে লাগান।"
                 AppLanguage.URDU -> "اس وقت ذکر، درود شریف، استغفار اور دینی مطالعہ کے ذریعے وقت کو بابرکت بنائیں۔"
                 AppLanguage.ENGLISH -> "Spend this prayer duration in Zikr, Durood Sharif, Istighfar, and beneficial reading."
             }

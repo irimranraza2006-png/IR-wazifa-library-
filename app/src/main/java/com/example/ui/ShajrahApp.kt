@@ -342,7 +342,7 @@ fun ShajrahApp(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
-                                                text = "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
+                                                text = "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ",
                                                 fontFamily = fonts.arabic,
                                                 fontSize = 18.sp,
                                                 lineHeight = 32.sp,
@@ -848,10 +848,6 @@ fun ShajrahApp(
                 ) {
                     com.example.ui.components.AppWalkthroughOverlay(
                         language = uiState.settings.language,
-                        onOpenFajrDemo = {
-                            viewModel.completeCoachTour()
-                            viewModel.openProfile("fajr")
-                        },
                         onFinish = viewModel::completeCoachTour
                     )
                 }

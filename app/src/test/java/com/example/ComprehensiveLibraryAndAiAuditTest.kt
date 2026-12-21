@@ -87,9 +87,9 @@ class ComprehensiveLibraryAndAiAuditTest {
     @Test
     fun `real bundled catalog has zero duplicates full sector coverage and accurate bahar vol 1`() {
         val cat = loadRealBundledCatalog()
-        assertEquals(27, cat.version)
-        assertEquals(320, cat.collections.size)
-        assertEquals(5501, cat.items.size)
+        assertEquals(28, cat.version)
+        assertEquals(324, cat.collections.size)
+        assertEquals(5641, cat.items.size)
 
         // Zero duplicate collection IDs, titles, or item IDs
         assertEquals(cat.collections.size, cat.collections.map { it.id }.toSet().size)
@@ -102,12 +102,22 @@ class ComprehensiveLibraryAndAiAuditTest {
             assertEquals("Count mismatch for ${col.id}", col.count, actualCounts[col.id] ?: 0)
         }
 
-        // Bahar-e-Shariat Vol 1 present; Vol 2 & 3 NOT fabricated
+        // Bahar-e-Shariat Vol 1, 2, and 3 (BN & UR separated) present from real sources
         val baharIds = cat.collections.filter { it.id.startsWith("bahar_e_shariat_") }.map { it.id }.toSet()
-        assertEquals(setOf("bahar_e_shariat_bn_vol1", "bahar_e_shariat_ur_vol1"), baharIds)
+        assertEquals(
+            setOf(
+                "bahar_e_shariat_bn_vol1", "bahar_e_shariat_ur_vol1",
+                "bahar_e_shariat_bn_vol2", "bahar_e_shariat_ur_vol2",
+                "bahar_e_shariat_bn_vol3", "bahar_e_shariat_ur_vol3"
+            ),
+            baharIds
+        )
         assertEquals(198, actualCounts["bahar_e_shariat_bn_vol1"])
         assertEquals(167, actualCounts["bahar_e_shariat_ur_vol1"])
-        assertFalse(cat.collections.any { it.id.contains("vol2") || it.id.contains("vol3") })
+        assertEquals(47, actualCounts["bahar_e_shariat_bn_vol2"])
+        assertEquals(47, actualCounts["bahar_e_shariat_ur_vol2"])
+        assertEquals(23, actualCounts["bahar_e_shariat_bn_vol3"])
+        assertEquals(23, actualCounts["bahar_e_shariat_ur_vol3"])
 
         // Verify all 12 Hijri months contain books and sum to 255
         val monthPrefixes = mapOf(
@@ -151,7 +161,7 @@ class ComprehensiveLibraryAndAiAuditTest {
             AuditCase(2, "নামাযের ফরয", "Namaz & Bahar BN — Fard of Prayer", true, null),
             AuditCase(3, "অযুর নিয়ম", "Taharah / Wudu (spelling variant)", true, null),
             AuditCase(4, "ওজু", "Wudu (Bangla spelling variant)", true, null),
-            AuditCase(5, "বাহারে শরীয়ত", "Bahar-e-Shariat BN hub query", true, "bahar_e_shariat_bn_vol1"),
+            AuditCase(5, "বাহারে শরীয়ত", "Bahar-e-Shariat BN hub query", true, "bahar_e_shariat_bn_"),
             AuditCase(6, "بہار شریعت عقائد", "Bahar UR Vol 1 — Urdu Aqaid", true, "bahar_e_shariat_ur_vol1"),
             AuditCase(7, "نماز وضو", "Urdu Namaz & Wudu", true, "bahar_e_shariat_ur_vol1"),
             AuditCase(8, "রমযান রোযা", "Ramadan & Fasting", true, null),

@@ -105,12 +105,12 @@ class V27QualityAndSeparationTest {
     fun `in-place update metadata keeps applicationId and raises versionCode above published 54`() {
         assertEquals("com.aistudio.shajrahaliyah.qrzatx", BuildConfig.APPLICATION_ID)
         assertTrue(
-            "Expected VERSION_CODE >= 100 to override published v2.0.24 (54), got ${BuildConfig.VERSION_CODE}",
-            BuildConfig.VERSION_CODE >= 100
+            "Expected VERSION_CODE >= 200 to override previous CI builds, got ${BuildConfig.VERSION_CODE}",
+            BuildConfig.VERSION_CODE >= 200
         )
         assertTrue(
-            "Expected VERSION_NAME to start with 2.7, got ${BuildConfig.VERSION_NAME}",
-            BuildConfig.VERSION_NAME.startsWith("2.7")
+            "Expected VERSION_NAME to start with 2.8, got ${BuildConfig.VERSION_NAME}",
+            BuildConfig.VERSION_NAME.startsWith("2.8")
         )
     }
 
@@ -265,7 +265,7 @@ class V27QualityAndSeparationTest {
     @Test
     fun `imported hadith study note books are present, properly classified as summaries, and searchable`() = runBlocking {
         val catalog = loadBundledCatalog()
-        assertEquals(27, catalog.version)
+        assertEquals(28, catalog.version)
         val expectedNoteIds = setOf(
             "hadith_note_chahal_ahadees_bn",
             "hadith_note_chahal_ahadees_ur",

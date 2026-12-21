@@ -8,6 +8,7 @@ import com.example.data.local.HadithLibraryDao
 import com.example.data.local.NamazTrackingDao
 import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDao
+import com.example.data.local.TasbihDao
 import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
 import com.example.data.model.AmalSection
@@ -47,7 +48,8 @@ class ShajrahRepository(
     private val dao: ShajrahDao,
     val settingsStore: SettingsStore,
     private val namazTrackingDao: NamazTrackingDao? = null,
-    private val hadithLibraryDao: HadithLibraryDao? = null
+    private val hadithLibraryDao: HadithLibraryDao? = null,
+    private val tasbihDao: TasbihDao? = null
 ) {
     private val builtInProfilesFlow = MutableStateFlow<List<ProfileData>>(emptyList())
     private val _shajraFlow = MutableStateFlow<ShajraDocument?>(null)
@@ -478,6 +480,10 @@ class ShajrahRepository(
                 val hadithRepo = HadithLibraryRepository(hDao)
                 put("hadithLibrary", hadithRepo.exportBackupJsonObject())
             }
+            tasbihDao?.let { tDao ->
+                val tasbihRepo = TasbihRepository(tDao)
+                put("tasbihData", tasbihRepo.exportBackupJsonObject())
+            }
             put("customAmals", JSONArray().apply {
                 customs.forEach { c ->
                     put(JSONObject().apply {
@@ -707,6 +713,11 @@ class ShajrahRepository(
             if (root.has("hadithLibrary") && hadithLibraryDao != null) {
                 root.optJSONObject("hadithLibrary")?.let { obj ->
                     HadithLibraryRepository(hadithLibraryDao).importBackupJsonObject(obj)
+                }
+            }
+            if (root.has("tasbihData") && tasbihDao != null) {
+                root.optJSONObject("tasbihData")?.let { obj ->
+                    TasbihRepository(tasbihDao).importBackupJsonObject(obj)
                 }
             }
             if (root.has("customAmals")) {

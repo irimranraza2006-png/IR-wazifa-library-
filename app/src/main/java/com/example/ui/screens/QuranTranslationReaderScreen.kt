@@ -1522,7 +1522,7 @@ private fun TranslatedAyahCard(
             }
 
             if (showTranslationAndTafsir) {
-                // Verbatim Kanz-ul-Iman Translation with crisp Arabic styling for honorifics & ﷺ
+                // Verbatim Kanz-ul-Iman Translation with crisp Arabic styling for honorifics & صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ
                 CompositionLocalProvider(
                     LocalLayoutDirection provides if (isRtlLang) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {

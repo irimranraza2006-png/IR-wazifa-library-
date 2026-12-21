@@ -160,7 +160,11 @@ fun MissedAmalCheckInDialog(
                             availableReasons.forEach { reason ->
                                 val selected = selectedReason == reason
                                 Surface(
-                                    onClick = { selectedReason = reason },
+                                    onClick = {
+                                        selectedReason = reason
+                                        onSubmitReason(reason, "")
+                                        submittedReason = reason
+                                    },
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) {
                                         colors.primaryAccent
@@ -190,78 +194,20 @@ fun MissedAmalCheckInDialog(
                             }
                         }
 
-                        if (selectedReason != null) {
-                            OutlinedTextField(
-                                value = note,
-                                onValueChange = { note = it.take(120) },
-                                label = {
-                                    Text(
-                                        when (language) {
-                                            AppLanguage.BANGLA -> "ছোট নোট (ঐচ্ছিক)"
-                                            AppLanguage.URDU -> "مختصر نوٹ (اختیاری)"
-                                            AppLanguage.ENGLISH -> "Short note (optional)"
-                                        }
-                                    )
-                                },
-                                singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.glassBorder,
-                                    focusedTextColor = colors.titleText,
-                                    unfocusedTextColor = colors.titleText
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("checkin_note_input")
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("checkin_not_now_btn")
                         ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("checkin_not_now_btn")
-                            ) {
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "এখন না"
-                                        AppLanguage.URDU -> "ابھی نہیں"
-                                        AppLanguage.ENGLISH -> "Not now"
-                                    },
-                                    color = colors.mutedText
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    val chosen = selectedReason ?: return@Button
-                                    onSubmitReason(chosen, note)
-                                    submittedReason = chosen
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.BANGLA -> "এখন না"
+                                    AppLanguage.URDU -> "ابھی نہیں"
+                                    AppLanguage.ENGLISH -> "Not now"
                                 },
-                                enabled = selectedReason != null,
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.primaryAccent,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("checkin_submit_btn")
-                            ) {
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "জানান ও পরামর্শ দেখুন"
-                                        AppLanguage.URDU -> "محفوظ کریں"
-                                        AppLanguage.ENGLISH -> "Save & View Tip"
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                color = colors.mutedText
+                            )
                         }
                     } else {
                         val icon = when (reaction) {

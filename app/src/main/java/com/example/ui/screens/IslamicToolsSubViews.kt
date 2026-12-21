@@ -927,9 +927,18 @@ fun IslamicQuizSubView(
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
+    val genderMode = LocalAppSettings.current.userGenderMode
+    val availableTopics = remember(genderMode) {
+        if (genderMode == com.example.data.model.UserGenderMode.FEMALE) {
+            QuizTopic.entries
+        } else {
+            QuizTopic.entries.filter { it != QuizTopic.WOMEN_FIQH }
+        }
+    }
     var selectedTopic by remember { mutableStateOf(QuizTopic.ALL) }
-    val questions = remember(selectedTopic) {
+    val questions = remember(selectedTopic, genderMode) {
         TaharahKitabBank.FIQH_QUIZ_BANK
+            .filter { genderMode == com.example.data.model.UserGenderMode.FEMALE || it.topic != QuizTopic.WOMEN_FIQH }
             .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
             .map { it.question }
     }
@@ -945,7 +954,7 @@ fun IslamicQuizSubView(
     ) {
         item(key = "quiz_topic_chips") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(QuizTopic.entries, key = { it.name }) { topic ->
+                items(availableTopics, key = { it.name }) { topic ->
                     val sel = selectedTopic == topic
                     Surface(
                         onClick = { selectedTopic = topic },
@@ -1088,18 +1097,20 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
     val fonts = LocalAppFonts.current
     val lang = LocalAppSettings.current.language
 
-    // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Parda & Kantho
-    var tab by remember { mutableIntStateOf(0) }
-    val tabs = remember {
-        listOf(
-            "৬ কলেমা",
-            "পাক-নাপাকি",
-            "নামায ও অযু",
-            "জুমুআহ ও ঈদ",
-            "জানাযা",
-            "সফর ও কসর",
-            "পর্দা ও কণ্ঠ (মহিলা)"
-        )
+    val genderMode = LocalAppSettings.current.userGenderMode
+    val isFemaleMode = genderMode == com.example.data.model.UserGenderMode.FEMALE
+    // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Parda & Kantho (Female only)
+    var tab by remember(isFemaleMode) { mutableIntStateOf(0) }
+    val tabs = remember(isFemaleMode) {
+        buildList {
+            add("৬ কলেমা")
+            add("পাক-নাপাকি")
+            add("নামায ও অযু")
+            add("জুমুআহ ও ঈদ")
+            add("জানাযা")
+            add("সফর ও কসর")
+            if (isFemaleMode) add("পর্দা ও কণ্ঠ (মহিলা)")
+        }
     }
 
     LazyColumn(

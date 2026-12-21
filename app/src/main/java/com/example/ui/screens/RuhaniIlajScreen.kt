@@ -1837,16 +1837,25 @@ fun RuhaniIlajScreen(
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol1" }?.count ?: 198
                                     val urVolCount = itemCountByBook["bahar_e_shariat_ur_vol1"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 167
+                                    val bnVol2Count = itemCountByBook["bahar_e_shariat_bn_vol2"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 47
+                                    val urVol2Count = itemCountByBook["bahar_e_shariat_ur_vol2"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 47
+                                    val bnVol3Count = itemCountByBook["bahar_e_shariat_bn_vol3"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol3" }?.count ?: 23
+                                    val urVol3Count = itemCountByBook["bahar_e_shariat_ur_vol3"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol3" }?.count ?: 23
                                     BaharEShariatVolumesHub(
                                         lang = lang,
                                         bnCount = bnVolCount,
                                         urCount = urVolCount,
+                                        bnVol2Count = bnVol2Count,
+                                        urVol2Count = urVol2Count,
+                                        bnVol3Count = bnVol3Count,
+                                        urVol3Count = urVol3Count,
                                         onOpenBanglaVol1 = { openBook("bahar_e_shariat_bn_vol1", fromMonth = null) },
                                         onOpenUrduVol1 = { openBook("bahar_e_shariat_ur_vol1", fromMonth = null) },
-                                        onTapComingSoonVol = { vol ->
-                                            baharComingSoonVolume = vol
-                                            showBaharComingSoon = true
-                                        }
+                                        onOpenVolumeBook = { bookId -> openBook(bookId, fromMonth = null) }
                                     )
                                 }
                             }

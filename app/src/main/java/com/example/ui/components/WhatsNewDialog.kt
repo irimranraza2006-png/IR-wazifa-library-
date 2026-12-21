@@ -73,17 +73,17 @@ fun WhatsNewDialog(
         ),
         WhatsNewItem(
             icon = Icons.Filled.Person,
-            titleBn = "নতুন ৩-ধাপের ওয়েলকাম ও ফজর ডেমো",
-            descBn = "নতুন ইনস্টলে পরিষ্কার ফিচার পরিচিতি, Google ছবি/নাম, ঐচ্ছিক ফোন নম্বর ও অটো GPS লোকেশন। আপডেটে শুধু এই তালিকা দেখাবে।",
-            titleEn = "Cleaner 3-Step Onboarding & Fajr Tour",
-            descEn = "Fresh installs get Google-first profile setup, optional phone, GPS location, and interactive Fajr tour."
+            titleBn = "সম্পূর্ণ পুরুষ ও মহিলা আলাদা অভিজ্ঞতা",
+            descBn = "পুরুষ ও মহিলাদের কিতাব, নামাযের নিয়ম, কুইজ ও ট্র্যাকিং আলাদাভাবে সাজানো হয়েছে।",
+            titleEn = "Strict Male & Female Separation",
+            descEn = "Books, prayer rulings, quizzes, and tracking are cleanly separated by gender mode."
         ),
         WhatsNewItem(
             icon = Icons.Filled.Palette,
-            titleBn = "বাহারে শরীয়ত ১ম খণ্ড ও শক্তিশালী AI",
-            descBn = "বাহারে শরীয়ত খণ্ড ১ (বাংলা ও উর্দু ফাইনাল, পৃ. ১-১২৩৫) পূর্ণ যুক্ত হয়েছে। খণ্ড ২ ও ৩ শীঘ্রই আসছে। নতুন সুন্দর AI ইন্টারফেসে সব কিতাব থেকে সূত্রসহ উত্তর।",
-            titleEn = "Bahar-e-Shariat Vol 1 & Stronger AI",
-            descEn = "Final Bahar-e-Shariat Vol 1 (Bangla & Urdu, pp. 1-1235) is live; Vol 2 & 3 coming soon. Refreshed AI chat searches all books with citations."
+            titleBn = "বাহারে শরীয়ত খণ্ড ১–৩ ও তাসবীহ হাব",
+            descBn = "বাহারে শরীয়ত খণ্ড ১, ২ ও ৩ (বাংলা ও উর্দু আলাদা), ১৪১টি হাদিস অধ্যয়ন নোট এবং কাস্টম তাসবীহ হাব ও রিপোর্ট যুক্ত হয়েছে।",
+            titleEn = "Bahar-e-Shariat Vol 1–3 & Tasbih Hub",
+            descEn = "Bahar-e-Shariat Volumes 1, 2 & 3 (BN & UR), 141 real Hadith study notes, and persistent custom Tasbih Hub with reports."
         )
     )
 

@@ -750,9 +750,9 @@ class Strings(
         else -> "নতুন চ্যাট"
     }
     val ruhaniAiThinkingText: String = when {
-        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
-        isEnglish -> "Loading information. Recite Durood: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
-        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: صَلَّى اللَّهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ"
+        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
+        isEnglish -> "Loading information. Recite Durood: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
+        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
     }
     val ruhaniAiRecommendedLabel: String = when {
         isUrdu -> "کتاب سے تجویز کردہ اعمال"
@@ -1043,7 +1043,7 @@ object AppStrings {
         checkUpdatesBtn = "অ্যাপ আপডেট চেক করুন",
         alreadyUpToDateMsg = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন",
         kanzulImanBadge = "কানযুল ঈমান",
-        kanzulImanSubtitle = "আ'লা হযরত ইমাম আহমদ রেযা খান (রহ.), বঙ্গানুবাদ: মাওলানা আবদুল মান্নান",
+        kanzulImanSubtitle = "আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ, বঙ্গানুবাদ: মাওলানা আবদুল মান্নান",
         quranByParaTab = "পারা হিসেবে",
         quranBySurahTab = "সূরা হিসেবে",
         quranAvailableBadge = "উপলব্ধ",

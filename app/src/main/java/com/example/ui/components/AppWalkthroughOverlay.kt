@@ -80,8 +80,7 @@ private data class CoachStep(
     val bodyEn: String,
     val icon: ImageVector,
     val pointerPlacement: PointerPlacement,
-    val bottomTabIndex: Int? = null,
-    val isInteractiveFajrDemo: Boolean = false
+    val bottomTabIndex: Int? = null
 )
 
 private enum class PointerPlacement {
@@ -95,7 +94,6 @@ private enum class PointerPlacement {
 fun AppWalkthroughOverlay(
     language: AppLanguage,
     onFinish: () -> Unit,
-    onOpenFajrDemo: () -> Unit = onFinish,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -112,15 +110,14 @@ fun AppWalkthroughOverlay(
                 pointerPlacement = PointerPlacement.TOP_CENTER
             ),
             CoachStep(
-                titleBn = "ওয়াক্ত ভিত্তিক আমল — ফজরে ট্যাপ করুন",
-                titleUr = "وقت کے مطابق اعمال — فجر پر ٹیپ کریں",
-                titleEn = "Waqt-Based Amals — Try Fajr",
-                bodyBn = "হোমে ফজর, যোহর, আসর, মাগরিব ও এশার কার্ড রয়েছে। নিচের 'ফজর' ডেমো বাটনে ট্যাপ করে দেখুন একটি ওয়াক্তের ভেতরে কী কী থাকে এবং কীভাবে কাজ করে।",
-                bodyUr = "ہوم پر فجر، ظہر، عصر، مغرب اور عشاء کے کارڈز ہیں۔ نیچے 'فجر' بٹن پر ٹیپ کر کے دیکھیں کہ اس کے اندر کیا کیا ہوتا ہے۔",
-                bodyEn = "Tap the Fajr button below to preview what opens inside each prayer waqt and how daily amals work.",
+                titleBn = "ওয়াক্ত ভিত্তিক আমল",
+                titleUr = "وقت کے مطابق اعمال",
+                titleEn = "Waqt-Based Amals",
+                bodyBn = "হোমে ফজর, যোহর, আসর, মাগরিব ও এশার কার্ড রয়েছে। প্রতিটি কার্ডে ট্যাপ করে ওয়াক্তের নামাজ ট্র্যাকিং ও দৈনিক আমল দেখুন।",
+                bodyUr = "ہوم پر فجر، ظہر، عصر، مغرب اور عشاء کے کارڈز ہیں۔ ہر کارڈ پر ٹیپ کر کے نماز اور اعمال دیکھیں۔",
+                bodyEn = "Home shows Fajr, Zuhr, Asr, Maghrib, and Isha cards. Tap any card to track prayer and daily amals.",
                 icon = Icons.Filled.WbTwilight,
-                pointerPlacement = PointerPlacement.WAQT_CARD_AREA,
-                isInteractiveFajrDemo = true
+                pointerPlacement = PointerPlacement.WAQT_CARD_AREA
             ),
             CoachStep(
                 titleBn = "রূহানী এআই সহায়ক",
@@ -291,7 +288,7 @@ fun AppWalkthroughOverlay(
                 .padding(horizontal = 20.dp)
                 .padding(
                     top = if (step.pointerPlacement == PointerPlacement.TOP_CENTER) 86.dp else 0.dp,
-                    bottom = if (step.pointerPlacement != PointerPlacement.TOP_CENTER && !step.isInteractiveFajrDemo) 48.dp else 0.dp
+                    bottom = if (step.pointerPlacement != PointerPlacement.TOP_CENTER) 48.dp else 0.dp
                 )
                 .testTag("walkthrough_card"),
             cornerRadius = 24.dp,
@@ -385,115 +382,7 @@ fun AppWalkthroughOverlay(
                             color = colors.bodyText
                         )
 
-                        // Interactive Fajr Waqt Preview directly inside walkthrough
-                        if (s.isInteractiveFajrDemo) {
-                            Surface(
-                                onClick = { fajrPreviewExpanded = !fajrPreviewExpanded },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (fajrPreviewExpanded) colors.doneAccent.copy(alpha = 0.14f) else colors.primaryAccent.copy(alpha = 0.14f),
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (fajrPreviewExpanded) colors.doneAccent else colors.primaryAccent
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .testTag("walkthrough_fajr_demo_btn")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (fajrPreviewExpanded) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
-                                        contentDescription = null,
-                                        tint = if (fajrPreviewExpanded) colors.doneAccent else colors.primaryAccent
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> if (fajrPreviewExpanded) "ফজর ওয়াক্ত খোলা হয়েছে (ডেমো প্রিভিউ)" else "ফজর কার্ডে ট্যাপ করুন (ডেমো দেখুন)"
-                                                AppLanguage.URDU -> if (fajrPreviewExpanded) "فجر وقت کھل گیا (ڈیمو)" else "فجر کارڈ پر ٹیپ کریں"
-                                                AppLanguage.ENGLISH -> if (fajrPreviewExpanded) "Fajr Preview Opened" else "Tap Fajr Card (Try Demo)"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "০৫:০০ — ফজর ও সকালের ওযীফা"
-                                                AppLanguage.URDU -> "فجر اور صبح کے وظائف"
-                                                AppLanguage.ENGLISH -> "Fajr & Morning Wazaif"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(visible = fajrPreviewExpanded) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.glassSurface,
-                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.4f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val demoBullets = when (language) {
-                                            AppLanguage.BANGLA -> listOf(
-                                                "১. আরবি দোয়া, আয়াত ও বাংলা অর্থ একসাথে সাজানো থাকে।",
-                                                "২. প্রতিটি আমলের সাথে বিল্ট-ইন তাসবীহ কাউন্টার আছে।",
-                                                "৩. সম্পন্ন হলে টিক চিহ্ন দিলে দৈনিক অগ্রগতি অটো আপডেট হয়।"
-                                            )
-                                            AppLanguage.URDU -> listOf(
-                                                "۱۔ عربی دعا، آیات اور ترجمہ ایک ساتھ۔",
-                                                "۲۔ ہر عمل کے ساتھ تسبیح کاؤنٹر موجود ہے۔",
-                                                "۳۔ مکمل ہونے پر نشان لگانے سے پروگریس اپڈیٹ ہوتی ہے۔"
-                                            )
-                                            AppLanguage.ENGLISH -> listOf(
-                                                "1. Arabic duas, ayahs, and translations grouped neatly.",
-                                                "2. Built-in Tasbih counter inside each amal.",
-                                                "3. Check items off to update your daily progress ring."
-                                            )
-                                        }
-                                        demoBullets.forEach { bullet ->
-                                            Text(
-                                                text = bullet,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.bodyText
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = onOpenFajrDemo,
-                                            shape = CircleShape,
-                                            border = BorderStroke(1.dp, colors.doneAccent),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .testTag("walkthrough_open_real_fajr_btn")
-                                        ) {
-                                            Text(
-                                                text = when (language) {
-                                                    AppLanguage.BANGLA -> "সরাসরি ফজর পাতা খুলুন"
-                                                    AppLanguage.URDU -> "ابھی فجر صفحہ کھولیں"
-                                                    AppLanguage.ENGLISH -> "Open Real Fajr Page"
-                                                },
-                                                color = colors.doneAccent,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        // Demo preview block removed per user instruction.
                     }
                 }
 

@@ -96,15 +96,19 @@ interface ShajrahDao {
         NamazAuditLogEntity::class,
         HadithBookmarkEntity::class,
         HadithReadingStateEntity::class,
-        HadithEntryEntity::class
+        HadithEntryEntity::class,
+        CustomTasbihEntity::class,
+        TasbihDailyLogEntity::class,
+        TasbihHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ShajrahDatabase : RoomDatabase() {
     abstract fun shajrahDao(): ShajrahDao
     abstract fun namazTrackingDao(): NamazTrackingDao
     abstract fun hadithLibraryDao(): HadithLibraryDao
+    abstract fun tasbihDao(): TasbihDao
 
     companion object {
         @Volatile
@@ -117,7 +121,7 @@ abstract class ShajrahDatabase : RoomDatabase() {
                     ShajrahDatabase::class.java,
                     "shajrah_aliyah_offline.db"
                 )
-                    .addMigrations(SHAJRAH_MIGRATION_1_2)
+                    .addMigrations(SHAJRAH_MIGRATION_1_2, SHAJRAH_MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

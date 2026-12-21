@@ -868,7 +868,9 @@ fun IslamicToolsScreen(
                                     .weight(1f)
                                     .testTag("tool_calculators_card")
                             )
-                            val totalQuizCount = TaharahKitabBank.FIQH_QUIZ_BANK.size
+                            val totalQuizCount = TaharahKitabBank.FIQH_QUIZ_BANK.count {
+                                settings.userGenderMode == UserGenderMode.FEMALE || it.topic != com.example.data.model.QuizTopic.WOMEN_FIQH
+                            }
                             ToolGridCard(
                                 icon = Icons.Filled.Quiz,
                                 accent = colors.doneAccent,

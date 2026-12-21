@@ -565,7 +565,7 @@ object LocationHierarchy {
                     LocationDistrict("sylhet", "সিলেট", "Sylhet", "سلہٹ", 24.8949, 91.8687,
                         listOf(
                             bdThana("syl_kotwali", "কোতোয়ালী / সিলেট সদর", "Sylhet Sadar / Kotwali", listOf(
-                                Triple("দরগাহ গেইট / হযরত শাহজালাল (রহ.)", "Dargah Gate", "درگاہ گیٹ"),
+                                Triple("দরগাহ গেইট / হযরত শাহজালাল رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ", "Dargah Gate", "درگاہ گیٹ"),
                                 Triple("জিন্দাবাজার", "Zindabazar", "زندہ بازار"),
                                 Triple("আম্বরখানা", "Ambarkhana", "امبرخانہ"),
                                 Triple("বন্দরবাজার", "Bandarbazar", "بندر بازار"),
@@ -1101,7 +1101,7 @@ object LocationHierarchy {
             LocationDivision("in_rj", "রাজস্থান", "Rajasthan", "راجستھان", listOf(
                 LocationDistrict("ajmer", "আজমীর শরীফ", "Ajmer Sharif", "اجمیر شریف", 26.4499, 74.6399, listOf(
                     worldThana("ajm_dargah", "দরগাহ বাজার", "Dargah Bazar", "درگاہ بازار", listOf(
-                        Triple("দরগাহ খাজা গরীবে নেওয়াজ (রহ.)", "Dargah Sharif Area", "درگاہ شریف"),
+                        Triple("দরগাহ খাজা গরীবে নেওয়াজ رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ", "Dargah Sharif Area", "درگاہ شریف"),
                         Triple("আজমীর সেন্ট্রাল", "Ajmer Central", "اجمیر سینٹرل")
                     ))
                 ))

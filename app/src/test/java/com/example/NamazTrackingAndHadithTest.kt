@@ -11,6 +11,7 @@ import com.example.data.local.AmalProgressEntity
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.CustomAmalEntity
 import com.example.data.local.SHAJRAH_MIGRATION_1_2
+import com.example.data.local.SHAJRAH_MIGRATION_2_3
 import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDatabase
 import com.example.data.model.HadithTranslationLanguage
@@ -253,9 +254,17 @@ class NamazTrackingAndHadithTest {
 
     @Test
     fun `hadith library enforces bn or ur only has zero fake rows and persists bookmarks`() = runTest {
-        assertEquals(4, hadithRepo.collections.size)
+        assertEquals(7, hadithRepo.collections.size)
         assertEquals(
-            listOf("sahih_bukhari", "sahih_muslim", "mishkat", "riyadus_salihin"),
+            listOf(
+                "chahal_ahadees",
+                "farameen_40",
+                "anwaar_ul_hadees",
+                "riaz_us_saliheen_notes",
+                "sahih_bukhari",
+                "sahih_muslim",
+                "mishkat"
+            ),
             hadithRepo.collections.map { it.collectionId }
         )
         assertTrue(hadithRepo.collections.all { it.chapters.isNotEmpty() && it.chapters.all { c -> c.babs.isNotEmpty() } })
@@ -371,9 +380,9 @@ class NamazTrackingAndHadithTest {
             rawV1.version = 1
             rawV1.close()
 
-            // Run Room with SHAJRAH_MIGRATION_1_2
+            // Run Room with SHAJRAH_MIGRATION_1_2 + SHAJRAH_MIGRATION_2_3 (v1 -> v3 non-destructive)
             val migratedDb = Room.databaseBuilder(context, ShajrahDatabase::class.java, dbFile.absolutePath)
-                .addMigrations(SHAJRAH_MIGRATION_1_2)
+                .addMigrations(SHAJRAH_MIGRATION_1_2, SHAJRAH_MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -387,7 +396,7 @@ class NamazTrackingAndHadithTest {
                 assertEquals(1, bookmarks.size)
                 assertEquals("fajr_a1", bookmarks.first().amalId)
 
-                // Verify new v2 tables exist and work without error
+                // Verify new v2 & v3 tables exist and work without error
                 assertTrue(migratedDb.namazTrackingDao().getAllLogsOnce().isEmpty())
                 assertTrue(migratedDb.namazTrackingDao().getAllNaflOnce().isEmpty())
                 assertTrue(migratedDb.namazTrackingDao().getAllQazaTransactionsOnce().isEmpty())
@@ -395,6 +404,9 @@ class NamazTrackingAndHadithTest {
                 assertTrue(migratedDb.hadithLibraryDao().getAllBookmarksOnce().isEmpty())
                 assertTrue(migratedDb.hadithLibraryDao().getAllReadingStatesOnce().isEmpty())
                 assertEquals(0, migratedDb.hadithLibraryDao().countEntriesForBab("sahih_bukhari", "c", "b"))
+                assertTrue(migratedDb.tasbihDao().getAllTasbihsOnce().isEmpty())
+                assertTrue(migratedDb.tasbihDao().getAllDailyLogsOnce().isEmpty())
+                assertTrue(migratedDb.tasbihDao().getAllHistoryOnce().isEmpty())
             } finally {
                 migratedDb.close()
             }

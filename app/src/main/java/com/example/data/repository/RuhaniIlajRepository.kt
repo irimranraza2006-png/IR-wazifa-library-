@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -35,10 +36,11 @@ class RuhaniIlajRepository(private val context: Context) {
     companion object {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
-        private const val BUNDLED_CATALOG_VERSION = 27
-        private const val BUNDLED_COLLECTION_COUNT = 320
+        private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
+        private const val BUNDLED_CATALOG_VERSION = 28
+        private const val BUNDLED_COLLECTION_COUNT = 324
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v27.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v28.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =
@@ -93,6 +95,18 @@ class RuhaniIlajRepository(private val context: Context) {
         }
     }
 
+    private fun openBundledCatalogStream(): InputStream {
+        var lastError: FileNotFoundException? = null
+        for (path in listOf(ASSET_PATH, ASSET_PATH_PLAIN)) {
+            try {
+                return openMaybeGzip(context.assets.open(path))
+            } catch (e: FileNotFoundException) {
+                lastError = e
+            }
+        }
+        throw lastError ?: FileNotFoundException("$ASSET_PATH or $ASSET_PATH_PLAIN")
+    }
+
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
 
     @Volatile
@@ -126,7 +140,9 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v22.json.gz",
                     "ruhani_ilaj_synced_v23.json.gz",
                     "ruhani_ilaj_synced_v24.json.gz",
-                    "ruhani_ilaj_synced_v25.json.gz"
+                    "ruhani_ilaj_synced_v25.json.gz",
+                    "ruhani_ilaj_synced_v26.json.gz",
+                    "ruhani_ilaj_synced_v27.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
@@ -134,9 +150,9 @@ class RuhaniIlajRepository(private val context: Context) {
             }
 
             val bundledHeader = runCatching {
-                openMaybeGzip(context.assets.open(ASSET_PATH)).use { peekCatalogHeader(it) }
+                openBundledCatalogStream().use { peekCatalogHeader(it) }
             }.onFailure { err ->
-                Log.e(TAG, "Failed to peek bundled catalog header from $ASSET_PATH", err)
+                Log.e(TAG, "Failed to peek bundled catalog header from $ASSET_PATH / $ASSET_PATH_PLAIN", err)
             }.getOrDefault(
                 CatalogHeader(
                     version = BUNDLED_CATALOG_VERSION,
@@ -226,7 +242,7 @@ class RuhaniIlajRepository(private val context: Context) {
 
             if (indexedMeta == null) {
                 indexedMeta = runCatching {
-                    openMaybeGzip(context.assets.open(ASSET_PATH)).use { indexStreamIntoDb(it, isFromOnline = false) }
+                    openBundledCatalogStream().use { indexStreamIntoDb(it, isFromOnline = false) }
                 }.onFailure { err ->
                     Log.e(TAG, "Attempt 1 failed to index bundled catalog; rebuilding DB", err)
                     lastError = err.message
@@ -237,7 +253,7 @@ class RuhaniIlajRepository(private val context: Context) {
             if (indexedMeta == null) {
                 rebuildDatabase()
                 indexedMeta = runCatching {
-                    GZIPInputStream(context.assets.open(ASSET_PATH), 64 * 1024).use { indexStreamIntoDb(it, isFromOnline = false) }
+                    openBundledCatalogStream().use { indexStreamIntoDb(it, isFromOnline = false) }
                 }.onFailure { err ->
                     Log.e(TAG, "Attempt 2 after DB rebuild failed to index bundled catalog", err)
                     lastError = err.message ?: err.javaClass.simpleName
@@ -264,7 +280,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 } else {
                     // Last-resort fast read of just the 114 KB collections array so books still appear
                     runCatching {
-                        openMaybeGzip(context.assets.open(ASSET_PATH)).use { readCollectionsOnly(it) }
+                        openBundledCatalogStream().use { readCollectionsOnly(it) }
                     }.getOrDefault(emptyList())
                 }
                 _catalogFlow.value = RuhaniIlajCatalog(
@@ -481,7 +497,7 @@ class RuhaniIlajRepository(private val context: Context) {
                                 }
                             } else {
                                 runCatching {
-                                    openMaybeGzip(context.assets.open(ASSET_PATH)).use {
+                                    openBundledCatalogStream().use {
                                         indexStreamIntoDb(it, isFromOnline = false)
                                     }
                                 }

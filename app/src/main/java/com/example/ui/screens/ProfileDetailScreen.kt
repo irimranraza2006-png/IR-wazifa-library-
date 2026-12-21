@@ -466,8 +466,7 @@ fun ProfileDetailScreen(
             }
 
             val showNamazTracking = profile.id in HanafiPrayerSpecs.ALL.keys
-            val insertTrackingBeforeFirstSection = showNamazTracking && profile.id != "fajr"
-            if (insertTrackingBeforeFirstSection) {
+            if (showNamazTracking) {
                 item(key = "namaz_tracking_${profile.id}") {
                     NamazWaqtTrackingCard(
                         waqtId = profile.id,
@@ -549,23 +548,6 @@ fun ProfileDetailScreen(
                     )
                 }
 
-                // Strict Fajr rule: keep fajr_s1 (pre-Fajr amals) FIRST, then insert Namaz tracking card, then fajr_s2..s4
-                if (profile.id == "fajr" && section.id == "fajr_s1") {
-                    item(key = "namaz_tracking_fajr") {
-                        NamazWaqtTrackingCard(
-                            waqtId = "fajr",
-                            log = namazLog,
-                            naflLog = naflLog,
-                            sunnahTrackingEnabled = settings.namazSunnahTrackingEnabled,
-                            naflDailyGoalRakats = settings.naflDailyGoalRakats,
-                            onSetFardStatus = onSetFardStatus,
-                            onToggleSunnahCategory = onToggleSunnahCategory,
-                            onSetWitrStatus = onSetWitrStatus,
-                            onAdjustNafl = onAdjustNafl,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        )
-                    }
-                }
             }
 
             if (profile.id == "fajr") {

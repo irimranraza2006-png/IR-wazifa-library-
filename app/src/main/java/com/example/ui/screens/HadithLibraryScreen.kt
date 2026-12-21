@@ -381,7 +381,11 @@ fun HadithLibraryScreen(
                                         )
                                     }
                                 }
-                                ComingSoonPill()
+                                if (ch.comingSoon) {
+                                    ComingSoonPill()
+                                } else {
+                                    AvailableNotePill()
+                                }
                             }
                         }
                     }
@@ -460,8 +464,8 @@ fun HadithLibraryScreen(
                 ) {
                     item {
                         ComingSoonCard(
-                            title = "কামিং সুন (Coming Soon) — স্বচ্ছতা নোট",
-                            note = "এই লাইব্রেরির কাঠামো (মূল কিতাব → অধ্যায় → বাব → হাদিস) সম্পূর্ণ প্রস্তুত। মাকতাবাতুল মদীনার যাচাইকৃত সংস্করণ ও কপিরাইট অনুমতি নিশ্চিত না হওয়া পর্যন্ত কোনো নমুনা/বানানো হাদিস যুক্ত করা হয়নি। শুধুমাত্র আরবি মূল, বাংলা ও উর্দু অনুবাদ সমর্থিত।"
+                            title = "হাদিস লাইব্রেরি — উৎস ও স্বচ্ছতা নোট",
+                            note = "প্রদত্ত Google Drive ফাইল থেকে ৪টি কিতাবের ১৪১টি বাংলা ও উর্দু অধ্যয়ন নোট যুক্ত আছে (মূল কিতাবের হুবহু অনুলিপি নয়)। সহীহ বুখারী, সহীহ মুসলিম ও মিশকাতুল মাসাবীহের মূল ফাইল যুক্ত হলে সেগুলো প্রদর্শিত হবে — কোনো নমুনা বা কাল্পনিক হাদিস যুক্ত করা হয়নি।"
                         )
                     }
                     items(collections, key = { it.collectionId }) { col ->
@@ -484,7 +488,11 @@ fun HadithLibraryScreen(
                                         color = colors.titleText,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    ComingSoonPill()
+                                    if (col.comingSoon) {
+                                        ComingSoonPill()
+                                    } else {
+                                        AvailableNotePill()
+                                    }
                                 }
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                     Text(
@@ -596,9 +604,26 @@ private fun ComingSoonPill() {
         border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f))
     ) {
         Text(
-            text = "কামিং সুন",
+            text = "ফাইল অপেক্ষমাণ",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
             color = colors.secondaryAccent,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun AvailableNotePill() {
+    val colors = LocalLiquidGlassColors.current
+    Surface(
+        color = colors.doneAccent.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = "অধ্যয়ন নোট",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+            color = colors.doneAccent,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }

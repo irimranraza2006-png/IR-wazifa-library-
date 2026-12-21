@@ -2324,7 +2324,7 @@ private fun AssistantChatBubble(
                     val fonts = LocalAppFonts.current
                     val duroodPairs = remember {
                         listOf(
-                            "صَلُّوا عَلَى الْحَبِيبِ" to "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
+                            "صَلُّوا عَلَى الْحَبِيبِ" to "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ",
                             "صَلَّى اللَّهُ تَعَالَى عَلَيْهِ وَآلِهِ وَسَلَّمَ" to "عَلَيْهِ الصَّلَاةُ وَالسَّلَامُ",
                             "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ" to "وَعَلَى آلِ مُحَمَّدٍ وَسَلِّمْ"
                         )
@@ -2856,7 +2856,7 @@ private fun SourceVerificationPanel(
         SourceVerificationStatus.VERIFIED_EXACT -> colors.doneAccent
         SourceVerificationStatus.VERIFIED_SUMMARY -> colors.secondaryAccent
         SourceVerificationStatus.PARTIAL_SUPPORT -> colors.primaryAccent
-        SourceVerificationStatus.UNVERIFIED_CAUTION -> MaterialTheme.colorScheme.error
+        SourceVerificationStatus.UNVERIFIED_CAUTION -> colors.mutedText
     }
 
     Surface(
@@ -2880,11 +2880,7 @@ private fun SourceVerificationPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = if (report.status == SourceVerificationStatus.UNVERIFIED_CAUTION) {
-                        Icons.Filled.ErrorOutline
-                    } else {
-                        Icons.Filled.CheckCircle
-                    },
+                    imageVector = Icons.Filled.CheckCircle,
                     contentDescription = null,
                     tint = statusColor,
                     modifier = Modifier.size(16.dp)
@@ -2932,21 +2928,7 @@ private fun SourceVerificationPanel(
                 color = colors.mutedText
             )
 
-            if (report.unverifiedNumericCitations.isNotEmpty()) {
-                val joinedRefs = report.unverifiedNumericCitations.take(4).joinToString(", ")
-                val unverifiedWarning = when (lang) {
-                    AppLanguage.BANGLA -> "সতর্কতা: নিচের নম্বরগুলো সংযুক্ত উৎসে সরাসরি মেলেনি ($joinedRefs)। চূড়ান্ত নিশ্চিতের জন্য মূল কিতাব দেখুন।"
-                    AppLanguage.URDU -> "تنبیہ: یہ حوالے منسلک ماخذ میں براہِ راست نہیں ملے ($joinedRefs)۔ اصل کتاب سے تصدیق کریں۔"
-                    AppLanguage.ENGLISH -> "Caution: These numbers were not found in the attached excerpts ($joinedRefs). Confirm with the original book."
-                }
-                Text(
-                    text = unverifiedWarning,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("ai_unverified_numeric_warning")
-                )
-            }
+            // Numeric caution banner removed per user preference for clean, non-alarming answer UI.
 
             AnimatedVisibility(visible = showQuotes && report.citations.isNotEmpty()) {
                 Column(

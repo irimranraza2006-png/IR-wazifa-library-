@@ -231,7 +231,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         dao = database.shajrahDao(),
         settingsStore = settingsStore,
         namazTrackingDao = database.namazTrackingDao(),
-        hadithLibraryDao = database.hadithLibraryDao()
+        hadithLibraryDao = database.hadithLibraryDao(),
+        tasbihDao = database.tasbihDao()
     )
     private val namazTrackingRepository = NamazTrackingRepository(
         dao = database.namazTrackingDao(),
@@ -414,6 +415,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             ruhaniRepository.loadCatalog()
+            runCatching { hadithLibraryRepository.ensureAssetSeeded(getApplication()) }
             // Silent background sync from GitHub so newly pushed books arrive automatically when online
             runCatching { ruhaniRepository.syncFromOnline() }
         }
@@ -760,6 +762,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         )
 
         val currentGender = uiState.value.settings.userGenderMode
+        val genderCatalog = if (currentGender == UserGenderMode.FEMALE) {
+            catalog
+        } else {
+            val allowedCols = catalog.collections.filter { isBookAllowedForGender(it, currentGender) }
+            val allowedIds = allowedCols.map { it.id }.toSet()
+            val allowedItems = catalog.items.filter { it.collectionId in allowedIds }
+            catalog.copy(collections = allowedCols, items = allowedItems, totalItemCount = allowedItems.size)
+        }
         aiChatJob?.cancel()
         aiChatJob = viewModelScope.launch {
             val crossBookRef = withContext(Dispatchers.IO) {
@@ -769,7 +779,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val offlineReply = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
-                        catalog = catalog,
+                        catalog = genderCatalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
                         candidateSearcher = { q, extras ->
@@ -804,7 +814,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val finalUpdate = ruhaniAiChatService.streamOnlineReply(
                     userMessage = text,
                     conversationHistory = historyForAi,
-                    catalog = catalog,
+                    catalog = genderCatalog,
                     appLanguage = lang,
                     responseStyle = currentStyle,
                     userMemories = currentMemories,
@@ -851,7 +861,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val offlineBackup = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
-                        catalog = catalog,
+                        catalog = genderCatalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
                         candidateSearcher = { q, extras ->
@@ -1123,7 +1133,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val lang = uiState.value.settings.language
         val priorHistory = scopedMessagesByKey[scope.key].orEmpty()
         val currentStyle = _scopedAiChat.value.responseStyle
-        val onlineNow = ruhaniAiChatService.isOnlineAiReady()
+        val onlineNow = uiState.value.settings.aiCloudEnabled && ruhaniAiChatService.isOnlineAiReady()
 
         val userMsg = RuhaniChatMessage(
             id = "su_${UUID.randomUUID()}",
@@ -2986,6 +2996,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val col = collectionMap[item.collectionId]
             if (col != null) {
                 isBookAllowedForGender(col, gender)
+            } else if (gender == UserGenderMode.FEMALE) {
+                true
             } else {
                 val idLow = "${item.collectionId} ${item.source}".lowercase()
                 listOf("khawateen", "aurat", "mahila", "islami_bheno", "jannati_auratein", "gharelo_jhagron", "naam_rakhnay")

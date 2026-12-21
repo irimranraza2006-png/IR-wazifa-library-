@@ -242,10 +242,10 @@ private fun visualForSector(
             startColor = if (isRose) Color(0xFF7E22CE) else Color(0xFF4338CA),
             endColor = if (isRose) Color(0xFF4A115A) else Color(0xFF312E81),
             icon = Icons.Filled.AutoStories,
-            subtitleBn = "খণ্ড ১ পূর্ণ • ২-৩ শীঘ্রই",
-            subtitleEn = "Vol 1 Full • 2-3 Soon",
-            badgeOverrideBn = "খণ্ড ১ পূর্ণ",
-            badgeOverrideEn = "Vol 1 Full"
+            subtitleBn = "খণ্ড ১, ২ ও ৩ (বাংলা ও উর্দু)",
+            subtitleEn = "Vol 1, 2 & 3 (BN & UR)",
+            badgeOverrideBn = "৩ খণ্ড পূর্ণ",
+            badgeOverrideEn = "3 Vols Ready"
         )
         LibrarySector.HADITH_NOTES -> SectorVisual(
             startColor = if (isRose) Color(0xFF0F766E) else Color(0xFF0369A1),
@@ -446,9 +446,13 @@ internal fun BaharEShariatVolumesHub(
     lang: AppLanguage,
     bnCount: Int,
     urCount: Int,
+    bnVol2Count: Int = 47,
+    urVol2Count: Int = 47,
+    bnVol3Count: Int = 23,
+    urVol3Count: Int = 23,
     onOpenBanglaVol1: () -> Unit,
     onOpenUrduVol1: () -> Unit,
-    onTapComingSoonVol: (Int) -> Unit,
+    onOpenVolumeBook: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -623,84 +627,104 @@ internal fun BaharEShariatVolumesHub(
             }
         }
 
-        // Volumes 2 & 3 — Coming Soon Cards
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            listOf(2, 3).forEach { volNum ->
-                Surface(
-                    onClick = { onTapComingSoonVol(volNum) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.glassSurface,
-                    border = BorderStroke(1.dp, colors.glassBorder),
+        // Volumes 2 & 3 — Full Real Content (Bangla & Urdu separate)
+        val volCards = listOf(
+            Triple(2, Pair("bahar_e_shariat_bn_vol2", bnVol2Count), Pair("bahar_e_shariat_ur_vol2", urVol2Count)),
+            Triple(3, Pair("bahar_e_shariat_bn_vol3", bnVol3Count), Pair("bahar_e_shariat_ur_vol3", urVol3Count))
+        )
+        volCards.forEach { (volNum, bnPair, urPair) ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.glassSurfaceStrong,
+                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bahar_vol${volNum}_card")
+            ) {
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 118.dp)
-                        .testTag("bahar_vol${volNum}_coming_soon_card")
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Schedule,
-                                    contentDescription = null,
-                                    tint = colors.primaryAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
-                            ) {
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "শীঘ্রই আসছে"
-                                        AppLanguage.URDU -> "جلد آرہی ہے"
-                                        AppLanguage.ENGLISH -> "Coming Soon"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.secondaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when (lang) {
                                     AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(volNum, lang)}"
                                     AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(volNum, lang)}"
-                                    AppLanguage.ENGLISH -> "Bahar-e-Shariat Vol $volNum"
+                                    AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume $volNum"
                                 },
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "অনুবাদ ও সাজানোর কাজ চলমান"
-                                    AppLanguage.URDU -> "تیاری اور ترجمے پر کام جاری ہے"
-                                    AppLanguage.ENGLISH -> "Work in progress"
+                                text = if (volNum == 2) {
+                                    "পৃষ্ঠা ১–১১৭৪ (বাংলা অনুবাদ/নোট ও উর্দু)"
+                                } else {
+                                    "পৃষ্ঠা ১–১১৯৬ (বাংলা নোট ও উর্দু নোট)"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
                             )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.doneAccent.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "যুক্ত হয়েছে",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { onOpenVolumeBook(bnPair.first) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primaryAccent,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
+                                .testTag("bahar_open_bn_vol$volNum")
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("বাংলায় পড়ুন", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("${formatDigits(bnPair.second, lang)}টি অংশ", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
+                            }
+                        }
+                        Button(
+                            onClick = { onOpenVolumeBook(urPair.first) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFDE68A),
+                                contentColor = Color(0xFF1E1B4B)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
+                                .testTag("bahar_open_ur_vol$volNum")
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("اردو میں پڑھیں", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("${formatDigits(urPair.second, lang)} حصے", style = MaterialTheme.typography.labelSmall, color = Color(0xFF312E81))
+                            }
                         }
                     }
                 }
