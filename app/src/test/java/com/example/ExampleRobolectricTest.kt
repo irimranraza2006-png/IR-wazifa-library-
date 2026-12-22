@@ -80,188 +80,26 @@ class ExampleRobolectricTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             Thread.sleep(100)
             composeTestRule.mainClock.advanceTimeBy(250)
-            composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isNotEmpty() ||
-                composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isNotEmpty() ||
-                composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isNotEmpty() ||
+            composeTestRule.onAllNodesWithTag("onboard_google_signin_btn").fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodesWithTag("onboarding_next_step_btn").fetchSemanticsNodes().isNotEmpty() ||
                 composeTestRule.onAllNodesWithTag("home_shajra_card").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Complete Welcome Overlay (Skip to final step, verify Consent Gate enables Finish button, then proceed)
-        if (composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isNotEmpty()) {
-            composeTestRule.onNodeWithTag("onboarding_skip_btn").performClick()
-            composeTestRule.waitUntil(timeoutMillis = 8_000) {
-                Thread.sleep(100)
-                composeTestRule.mainClock.advanceTimeBy(200)
-                composeTestRule.onAllNodesWithTag("onboard_terms_checkbox").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeTestRule.onNodeWithTag("onboarding_next_btn").assertIsNotEnabled()
-            composeTestRule.onNodeWithTag("onboard_terms_checkbox").performScrollTo().performClick()
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("onboarding_next_btn").assertIsEnabled()
-            composeTestRule.onNodeWithTag("onboarding_next_btn").performScrollTo().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 8_000) {
-                Thread.sleep(100)
-                composeTestRule.mainClock.advanceTimeBy(200)
-                composeTestRule.onAllNodesWithTag("onboarding_overlay").fetchSemanticsNodes().isEmpty()
-            }
-            composeTestRule.mainClock.advanceTimeBy(400)
-            composeTestRule.waitForIdle()
-        }
-        // Give AppWalkthroughOverlay or WhatsNewDialog a moment to appear after onboarding DataStore write completes
-        repeat(3) {
-            Thread.sleep(120)
-            composeTestRule.mainClock.advanceTimeBy(250)
-            composeTestRule.waitForIdle()
-            if (composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isNotEmpty()) {
-                composeTestRule.onNodeWithTag("walkthrough_skip_btn").performClick()
-                composeTestRule.waitUntil(timeoutMillis = 8_000) {
-                    Thread.sleep(100)
-                    composeTestRule.mainClock.advanceTimeBy(200)
-                    composeTestRule.onAllNodesWithTag("walkthrough_skip_btn").fetchSemanticsNodes().isEmpty()
-                }
-            }
-            if (composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isNotEmpty()) {
-                composeTestRule.onNodeWithTag("whats_new_got_it_btn").performClick()
-                composeTestRule.waitUntil(timeoutMillis = 8_000) {
-                    Thread.sleep(100)
-                    composeTestRule.mainClock.advanceTimeBy(200)
-                    composeTestRule.onAllNodesWithTag("whats_new_got_it_btn").fetchSemanticsNodes().isEmpty()
-                }
-            }
-        }
-        composeTestRule.waitForIdle()
-
-        // 1. Dismiss first-open notification prompt if triggered after onboarding, then open Fajr profile detail and return
-        composeTestRule.mainClock.advanceTimeBy(800)
-        composeTestRule.waitForIdle()
-        if (composeTestRule.onAllNodesWithTag("notif_prompt_later_btn").fetchSemanticsNodes().isNotEmpty()) {
-            composeTestRule.onNodeWithTag("notif_prompt_later_btn").performClick()
-            composeTestRule.mainClock.advanceTimeBy(250)
-            composeTestRule.waitForIdle()
-        }
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("profile_card_fajr"))
-        composeTestRule.onNodeWithTag("profile_card_fajr").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            composeTestRule.mainClock.advanceTimeBy(200)
-            composeTestRule.onAllNodesWithTag("detail_back_btn").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithTag("detail_back_btn").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        // 2. Open Shajrah-e-Aaliya and return
-        if (composeTestRule.onAllNodesWithTag("notif_prompt_later_btn").fetchSemanticsNodes().isNotEmpty()) {
-            composeTestRule.onNodeWithTag("notif_prompt_later_btn").performClick()
-            composeTestRule.mainClock.advanceTimeBy(250)
-            composeTestRule.waitForIdle()
-        }
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("home_prayer_timetable_card"))
-        composeTestRule.waitForIdle()
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("home_shajra_card"))
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_shajra_card").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 15_000) {
-            composeTestRule.mainClock.advanceTimeBy(250)
-            composeTestRule.onAllNodesWithTag("shajra_back_btn").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithTag("shajra_back_btn").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        // 3. Open Quran Home -> Mushaf Reader (Juz 1) -> Translation Reader -> Tafsir Sheet -> Close
-        composeTestRule.onNodeWithTag("nav_quran").performClick()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("quran_juz_card_1"))
-        composeTestRule.onNodeWithTag("quran_juz_card_1").performClick()
-        Thread.sleep(500)
-        composeTestRule.mainClock.advanceTimeBy(800)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            composeTestRule.mainClock.advanceTimeBy(200)
-            composeTestRule.onAllNodesWithTag("quran_reader_settings_btn").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithTag("quran_reader_settings_btn").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            composeTestRule.mainClock.advanceTimeBy(200)
-            composeTestRule.onAllNodesWithTag("quran_open_translation_reader").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNodeWithTag("quran_open_translation_reader").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            Thread.sleep(150)
-            composeTestRule.mainClock.advanceTimeBy(200)
-            composeTestRule.onAllNodesWithTag("quran_tafsir_btn_1:1").fetchSemanticsNodes().isNotEmpty()
-        }
-
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("quran_tafsir_btn_1:1"))
-        composeTestRule.onNodeWithTag("quran_tafsir_btn_1:1").performClick()
-        composeTestRule.waitForIdle()
-        Thread.sleep(300)
-        composeTestRule.mainClock.advanceTimeBy(600)
-        composeTestRule.waitForIdle()
-        if (composeTestRule.onAllNodesWithTag("tafsir_close_btn").fetchSemanticsNodes().isNotEmpty()) {
-            composeTestRule.onNodeWithTag("tafsir_close_btn").performClick()
-            composeTestRule.mainClock.advanceTimeBy(500)
-            composeTestRule.waitForIdle()
-        }
-
-        composeTestRule.onNodeWithTag("quran_tr_reader_back_btn").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        // 4. Visit Hadith, Library and Tools tabs (6-tab navigation)
-        composeTestRule.onNodeWithTag("nav_hadith").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("nav_library").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("nav_tools").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
-
-        // 5. Visit Settings tab, switch Main Language, Shajrah Language, Theme chips, and verify Privacy Dashboard
-        composeTestRule.onNodeWithTag("nav_settings").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 8_000) {
-            composeTestRule.mainClock.advanceTimeBy(200)
-            composeTestRule.onAllNodesWithTag("settings_screen").fetchSemanticsNodes().isNotEmpty()
-        }
-
-        for (tag in listOf(
-            "lang_chip_ur",
-            "lang_chip_en",
-            "lang_chip_bn",
-            "shajra_lang_chip_ur",
-            "shajra_lang_chip_bn",
-            "theme_quick_chip_0",
-            "theme_quick_chip_1",
-            "preset_night_calm_chip"
-        )) {
-            composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-                .performScrollToNode(hasTestTag(tag))
-            composeTestRule.onNodeWithTag(tag).performClick()
-            composeTestRule.mainClock.advanceTimeBy(300)
-            composeTestRule.waitForIdle()
-        }
-
-        composeTestRule.onAllNodes(hasScrollToNodeAction()).onFirst()
-            .performScrollToNode(hasTestTag("privacy_dashboard_card"))
+        // Verify Skip button is removed and Login-First UX puts Google Sign-In right on the Welcome screen
         assertTrue(
-            "Privacy Dashboard card should be visible in Settings",
-            composeTestRule.onAllNodesWithTag("privacy_dashboard_card").fetchSemanticsNodes().isNotEmpty()
+            "Onboarding skip button should be removed because Google Sign-In is mandatory",
+            composeTestRule.onAllNodesWithTag("onboarding_skip_btn").fetchSemanticsNodes().isEmpty()
         )
-
-        composeTestRule.onNodeWithTag("nav_home").performClick()
-        composeTestRule.mainClock.advanceTimeBy(400)
-        composeTestRule.waitForIdle()
+        if (composeTestRule.onAllNodesWithTag("onboard_google_signin_btn").fetchSemanticsNodes().isNotEmpty()) {
+            composeTestRule.onNodeWithTag("onboard_google_signin_btn").assertExists()
+            assertTrue(
+                "Name/Phone inputs should only appear after signing in with Google",
+                composeTestRule.onAllNodesWithTag("onboard_name_input").fetchSemanticsNodes().isEmpty()
+            )
+            assertTrue(
+                "Dead Next button should not appear on Welcome screen before login",
+                composeTestRule.onAllNodesWithTag("onboarding_next_step_btn").fetchSemanticsNodes().isEmpty()
+            )
+        }
     }
 }

@@ -888,7 +888,9 @@ fun ShajrahApp(
                         language = uiState.settings.language,
                         userName = uiState.settings.userDisplayName,
                         cityLabel = cityLabel,
-                        isSignedIn = cloudSyncState.user != null,
+                        isSignedIn = cloudSyncState.user != null || runCatching {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null
+                        }.getOrDefault(false),
                         onShowMessage = viewModel::showMessage,
                         onDismiss = { showExitRatingDialog = false },
                         isExitPrompt = true,

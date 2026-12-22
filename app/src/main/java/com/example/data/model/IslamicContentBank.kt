@@ -70,8 +70,10 @@ data class QuranQariOption(
 object IslamicContentBank {
 
     const val DEVELOPER_NAME = "Imran Raza"
+    const val DEVELOPER_EMAIL = "irimranraza2006@gmail.com"
     const val DEVELOPER_WHATSAPP_RAW = "+8801747860060"
     const val DEVELOPER_WHATSAPP_DIGITS = "8801747860060"
+    const val DEVELOPER_SUPPORT_NUMBER = "01328562663"
 
     /**
      * 14 Quranic Tilawat-e-Sajdah coordinates (Surah ID -> Set of Ayah numbers).

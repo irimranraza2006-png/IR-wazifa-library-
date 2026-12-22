@@ -78,14 +78,28 @@ function valOrEmpty(v) {
   return (v !== undefined && v !== null) ? v : '';
 }
 
-function findUserRowIndex(sheet, deviceId) {
-  if (!deviceId) return -1;
+function findUserRowIndex(sheet, deviceId, email) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return -1;
-  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
-  for (var i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]).trim() === String(deviceId).trim()) {
-      return i + 2;
+  var targetEmail = String(email || '').trim().toLowerCase();
+  var targetId = String(deviceId || '').trim();
+  // Read deviceId (col 1) through email (col 4) in a single batch call
+  var cols = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  // 1) Match by lowercased email first (prevents duplicates after app reinstall/update!)
+  if (targetEmail && targetEmail.indexOf('@') !== -1) {
+    for (var eIdx = 0; eIdx < cols.length; eIdx++) {
+      var rowEmail = String(cols[eIdx][3] || '').trim().toLowerCase();
+      if (rowEmail && rowEmail === targetEmail) {
+        return eIdx + 2;
+      }
+    }
+  }
+  // 2) Fall back to deviceId
+  if (targetId) {
+    for (var i = 0; i < cols.length; i++) {
+      if (String(cols[i][0] || '').trim() === targetId) {
+        return i + 2;
+      }
     }
   }
   return -1;
@@ -95,15 +109,16 @@ function upsertUser(data) {
   var sheet = getUsersSheet();
   var now = valOrEmpty(data.timestamp) || new Date().toISOString();
   var deviceId = String(valOrEmpty(data.deviceId)).trim();
-  if (!deviceId) return;
+  var normalizedEmail = String(valOrEmpty(data.email)).trim().toLowerCase();
+  if (!deviceId && !normalizedEmail) return;
 
-  var rowIdx = findUserRowIndex(sheet, deviceId);
+  var rowIdx = findUserRowIndex(sheet, deviceId, normalizedEmail);
   if (rowIdx === -1) {
     sheet.appendRow([
       deviceId,
       valOrEmpty(data.name) || 'অতিথি',
       valOrEmpty(data.phone),
-      valOrEmpty(data.email),
+      normalizedEmail,
       valOrEmpty(data.district),
       valOrEmpty(data.thana),
       valOrEmpty(data.districtThana),
@@ -123,9 +138,10 @@ function upsertUser(data) {
     ]);
   } else {
     var existing = sheet.getRange(rowIdx, 1, 1, 20).getValues()[0];
+    if (deviceId) existing[0] = deviceId;
     if (data.name) existing[1] = data.name;
     if (data.phone) existing[2] = data.phone;
-    if (data.email) existing[3] = data.email;
+    if (normalizedEmail) existing[3] = normalizedEmail;
     if (data.district && data.district !== 'অনির্দিষ্ট') existing[4] = data.district;
     if (data.thana) existing[5] = data.thana;
     if (data.districtThana && String(data.districtThana).indexOf('অনির্দিষ্ট') === -1) existing[6] = data.districtThana;

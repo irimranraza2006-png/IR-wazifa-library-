@@ -54,6 +54,8 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -149,6 +151,7 @@ fun UserProfileScreen(
     }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var showLeaderboardDialog by remember { mutableStateOf(false) }
+    var showGenderSwitchDialog by remember { mutableStateOf(false) }
 
     val hijriInfo = remember(settings) { HijriDateHelper.fromSettings(settings) }
     val resolvedLoc = remember(settings.prayerCityId, settings.gpsLatitude, settings.gpsLongitude, settings.gpsLocationLabel) {
@@ -579,120 +582,229 @@ fun UserProfileScreen(
                     }
                 }
 
-                // Gender Mode Selector (Auto-applies Rose theme when switching to Female!)
+                // Active Personal Mode Card (switch Male/Female inside Edit dialog to keep profile uncluttered)
                 item(key = "profile_gender_card") {
+                    val isFemale = genderMode == UserGenderMode.FEMALE
+                    val modeColor = if (isFemale) Color(0xFFBE185D) else colors.primaryAccent
+                    val activeTitle = when {
+                        isFemale && lang == AppLanguage.URDU -> "خواتین موڈ فعال ہے"
+                        isFemale && lang == AppLanguage.ENGLISH -> "Female Mode Active"
+                        isFemale -> "মহিলা মোড চালু রয়েছে"
+                        lang == AppLanguage.URDU -> "مرد حضرات موڈ فعال ہے"
+                        lang == AppLanguage.ENGLISH -> "Male Mode Active"
+                        else -> "পুরুষ মোড চালু রয়েছে"
+                    }
+                    val activeSubtitle = when {
+                        isFemale && lang == AppLanguage.URDU -> "۶۳ نیک اعمال • گلابی تھیم"
+                        isFemale && lang == AppLanguage.ENGLISH -> "63 Nayk Aamal • Soft Rose theme"
+                        isFemale -> "৬৩টি নেক আমল • গোলাপি থিম"
+                        lang == AppLanguage.URDU -> "۷۲ نیک اعمال • مردانہ رہنمائی"
+                        lang == AppLanguage.ENGLISH -> "72 Nayk Aamal • Male library & Salah guide"
+                        else -> "৭২টি নেক আমল • পুরুষ লাইব্রেরি ও নামায গাইড"
+                    }
                     LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_gender_active_card"),
                         cornerRadius = 22.dp,
                         contentPadding = PaddingValues(16.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "ব্যক্তিগত মোড (নেক আমল ও লাইব্রেরি)"
-                                    AppLanguage.URDU -> "ذاتی موڈ (نیک اعمال اور لائبریری)"
-                                    AppLanguage.ENGLISH -> "Personal Mode (Nayk Aamal & Library)"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(modeColor.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                listOf(
-                                    Triple(
-                                        UserGenderMode.MALE,
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "পুরুষ"
-                                            AppLanguage.URDU -> "مرد"
-                                            AppLanguage.ENGLISH -> "Male"
-                                        },
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "৭২টি নেক আমল"
-                                            AppLanguage.URDU -> "۷۲ نیک اعمال"
-                                            AppLanguage.ENGLISH -> "72 Nayk Aamal"
-                                        }
-                                    ),
-                                    Triple(
-                                        UserGenderMode.FEMALE,
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "মহিলা"
-                                            AppLanguage.URDU -> "خواتین"
-                                            AppLanguage.ENGLISH -> "Female"
-                                        },
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "৬৩টি • গোলাপি থিম"
-                                            AppLanguage.URDU -> "۶۳ • گلابی تھیم"
-                                            AppLanguage.ENGLISH -> "63 • Rose theme"
-                                        }
-                                    )
-                                ).forEach { (mode, title, subtitle) ->
-                                    val selected = genderMode == mode
-                                    val modeColor = if (mode == UserGenderMode.FEMALE) Color(0xFFBE185D) else colors.primaryAccent
-                                    Surface(
-                                        onClick = {
-                                            genderMode = mode
-                                            onSaveProfile(
-                                                nameInput.trim(),
-                                                avatarPath,
-                                                mode,
-                                                phoneInput.trim(),
-                                                emailInput.trim()
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) modeColor else colors.glassSurface,
-                                        border = BorderStroke(
-                                            1.4.dp,
-                                            if (selected) modeColor else colors.glassBorder
+                                Icon(
+                                    imageVector = if (isFemale) Icons.Filled.Face3 else Icons.Filled.Face,
+                                    contentDescription = null,
+                                    tint = modeColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = activeTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = activeSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showGenderSwitchDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, modeColor.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_gender_edit_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = null,
+                                    tint = modeColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "تبدیل"
+                                        AppLanguage.ENGLISH -> "Change"
+                                        else -> "পরিবর্তন"
+                                    },
+                                    color = modeColor,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+
+                    if (showGenderSwitchDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showGenderSwitchDialog = false },
+                            modifier = Modifier.testTag("profile_gender_switch_dialog"),
+                            title = {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "ব্যক্তিগত মোড পরিবর্তন করুন"
+                                        AppLanguage.URDU -> "ذاتی موڈ تبدیل کریں"
+                                        AppLanguage.ENGLISH -> "Switch Personal Mode"
+                                    },
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf(
+                                        Triple(
+                                            UserGenderMode.MALE,
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "পুরুষ"
+                                                AppLanguage.URDU -> "مرد"
+                                                AppLanguage.ENGLISH -> "Male"
+                                            },
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "৭২টি নেক আমল ও পুরুষ নামায গাইড"
+                                                AppLanguage.URDU -> "۷۲ نیک اعمال اور مردانہ نماز گائیڈ"
+                                                AppLanguage.ENGLISH -> "72 Nayk Aamal & male prayer guide"
+                                            }
                                         ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 64.dp)
-                                            .testTag("profile_gender_${mode.key}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        Triple(
+                                            UserGenderMode.FEMALE,
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "মহিলা"
+                                                AppLanguage.URDU -> "خواتین"
+                                                AppLanguage.ENGLISH -> "Female"
+                                            },
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "৬৩টি নেক আমল • গোলাপি (Rose) থিম"
+                                                AppLanguage.URDU -> "۶۳ نیک اعمال • گلابی تھیم"
+                                                AppLanguage.ENGLISH -> "63 Nayk Aamal • Soft Rose theme"
+                                            }
+                                        )
+                                    ).forEach { (mode, title, subtitle) ->
+                                        val selected = genderMode == mode
+                                        val cardColor = if (mode == UserGenderMode.FEMALE) Color(0xFFBE185D) else colors.primaryAccent
+                                        Surface(
+                                            onClick = {
+                                                genderMode = mode
+                                                onSaveProfile(
+                                                    nameInput.trim(),
+                                                    avatarPath,
+                                                    mode,
+                                                    phoneInput.trim(),
+                                                    emailInput.trim()
+                                                )
+                                                showGenderSwitchDialog = false
+                                            },
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (selected) cardColor else colors.glassSurface,
+                                            border = BorderStroke(
+                                                1.4.dp,
+                                                if (selected) cardColor else colors.glassBorder
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 60.dp)
+                                                .testTag("profile_gender_${mode.key}")
                                         ) {
-                                            Icon(
-                                                imageVector = if (mode == UserGenderMode.MALE) Icons.Filled.Face else Icons.Filled.Face3,
-                                                contentDescription = null,
-                                                tint = if (selected) Color.White else modeColor,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = title,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = if (selected) Color.White else colors.titleText,
-                                                    fontWeight = FontWeight.Bold
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (mode == UserGenderMode.MALE) Icons.Filled.Face else Icons.Filled.Face3,
+                                                    contentDescription = null,
+                                                    tint = if (selected) Color.White else cardColor,
+                                                    modifier = Modifier.size(22.dp)
                                                 )
-                                                Text(
-                                                    text = subtitle,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (selected) Color.White.copy(alpha = 0.88f) else colors.mutedText,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = title,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = if (selected) Color.White else colors.titleText,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = subtitle,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (selected) Color.White.copy(alpha = 0.88f) else colors.mutedText
+                                                    )
+                                                }
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "মহিলা নির্বাচন করলে স্বয়ংক্রিয়ভাবে গোলাপি (Rose) থিম চালু হবে।"
+                                            AppLanguage.URDU -> "خواتین منتخب کرنے پر گلابی تھیم خودکار آن ہوگا۔"
+                                            AppLanguage.ENGLISH -> "Selecting Female automatically applies the soft Rose theme."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showGenderSwitchDialog = false },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "بند کریں"
+                                            AppLanguage.ENGLISH -> "Close"
+                                            else -> "বন্ধ করুন"
+                                        }
+                                    )
                                 }
                             }
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "মহিলা নির্বাচন করলে স্বয়ংক্রিয়ভাবে নরম গোলাপি (Rose) থিম চালু হবে এবং লাইব্রেরির উপরে মহিলাদের কিতাব ও নামাযের পদ্ধতি চলে আসবে। সেটিংস থেকে যেকোনো সময় থিমের রঙ পরিবর্তন করতে পারবেন।"
-                                    AppLanguage.URDU -> "خواتین منتخب کرنے پر گلابی تھیم خودکار آن ہوگا اور لائبریری میں خواتین کی کتب سب سے اوپر دکھائی دیں گی۔ ترتیبات سے رنگ تبدیل کیا جا سکتا ہے۔"
-                                    AppLanguage.ENGLISH -> "Choosing Female enables the soft Rose theme and prioritizes women's books & namaz guide at the top of Library. Customize theme colors anytime in Settings."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText
-                            )
-                        }
+                        )
                     }
                 }
 

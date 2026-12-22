@@ -113,7 +113,7 @@ class SheetAnalyticsRepository(private val context: Context) {
         return listOf(
             settings.userDisplayName.trim(),
             settings.userPhoneNumber.trim(),
-            settings.userEmail.trim(),
+            settings.userEmail.trim().lowercase(Locale.US),
             district,
             thana,
             settings.userGenderMode.key,
@@ -136,7 +136,7 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
             put("phone", settings.userPhoneNumber.trim())
-            put("email", settings.userEmail.trim())
+            put("email", settings.userEmail.trim().lowercase(Locale.US))
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)
@@ -185,7 +185,7 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
             put("phone", settings.userPhoneNumber.trim())
-            put("email", settings.userEmail.trim())
+            put("email", settings.userEmail.trim().lowercase(Locale.US))
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)
@@ -210,7 +210,7 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
             put("phone", settings.userPhoneNumber.trim())
-            put("email", settings.userEmail.trim())
+            put("email", settings.userEmail.trim().lowercase(Locale.US))
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)

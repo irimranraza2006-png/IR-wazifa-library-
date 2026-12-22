@@ -860,7 +860,7 @@ object AppStrings {
 
     private val BanglaStrings = Strings(
         appTitle = "IR Wazifa Library",
-        appSubtitle = "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া জিয়াঈয়া আত্তারিয়া",
+        appSubtitle = "দৈনিক আমল, কুরআন, হাদিস ও ইসলামিক লাইব্রেরি",
         navHome = "হোম",
         navSearchSaved = "খুঁজুন ও প্রিয়",
         navSettings = "সেটিংস",
@@ -987,7 +987,7 @@ object AppStrings {
         amalsCompletedShort = "সম্পন্ন",
         sectionAbout = "অ্যাপ পরিচিতি",
         aboutOfflineBadge = "১০০% অফলাইন",
-        aboutDescription = "শাজারায়ে আলিয়া কাদেরিয়া রজভীয়া জিয়াঈয়া আত্তারিয়া-এর পূর্ণাঙ্গ ৩ ভাষার দৈনন্দিন অজিফা, সূরা ও স্মার্ট তাসবিহ লাইব্রেরি।",
+        aboutDescription = "দৈনিক আমল, আল-কুরআন, হাদিস শরীফ, ২ডি নামায-ওযু-গোসল গাইড এবং আহলে সুন্নাত ওয়াল জামা‘আতের প্রামাণ্য ইসলামিক লাইব্রেরির পূর্ণাঙ্গ ৩ ভাষার সঙ্গী।",
         keepAwakeToggle = "পড়ার সময় স্ক্রিন চালু রাখুন",
         keepAwakeHint = "বড় সূরা বা দীর্ঘ তাসবিহ পাঠের সময় ফোনের স্ক্রিন বন্ধ হবে না",
         fullScreenCounterBtn = "ফুল-স্ক্রিন কাউন্টার",
@@ -1097,7 +1097,7 @@ object AppStrings {
 
     private val UrduStrings = Strings(
         appTitle = "IR Wazifa Library",
-        appSubtitle = "شجرہ عالیہ قادریہ رضویہ ضیائیہ عطاریہ",
+        appSubtitle = "روزمرہ اعمال، قرآن، حدیث اور اسلامی لائبریری",
         navHome = "ہوم",
         navSearchSaved = "تلاش و محفوظ",
         navSettings = "ترتیبات",
@@ -1224,7 +1224,7 @@ object AppStrings {
         amalsCompletedShort = "مکمل",
         sectionAbout = "ایپ کے بارے میں",
         aboutOfflineBadge = "100% آف لائن",
-        aboutDescription = "شجرہ عالیہ قادریہ رضویہ ضیائیہ عطاریہ کے مکمل سہ لسانی روزمرہ اوراد، قرآنی سورتیں اور سمارٹ تسبیح لائبریری۔",
+        aboutDescription = "روزمرہ اعمال، القرآن، حدیث شریف، ۲ڈی نماز-وضو-غسل گائیڈ اور اہلِ سنت و جماعت کی مستند اسلامی لائبریری کا مکمل سہ لسانی ساتھی۔",
         keepAwakeToggle = "پڑھتے وقت اسکرین آن رکھیں",
         keepAwakeHint = "طویل سورتوں یا تسبیح کے دوران موبائل کی اسکرین بند نہیں ہو گی",
         fullScreenCounterBtn = "فل اسکرین کاؤنٹر",
@@ -1334,7 +1334,7 @@ object AppStrings {
 
     private val EnglishStrings = Strings(
         appTitle = "IR Wazifa Library",
-        appSubtitle = "Shajrah-e-Aliyah Qadiriyyah Razawiyyah Ziyaiyyah Attariyyah",
+        appSubtitle = "Daily Amals, Quran, Hadith & Islamic Library",
         navHome = "Home",
         navSearchSaved = "Search & Saved",
         navSettings = "Settings",
@@ -1461,7 +1461,7 @@ object AppStrings {
         amalsCompletedShort = "done",
         sectionAbout = "About",
         aboutOfflineBadge = "100% Offline",
-        aboutDescription = "Complete trilingual offline daily Awrad, Quranic Surahs, and Smart Tasbih library of Shajrah-e-Aliyah Qadiriyyah Razawiyyah Ziyaiyyah Attariyyah.",
+        aboutDescription = "Complete trilingual companion for daily Amals, Al-Quran, Hadith, 2D Salah/Wudu/Ghusl guides, and an authentic Ahl-e-Sunnat Islamic library.",
         keepAwakeToggle = "Keep Screen Awake",
         keepAwakeHint = "Prevent screen sleep while reading long Surahs or counting Tasbih",
         fullScreenCounterBtn = "Full-Screen Counter",

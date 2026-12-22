@@ -179,4 +179,23 @@ class CoreFeaturesPolishedTest {
         assertTrue(R.raw.azan_full_call != 0)
         assertTrue(R.raw.azan_hayya_falah != 0)
     }
+
+    @Test
+    fun visualGuideDetails_presentAcrossAllTopicsLanguagesAndGenders() {
+        for (topic in VisualGuideTopic.entries) {
+            for (lang in com.example.data.model.AppLanguage.entries) {
+                for (gender in listOf(
+                    com.example.data.model.UserGenderMode.MALE,
+                    com.example.data.model.UserGenderMode.FEMALE
+                )) {
+                    val pairs = com.example.ui.components.correctWrongPairsFor(topic, lang, gender)
+                    val sections = com.example.ui.components.detailedReadingSectionsFor(topic, lang, gender)
+                    assertTrue("Missing compare pairs for $topic/$lang/$gender", pairs.size >= 3)
+                    assertTrue("Missing reading sections for $topic/$lang/$gender", sections.size >= 3)
+                    assertTrue(pairs.all { it.title.isNotBlank() && it.correct.isNotBlank() && it.wrong.isNotBlank() })
+                    assertTrue(sections.all { it.heading.isNotBlank() && it.body.isNotBlank() })
+                }
+            }
+        }
+    }
 }

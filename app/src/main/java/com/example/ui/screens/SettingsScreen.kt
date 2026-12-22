@@ -60,9 +60,14 @@ import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -336,7 +341,11 @@ fun SettingsScreen(
     var showReleaseNotesDialog by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showRatingDialog by remember { mutableStateOf(false) }
-    var expandedSection by remember { mutableStateOf<String?>("appearance") }
+    var showContactDialog by remember { mutableStateOf(false) }
+    var showSupportDialog by remember { mutableStateOf(false) }
+    var expandedSection by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val isDeveloperAdmin = cloudSyncState.user?.email?.equals(IslamicContentBank.DEVELOPER_EMAIL, ignoreCase = true) == true
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
     var showFontSectionInsideAppearance by remember { mutableStateOf(false) }
@@ -2575,25 +2584,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Category 4B: প্রাইভেসি, অ্যাপ লক, AI ডেটা নিয়ন্ত্রণ ও কনটেন্ট আপডেট সিস্টেম
-            item(key = "section_privacy_dashboard") {
-                PrivacyDashboardCard(
-                    settings = settings,
-                    catalogVersion = catalogVersion,
-                    catalogBookCount = catalogBookCount,
-                    catalogItemCount = catalogItemCount,
-                    isFromOnlineCatalog = isFromOnlineCatalog,
-                    isCheckingContentUpdate = isCheckingContentUpdate,
-                    contentUpdateStatusText = contentUpdateStatusText,
-                    onSetAppLockEnabled = onSetAppLockEnabled,
-                    onSetAiCloudEnabled = onSetAiCloudEnabled,
-                    onSetAiIncludeProfileMemory = onSetAiIncludeProfileMemory,
-                    onSetAiAllowHistoryContext = onSetAiAllowHistoryContext,
-                    onClearAiData = onClearAiData,
-                    onCheckContentUpdates = onCheckContentUpdates,
-                    onShowMessage = onShowMessage
-                )
-            }
+            // Privacy Dashboard & manual book update button intentionally removed per UX cleanup.
 
             // Category 5: ক্লাউড সিঙ্ক (ঐচ্ছিক), PDF রুটিন ও অ্যাপ আপডেট
             item(key = "section_data_sync_updates") {
@@ -2755,12 +2746,12 @@ fun SettingsScreen(
                                                 val totalSaved = remoteMeta.bookmarkCount + remoteMeta.noteCount + remoteMeta.chillaCount + remoteMeta.duaCount + remoteMeta.customAmalCount
                                                 Text(
                                                     text = when (lang) {
-                                                        AppLanguage.BANGLA -> "ক্লাউডে সংরক্ষিত: ${formatDigits(totalSaved, lang)}টি আইটেম (${remoteMeta.deviceLabel})"
-                                                        AppLanguage.URDU -> "کلاؤڈ میں محفوظ: ${formatDigits(totalSaved, lang)} آئٹمز"
-                                                        AppLanguage.ENGLISH -> "Cloud items: $totalSaved (${remoteMeta.deviceLabel})"
+                                                        AppLanguage.BANGLA -> "ক্লাউডে স্বয়ংক্রিয়ভাবে সংরক্ষিত: ${formatDigits(totalSaved, lang)}টি আইটেম"
+                                                        AppLanguage.URDU -> "کلاؤڈ پر خودکار محفوظ: ${formatDigits(totalSaved, lang)} آئٹمز"
+                                                        AppLanguage.ENGLISH -> "Auto-synced items: $totalSaved"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.mutedText,
+                                                    color = colors.doneAccent,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -2768,98 +2759,15 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = onSyncNowToCloud,
-                                        enabled = !cloudSyncState.isBusy,
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("settings_cloud_sync_up_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.BANGLA -> "ক্লাউডে সেভ"
-                                                AppLanguage.URDU -> "کلاؤڈ پر محفوظ"
-                                                AppLanguage.ENGLISH -> "Save to Cloud"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { showCloudRestoreConfirm = true },
-                                        enabled = !cloudSyncState.isBusy && remoteMeta != null,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("settings_cloud_restore_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CloudDownload,
-                                            contentDescription = null,
-                                            tint = colors.primaryAccent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.BANGLA -> "ক্লাউড থেকে আনুন"
-                                                AppLanguage.URDU -> "کلاؤڈ سے بحال"
-                                                AppLanguage.ENGLISH -> "Restore"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                TextButton(
-                                    onClick = onSignOutGoogleCloud,
-                                    enabled = !cloudSyncState.isBusy,
-                                    modifier = Modifier
-                                        .align(Alignment.End)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_google_signout_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                                        contentDescription = null,
-                                        tint = colors.mutedText,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.BANGLA -> "সাইন আউট"
-                                            AppLanguage.URDU -> "سائن آؤٹ"
-                                            AppLanguage.ENGLISH -> "Sign Out"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.mutedText
-                                    )
-                                }
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "আপনার সকল আমল, বুকমার্ক ও নোট সবসময় স্বয়ংক্রিয়ভাবে ক্লাউডে সিঙ্ক থাকে — আলাদা করে সেভ বা রিস্টোর করার প্রয়োজন নেই।"
+                                        AppLanguage.URDU -> "آپ کے تمام اعمال اور بُک مارکس خودکار کلاؤڈ پر محفوظ رہتے ہیں۔"
+                                        AppLanguage.ENGLISH -> "All amals, bookmarks, and notes stay automatically synced with the cloud."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.mutedText
+                                )
                             }
                         }
                     }
@@ -3146,7 +3054,71 @@ fun SettingsScreen(
                 }
             }
 
-            // 5.5 Developer Profile & Direct WhatsApp Support Card (Imran Raza)
+            // Developer Admin Control Card (visible ONLY when signed in with irimranraza2006@gmail.com)
+            if (isDeveloperAdmin) {
+                item(key = "section_admin_controls") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_admin_card"),
+                        cornerRadius = 20.dp,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.55f),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = colors.primaryAccent)
+                                Text(
+                                    text = "অ্যাডমিন / ডেভেলপার প্যানেল",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Text(
+                                text = "অ্যাডমিন: ${IslamicContentBank.DEVELOPER_EMAIL}\nক্যাটালগ: v$catalogVersion ($catalogBookCount টি কিতাব, $catalogItemCount টি বিষয়) • অ্যাপ: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onCheckContentUpdates,
+                                    enabled = !isCheckingContentUpdate,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        if (isCheckingContentUpdate) "চেক হচ্ছে..." else "কনটেন্ট সিঙ্ক",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onSyncNowToCloud,
+                                    enabled = !cloudSyncState.isBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        "ক্লাউড ফোর্স সিঙ্ক",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5.5 Developer Profile, Contact & Support Card (Imran Raza)
             item(key = "section_developer_support") {
                 fun openWhatsApp(prefillMessage: String) {
                     val encoded = Uri.encode(prefillMessage)
@@ -3250,56 +3222,60 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Surface(
-                                onClick = {
-                                    openWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি সংশোধন/মতামত জানাতে চাচ্ছি: ")
-                                },
+                                onClick = { showContactDialog = true },
                                 shape = RoundedCornerShape(14.dp),
-                                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
-                                border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.50f)),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 46.dp)
-                                    .testTag("settings_whatsapp_report_btn")
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_contact_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
+                                    Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (lang == AppLanguage.ENGLISH) "Report Mistake" else "ভুল জানান",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "رابطہ کریں"
+                                            AppLanguage.ENGLISH -> "Contact Us"
+                                            else -> "যোগাযোগ করুন"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = colors.doneAccent,
+                                        color = colors.primaryAccent,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
 
                             Surface(
-                                onClick = {
-                                    openWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
-                                },
+                                onClick = { showSupportDialog = true },
                                 shape = RoundedCornerShape(14.dp),
-                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
-                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                color = Color(0xFFBE185D).copy(alpha = if (colors.isDark) 0.26f else 0.13f),
+                                border = BorderStroke(1.dp, Color(0xFFBE185D).copy(alpha = 0.48f)),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 46.dp)
-                                    .testTag("settings_whatsapp_book_request_btn")
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_support_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
+                                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFBE185D), modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (lang == AppLanguage.ENGLISH) "Request Book" else "নতুন বই অনুরোধ",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "سپورٹ کریں"
+                                            AppLanguage.ENGLISH -> "Support Us"
+                                            else -> "সাপোর্ট করুন"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = colors.primaryAccent,
+                                        color = Color(0xFFBE185D),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -3366,67 +3342,176 @@ fun SettingsScreen(
                 }
             }
 
-            // 5.9 Privacy Policy, Data Safety & Attributions Card
-            item(key = "section_privacy_policy_attributions") {
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_privacy_policy_card"),
-                    cornerRadius = 20.dp,
-                    borderColor = colors.doneAccent.copy(alpha = 0.34f),
-                    onClick = { showPrivacyPolicyDialog = true },
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // Bottom Logout Button (cleanly placed at bottom of Settings)
+            if (cloudSyncState.user != null) {
+                item(key = "section_bottom_logout") {
+                    OutlinedButton(
+                        onClick = onSignOutGoogleCloud,
+                        enabled = !cloudSyncState.isBusy,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_google_signout_btn")
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Security,
-                                    contentDescription = null,
-                                    tint = colors.doneAccent,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "গোপনীয়তা নীতি, তথ্য নিরাপত্তা ও তথ্যসূত্র"
-                                    AppLanguage.URDU -> "پرائیویسی پالیسی، ڈیٹا سیفٹی اور حوالہ جات"
-                                    AppLanguage.ENGLISH -> "Privacy Policy, Data Safety & Attributions"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "বিজ্ঞাপন-মুক্ত • অফলাইন সংরক্ষণ • কিতাব ও ওপেন-সোর্স হাদিস উৎস" +
-                                        if (settings.termsConsentAccepted) " • শর্তাবলী সম্মত" else ""
-                                    AppLanguage.URDU -> "اشتہارات سے پاک • مقامی ڈیٹا اور کتب و حدیث کے مستند حوالہ جات"
-                                    AppLanguage.ENGLISH -> "Ad-free • On-device storage, permissions & scholarly attributions"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "লগ আউট করুন"
+                                AppLanguage.URDU -> "سائن آؤٹ کریں"
+                                AppLanguage.ENGLISH -> "Log Out"
+                            },
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
-
-            // 6. Clean About Card
-
         }
+    }
+
+    if (showContactDialog) {
+        fun sendWhatsApp(msg: String) {
+            val encoded = Uri.encode(msg)
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$encoded")
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            runCatching { context.startActivity(intent) }
+        }
+        AlertDialog(
+            onDismissRequest = { showContactDialog = false },
+            title = { Text("যোগাযোগ করুন", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "বানান/তথ্য সংশোধন, নতুন কিতাবের অনুরোধ বা যেকোনো পরামর্শের জন্য সরাসরি হোয়াটসঅ্যাপে যোগাযোগ করুন:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = {
+                            sendWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি ভুল/সংশোধন জানাতে চাচ্ছি: ")
+                            showContactDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("ভুল / সংশোধন জানান") }
+                    OutlinedButton(
+                        onClick = {
+                            sendWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
+                            showContactDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("নতুন বইয়ের অনুরোধ করুন") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showContactDialog = false }) { Text("বন্ধ করুন") }
+            }
+        )
+    }
+
+    if (showSupportDialog) {
+        AlertDialog(
+            onDismissRequest = { showSupportDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFBE185D))
+                    Text("অ্যাপটি সাপোর্ট করুন", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "IR Wazifa Library সবার জন্য সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত। ইসলামিক কিতাব ডিজিটাইজেশন ও সার্ভার খরচ চালাতে স্বেচ্ছায় হাদিয়া/সাপোর্ট পাঠাতে পারেন (Personal — Send Money):",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "বিকাশ" to Color(0xFFE2136E),
+                            "নগদ" to Color(0xFFF7941D),
+                            "রকেট" to Color(0xFF8C3494),
+                            "উপায়" to Color(0xFF0077B6)
+                        ).forEach { (method, badgeColor) ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = badgeColor.copy(alpha = if (colors.isDark) 0.24f else 0.12f),
+                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = method,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (colors.isDark) Color.White else badgeColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.primaryAccent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("bKash • Nagad • Rocket • Upay", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                Text(IslamicContentBank.DEVELOPER_SUPPORT_NUMBER, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = colors.titleText)
+                            }
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(IslamicContentBank.DEVELOPER_SUPPORT_NUMBER))
+                                    onShowMessage("নম্বরটি কপি হয়েছে: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}")
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy number", tint = colors.primaryAccent)
+                            }
+                        }
+                    }
+                    Text(
+                        "সাপোর্টারদের জন্য আন্তরিক কৃতজ্ঞতা ও প্রতি মাসে বিশেষ দোয়ার তালিকায় নাম রাখা হয়।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val msg = Uri.encode("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, আমি IR Wazifa Library সাপোর্ট করেছি। TrxID / নাম: ")
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$msg"))
+                                        .apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                )
+                            }
+                            showSupportDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("হোয়াটসঅ্যাপে TrxID জানান") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSupportDialog = false }) { Text("বন্ধ করুন") }
+            }
+        )
     }
 
     if (showRatingDialog) {

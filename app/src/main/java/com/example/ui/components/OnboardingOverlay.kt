@@ -8,10 +8,17 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +65,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,9 +95,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -174,8 +186,9 @@ fun OnboardingOverlay(
     var gpsStatusError by remember { mutableStateOf(false) }
     var gpsDetecting by remember { mutableStateOf(false) }
     var hasUserCustomizedAvatar by remember { mutableStateOf(false) }
+    var wasSignedInAtOpen by remember { mutableStateOf(cloudSyncState.user != null) }
 
-    // Auto-fill Google name, email & profile photo cleanly once signed in
+    // Auto-fill Google name, email & profile photo cleanly once signed in, and smoothly advance from Welcome -> Profile
     LaunchedEffect(
         cloudSyncState.user?.uid,
         cloudSyncState.user?.displayName,
@@ -199,6 +212,10 @@ fun OnboardingOverlay(
             if (!saved.isNullOrBlank()) {
                 avatarPath = saved
             }
+        }
+        if (activeStep == 0 && !wasSignedInAtOpen) {
+            wasSignedInAtOpen = true
+            activeStep = 1
         }
     }
 
@@ -394,24 +411,6 @@ fun OnboardingOverlay(
                             )
                         }
                     }
-                    if (activeStep < 2) {
-                        TextButton(
-                            onClick = { activeStep = 2 },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("onboarding_skip_btn")
-                        ) {
-                            Text(
-                                text = when (currentLanguage) {
-                                    AppLanguage.BANGLA -> "এড়িয়ে যান"
-                                    AppLanguage.URDU -> "چھوڑیں"
-                                    AppLanguage.ENGLISH -> "Skip"
-                                },
-                                color = colors.mutedText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
 
                 AnimatedContent(
@@ -422,7 +421,9 @@ fun OnboardingOverlay(
                     when (step) {
                         0 -> WelcomeFeaturesStep(
                             currentLanguage = currentLanguage,
+                            cloudSyncState = cloudSyncState,
                             onSelectLanguage = onSelectLanguage,
+                            onSignInGoogle = { onSignInGoogleCloud(context) },
                             onNext = { activeStep = 1 }
                         )
 
@@ -506,50 +507,131 @@ fun OnboardingOverlay(
 @Composable
 private fun WelcomeFeaturesStep(
     currentLanguage: AppLanguage,
+    cloudSyncState: CloudSyncUiState,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onSignInGoogle: () -> Unit,
     onNext: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val cloudUser = cloudSyncState.user
+    val infiniteTransition = rememberInfiniteTransition(label = "welcome_halo_anim")
+    val starRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 48_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "welcome_star_rotation"
+    )
+    val glowPulse by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "welcome_glow_pulse"
+    )
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(2.dp))
-        BrandLogoSquircle(size = 76.dp)
+        // Serene Islamic Geometric Halo + Glowing Brand Emblem
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(144.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val accent = colors.primaryAccent
+            val secondary = colors.secondaryAccent
+            Canvas(modifier = Modifier.size(144.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val baseRadius = size.minDimension * 0.44f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (colors.isDark) 0.30f else 0.18f),
+                            secondary.copy(alpha = if (colors.isDark) 0.10f else 0.05f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = baseRadius * 1.15f * glowPulse
+                    ),
+                    radius = baseRadius * 1.15f * glowPulse,
+                    center = center
+                )
+                // Subtle rotating 8-pointed Rub-el-Hizb geometric star
+                val side = baseRadius * 1.24f
+                val topLeft = Offset(center.x - side / 2f, center.y - side / 2f)
+                rotate(degrees = starRotation, pivot = center) {
+                    drawRect(
+                        color = accent.copy(alpha = if (colors.isDark) 0.32f else 0.24f),
+                        topLeft = topLeft,
+                        size = Size(side, side),
+                        style = Stroke(width = 1.6f)
+                    )
+                    rotate(degrees = 45f, pivot = center) {
+                        drawRect(
+                            color = secondary.copy(alpha = if (colors.isDark) 0.32f else 0.24f),
+                            topLeft = topLeft,
+                            size = Size(side, side),
+                            style = Stroke(width = 1.6f)
+                        )
+                    }
+                }
+                drawCircle(
+                    color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.16f),
+                    radius = baseRadius * 1.02f,
+                    center = center,
+                    style = Stroke(width = 1.2f)
+                )
+            }
+            BrandLogoSquircle(size = 82.dp)
+        }
 
+        // Elegant Salam Badge + Brand Title
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.primaryAccent,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+            Surface(
+                shape = CircleShape,
+                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primaryAccent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
             Text(
                 text = "IR Wazifa Library",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = colors.titleText,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = when (currentLanguage) {
-                    AppLanguage.BANGLA -> "আপনার দৈনন্দিন ইবাদত, মাসায়েল ও ইসলামী কিতাবের পরিপূর্ণ সঙ্গী"
-                    AppLanguage.URDU -> "آپ کی روزمرہ عبادت، مسائل اور اسلامی کتب کا مکمل ساتھی"
-                    AppLanguage.ENGLISH -> "Your calm daily companion for worship, fiqh, and Islamic books"
+                    AppLanguage.BANGLA -> "দৈনিক আমল, কুরআন, হাদিস ও ইসলামিক লাইব্রেরির পরিপূর্ণ সঙ্গী"
+                    AppLanguage.URDU -> "روزمرہ اعمال، قرآن، حدیث اور اسلامی لائبریری کا مکمل ساتھی"
+                    AppLanguage.ENGLISH -> "Your calm daily companion for Amals, Quran, Hadith & Islamic Library"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.mutedText,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                modifier = Modifier.padding(horizontal = 10.dp)
             )
         }
 
-        // Clean language selector pills
+        // Sleek Language Selector Pills
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -581,85 +663,233 @@ private fun WelcomeFeaturesStep(
             }
         }
 
-        // Calm, uncluttered feature overview (NO demo cards here)
-        val features = listOf(
-            Triple(
-                Icons.Filled.Schedule,
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "৫ ওয়াক্ত ও হিজরি আমল"
-                    AppLanguage.URDU -> "پانچ اوقات اور ہجری اعمال"
-                    AppLanguage.ENGLISH -> "Daily Waqt & Hijri Amals"
-                },
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "নামাযের সময়সূচি, নেক আমল (৬৩/৭২) ও ওয়াক্তভিত্তিক ওযীফা।"
-                    AppLanguage.URDU -> "نماز کے اوقات، نیک اعمال اور وقت کے مطابق وظائف۔"
-                    AppLanguage.ENGLISH -> "Hanafi prayer times, Nayk Aamal, and waqt-based routines."
-                }
-            ),
-            Triple(
-                Icons.AutoMirrored.Filled.MenuBook,
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "কুরআন ও বিশুদ্ধ ইসলামী কিতাব"
-                    AppLanguage.URDU -> "قرآن اور مستند اسلامی کتب"
-                    AppLanguage.ENGLISH -> "Quran & Curated Library"
-                },
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "হাফেজী কুরআন, ১২ মাসের কিতাব, নামাযের আহকাম ও তাহারাত গাইড।"
-                    AppLanguage.URDU -> "حافظی قرآن، ۱۲ ماہ کی کتب، نماز کے احکام اور طہارت گائیڈ۔"
-                    AppLanguage.ENGLISH -> "Hafezi Quran, 12 Hijri month guides, namaz & purification."
-                }
-            ),
-            Triple(
-                Icons.Filled.AutoAwesome,
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "রূহানী এআই ও প্র্যাকটিক্যাল গাইড"
-                    AppLanguage.URDU -> "روحانی AI اور عملی رہنمائی"
-                    AppLanguage.ENGLISH -> "Ruhani AI & 2D Guides"
-                },
-                when (currentLanguage) {
-                    AppLanguage.BANGLA -> "সকল বই মিলিয়ে প্রশ্নের উত্তর এবং 2D নামায, অযু ও গোসল শিক্ষা।"
-                    AppLanguage.URDU -> "تمام کتب سے جوابات اور 2D نماز، وضو و غسل گائیڈ۔"
-                    AppLanguage.ENGLISH -> "Multi-book cited answers plus 2D Namaz, Wudu & Ghusl guides."
-                }
-            )
-        )
-
-        Column(
+        // Compact 3-Column Feature Highlight Strip (Airy & Modern)
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            features.forEach { (icon, title, subtitle) ->
-                FeatureOverviewRow(icon = icon, title = title, subtitle = subtitle)
+            listOf(
+                Triple(
+                    Icons.AutoMirrored.Filled.MenuBook,
+                    when (currentLanguage) {
+                        AppLanguage.BANGLA -> "কুরআন ও হাদিস"
+                        AppLanguage.URDU -> "قرآن و حدیث"
+                        AppLanguage.ENGLISH -> "Quran & Hadith"
+                    },
+                    colors.primaryAccent
+                ),
+                Triple(
+                    Icons.Filled.Schedule,
+                    when (currentLanguage) {
+                        AppLanguage.BANGLA -> "৫ ওয়াক্ত ও আমল"
+                        AppLanguage.URDU -> "اوقات و اعمال"
+                        AppLanguage.ENGLISH -> "Salah & Amals"
+                    },
+                    colors.doneAccent
+                ),
+                Triple(
+                    Icons.Filled.AutoAwesome,
+                    when (currentLanguage) {
+                        AppLanguage.BANGLA -> "২ডি গাইড ও এআই"
+                        AppLanguage.URDU -> "۲ڈی گائیڈ و AI"
+                        AppLanguage.ENGLISH -> "2D Guides & AI"
+                    },
+                    colors.secondaryAccent
+                )
+            ).forEach { (icon, title, tintColor) ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, tintColor.copy(alpha = 0.25f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(tintColor.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = tintColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.titleText,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
-        Button(
-            onClick = onNext,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.primaryAccent,
-                contentColor = Color.White
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .testTag("onboarding_next_step_btn")
-        ) {
-            Text(
-                text = when (currentLanguage) {
-                    AppLanguage.BANGLA -> "এগিয়ে যান"
-                    AppLanguage.URDU -> "آگے بڑھیں"
-                    AppLanguage.ENGLISH -> "Continue"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
+        // Direct Login-First Action Area (NO dead Next button before Login!)
+        if (cloudUser != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDone,
+                        contentDescription = null,
+                        tint = colors.doneAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = cloudUser.displayName.ifBlank { cloudUser.email },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.titleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (cloudUser.email.isNotBlank()) {
+                            Text(
+                                text = cloudUser.email,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = onNext,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primaryAccent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .testTag("onboarding_next_step_btn")
+            ) {
+                Text(
+                    text = when (currentLanguage) {
+                        AppLanguage.BANGLA -> "এগিয়ে যান"
+                        AppLanguage.URDU -> "آگے بڑھیں"
+                        AppLanguage.ENGLISH -> "Continue"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.glassSurfaceStrong,
+                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.VerifiedUser,
+                            contentDescription = null,
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = when (currentLanguage) {
+                                AppLanguage.BANGLA -> "শুরু করতে প্রথমে Google দিয়ে লগইন করুন"
+                                AppLanguage.URDU -> "شروع کرنے کے لیے پہلے Google سے لاگ ان کریں"
+                                AppLanguage.ENGLISH -> "Sign in with Google to get started"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.titleText,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Button(
+                        onClick = onSignInGoogle,
+                        enabled = !cloudSyncState.isBusy,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryAccent,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .testTag("onboard_google_signin_btn")
+                    ) {
+                        if (cloudSyncState.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when (currentLanguage) {
+                                    AppLanguage.BANGLA -> "Google দিয়ে লগইন করুন ও শুরু করুন"
+                                    AppLanguage.URDU -> "Google سے لاگ ان کریں اور شروع کریں"
+                                    AppLanguage.ENGLISH -> "Continue with Google"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (currentLanguage) {
+                            AppLanguage.BANGLA -> "লগইন করলেই আপনার নাম, ইমেইল ও ছবি স্বয়ংক্রিয়ভাবে যুক্ত হয়ে পরের ধাপে নিয়ে যাবে।"
+                            AppLanguage.URDU -> "لاگ ان کے بعد آپ کا نام، ای میل اور تصویر خودکار شامل ہو جائے گی۔"
+                            AppLanguage.ENGLISH -> "Your name, email & photo auto-fill right after signing in."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }
@@ -753,9 +983,9 @@ private fun AccountProfileStep(
             )
             Text(
                 text = when (currentLanguage) {
-                    AppLanguage.BANGLA -> "প্রথমে Google দিয়ে সাইন-ইন করলে নাম ও ছবি অটো যুক্ত হবে। চাইলে পরে বদলাতেও পারবেন।"
-                    AppLanguage.URDU -> "پہلے Google سے سائن ان کریں تو نام اور تصویر خود آ جائے گی، جسے آپ تبدیل بھی کر سکتے ہیں۔"
-                    AppLanguage.ENGLISH -> "Sign in with Google to auto-fill your name and photo, or customize them below."
+                    AppLanguage.BANGLA -> "আপনার আমল, বুকমার্ক ও র‍্যাংক নিরাপদে সংরক্ষণ ও অটো-সিঙ্ক করতে Google দিয়ে সাইন-ইন করা আবশ্যক। সাইন-ইন করলে নাম ও ছবি অটো যুক্ত হবে।"
+                    AppLanguage.URDU -> "آپ کے اعمال، بُک مارکس اور رینک کو محفوظ اور خودکار سنک رکھنے کے لیے Google سے سائن ان لازمی ہے۔"
+                    AppLanguage.ENGLISH -> "Google Sign-In is required to keep your amals, bookmarks, and rank safely backed up and auto-synced across devices."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.mutedText
@@ -901,12 +1131,13 @@ private fun AccountProfileStep(
                     }
                     Text(
                         text = when (currentLanguage) {
-                            AppLanguage.BANGLA -> "ঐচ্ছিক — চাইলে সরাসরি নিচে নাম ও ছবি সেট করেও এগোতে পারেন"
-                            AppLanguage.URDU -> "اختیاری — نیچے نام اور تصویر سیٹ کر کے بھی آگے بڑھ سکتے ہیں"
-                            AppLanguage.ENGLISH -> "Optional — you can also set your profile below without signing in"
+                            AppLanguage.BANGLA -> "আবশ্যক — এগিয়ে যেতে প্রথমে আপনার Google অ্যাকাউন্ট দিয়ে সাইন-ইন করুন"
+                            AppLanguage.URDU -> "لازمی — آگے بڑھنے کے لیے پہلے اپنے Google اکاؤنٹ سے سائن ان کریں"
+                            AppLanguage.ENGLISH -> "Required — sign in with Google to continue"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1155,6 +1386,21 @@ private fun AccountProfileStep(
             }
         }
 
+        if (cloudUser == null) {
+            Text(
+                text = when (currentLanguage) {
+                    AppLanguage.BANGLA -> "এগিয়ে যেতে প্রথমে উপরে 'Google দিয়ে সাইন-ইন করুন' বাটনে ট্যাপ করুন।"
+                    AppLanguage.URDU -> "آگے بڑھنے کے لیے پہلے اوپر Google سے سائن ان کریں۔"
+                    AppLanguage.ENGLISH -> "Please sign in with Google above to continue."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.primaryAccent,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         // Navigation row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1178,10 +1424,13 @@ private fun AccountProfileStep(
             }
             Button(
                 onClick = onNext,
+                enabled = cloudUser != null,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = Color.White,
+                    disabledContainerColor = colors.glassSurface,
+                    disabledContentColor = colors.mutedText
                 ),
                 modifier = Modifier
                     .weight(1f)

@@ -66,6 +66,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.ui.graphics.graphicsLayer
@@ -550,9 +552,14 @@ private fun VisualGuideStepPager(
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { steps.size })
     val scope = rememberCoroutineScope()
+    // 0 = Steps & 2D Chart, 1 = Correct vs Wrong, 2 = Detailed Book Reading
+    var activeTab by remember(topic) { mutableStateOf(0) }
+    val comparePairs = remember(topic, lang, gender) { correctWrongPairsFor(topic, lang, gender) }
+    val readingSections = remember(topic, lang, gender) { detailedReadingSectionsFor(topic, lang, gender) }
 
     LaunchedEffect(topic) {
         pagerState.scrollToPage(0)
+        activeTab = 0
     }
 
     Column(
@@ -610,6 +617,71 @@ private fun VisualGuideStepPager(
             }
         }
 
+        // 3-Mode Pill Selector: Steps & Chart | Correct vs Wrong | Detailed Reading
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple(
+                    0,
+                    when (lang) {
+                        AppLanguage.URDU -> "تصویری مراحل"
+                        AppLanguage.ENGLISH -> "Steps & Chart"
+                        else -> "ধাপ ও চিত্র"
+                    },
+                    "visual_guide_mode_steps"
+                ),
+                Triple(
+                    1,
+                    when (lang) {
+                        AppLanguage.URDU -> "صحیح بمقابلہ غلط"
+                        AppLanguage.ENGLISH -> "Correct vs Wrong"
+                        else -> "সঠিক বনাম ভুল"
+                    },
+                    "visual_guide_mode_compare"
+                ),
+                Triple(
+                    2,
+                    when (lang) {
+                        AppLanguage.URDU -> "مفصل مطالعہ"
+                        AppLanguage.ENGLISH -> "Detailed Guide"
+                        else -> "বিস্তারিত পড়ুন"
+                    },
+                    "visual_guide_mode_read"
+                )
+            ).forEach { (idx, label, tag) ->
+                val selected = activeTab == idx
+                Surface(
+                    onClick = { activeTab = idx },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) colors.primaryAccent else colors.glassSurfaceStrong,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) colors.primaryAccent else colors.glassBorder
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(tag)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) Color.White else colors.titleText,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeTab == 0) {
         // Swipeable HorizontalPager: distinct 2D pose + camera angle per step
         HorizontalPager(
             state = pagerState,
@@ -924,6 +996,146 @@ private fun VisualGuideStepPager(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
+                }
+            }
+        }
+        } else if (activeTab == 1) {
+            // Correct vs Wrong comparison cards (Green Check vs Red Cross)
+            val correctGreen = Color(0xFF15803D)
+            val wrongRed = Color(0xFFB91C1C)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_guide_compare_list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                comparePairs.forEachIndexed { idx, pair ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "${formatDigits(idx + 1, lang)}. ${pair.title}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = colors.titleText
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = correctGreen.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                border = BorderStroke(1.dp, correctGreen.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "Correct",
+                                        tint = if (colors.isDark) Color(0xFF4ADE80) else correctGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "صحیح طریقہ"
+                                                AppLanguage.ENGLISH -> "Correct"
+                                                else -> "সঠিক নিয়ম"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (colors.isDark) Color(0xFF86EFAC) else correctGreen
+                                        )
+                                        Text(
+                                            text = pair.correct,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.bodyText
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = wrongRed.copy(alpha = if (colors.isDark) 0.18f else 0.09f),
+                                border = BorderStroke(1.dp, wrongRed.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Cancel,
+                                        contentDescription = "Wrong",
+                                        tint = if (colors.isDark) Color(0xFFF87171) else wrongRed,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "عام غلطی / بچیں"
+                                                AppLanguage.ENGLISH -> "Wrong / Avoid"
+                                                else -> "ভুল / যা করবেন না"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (colors.isDark) Color(0xFFFCA5A5) else wrongRed
+                                        )
+                                        Text(
+                                            text = pair.wrong,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.bodyText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Full Book-Style Detailed Reading View
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_guide_detailed_read_list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                readingSections.forEach { section ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = section.heading,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = colors.primaryAccent
+                            )
+                            Text(
+                                text = section.body,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.12f
+                                ),
+                                color = colors.bodyText
+                            )
+                        }
+                    }
                 }
             }
         }

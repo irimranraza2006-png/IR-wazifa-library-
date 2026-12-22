@@ -1941,14 +1941,20 @@ class RuhaniAiChatService(private val context: Context) {
                 $source
             """.trimIndent()
 
-            val modelsToTry = listOf(MODEL_FLASH_LITE, MODEL_FLASH_38)
-            for (modelName in modelsToTry) {
+            val modelsToTry = listOf(
+                MODEL_FLASH_LITE to ThinkingLevel.MINIMAL,
+                MODEL_FLASH_38 to ThinkingLevel.LOW
+            )
+            for ((modelName, level) in modelsToTry) {
                 val result = runCatching {
                     val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
                         modelName = modelName,
                         generationConfig = generationConfig {
                             temperature = 0.15f
-                            maxOutputTokens = 1024
+                            maxOutputTokens = 2048
+                            thinkingConfig = thinkingConfig {
+                                thinkingLevel = level
+                            }
                         }
                     )
                     model.generateContent(prompt).text?.trim()
