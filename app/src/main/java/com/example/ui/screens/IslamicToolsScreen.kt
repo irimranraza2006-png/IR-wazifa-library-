@@ -146,6 +146,15 @@ fun IslamicToolsScreen(
     onAddQazaBalance: (waqtId: String, delta: Int, note: String) -> Unit = { _, _, _ -> },
     onUpdateSistersPrivateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit = {},
     onShowMessage: (String) -> Unit,
+    initialSubView: IslamicToolSubView = IslamicToolSubView.NONE,
+    initialSubViewToken: Int = 0,
+    onConsumeInitialSubView: () -> Unit = {},
+    onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
+    onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> },
+    onToggleRamadanFastDay: (Int) -> Unit = {},
+    onSetRamadanTaraweehCount: (Int) -> Unit = {},
+    onToggleRamadanQuranJuz: (Int) -> Unit = {},
+    onResetRamadanTracker: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -155,6 +164,14 @@ fun IslamicToolsScreen(
 
     var activeSubView by remember { mutableStateOf(IslamicToolSubView.NONE) }
     var showVisualGuideDialog by remember { mutableStateOf(false) }
+    var showRamadanTrackerDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialSubViewToken, initialSubView) {
+        if (initialSubView != IslamicToolSubView.NONE) {
+            activeSubView = initialSubView
+            onConsumeInitialSubView()
+        }
+    }
 
     BackHandler(enabled = activeSubView != IslamicToolSubView.NONE) {
         activeSubView = IslamicToolSubView.NONE
@@ -232,7 +249,9 @@ fun IslamicToolsScreen(
                 IslamicToolSubView.QUIZ -> IslamicQuizSubView(
                     bestScore = quizBestScore,
                     onNewBestScore = onUpdateQuizBestScore,
-                    onRecordQuizRound = onRecordQuizRound
+                    onRecordQuizRound = onRecordQuizRound,
+                    onFetchAdminQuizzes = onFetchAdminQuizzes,
+                    onSubmitDailyQuiz = onSubmitDailyQuiz
                 )
                 IslamicToolSubView.ESSENTIAL_GUIDES -> EssentialGuidesSubView(onShowMessage = onShowMessage)
                 IslamicToolSubView.SISTERS_PRIVATE -> {
@@ -269,6 +288,16 @@ fun IslamicToolsScreen(
             VisualGuideHubDialog(
                 initialGender = settings.userGenderMode,
                 onDismiss = { showVisualGuideDialog = false }
+            )
+        }
+        if (showRamadanTrackerDialog) {
+            com.example.ui.components.RamadanTrackerDialog(
+                settings = settings,
+                onToggleFastDay = onToggleRamadanFastDay,
+                onSetTaraweehCount = onSetRamadanTaraweehCount,
+                onToggleQuranJuz = onToggleRamadanQuranJuz,
+                onResetAll = onResetRamadanTracker,
+                onDismiss = { showRamadanTrackerDialog = false }
             )
         }
         LazyColumn(
@@ -527,6 +556,71 @@ fun IslamicToolsScreen(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             tint = colors.primaryAccent
+                        )
+                    }
+                }
+            }
+
+            // Ramadan & Fasting Tracker Card
+            item(key = "tools_ramadan_tracker_card") {
+                val ramadanAccent = Color(0xFF0F766E)
+                val fastsDone = settings.ramadanFastsDone.size
+                val juzDone = settings.ramadanQuranJuzDone.size
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showRamadanTrackerDialog = true }
+                        .testTag("tools_ramadan_tracker_card"),
+                    cornerRadius = 20.dp,
+                    strongSurface = true,
+                    borderColor = ramadanAccent.copy(alpha = if (colors.isDark) 0.45f else 0.30f),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(ramadanAccent.copy(alpha = if (colors.isDark) 0.26f else 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "Ramadan Tracker",
+                                tint = ramadanAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "رمضان، روزہ و ختمِ قرآن ٹریکر"
+                                    AppLanguage.ENGLISH -> "Ramadan, Fasting & Khatm Tracker"
+                                    else -> "রমাযান, রোযা ও খতমে কুরআন ট্র্যাকার"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "روزے: ${formatDigits(fastsDone, lang)}/۳۰ • تراویح: ${formatDigits(settings.ramadanTaraweehCount, lang)} • پارے: ${formatDigits(juzDone, lang)}/۳۰"
+                                    AppLanguage.ENGLISH -> "Fasts: $fastsDone/30 • Taraweeh: ${settings.ramadanTaraweehCount} • Juz: $juzDone/30"
+                                    else -> "রোযা: ${formatDigits(fastsDone, lang)}/৩০ • তারাবীহ: ${formatDigits(settings.ramadanTaraweehCount, lang)} • পারা: ${formatDigits(juzDone, lang)}/৩০"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ramadanAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = ramadanAccent
                         )
                     }
                 }

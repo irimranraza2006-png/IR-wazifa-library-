@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -666,6 +667,106 @@ fun CalculatorsHubSubView(
                         }
                     }
                 }
+                if (qazaCounts.total > 0) {
+                    item(key = "qaza_smart_planner") {
+                        var dailyPlanTarget by remember { mutableIntStateOf(2) }
+                        val daysNeeded = kotlin.math.ceil(qazaCounts.total.toDouble() / dailyPlanTarget).toInt().coerceAtLeast(1)
+                        val finishDateLabel = remember(daysNeeded, lang) {
+                            val cal = java.util.Calendar.getInstance().apply {
+                                add(java.util.Calendar.DAY_OF_YEAR, daysNeeded)
+                            }
+                            java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(cal.time)
+                        }
+                        val monthsApprox = daysNeeded / 30
+                        val remDays = daysNeeded % 30
+                        val durationText = when {
+                            daysNeeded < 30 -> "${formatDigits(daysNeeded, lang)} দিন"
+                            remDays == 0 -> "${formatDigits(monthsApprox, lang)} মাস (${formatDigits(daysNeeded, lang)} দিন)"
+                            else -> "${formatDigits(monthsApprox, lang)} মাস ${formatDigits(remDays, lang)} দিন"
+                        }
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("qaza_smart_planner_card"),
+                            cornerRadius = 18.dp,
+                            strongSurface = true,
+                            borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "স্মার্ট কাযা রোডম্যাপ প্ল্যানার",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = colors.titleText
+                                        )
+                                        Text(
+                                            text = "প্রতিদিন অতিরিক্ত কয় ওয়াক্ত কাযা পড়বেন?",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { if (dailyPlanTarget > 1) dailyPlanTarget-- },
+                                            enabled = dailyPlanTarget > 1,
+                                            modifier = Modifier.size(48.dp).testTag("qaza_plan_minus")
+                                        ) {
+                                            Icon(Icons.Filled.Remove, contentDescription = "কমান", tint = colors.secondaryAccent)
+                                        }
+                                        Text(
+                                            text = formatDigits(dailyPlanTarget, lang),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = colors.secondaryAccent
+                                        )
+                                        IconButton(
+                                            onClick = { if (dailyPlanTarget < 12) dailyPlanTarget++ },
+                                            enabled = dailyPlanTarget < 12,
+                                            modifier = Modifier.size(48.dp).testTag("qaza_plan_plus")
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = "বাড়ান", tint = colors.secondaryAccent)
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text("সম্ভাব্য সময়", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                            Text(
+                                                text = durationText,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.secondaryAccent
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("আনুমানিক সমাপ্তি", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                            Text(
+                                                text = finishDateLabel,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.titleText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 val rows = listOf(
                     Triple("fajr", "ফজর (২ রাকাত ফরজ)", qazaCounts.fajr),
                     Triple("zuhr", "যোহর (৪ রাকাত ফরজ)", qazaCounts.zuhr),
@@ -924,11 +1025,22 @@ fun CalculatorsHubSubView(
 fun IslamicQuizSubView(
     bestScore: Int,
     onNewBestScore: (Int) -> Unit,
-    onRecordQuizRound: (answeredDelta: Int, correctDelta: Int, roundScore: Int) -> Unit = { _, _, _ -> }
+    onRecordQuizRound: (answeredDelta: Int, correctDelta: Int, roundScore: Int) -> Unit = { _, _, _ -> },
+    onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
+    onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> }
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
     val genderMode = LocalAppSettings.current.userGenderMode
+    val todayKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
+
+    var dailyMode by remember { mutableStateOf(true) } // true = Daily Rotating Challenge, false = Topic Practice
+    var liveAdminQuizzes by remember { mutableStateOf<List<com.example.util.AdminQuizItem>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        liveAdminQuizzes = runCatching { onFetchAdminQuizzes() }.getOrDefault(emptyList())
+    }
+
     val availableTopics = remember(genderMode) {
         if (genderMode == com.example.data.model.UserGenderMode.FEMALE) {
             QuizTopic.entries
@@ -937,42 +1049,110 @@ fun IslamicQuizSubView(
         }
     }
     var selectedTopic by remember { mutableStateOf(QuizTopic.ALL) }
-    val questions = remember(selectedTopic, genderMode) {
-        TaharahKitabBank.FIQH_QUIZ_BANK
-            .filter { genderMode == com.example.data.model.UserGenderMode.FEMALE || it.topic != QuizTopic.WOMEN_FIQH }
-            .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
-            .map { it.question }
+
+    val questionEntries = remember(dailyMode, selectedTopic, genderMode, liveAdminQuizzes, todayKey) {
+        if (dailyMode) {
+            com.example.util.DailyQuizEngine.buildDailyQuestions(
+                dateKey = todayKey,
+                genderMode = genderMode,
+                adminQuizzes = liveAdminQuizzes,
+                targetCount = 5
+            )
+        } else {
+            TaharahKitabBank.FIQH_QUIZ_BANK
+                .filter { genderMode == com.example.data.model.UserGenderMode.FEMALE || it.topic != QuizTopic.WOMEN_FIQH }
+                .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
+                .map { it.question to false }
+        }
     }
-    var idx by remember(selectedTopic) { mutableIntStateOf(0) }
-    var score by remember(selectedTopic) { mutableIntStateOf(0) }
-    var selectedOpt by remember(selectedTopic) { mutableIntStateOf(-1) }
-    var finished by remember(selectedTopic) { mutableStateOf(false) }
+
+    var idx by remember(dailyMode, selectedTopic) { mutableIntStateOf(0) }
+    var score by remember(dailyMode, selectedTopic) { mutableIntStateOf(0) }
+    var selectedOpt by remember(dailyMode, selectedTopic) { mutableIntStateOf(-1) }
+    var finished by remember(dailyMode, selectedTopic) { mutableStateOf(false) }
+    var answerLog by remember(dailyMode, selectedTopic) { mutableStateOf(listOf<String>()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "quiz_topic_chips") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(availableTopics, key = { it.name }) { topic ->
-                    val sel = selectedTopic == topic
+        item(key = "quiz_mode_pills") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    true to "আজকের কুইজ ($todayKey)",
+                    false to "বিষয়ভিত্তিক প্র্যাকটিস"
+                ).forEach { (isDaily, label) ->
+                    val active = dailyMode == isDaily
                     Surface(
-                        onClick = { selectedTopic = topic },
-                        shape = CircleShape,
-                        color = if (sel) colors.primaryAccent else colors.glassSurface,
-                        border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                        onClick = { dailyMode = isDaily },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
                         modifier = Modifier
+                            .weight(1f)
                             .heightIn(min = 48.dp)
-                            .testTag("quiz_topic_${topic.name}")
+                            .testTag(if (isDaily) "quiz_mode_daily" else "quiz_mode_practice")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                             Text(
-                                text = topic.labelBn,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (sel) Color.White else colors.titleText,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) Color.White else colors.titleText,
+                                maxLines = 1
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (dailyMode) {
+            item(key = "quiz_daily_banner") {
+                val adminCount = questionEntries.count { it.second }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                    border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (adminCount > 0) {
+                            "প্রতিদিন নতুন প্রশ্ন আসে! আজকের সেটে অ্যাডমিনের দেওয়া ${formatDigits(adminCount, lang)}টি লাইভ প্রশ্নসহ মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন রয়েছে।"
+                        } else {
+                            "প্রতিদিন স্বয়ংক্রিয়ভাবে নতুন ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন আসে। খেলে জিতুন ও কমিউনিটি র‍্যাংকে এগিয়ে যান!"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        } else {
+            item(key = "quiz_topic_chips") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableTopics, key = { it.name }) { topic ->
+                        val sel = selectedTopic == topic
+                        Surface(
+                            onClick = { selectedTopic = topic },
+                            shape = CircleShape,
+                            color = if (sel) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quiz_topic_${topic.name}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = topic.labelBn,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (sel) Color.White else colors.titleText,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
@@ -985,16 +1165,21 @@ fun IslamicQuizSubView(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Text("مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে", style = MaterialTheme.typography.titleMedium, color = colors.doneAccent, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questions.size, lang)}",
+                            text = "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}",
                             style = MaterialTheme.typography.headlineMedium,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
                         )
-                        if (selectedTopic == QuizTopic.ALL) {
+                        Text(
+                            text = "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.primaryAccent
+                        )
+                        if (dailyMode) {
                             Text(
-                                text = "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)} / ${formatDigits(questions.size, lang)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.primaryAccent
+                                text = "আপনার আজকের ফলাফল ও উত্তর লিডারবোর্ডে সংরক্ষিত হচ্ছে।",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
                             )
                         }
                         Button(
@@ -1003,6 +1188,7 @@ fun IslamicQuizSubView(
                                 score = 0
                                 selectedOpt = -1
                                 finished = false
+                                answerLog = emptyList()
                             },
                             shape = CircleShape,
                             modifier = Modifier.heightIn(min = 48.dp)
@@ -1014,15 +1200,15 @@ fun IslamicQuizSubView(
                     }
                 }
             }
-        } else if (questions.isNotEmpty()) {
-            val safeIdx = idx.coerceIn(0, questions.lastIndex)
-            val q = questions[safeIdx]
-            item(key = "quiz_q_${selectedTopic.name}_${q.id}") {
+        } else if (questionEntries.isNotEmpty()) {
+            val safeIdx = idx.coerceIn(0, questionEntries.lastIndex)
+            val (q, isAdminQuestion) = questionEntries[safeIdx]
+            item(key = "quiz_q_${dailyMode}_${selectedTopic.name}_${q.id}") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "${selectedTopic.labelBn} • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questions.size, lang)}",
+                                text = "${if (dailyMode) "আজকের কুইজ" else selectedTopic.labelBn} • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
@@ -1033,6 +1219,20 @@ fun IslamicQuizSubView(
                                 color = colors.doneAccent,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                        if (isAdminQuestion) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.secondaryAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "★ অ্যাডমিন লাইভ প্রশ্ন",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.secondaryAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                         Text(q.questionBn, style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
                         q.optionsBn.forEachIndexed { optIdx, optText ->
@@ -1049,6 +1249,8 @@ fun IslamicQuizSubView(
                                     if (!answered) {
                                         selectedOpt = optIdx
                                         if (isCorrect) score++
+                                        val marker = if (isCorrect) "✓" else "✗"
+                                        answerLog = answerLog + "Q${safeIdx + 1}:$marker"
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -1071,19 +1273,25 @@ fun IslamicQuizSubView(
                             }
                             Button(
                                 onClick = {
-                                    if (safeIdx + 1 < questions.size) {
+                                    if (safeIdx + 1 < questionEntries.size) {
                                         idx = safeIdx + 1
                                         selectedOpt = -1
                                     } else {
                                         finished = true
                                         if (score > bestScore) onNewBestScore(score)
-                                        onRecordQuizRound(questions.size, score, score)
+                                        onRecordQuizRound(questionEntries.size, score, score)
+                                        onSubmitDailyQuiz(
+                                            todayKey,
+                                            score,
+                                            questionEntries.size,
+                                            answerLog.joinToString(", ")
+                                        )
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
-                                Text(if (safeIdx + 1 < questions.size) "পরবর্তী প্রশ্ন" else "ফলাফল দেখুন", fontWeight = FontWeight.Bold)
+                                Text(if (safeIdx + 1 < questionEntries.size) "পরবর্তী প্রশ্ন" else "ফলাফল দেখুন", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

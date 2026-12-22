@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppAccentPalette
 import com.example.data.model.AppLanguage
@@ -183,6 +184,10 @@ class SettingsStore(private val context: Context) {
         val WAQT_END_WARNING_ENABLED = booleanPreferencesKey("waqt_end_warning_enabled")
         val PRE_SUNRISE_ALERT_ENABLED = booleanPreferencesKey("pre_sunrise_alert_enabled")
         val ISHRAQ_ALERT_ENABLED = booleanPreferencesKey("ishraq_alert_enabled")
+        val RAMADAN_FASTS_DONE = stringSetPreferencesKey("ramadan_fasts_done")
+        val RAMADAN_TARAWEEH_COUNT = intPreferencesKey("ramadan_taraweeh_count")
+        val RAMADAN_QURAN_JUZ_DONE = stringSetPreferencesKey("ramadan_quran_juz_done")
+        val DISMISSED_ADMIN_NOTICE_ID = stringPreferencesKey("dismissed_admin_notice_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.shajrahDataStore.data.map { prefs ->
@@ -339,7 +344,19 @@ class SettingsStore(private val context: Context) {
             azanSoundMode = AzanSoundMode.fromKey(prefs[Keys.AZAN_SOUND_MODE]),
             waqtEndWarningEnabled = prefs[Keys.WAQT_END_WARNING_ENABLED] ?: true,
             preSunriseAlertEnabled = prefs[Keys.PRE_SUNRISE_ALERT_ENABLED] ?: true,
-            ishraqAlertEnabled = prefs[Keys.ISHRAQ_ALERT_ENABLED] ?: true
+            ishraqAlertEnabled = prefs[Keys.ISHRAQ_ALERT_ENABLED] ?: true,
+            ramadanFastsDone = prefs[Keys.RAMADAN_FASTS_DONE]
+                ?.mapNotNull { it.toIntOrNull() }
+                ?.filter { it in 1..30 }
+                ?.toSet()
+                ?: emptySet(),
+            ramadanTaraweehCount = (prefs[Keys.RAMADAN_TARAWEEH_COUNT] ?: 0).coerceIn(0, 30),
+            ramadanQuranJuzDone = prefs[Keys.RAMADAN_QURAN_JUZ_DONE]
+                ?.mapNotNull { it.toIntOrNull() }
+                ?.filter { it in 1..30 }
+                ?.toSet()
+                ?: emptySet(),
+            dismissedAdminNoticeId = prefs[Keys.DISMISSED_ADMIN_NOTICE_ID] ?: ""
         )
     }
 
@@ -716,6 +733,10 @@ class SettingsStore(private val context: Context) {
             it[Keys.WAQT_END_WARNING_ENABLED] = settings.waqtEndWarningEnabled
             it[Keys.PRE_SUNRISE_ALERT_ENABLED] = settings.preSunriseAlertEnabled
             it[Keys.ISHRAQ_ALERT_ENABLED] = settings.ishraqAlertEnabled
+            it[Keys.RAMADAN_FASTS_DONE] = settings.ramadanFastsDone.filter { d -> d in 1..30 }.map { d -> d.toString() }.toSet()
+            it[Keys.RAMADAN_TARAWEEH_COUNT] = settings.ramadanTaraweehCount.coerceIn(0, 30)
+            it[Keys.RAMADAN_QURAN_JUZ_DONE] = settings.ramadanQuranJuzDone.filter { j -> j in 1..30 }.map { j -> j.toString() }.toSet()
+            it[Keys.DISMISSED_ADMIN_NOTICE_ID] = settings.dismissedAdminNoticeId
             if (settings.lastShownHijriPopupStamp.isNotBlank()) {
                 it[Keys.LAST_SHOWN_HIJRI_POPUP_STAMP] = settings.lastShownHijriPopupStamp
             }
@@ -930,9 +951,12 @@ class SettingsStore(private val context: Context) {
             avatarPath?.let { prefs[Keys.USER_AVATAR_PATH] = it.trim() }
             genderMode?.let { nextMode ->
                 val previous = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE])
+                val currentPalette = AppAccentPalette.fromKey(prefs[Keys.ACCENT_PALETTE])
                 prefs[Keys.USER_GENDER_MODE] = nextMode.key
-                if (previous != nextMode && nextMode == UserGenderMode.FEMALE) {
+                if (nextMode == UserGenderMode.FEMALE && previous != UserGenderMode.FEMALE) {
                     prefs[Keys.ACCENT_PALETTE] = AppAccentPalette.ROSE.key
+                } else if (nextMode == UserGenderMode.MALE && (previous != UserGenderMode.MALE || currentPalette == AppAccentPalette.ROSE)) {
+                    prefs[Keys.ACCENT_PALETTE] = AppAccentPalette.SAPPHIRE.key
                 }
             }
             phoneNumber?.let { prefs[Keys.USER_PHONE_NUMBER] = it.trim().take(24) }
@@ -1025,6 +1049,46 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setIshraqAlertEnabled(enabled: Boolean) {
         context.shajrahDataStore.edit { it[Keys.ISHRAQ_ALERT_ENABLED] = enabled }
+    }
+
+    suspend fun toggleRamadanFastDay(day: Int) {
+        if (day !in 1..30) return
+        context.shajrahDataStore.edit { prefs ->
+            val current = prefs[Keys.RAMADAN_FASTS_DONE]?.toMutableSet() ?: mutableSetOf()
+            val key = day.toString()
+            if (!current.add(key)) current.remove(key)
+            prefs[Keys.RAMADAN_FASTS_DONE] = current
+        }
+    }
+
+    suspend fun setRamadanTaraweehCount(count: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.RAMADAN_TARAWEEH_COUNT] = count.coerceIn(0, 30)
+        }
+    }
+
+    suspend fun toggleRamadanQuranJuz(juz: Int) {
+        if (juz !in 1..30) return
+        context.shajrahDataStore.edit { prefs ->
+            val current = prefs[Keys.RAMADAN_QURAN_JUZ_DONE]?.toMutableSet() ?: mutableSetOf()
+            val key = juz.toString()
+            if (!current.add(key)) current.remove(key)
+            prefs[Keys.RAMADAN_QURAN_JUZ_DONE] = current
+        }
+    }
+
+    suspend fun resetRamadanTracker() {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.RAMADAN_FASTS_DONE] = emptySet()
+            prefs[Keys.RAMADAN_TARAWEEH_COUNT] = 0
+            prefs[Keys.RAMADAN_QURAN_JUZ_DONE] = emptySet()
+        }
+    }
+
+    suspend fun dismissAdminNotice(noticeId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_ADMIN_NOTICE_ID] = noticeId.trim().take(80)
+        }
     }
 
     suspend fun updateNaykAamalReminder(

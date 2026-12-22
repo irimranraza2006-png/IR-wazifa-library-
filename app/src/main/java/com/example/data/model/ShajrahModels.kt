@@ -350,7 +350,11 @@ data class AppSettings(
     val azanSoundMode: AzanSoundMode = AzanSoundMode.TONE_ONLY,
     val waqtEndWarningEnabled: Boolean = true,
     val preSunriseAlertEnabled: Boolean = true,
-    val ishraqAlertEnabled: Boolean = true
+    val ishraqAlertEnabled: Boolean = true,
+    val ramadanFastsDone: Set<Int> = emptySet(),
+    val ramadanTaraweehCount: Int = 0,
+    val ramadanQuranJuzDone: Set<Int> = emptySet(),
+    val dismissedAdminNoticeId: String = ""
 ) {
     companion object {
         const val CURRENT_ONBOARDING_VERSION = 26

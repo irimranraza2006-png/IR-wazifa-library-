@@ -152,6 +152,7 @@ fun OnboardingOverlay(
     onToggleElderMode: (Boolean) -> Unit,
     onSelectCity: (PrayerCity) -> Unit,
     onUpdateGpsLocation: (Double, Double, String) -> Unit = { _, _, _ -> },
+    onGenderModePreview: (UserGenderMode) -> Unit = {},
     onFinish: (enableAutoReminders: Boolean) -> Unit,
     onFinishWithProfile: (
         displayName: String,
@@ -438,7 +439,10 @@ fun OnboardingOverlay(
                             userEmail = userEmail,
                             onUserEmailChange = { userEmail = it.take(80) },
                             genderMode = genderMode,
-                            onGenderModeChange = { genderMode = it },
+                            onGenderModeChange = { next ->
+                                genderMode = next
+                                onGenderModePreview(next)
+                            },
                             onSignInGoogle = { onSignInGoogleCloud(context) },
                             onPickPhoto = {
                                 photoPickerLauncher.launch(

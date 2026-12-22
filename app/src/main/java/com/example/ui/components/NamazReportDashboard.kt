@@ -404,6 +404,76 @@ private fun WeeklyReportSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
             )
+
+            // Weekly Muhasaba (Self-Reflection) Insight Card
+            val fardTarget = report.plannedFardTotal.coerceAtLeast(1)
+            val fardPct = ((report.totalFardPrayed * 100f) / fardTarget).toInt().coerceIn(0, 100)
+            val bestDayIdx = report.days.indices.maxByOrNull {
+                report.days[it].fardPrayedCount + report.days[it].fardQazaConfirmedCount
+            }
+            val weakestDayIdx = report.days.indices.minByOrNull {
+                report.days[it].fardPrayedCount + report.days[it].fardQazaConfirmedCount
+            }
+            val muhasabaAccent = when {
+                fardPct >= 85 -> colors.doneAccent
+                fardPct >= 55 -> colors.primaryAccent
+                else -> Color(0xFFD97706)
+            }
+            val muhasabaMessage = when {
+                fardPct >= 85 -> "মাশাআল্লাহ! এই সপ্তাহে আপনার ফরয নামাযের ধারাবাহিকতা অসাধারণ ($fardPct%)। আল্লাহ তা কবুল করুন।"
+                fardPct >= 55 -> "আলহামদুলিল্লাহ! ভালো অগ্রগতি হয়েছে ($fardPct%)। আর একটু মনোযোগ দিলে ইনশাআল্লাহ ১০০% সম্ভব।"
+                else -> "হতাশ হবেন না — প্রতিটি নতুন দিন নতুন সুযোগ। আগামী সপ্তাহে অন্তত ১ ওয়াক্ত করে বাড়িয়ে শুরু করুন।"
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = muhasabaAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                border = BorderStroke(1.dp, muhasabaAccent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("weekly_muhasaba_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "সাপ্তাহিক মুহাছাবা (আত্মপর্যালোচনা)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = muhasabaAccent
+                        )
+                        Text(
+                            text = "${formatDigits(fardPct, lang)}%",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = muhasabaAccent
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { fardPct / 100f },
+                        color = muhasabaAccent,
+                        trackColor = muhasabaAccent.copy(alpha = 0.18f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                    )
+                    Text(
+                        text = muhasabaMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
+                    if (bestDayIdx != null && weakestDayIdx != null && bestDayIdx != weakestDayIdx) {
+                        Text(
+                            text = "সেরা দিন: ${dayNames.getOrElse(bestDayIdx) { "" }} • মনোযোগ দরকার: ${dayNames.getOrElse(weakestDayIdx) { "" }}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.mutedText
+                        )
+                    }
+                }
+            }
         }
     }
 }

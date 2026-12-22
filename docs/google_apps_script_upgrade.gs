@@ -13,6 +13,14 @@
 var SHEET_FEEDBACK = 'Feedback';
 var SHEET_USERS = 'Users';
 var SHEET_MONTHLY = 'MonthlyHistory';
+var SHEET_CUSTOM_QUIZZES = 'CustomQuizzes';
+var SHEET_QUIZ_SUBMISSIONS = 'QuizSubmissions';
+var SHEET_NOTICES = 'AdminNotices';
+var ADMIN_EMAIL = 'irimranraza2006@gmail.com';
+
+function getAdminNoticesSheet() {
+  return getOrCreateSheet(SHEET_NOTICES, ['id', 'title', 'body', 'category', 'active', 'createdBy', 'createdAt']);
+}
 
 function getOrCreateSheet(name, headers) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -51,7 +59,23 @@ function getUsersSheet() {
     'appVersion',
     'versionCode',
     'firstSeen',
-    'lastActive'
+    'lastActive',
+    'weeklyScore',
+    'monthlyScore',
+    'lastAmalDate',
+    'lastMonthKey'
+  ]);
+}
+
+function getCustomQuizzesSheet() {
+  return getOrCreateSheet(SHEET_CUSTOM_QUIZZES, [
+    'id', 'dateKey', 'topic', 'question', 'optionsJson', 'correctIndex', 'explanation', 'createdBy', 'createdAt'
+  ]);
+}
+
+function getQuizSubmissionsSheet() {
+  return getOrCreateSheet(SHEET_QUIZ_SUBMISSIONS, [
+    'timestamp', 'deviceId', 'name', 'email', 'districtThana', 'quizDate', 'score', 'totalQuestions', 'answersSummary'
   ]);
 }
 
@@ -134,10 +158,14 @@ function upsertUser(data) {
       valOrEmpty(data.appVersion),
       valOrEmpty(data.versionCode),
       now,
-      now
+      now,
+      Number(data.weeklyScore || 0),
+      Number(data.monthlyScore || 0),
+      String(data.todayKey || Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd')),
+      String(data.monthKey || Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM'))
     ]);
   } else {
-    var existing = sheet.getRange(rowIdx, 1, 1, 20).getValues()[0];
+    var existing = sheet.getRange(rowIdx, 1, 1, 24).getValues()[0];
     if (deviceId) existing[0] = deviceId;
     if (data.name) existing[1] = data.name;
     if (data.phone) existing[2] = data.phone;
@@ -157,7 +185,13 @@ function upsertUser(data) {
     if (data.appVersion) existing[16] = data.appVersion;
     if (data.versionCode) existing[17] = data.versionCode;
     existing[19] = now;
-    sheet.getRange(rowIdx, 1, 1, 20).setValues([existing]);
+    if (data.weeklyScore !== undefined) existing[20] = Number(data.weeklyScore || 0);
+    if (data.monthlyScore !== undefined) existing[21] = Number(data.monthlyScore || 0);
+    if (data.todayScore !== undefined) {
+      existing[22] = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd');
+      existing[23] = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM');
+    }
+    sheet.getRange(rowIdx, 1, 1, 24).setValues([existing]);
   }
 }
 
@@ -170,6 +204,105 @@ function doPost(e) {
     if (eventType === 'user_register' || eventType === 'amal_update' || eventType === 'quiz_update') {
       upsertUser(data);
       return jsonResponse({ status: 'ok', eventType: eventType });
+    }
+
+    if (eventType === 'quiz_submission') {
+      var subSheet = getQuizSubmissionsSheet();
+      subSheet.appendRow([
+        valOrEmpty(data.timestamp) || new Date().toISOString(),
+        valOrEmpty(data.deviceId),
+        valOrEmpty(data.name) || 'অতিথি',
+        String(valOrEmpty(data.email)).trim().toLowerCase(),
+        valOrEmpty(data.districtThana),
+        valOrEmpty(data.quizDate),
+        Number(data.score || 0),
+        Number(data.totalQuestions || 0),
+        valOrEmpty(data.answersSummary)
+      ]);
+      return jsonResponse({ status: 'ok', eventType: 'quiz_submission' });
+    }
+
+    if (eventType === 'admin_quiz_create') {
+      var reqAdmin = String(valOrEmpty(data.adminEmail)).trim().toLowerCase();
+      if (reqAdmin !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var qSheet = getCustomQuizzesSheet();
+      qSheet.appendRow([
+        valOrEmpty(data.id) || ('adm_' + new Date().getTime()),
+        valOrEmpty(data.dateKey),
+        valOrEmpty(data.topic) || 'দৈনিক কুইজ',
+        valOrEmpty(data.question),
+        JSON.stringify(data.options || []),
+        Number(data.correctIndex || 0),
+        valOrEmpty(data.explanation),
+        reqAdmin,
+        valOrEmpty(data.timestamp) || new Date().toISOString()
+      ]);
+      return jsonResponse({ status: 'ok', eventType: 'admin_quiz_create' });
+    }
+
+    if (eventType === 'admin_quiz_delete') {
+      var delAdmin = String(valOrEmpty(data.adminEmail)).trim().toLowerCase();
+      if (delAdmin !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var targetQid = String(valOrEmpty(data.id)).trim();
+      var dqSheet = getCustomQuizzesSheet();
+      var qLast = dqSheet.getLastRow();
+      if (qLast >= 2) {
+        var qIds = dqSheet.getRange(2, 1, qLast - 1, 1).getValues();
+        for (var qIdx = qIds.length - 1; qIdx >= 0; qIdx--) {
+          if (String(qIds[qIdx][0]).trim() === targetQid) {
+            dqSheet.deleteRow(qIdx + 2);
+          }
+        }
+      }
+      return jsonResponse({ status: 'ok', eventType: 'admin_quiz_delete' });
+    }
+
+    if (eventType === 'admin_notice_create') {
+      var nAdmin = String(valOrEmpty(data.adminEmail)).trim().toLowerCase();
+      if (nAdmin !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var nSheet = getAdminNoticesSheet();
+      var nLast = nSheet.getLastRow();
+      if (nLast >= 2) {
+        var activeCol = nSheet.getRange(2, 5, nLast - 1, 1).getValues();
+        for (var i = 0; i < activeCol.length; i++) {
+          activeCol[i][0] = 'false';
+        }
+        nSheet.getRange(2, 5, nLast - 1, 1).setValues(activeCol);
+      }
+      var nId = String(valOrEmpty(data.id) || ('notice_' + new Date().getTime()));
+      nSheet.appendRow([
+        nId,
+        valOrEmpty(data.title),
+        valOrEmpty(data.body),
+        valOrEmpty(data.category) || 'সাধারণ নোটিশ',
+        'true',
+        nAdmin,
+        valOrEmpty(data.timestamp) || new Date().toISOString()
+      ]);
+      return jsonResponse({ status: 'ok', eventType: 'admin_notice_create', id: nId });
+    }
+
+    if (eventType === 'admin_notice_clear') {
+      var cAdmin = String(valOrEmpty(data.adminEmail)).trim().toLowerCase();
+      if (cAdmin !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var cSheet = getAdminNoticesSheet();
+      var cLast = cSheet.getLastRow();
+      if (cLast >= 2) {
+        var cCol = cSheet.getRange(2, 5, cLast - 1, 1).getValues();
+        for (var j = 0; j < cCol.length; j++) {
+          cCol[j][0] = 'false';
+        }
+        cSheet.getRange(2, 5, cLast - 1, 1).setValues(cCol);
+      }
+      return jsonResponse({ status: 'ok', eventType: 'admin_notice_clear' });
     }
 
     // Default: Rating & Feedback submission (exact 9 columns preserved)
@@ -195,6 +328,75 @@ function doPost(e) {
 function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : '';
+    if (action === 'notice') {
+      var ntSheet = getAdminNoticesSheet();
+      var ntLast = ntSheet.getLastRow();
+      if (ntLast < 2) return jsonResponse({ status: 'ok', notice: null });
+      var ntRows = ntSheet.getRange(2, 1, ntLast - 1, 7).getValues();
+      for (var k = ntRows.length - 1; k >= 0; k--) {
+        if (String(ntRows[k][4]).toLowerCase() === 'true') {
+          return jsonResponse({
+            status: 'ok',
+            notice: {
+              id: String(ntRows[k][0] || ''),
+              title: String(ntRows[k][1] || ''),
+              body: String(ntRows[k][2] || ''),
+              category: String(ntRows[k][3] || ''),
+              createdBy: String(ntRows[k][5] || ''),
+              createdAt: String(ntRows[k][6] || '')
+            }
+          });
+        }
+      }
+      return jsonResponse({ status: 'ok', notice: null });
+    }
+    if (action === 'quizzes') {
+      var qzSheet = getCustomQuizzesSheet();
+      var qzLast = qzSheet.getLastRow();
+      if (qzLast < 2) return jsonResponse({ status: 'ok', quizzes: [] });
+      var qzRows = qzSheet.getRange(2, 1, qzLast - 1, 9).getValues();
+      var quizzes = qzRows.map(function (r) {
+        var opts = [];
+        try { opts = JSON.parse(String(r[4] || '[]')); } catch (ignore) {}
+        return {
+          id: String(r[0] || ''),
+          dateKey: String(r[1] || ''),
+          topic: String(r[2] || 'দৈনিক কুইজ'),
+          question: String(r[3] || ''),
+          options: opts,
+          correctIndex: Number(r[5] || 0),
+          explanation: String(r[6] || ''),
+          createdBy: String(r[7] || ''),
+          createdAt: String(r[8] || '')
+        };
+      }).reverse();
+      return jsonResponse({ status: 'ok', quizzes: quizzes });
+    }
+
+    if (action === 'quiz_submissions') {
+      var checkEmail = (e && e.parameter && e.parameter.adminEmail) ? String(e.parameter.adminEmail).trim().toLowerCase() : '';
+      if (checkEmail !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var sbSheet = getQuizSubmissionsSheet();
+      var sbLast = sbSheet.getLastRow();
+      if (sbLast < 2) return jsonResponse({ status: 'ok', submissions: [] });
+      var sbRows = sbSheet.getRange(2, 1, sbLast - 1, 9).getValues();
+      var submissions = sbRows.map(function (r) {
+        return {
+          timestamp: String(r[0] || ''),
+          name: String(r[2] || 'অতিথি'),
+          email: String(r[3] || ''),
+          districtThana: String(r[4] || ''),
+          quizDate: String(r[5] || ''),
+          score: Number(r[6] || 0),
+          totalQuestions: Number(r[7] || 0),
+          answersSummary: String(r[8] || '')
+        };
+      }).reverse().slice(0, 150);
+      return jsonResponse({ status: 'ok', submissions: submissions });
+    }
+
     if (action !== 'leaderboard') {
       return jsonResponse({ status: 'ok', service: 'IR Wazifa Library Analytics' });
     }
@@ -202,43 +404,61 @@ function doGet(e) {
     var sheet = getUsersSheet();
     var lastRow = sheet.getLastRow();
     if (lastRow < 2) {
-      return jsonResponse({ status: 'ok', quizTop: [], amalTop: [] });
+      return jsonResponse({ status: 'ok', quizTop: [], amalTop: [], amalDailyTop: [], amalWeeklyTop: [], amalMonthlyTop: [] });
     }
-    var values = sheet.getRange(2, 1, lastRow - 1, 20).getValues();
+    var values = sheet.getRange(2, 1, lastRow - 1, 24).getValues();
     var users = values.map(function (r) {
       return {
         name: String(r[1] || 'অতিথি'),
         districtThana: String(r[6] || ''),
         amalScore: Number(r[9] || 0),
         streakDays: Number(r[10] || 0),
+        todayScore: Number(r[11] || 0),
         quizBest: Number(r[12] || 0),
-        quizCorrect: Number(r[14] || 0)
+        quizCorrect: Number(r[14] || 0),
+        weeklyScore: Number(r[20] || 0),
+        monthlyScore: Number(r[21] || 0)
       };
     });
 
     var amalTop = users.slice().sort(function (a, b) {
       return b.amalScore - a.amalScore || b.streakDays - a.streakDays;
     }).slice(0, 20).map(function (u) {
-      return {
-        name: u.name,
-        districtThana: u.districtThana,
-        primaryScore: u.amalScore,
-        secondaryScore: u.streakDays
-      };
+      return { name: u.name, districtThana: u.districtThana, primaryScore: u.amalScore, secondaryScore: u.streakDays };
+    });
+
+    var amalDailyTop = users.slice().sort(function (a, b) {
+      return b.todayScore - a.todayScore || b.streakDays - a.streakDays;
+    }).slice(0, 20).map(function (u) {
+      return { name: u.name, districtThana: u.districtThana, primaryScore: u.todayScore, secondaryScore: u.streakDays };
+    });
+
+    var amalWeeklyTop = users.slice().sort(function (a, b) {
+      return b.weeklyScore - a.weeklyScore || b.streakDays - a.streakDays;
+    }).slice(0, 20).map(function (u) {
+      return { name: u.name, districtThana: u.districtThana, primaryScore: u.weeklyScore, secondaryScore: u.streakDays };
+    });
+
+    var amalMonthlyTop = users.slice().sort(function (a, b) {
+      return b.monthlyScore - a.monthlyScore || b.streakDays - a.streakDays;
+    }).slice(0, 20).map(function (u) {
+      return { name: u.name, districtThana: u.districtThana, primaryScore: u.monthlyScore, secondaryScore: u.streakDays };
     });
 
     var quizTop = users.slice().sort(function (a, b) {
       return b.quizBest - a.quizBest || b.quizCorrect - a.quizCorrect;
     }).slice(0, 20).map(function (u) {
-      return {
-        name: u.name,
-        districtThana: u.districtThana,
-        primaryScore: u.quizBest,
-        secondaryScore: u.quizCorrect
-      };
+      return { name: u.name, districtThana: u.districtThana, primaryScore: u.quizBest, secondaryScore: u.quizCorrect };
     });
 
-    return jsonResponse({ status: 'ok', quizTop: quizTop, amalTop: amalTop });
+    return jsonResponse({
+      status: 'ok',
+      quizTop: quizTop,
+      amalTop: amalTop,
+      amalDailyTop: amalDailyTop,
+      amalWeeklyTop: amalWeeklyTop,
+      amalMonthlyTop: amalMonthlyTop
+    });
   } catch (err) {
     return jsonResponse({ status: 'error', message: String(err) });
   }

@@ -29,7 +29,18 @@ data class LeaderboardRow(
 data class LeaderboardResult(
     val quizTop: List<LeaderboardRow> = emptyList(),
     val amalTop: List<LeaderboardRow> = emptyList(),
+    val amalDailyTop: List<LeaderboardRow> = emptyList(),
+    val amalWeeklyTop: List<LeaderboardRow> = emptyList(),
+    val amalMonthlyTop: List<LeaderboardRow> = emptyList(),
     val isError: Boolean = false
+)
+
+data class AdminNoticeItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val category: String = "সাধারণ নোটিশ",
+    val createdAt: String = ""
 )
 
 /**
@@ -200,7 +211,9 @@ class SheetAnalyticsRepository(private val context: Context) {
         settings: AppSettings,
         totalAmalScore: Int,
         streakDays: Int,
-        todayScore: Int
+        todayScore: Int,
+        weeklyScore: Int = 0,
+        monthlyScore: Int = 0
     ): Boolean {
         if (!settings.termsConsentAccepted) return false
         val (district, thana, combined) = resolveDistrictAndThana(settings)
@@ -217,10 +230,158 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("totalAmalScore", totalAmalScore)
             put("streakDays", streakDays)
             put("todayScore", todayScore)
+            put("weeklyScore", weeklyScore)
+            put("monthlyScore", monthlyScore)
             put("level", computeLevelLabel(totalAmalScore))
         }
         return postJson(payload)
     }
+
+    suspend fun submitDailyQuizAttempt(
+        settings: AppSettings,
+        dateKey: String,
+        score: Int,
+        totalQuestions: Int,
+        answersSummary: String
+    ): Boolean {
+        if (!settings.termsConsentAccepted) return false
+        val (_, _, combined) = resolveDistrictAndThana(settings)
+        val payload = JSONObject().apply {
+            put("eventType", "quiz_submission")
+            put("timestamp", nowIso())
+            put("deviceId", deviceId())
+            put("name", settings.userDisplayName.ifBlank { "অতিথি" })
+            put("email", settings.userEmail.trim().lowercase(Locale.US))
+            put("districtThana", combined)
+            put("quizDate", dateKey)
+            put("score", score)
+            put("totalQuestions", totalQuestions)
+            put("answersSummary", answersSummary.take(400))
+        }
+        return postJson(payload)
+    }
+
+    suspend fun fetchAdminQuizzes(): List<com.example.util.AdminQuizItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = Uri.parse(GOOGLE_SHEET_WEB_APP_URL).buildUpon()
+                .appendQueryParameter("action", "quizzes")
+                .build()
+                .toString()
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            if (code !in 200..299 || body.isBlank()) return@runCatching emptyList()
+            val obj = JSONObject(body)
+            val arr = obj.optJSONArray("quizzes") ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val optsArr = item.optJSONArray("options")
+                    val opts = buildList {
+                        if (optsArr != null) {
+                            for (j in 0 until optsArr.length()) {
+                                val v = optsArr.optString(j).trim()
+                                if (v.isNotEmpty()) add(v)
+                            }
+                        }
+                    }
+                    val qText = item.optString("question").trim()
+                    if (qText.isNotEmpty() && opts.size >= 2) {
+                        add(
+                            com.example.util.AdminQuizItem(
+                                id = item.optString("id").ifBlank { "adm_$i" },
+                                dateKey = item.optString("dateKey").trim(),
+                                topic = item.optString("topic").ifBlank { "দৈনিক কুইজ" },
+                                question = qText,
+                                options = opts,
+                                correctIndex = item.optInt("correctIndex", 0),
+                                explanation = item.optString("explanation").trim(),
+                                createdBy = item.optString("createdBy").trim(),
+                                createdAt = item.optString("createdAt").trim()
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun publishAdminQuiz(
+        adminEmail: String,
+        item: com.example.util.AdminQuizItem
+    ): Boolean {
+        val opts = JSONArray().apply { item.options.forEach { put(it) } }
+        val payload = JSONObject().apply {
+            put("eventType", "admin_quiz_create")
+            put("adminEmail", adminEmail.trim().lowercase(Locale.US))
+            put("id", item.id)
+            put("dateKey", item.dateKey)
+            put("topic", item.topic)
+            put("question", item.question)
+            put("options", opts)
+            put("correctIndex", item.correctIndex)
+            put("explanation", item.explanation)
+            put("timestamp", nowIso())
+        }
+        return postJson(payload)
+    }
+
+    suspend fun deleteAdminQuiz(adminEmail: String, quizId: String): Boolean {
+        val payload = JSONObject().apply {
+            put("eventType", "admin_quiz_delete")
+            put("adminEmail", adminEmail.trim().lowercase(Locale.US))
+            put("id", quizId)
+        }
+        return postJson(payload)
+    }
+
+    suspend fun fetchQuizSubmissions(adminEmail: String): List<com.example.util.QuizSubmissionItem> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = Uri.parse(GOOGLE_SHEET_WEB_APP_URL).buildUpon()
+                    .appendQueryParameter("action", "quiz_submissions")
+                    .appendQueryParameter("adminEmail", adminEmail.trim().lowercase(Locale.US))
+                    .build()
+                    .toString()
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12_000
+                    readTimeout = 12_000
+                    instanceFollowRedirects = true
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                conn.disconnect()
+                if (code !in 200..299 || body.isBlank()) return@runCatching emptyList()
+                val obj = JSONObject(body)
+                val arr = obj.optJSONArray("submissions") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val row = arr.optJSONObject(i) ?: continue
+                        add(
+                            com.example.util.QuizSubmissionItem(
+                                timestamp = row.optString("timestamp").trim(),
+                                name = row.optString("name").ifBlank { "অতিথি" },
+                                email = row.optString("email").trim(),
+                                districtThana = row.optString("districtThana").trim(),
+                                quizDate = row.optString("quizDate").trim(),
+                                score = row.optInt("score", 0),
+                                totalQuestions = row.optInt("totalQuestions", 0),
+                                answersSummary = row.optString("answersSummary").trim()
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
 
     suspend fun fetchLeaderboard(): LeaderboardResult = withContext(Dispatchers.IO) {
         runCatching {
@@ -245,14 +406,76 @@ class SheetAnalyticsRepository(private val context: Context) {
             if (obj.optString("status") != "ok") {
                 return@runCatching LeaderboardResult(isError = true)
             }
+            val allTime = parseRows(obj.optJSONArray("amalTop"))
             LeaderboardResult(
                 quizTop = parseRows(obj.optJSONArray("quizTop")),
-                amalTop = parseRows(obj.optJSONArray("amalTop")),
+                amalTop = allTime,
+                amalDailyTop = parseRows(obj.optJSONArray("amalDailyTop")),
+                amalWeeklyTop = parseRows(obj.optJSONArray("amalWeeklyTop")),
+                amalMonthlyTop = parseRows(obj.optJSONArray("amalMonthlyTop")),
                 isError = false
             )
         }.getOrElse {
             LeaderboardResult(isError = true)
         }
+    }
+
+    suspend fun fetchActiveNotice(): AdminNoticeItem? = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = Uri.parse(GOOGLE_SHEET_WEB_APP_URL).buildUpon()
+                .appendQueryParameter("action", "notice")
+                .build()
+                .toString()
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            if (code !in 200..299 || body.isBlank()) return@runCatching null
+            val obj = JSONObject(body)
+            val n = obj.optJSONObject("notice") ?: return@runCatching null
+            val title = n.optString("title").trim()
+            val msg = n.optString("body").trim()
+            if (title.isBlank() && msg.isBlank()) return@runCatching null
+            AdminNoticeItem(
+                id = n.optString("id").trim().ifBlank { title.hashCode().toString() },
+                title = title,
+                body = msg,
+                category = n.optString("category").trim().ifBlank { "সাধারণ নোটিশ" },
+                createdAt = n.optString("createdAt").trim()
+            )
+        }.getOrNull()
+    }
+
+    suspend fun publishAdminNotice(
+        adminEmail: String,
+        title: String,
+        body: String,
+        category: String = "সাধারণ নোটিশ"
+    ): Boolean {
+        val payload = JSONObject().apply {
+            put("eventType", "admin_notice_create")
+            put("adminEmail", adminEmail.trim().lowercase(Locale.US))
+            put("id", "notice_${System.currentTimeMillis()}")
+            put("title", title.trim().take(120))
+            put("body", body.trim().take(600))
+            put("category", category.trim().take(40))
+            put("timestamp", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+        }
+        return postJson(payload)
+    }
+
+    suspend fun clearAdminNotices(adminEmail: String): Boolean {
+        val payload = JSONObject().apply {
+            put("eventType", "admin_notice_clear")
+            put("adminEmail", adminEmail.trim().lowercase(Locale.US))
+        }
+        return postJson(payload)
     }
 
     private fun parseRows(array: JSONArray?): List<LeaderboardRow> {

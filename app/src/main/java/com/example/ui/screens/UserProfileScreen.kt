@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,6 +101,7 @@ import com.example.ui.CloudSyncUiState
 import com.example.ui.LeaderboardUiState
 import com.example.ui.components.ImageCropRotateDialog
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.HijriDateHelper
 import com.example.util.LocationHierarchy
@@ -152,6 +155,7 @@ fun UserProfileScreen(
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var showLeaderboardDialog by remember { mutableStateOf(false) }
     var showGenderSwitchDialog by remember { mutableStateOf(false) }
+    var showAchievementShareCard by remember { mutableStateOf(false) }
 
     val hijriInfo = remember(settings) { HijriDateHelper.fromSettings(settings) }
     val resolvedLoc = remember(settings.prayerCityId, settings.gpsLatitude, settings.gpsLongitude, settings.gpsLocationLabel) {
@@ -578,6 +582,65 @@ fun UserProfileScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+
+                            // Digital Achievement Badges + Shareable Card
+                            val totalAmalPoints = remember(settings.dailyAmalHistory) {
+                                settings.dailyAmalHistory.values.sumOf { it.coerceAtLeast(0) }
+                            }
+                            val badges = remember(streakSummary.currentStreak, settings.quizBestScore, totalAmalPoints, settings.ramadanFastsDone.size) {
+                                buildList {
+                                    if (streakSummary.currentStreak >= 3) add("৩ দিনের ধারাবাহিকতা" to Color(0xFF059669))
+                                    if (streakSummary.currentStreak >= 7) add("সাপ্তাহিক মুজাহিদ (৭ দিন)" to Color(0xFF0284C7))
+                                    if (streakSummary.currentStreak >= 30) add("মাসিক স্টার (৩০ দিন)" to Color(0xFFD97706))
+                                    if (settings.quizBestScore >= 4) add("কুইজ মাস্টার" to Color(0xFF7C3AED))
+                                    if (totalAmalPoints >= 30) add("নিয়মিত আমলকারী" to Color(0xFF0F766E))
+                                    if (settings.ramadanFastsDone.isNotEmpty()) add("রোযাদার (${settings.ramadanFastsDone.size})" to Color(0xFFBE185D))
+                                }
+                            }
+                            if (badges.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    badges.forEach { (label, badgeColor) ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = badgeColor.copy(alpha = if (colors.isDark) 0.24f else 0.13f),
+                                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.42f))
+                                        ) {
+                                            Text(
+                                                text = "🏅 $label",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = badgeColor,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { showAchievementShareCard = true },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_share_achievement_btn")
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "میرا کارڈ شیئر کریں"
+                                        AppLanguage.ENGLISH -> "Share My Achievement Card"
+                                        else -> "অর্জন কার্ড শেয়ার করুন"
+                                    },
+                                    color = colors.secondaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -700,9 +763,9 @@ fun UserProfileScreen(
                                                 AppLanguage.ENGLISH -> "Male"
                                             },
                                             when (lang) {
-                                                AppLanguage.BANGLA -> "৭২টি নেক আমল ও পুরুষ নামায গাইড"
-                                                AppLanguage.URDU -> "۷۲ نیک اعمال اور مردانہ نماز گائیڈ"
-                                                AppLanguage.ENGLISH -> "72 Nayk Aamal & male prayer guide"
+                                                AppLanguage.BANGLA -> "৭২টি নেক আমল • নীল (Sapphire) থিম"
+                                                AppLanguage.URDU -> "۷۲ نیک اعمال • نیلم (Sapphire) تھیم"
+                                                AppLanguage.ENGLISH -> "72 Nayk Aamal • Sapphire theme"
                                             }
                                         ),
                                         Triple(
@@ -1319,8 +1382,39 @@ fun UserProfileScreen(
             lang = lang,
             leaderboardState = leaderboardState,
             consentAccepted = settings.termsConsentAccepted,
+            userDistrict = resolvedLoc.district.label(AppLanguage.BANGLA),
+            userThana = resolvedLoc.thana.label(AppLanguage.BANGLA),
             onRefresh = onRefreshLeaderboard,
             onDismiss = { showLeaderboardDialog = false }
+        )
+    }
+
+    if (showAchievementShareCard) {
+        val displayTitle = nameInput.trim().ifBlank { "IR Wazifa User" }
+        val totalAmalPoints = remember(settings.dailyAmalHistory) {
+            settings.dailyAmalHistory.values.sumOf { it.coerceAtLeast(0) }
+        }
+        val payload = com.example.ui.components.ShareCardPayload(
+            title = when (lang) {
+                AppLanguage.URDU -> "اعمال کی کامیابی"
+                AppLanguage.ENGLISH -> "Spiritual Milestone"
+                else -> "আমলের অর্জন কার্ড"
+            },
+            arabic = "الْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ",
+            body = when (lang) {
+                AppLanguage.URDU ->
+                    "$displayTitle\nمسلسل اعمال: ${formatDigits(streakSummary.currentStreak, lang)} دن\nمجموعی اعمال: ${formatDigits(totalAmalPoints, lang)}\nبہترین کوئز اسکور: ${formatDigits(settings.quizBestScore, lang)}"
+                AppLanguage.ENGLISH ->
+                    "$displayTitle\nStreak: ${streakSummary.currentStreak} days\nTotal Amals: $totalAmalPoints\nBest Quiz Score: ${settings.quizBestScore}"
+                else ->
+                    "$displayTitle\nধারাবাহিক স্ট্রিক: ${formatDigits(streakSummary.currentStreak, lang)} দিন\nমোট আমল সম্পন্ন: ${formatDigits(totalAmalPoints, lang)}\nসর্বোচ্চ কুইজ স্কোর: ${formatDigits(settings.quizBestScore, lang)}"
+            },
+            source = "IR Wazifa Library • $cityLabel"
+        )
+        com.example.ui.components.IslamicShareCardDialog(
+            payload = payload,
+            onDismiss = { showAchievementShareCard = false },
+            onShowMessage = onShowMessage
         )
     }
 }
@@ -1385,16 +1479,37 @@ private fun CommunityLeaderboardDialog(
     lang: AppLanguage,
     leaderboardState: LeaderboardUiState,
     consentAccepted: Boolean,
+    userDistrict: String = "",
+    userThana: String = "",
     onRefresh: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val appSettings = LocalAppSettings.current
+    val personalStats = remember(appSettings.dailyAmalHistory) {
+        com.example.util.DailyQuizEngine.computePeriodAmalScores(appSettings.dailyAmalHistory)
+    }
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Quiz Top, 1 = Amal Top
+    var amalPeriod by remember { mutableIntStateOf(0) } // 0 = Daily, 1 = Weekly, 2 = Monthly, 3 = All-Time
+    var regionFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = District, 2 = Thana
     val result = leaderboardState.result
-    val rows: List<LeaderboardRow> = if (selectedTab == 0) {
+    val baseRows: List<LeaderboardRow> = if (selectedTab == 0) {
         result?.quizTop.orEmpty()
     } else {
-        result?.amalTop.orEmpty()
+        when (amalPeriod) {
+            0 -> result?.amalDailyTop.orEmpty().ifEmpty { result?.amalTop.orEmpty() }
+            1 -> result?.amalWeeklyTop.orEmpty().ifEmpty { result?.amalTop.orEmpty() }
+            2 -> result?.amalMonthlyTop.orEmpty().ifEmpty { result?.amalTop.orEmpty() }
+            else -> result?.amalTop.orEmpty()
+        }
+    }
+    val rows: List<LeaderboardRow> = remember(baseRows, regionFilter, userDistrict, userThana) {
+        val filtered = when (regionFilter) {
+            1 -> if (userDistrict.isNotBlank()) baseRows.filter { it.districtThana.contains(userDistrict, ignoreCase = true) } else baseRows
+            2 -> if (userThana.isNotBlank()) baseRows.filter { it.districtThana.contains(userThana, ignoreCase = true) } else baseRows
+            else -> baseRows
+        }
+        filtered.mapIndexed { idx, row -> row.copy(rank = idx + 1) }
     }
 
     Dialog(
@@ -1465,6 +1580,41 @@ private fun CommunityLeaderboardDialog(
                     }
                 }
 
+                // Personal Amal & Quiz Score Strip
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        listOf(
+                            "আজকে" to personalStats.today,
+                            "৭ দিন" to personalStats.weekly,
+                            "মাস" to personalStats.monthly,
+                            "মোট" to personalStats.allTime
+                        ).forEach { (lbl, value) ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = formatDigits(value, lang),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = colors.primaryAccent
+                                )
+                                Text(
+                                    text = lbl,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 2 Tabs: Quiz Top / Amal Top (>= 48dp touch target)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1501,6 +1651,107 @@ private fun CommunityLeaderboardDialog(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Period Filter Chips under Amal Top (Daily / Weekly / Monthly / All-Time)
+                if (selectedTab == 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            0 to when (lang) {
+                                AppLanguage.URDU -> "آج"
+                                AppLanguage.ENGLISH -> "Today"
+                                else -> "আজকে"
+                            },
+                            1 to when (lang) {
+                                AppLanguage.URDU -> "ہفتہ"
+                                AppLanguage.ENGLISH -> "Week"
+                                else -> "সপ্তাহ"
+                            },
+                            2 to when (lang) {
+                                AppLanguage.URDU -> "ماہانہ"
+                                AppLanguage.ENGLISH -> "Month"
+                                else -> "মাস"
+                            },
+                            3 to when (lang) {
+                                AppLanguage.URDU -> "مجموعی"
+                                AppLanguage.ENGLISH -> "All-Time"
+                                else -> "সর্বমোট"
+                            }
+                        ).forEach { (pIdx, pLabel) ->
+                            val active = amalPeriod == pIdx
+                            Surface(
+                                onClick = { amalPeriod = pIdx },
+                                shape = CircleShape,
+                                color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("leaderboard_period_$pIdx")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                    Text(
+                                        text = pLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (active) Color.White else colors.titleText,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Region Filter Chips (All / My District / My Thana)
+                if (userDistrict.isNotBlank() || userThana.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            0 to when (lang) {
+                                AppLanguage.URDU -> "پورے ملک میں"
+                                AppLanguage.ENGLISH -> "All Regions"
+                                else -> "সারা দেশ"
+                            },
+                            1 to when (lang) {
+                                AppLanguage.URDU -> "میرا ضلع"
+                                AppLanguage.ENGLISH -> "My District"
+                                else -> "আমার জেলা"
+                            },
+                            2 to when (lang) {
+                                AppLanguage.URDU -> "میرا تھانہ"
+                                AppLanguage.ENGLISH -> "My Area"
+                                else -> "আমার থানা"
+                            }
+                        ).forEach { (rIdx, rLabel) ->
+                            val active = regionFilter == rIdx
+                            Surface(
+                                onClick = { regionFilter = rIdx },
+                                shape = CircleShape,
+                                color = if (active) colors.primaryAccent.copy(alpha = 0.20f) else colors.glassSurface,
+                                border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("leaderboard_region_$rIdx")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                    Text(
+                                        text = rLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (active) colors.primaryAccent else colors.titleText,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }

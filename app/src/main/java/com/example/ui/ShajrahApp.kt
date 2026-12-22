@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -162,6 +163,8 @@ fun ShajrahApp(
     var promptedExitRatingThisSession by remember { mutableStateOf(false) }
     var showMissedCheckInDialog by remember { mutableStateOf(false) }
     var missedCheckInEvaluatedThisSession by remember { mutableStateOf(false) }
+    var pendingToolsSubView by remember { mutableStateOf(com.example.ui.screens.IslamicToolSubView.NONE) }
+    var pendingToolsSubViewToken by remember { mutableIntStateOf(0) }
     val sessionStartMs = remember { System.currentTimeMillis() }
 
     LaunchedEffect(Unit) {
@@ -709,6 +712,11 @@ fun ShajrahApp(
                                         onOpenStats = viewModel::openStatsScreen,
                                         onOpenSurahKahf = viewModel::openSurahKahf,
                                         onOpenNaykAamal = { viewModel.openNaykAamal() },
+                                        onOpenDailyQuiz = {
+                                            pendingToolsSubView = com.example.ui.screens.IslamicToolSubView.QUIZ
+                                            pendingToolsSubViewToken++
+                                            viewModel.selectTab(MainTab.TOOLS)
+                                        },
                                         onOpenGenderLibrary = {
                                             val key = if (uiState.settings.userGenderMode == UserGenderMode.FEMALE) "women" else "namaz_masala"
                                             viewModel.openLibrarySector(key)
@@ -733,6 +741,8 @@ fun ShajrahApp(
                                             viewModel.setFardStatus(prevId, PrayerFardStatus.QAZA_CONFIRMED)
                                         },
                                         onAutoCheckMissedWaqts = viewModel::autoCheckMissedWaqts,
+                                        onFetchActiveNotice = viewModel::fetchActiveAdminNotice,
+                                        onDismissAdminNotice = viewModel::dismissAdminNotice,
                                         onShowMessage = viewModel::showMessage
                                     )
                                 }
@@ -768,7 +778,15 @@ fun ShajrahApp(
                                 }
 
                                 MainTab.TOOLS -> {
-                                    ToolsTabRoute(viewModel = viewModel, uiState = uiState)
+                                    ToolsTabRoute(
+                                        viewModel = viewModel,
+                                        uiState = uiState,
+                                        initialSubView = pendingToolsSubView,
+                                        initialSubViewToken = pendingToolsSubViewToken,
+                                        onConsumeInitialSubView = {
+                                            pendingToolsSubView = com.example.ui.screens.IslamicToolSubView.NONE
+                                        }
+                                    )
                                 }
 
                                 MainTab.SETTINGS -> {
@@ -869,6 +887,7 @@ fun ShajrahApp(
                         onToggleElderMode = viewModel::setElderFriendlyMode,
                         onSelectCity = viewModel::selectPrayerCity,
                         onUpdateGpsLocation = viewModel::updateGpsLocation,
+                        onGenderModePreview = viewModel::previewGenderTheme,
                         onFinish = viewModel::completeOnboarding,
                         onFinishWithProfile = viewModel::completeOnboardingWithProfile
                     )
@@ -1371,7 +1390,10 @@ private fun LibraryTabRoute(
 @Composable
 private fun ToolsTabRoute(
     viewModel: ShajrahViewModel,
-    uiState: ShajrahUiState
+    uiState: ShajrahUiState,
+    initialSubView: com.example.ui.screens.IslamicToolSubView = com.example.ui.screens.IslamicToolSubView.NONE,
+    initialSubViewToken: Int = 0,
+    onConsumeInitialSubView: () -> Unit = {}
 ) {
     val qazaTransactions by viewModel.qazaTransactionsFlow.collectAsStateWithLifecycle()
     IslamicToolsScreen(
@@ -1409,7 +1431,16 @@ private fun ToolsTabRoute(
         onSetInitialQazaBalance = viewModel::setInitialQazaBalance,
         onAddQazaBalance = viewModel::addQazaBalance,
         onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,
-        onShowMessage = viewModel::showMessage
+        onShowMessage = viewModel::showMessage,
+        initialSubView = initialSubView,
+        initialSubViewToken = initialSubViewToken,
+        onConsumeInitialSubView = onConsumeInitialSubView,
+        onFetchAdminQuizzes = viewModel::fetchLiveAdminQuizzes,
+        onSubmitDailyQuiz = viewModel::submitDailyQuizAttempt,
+        onToggleRamadanFastDay = viewModel::toggleRamadanFastDay,
+        onSetRamadanTaraweehCount = viewModel::setRamadanTaraweehCount,
+        onToggleRamadanQuranJuz = viewModel::toggleRamadanQuranJuz,
+        onResetRamadanTracker = viewModel::resetRamadanTracker
     )
 }
 

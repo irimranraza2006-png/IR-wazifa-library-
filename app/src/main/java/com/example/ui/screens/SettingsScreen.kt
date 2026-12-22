@@ -3113,6 +3113,61 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            var showAdminQuizManager by remember { mutableStateOf(false) }
+                            Button(
+                                onClick = { showAdminQuizManager = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_open_admin_quiz_btn")
+                            ) {
+                                Text(
+                                    "কুইজ প্রকাশ ও সবার উত্তর/র‍্যাংক দেখুন",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (showAdminQuizManager) {
+                                val analyticsRepo = remember(context) {
+                                    com.example.data.repository.SheetAnalyticsRepository(context)
+                                }
+                                com.example.ui.components.AdminQuizManagerDialog(
+                                    adminEmail = IslamicContentBank.DEVELOPER_EMAIL,
+                                    analyticsRepository = analyticsRepo,
+                                    onShowMessage = onShowMessage,
+                                    onDismiss = { showAdminQuizManager = false }
+                                )
+                            }
+                            var showAdminNoticeManager by remember { mutableStateOf(false) }
+                            OutlinedButton(
+                                onClick = { showAdminNoticeManager = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_open_admin_notice_btn")
+                            ) {
+                                Text(
+                                    "লাইভ নোটিশ / জুমা'র রিমাইন্ডার পাঠান",
+                                    color = colors.primaryAccent,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (showAdminNoticeManager) {
+                                val analyticsRepo = remember(context) {
+                                    com.example.data.repository.SheetAnalyticsRepository(context)
+                                }
+                                com.example.ui.components.AdminNoticeManagerDialog(
+                                    adminEmail = IslamicContentBank.DEVELOPER_EMAIL,
+                                    analyticsRepository = analyticsRepo,
+                                    onShowMessage = onShowMessage,
+                                    onDismiss = { showAdminNoticeManager = false }
+                                )
+                            }
                         }
                     }
                 }

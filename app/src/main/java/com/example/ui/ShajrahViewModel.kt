@@ -2399,13 +2399,15 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             cityId = settings.prayerCityId
         )
         if (pushToSheet && settings.termsConsentAccepted) {
-            val totalAmalScore = settings.dailyAmalHistory.values.sum()
+            val periodStats = com.example.util.DailyQuizEngine.computePeriodAmalScores(settings.dailyAmalHistory, todayKey)
             viewModelScope.launch {
                 sheetAnalyticsRepository.syncAmalProgress(
                     settings = settings,
-                    totalAmalScore = totalAmalScore,
+                    totalAmalScore = periodStats.allTime,
                     streakDays = streak,
-                    todayScore = completed
+                    todayScore = periodStats.today,
+                    weeklyScore = periodStats.weekly,
+                    monthlyScore = periodStats.monthly
                 )
             }
         }
@@ -3024,8 +3026,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             if (termsConsentAccepted) {
                 repository.settingsStore.acceptTermsConsent()
             }
+            val currentPalette = repository.settingsFlow.first().accentPalette
             if (genderMode == UserGenderMode.FEMALE) {
                 repository.settingsStore.updateAccentPalette(com.example.data.model.AppAccentPalette.ROSE)
+            } else if (genderMode == UserGenderMode.MALE && currentPalette == com.example.data.model.AppAccentPalette.ROSE) {
+                repository.settingsStore.updateAccentPalette(com.example.data.model.AppAccentPalette.SAPPHIRE)
             }
             val current = repository.settingsFlow.first()
             repository.settingsStore.updateNaykAamalReminder(
@@ -3351,6 +3356,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val answers = naykAamalStore.getAnswers(gender, NaykAamalFrequency.DAILY)
         val done = daily.count { answers[it.number] == NaykAamalAnswer.DONE }
         return done to daily.size
+    }
+
+    fun previewGenderTheme(mode: UserGenderMode) {
+        viewModelScope.launch {
+            repository.settingsStore.updateUserProfile(genderMode = mode)
+        }
     }
 
     fun updateUserProfile(
@@ -3758,6 +3769,65 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             _leaderboardState.value = _leaderboardState.value.copy(isLoading = true)
             val result = sheetAnalyticsRepository.fetchLeaderboard()
             _leaderboardState.value = LeaderboardUiState(isLoading = false, result = result)
+        }
+    }
+
+    val analyticsRepository: com.example.data.repository.SheetAnalyticsRepository
+        get() = sheetAnalyticsRepository
+
+    fun submitDailyQuizAttempt(
+        dateKey: String,
+        score: Int,
+        totalQuestions: Int,
+        answersSummary: String
+    ) {
+        viewModelScope.launch {
+            val updated = repository.settingsFlow.first()
+            if (updated.termsConsentAccepted) {
+                sheetAnalyticsRepository.submitDailyQuizAttempt(
+                    settings = updated,
+                    dateKey = dateKey,
+                    score = score,
+                    totalQuestions = totalQuestions,
+                    answersSummary = answersSummary
+                )
+            }
+        }
+    }
+
+    suspend fun fetchLiveAdminQuizzes(): List<com.example.util.AdminQuizItem> =
+        sheetAnalyticsRepository.fetchAdminQuizzes()
+
+    suspend fun fetchActiveAdminNotice(): com.example.data.repository.AdminNoticeItem? =
+        sheetAnalyticsRepository.fetchActiveNotice()
+
+    fun dismissAdminNotice(noticeId: String) {
+        viewModelScope.launch {
+            repository.settingsStore.dismissAdminNotice(noticeId)
+        }
+    }
+
+    fun toggleRamadanFastDay(day: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.toggleRamadanFastDay(day)
+        }
+    }
+
+    fun setRamadanTaraweehCount(count: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.setRamadanTaraweehCount(count)
+        }
+    }
+
+    fun toggleRamadanQuranJuz(juz: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.toggleRamadanQuranJuz(juz)
+        }
+    }
+
+    fun resetRamadanTracker() {
+        viewModelScope.launch {
+            repository.settingsStore.resetRamadanTracker()
         }
     }
 

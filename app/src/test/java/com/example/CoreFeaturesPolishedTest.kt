@@ -240,4 +240,115 @@ class CoreFeaturesPolishedTest {
             }
         }
     }
+
+    @Test
+    fun settingsStore_autoSwitchesThemeBetweenFemaleRoseAndMaleSapphire() = runBlocking {
+        val store = SettingsStore(context)
+        store.updateUserProfile(genderMode = com.example.data.model.UserGenderMode.FEMALE)
+        val femaleSettings = store.settingsFlow.first()
+        assertEquals(com.example.data.model.UserGenderMode.FEMALE, femaleSettings.userGenderMode)
+        assertEquals(com.example.data.model.AppAccentPalette.ROSE, femaleSettings.accentPalette)
+
+        store.updateUserProfile(genderMode = com.example.data.model.UserGenderMode.MALE)
+        val maleSettings = store.settingsFlow.first()
+        assertEquals(com.example.data.model.UserGenderMode.MALE, maleSettings.userGenderMode)
+        assertEquals(com.example.data.model.AppAccentPalette.SAPPHIRE, maleSettings.accentPalette)
+    }
+
+    @Test
+    fun dailyQuizEngine_rotatesByDatePrioritizesAdminAndFiltersWomenFiqh() {
+        val adminQuiz = com.example.util.AdminQuizItem(
+            id = "admin_q_1",
+            dateKey = "2026-12-22",
+            topic = "SALAH",
+            question = "লাইভ অ্যাডমিন প্রশ্ন?",
+            options = listOf("উত্তর ১", "উত্তর ২", "উত্তর ৩", "উত্তর ৪"),
+            correctIndex = 0,
+            explanation = "অ্যাডমিন ব্যাখ্যা"
+        )
+        val day1Male = com.example.util.DailyQuizEngine.buildDailyQuestions(
+            dateKey = "2026-12-22",
+            genderMode = com.example.data.model.UserGenderMode.MALE,
+            adminQuizzes = listOf(adminQuiz),
+            targetCount = 5
+        )
+        val day2Male = com.example.util.DailyQuizEngine.buildDailyQuestions(
+            dateKey = "2026-12-23",
+            genderMode = com.example.data.model.UserGenderMode.MALE,
+            adminQuizzes = listOf(adminQuiz),
+            targetCount = 5
+        )
+        assertEquals(5, day1Male.size)
+        assertEquals("admin_q_1", day1Male.first().first.id)
+        assertTrue("First question must be marked as admin live quiz", day1Male.first().second)
+        assertFalse(
+            "Next day quiz must rotate questions",
+            day1Male.map { it.first.id } == day2Male.map { it.first.id }
+        )
+
+        val womenOnlyIds = com.example.data.model.TaharahKitabBank.FIQH_QUIZ_BANK
+            .filter { it.topic == com.example.data.model.QuizTopic.WOMEN_FIQH }
+            .map { it.question.id }
+            .toSet()
+        assertTrue(
+            "Male daily quiz must exclude WOMEN_FIQH items",
+            day1Male.none { it.first.id in womenOnlyIds }
+        )
+    }
+
+    @Test
+    fun dailyQuizEngine_computesDailyWeeklyMonthlyAndAllTimeAmalScores() {
+        val history = mapOf(
+            "2026-12-22" to 4, // today (in 7-day window & Dec 2026)
+            "2026-12-18" to 6, // 4 days ago (in 7-day window & Dec 2026)
+            "2026-12-16" to 5, // 6 days ago (in 7-day window & Dec 2026)
+            "2026-12-10" to 7, // 12 days ago (Dec 2026 only, not weekly)
+            "2026-11-30" to 10 // previous month (allTime only)
+        )
+        val stats = com.example.util.DailyQuizEngine.computePeriodAmalScores(history, "2026-12-22")
+        assertEquals(4, stats.today)
+        assertEquals(15, stats.weekly)
+        assertEquals(22, stats.monthly)
+        assertEquals(32, stats.allTime)
+    }
+
+    @Test
+    fun fiqhLibraryPanels_strictlyFilterGhuslAndSalahByGender() {
+        val maleGhusl = com.example.ui.components.FiqhLibraryPanel.GHUSL.cardIdsFor(com.example.data.model.UserGenderMode.MALE)
+        val femaleGhusl = com.example.ui.components.FiqhLibraryPanel.GHUSL.cardIdsFor(com.example.data.model.UserGenderMode.FEMALE)
+        assertTrue("ghusl_male_zones" in maleGhusl)
+        assertFalse("ghusl_female_zones" in maleGhusl)
+        assertTrue("ghusl_female_zones" in femaleGhusl)
+        assertFalse("ghusl_male_zones" in femaleGhusl)
+
+        val maleSalah = com.example.ui.components.FiqhLibraryPanel.SALAH.cardIdsFor(com.example.data.model.UserGenderMode.MALE)
+        val femaleSalah = com.example.ui.components.FiqhLibraryPanel.SALAH.cardIdsFor(com.example.data.model.UserGenderMode.FEMALE)
+        assertTrue(maleSalah.none { it.startsWith("female_") })
+        assertTrue(femaleSalah.none { it.startsWith("male_") })
+        assertTrue("male_takbir" in maleSalah)
+        assertTrue("female_takbir_qiyam" in femaleSalah)
+    }
+
+    @Test
+    fun settingsStore_persistsRamadanTrackerAndDismissedNotice() = runBlocking {
+        val store = SettingsStore(context)
+        store.resetRamadanTracker()
+        store.toggleRamadanFastDay(1)
+        store.toggleRamadanFastDay(2)
+        store.setRamadanTaraweehCount(5)
+        store.toggleRamadanQuranJuz(1)
+        store.toggleRamadanQuranJuz(30)
+        store.dismissAdminNotice("notice_test_123")
+
+        val updated = store.settingsFlow.first()
+        assertEquals(setOf(1, 2), updated.ramadanFastsDone)
+        assertEquals(5, updated.ramadanTaraweehCount)
+        assertEquals(setOf(1, 30), updated.ramadanQuranJuzDone)
+        assertEquals("notice_test_123", updated.dismissedAdminNoticeId)
+
+        // Toggle off day 1
+        store.toggleRamadanFastDay(1)
+        assertEquals(setOf(2), store.settingsFlow.first().ramadanFastsDone)
+    }
 }
+

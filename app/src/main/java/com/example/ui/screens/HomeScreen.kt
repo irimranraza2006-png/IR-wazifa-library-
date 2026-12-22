@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -55,8 +56,10 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
@@ -171,6 +174,7 @@ fun HomeScreen(
     onOpenStats: () -> Unit = {},
     onOpenSurahKahf: () -> Unit = {},
     onOpenNaykAamal: () -> Unit = {},
+    onOpenDailyQuiz: () -> Unit = {},
     onOpenGenderLibrary: () -> Unit = {},
     onOpenUserProfileSheet: () -> Unit = {},
     naykAamalDoneCount: Int = 0,
@@ -188,6 +192,8 @@ fun HomeScreen(
     todayNamazLogs: List<com.example.data.local.NamazDailyLogEntity> = emptyList(),
     onMarkPreviousWaqtQazaDone: (String) -> Unit = {},
     onAutoCheckMissedWaqts: (com.example.util.DailyPrayerTimes) -> Unit = {},
+    onFetchActiveNotice: suspend () -> com.example.data.repository.AdminNoticeItem? = { null },
+    onDismissAdminNotice: (String) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -200,6 +206,11 @@ fun HomeScreen(
     var showHijriTomorrowTab by remember { mutableStateOf(false) }
     var showHijriPopupDialog by remember { mutableStateOf(false) }
     var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
+    var activeAdminNotice by remember { mutableStateOf<com.example.data.repository.AdminNoticeItem?>(null) }
+
+    LaunchedEffect(Unit) {
+        activeAdminNotice = runCatching { onFetchActiveNotice() }.getOrNull()
+    }
 
     var nowCalendar by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
@@ -654,6 +665,20 @@ fun HomeScreen(
                         )
                         .testTag("home_today_focus_hub")
                 ) {
+                    val skyShift = if (uiState.settings.backgroundAnimation) {
+                        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "sky_glow")
+                        inf.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "sky_shift"
+                        ).value
+                    } else {
+                        0.3f
+                    }
                     Canvas(modifier = Modifier.matchParentSize()) {
                         drawRect(
                             brush = Brush.linearGradient(
@@ -662,29 +687,31 @@ fun HomeScreen(
                                 end = Offset(size.width, size.height)
                             )
                         )
+                        val sunX = size.width * (0.78f + skyShift * 0.14f)
+                        val sunY = size.height * (0.14f + skyShift * 0.10f)
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    goldAccent.copy(alpha = 0.20f),
+                                    goldAccent.copy(alpha = 0.24f),
                                     Color.Transparent
                                 ),
-                                center = Offset(size.width * 0.88f, size.height * 0.16f),
-                                radius = size.width * 0.48f
+                                center = Offset(sunX, sunY),
+                                radius = size.width * 0.50f
                             ),
-                            radius = size.width * 0.48f,
-                            center = Offset(size.width * 0.88f, size.height * 0.16f)
+                            radius = size.width * 0.50f,
+                            center = Offset(sunX, sunY)
                         )
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    paletteGlow.copy(alpha = 0.20f),
+                                    paletteGlow.copy(alpha = 0.22f),
                                     Color.Transparent
                                 ),
-                                center = Offset(size.width * 0.12f, size.height * 0.85f),
+                                center = Offset(size.width * (0.10f + skyShift * 0.08f), size.height * 0.85f),
                                 radius = size.width * 0.52f
                             ),
                             radius = size.width * 0.52f,
-                            center = Offset(size.width * 0.12f, size.height * 0.85f)
+                            center = Offset(size.width * (0.10f + skyShift * 0.08f), size.height * 0.85f)
                         )
                     }
 
@@ -744,6 +771,28 @@ fun HomeScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (uiState.settings.safarModeEnabled) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        onClick = onOpenQiblaAndPrayer,
+                                        shape = CircleShape,
+                                        color = Color(0xFF10B981).copy(alpha = 0.28f),
+                                        border = BorderStroke(1.dp, Color(0xFF6EE7B7).copy(alpha = 0.65f)),
+                                        modifier = Modifier.testTag("home_musafir_pill")
+                                    ) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "سفر"
+                                                AppLanguage.ENGLISH -> "Safar"
+                                                else -> "সফর"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -1350,6 +1399,68 @@ fun HomeScreen(
                 }
             }
 
+            // Live Admin Notice / Jumuah Reminder Banner
+            val visibleNotice = activeAdminNotice?.takeIf { it.id != uiState.settings.dismissedAdminNoticeId }
+            if (visibleNotice != null) {
+                item(key = "home_admin_notice_banner") {
+                    val noticeAccent = colors.primaryAccent
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_admin_notice_banner"),
+                        cornerRadius = 18.dp,
+                        strongSurface = true,
+                        borderColor = noticeAccent.copy(alpha = 0.45f),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = noticeAccent,
+                                modifier = Modifier.size(20.dp).padding(top = 2.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "${visibleNotice.category} • ${visibleNotice.title}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = noticeAccent
+                                )
+                                Text(
+                                    text = visibleNotice.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.bodyText
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    onDismissAdminNotice(visibleNotice.id)
+                                    activeAdminNotice = null
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("home_admin_notice_dismiss")
+                            ) {
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.URDU -> "بند"
+                                        AppLanguage.ENGLISH -> "Hide"
+                                        else -> "বন্ধ"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Prominent 2-Column Paired Grid Row below the 6 daily Waqt cards:
             // Left = Nayk Aamal (63/72), Right = Women's Library (when Female) or Namaz & Masala Library (when Male)
             item(key = "home_nayk_aamal_card") {
@@ -1497,6 +1608,102 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Daily Rotating Quiz Challenge Card
+            item(key = "home_daily_quiz_card") {
+                val todayDateKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
+                val quizAccent = Color(0xFFD97706)
+                val bestScoreLabel = formatDigits(uiState.settings.quizBestScore, language)
+                val quizTitle = when (language) {
+                    AppLanguage.URDU -> "آج کا کوئز کھیلیں اور جیتیں"
+                    AppLanguage.ENGLISH -> "Play Today's Quiz & Win"
+                    AppLanguage.BANGLA -> "আজকের কুইজ খেলুন ও জিতুন"
+                }
+                val quizSubtitle = when (language) {
+                    AppLanguage.URDU -> "روزانہ ۵ نئے سوالات ($todayDateKey) • بہترین اسکور: $bestScoreLabel"
+                    AppLanguage.ENGLISH -> "5 new questions daily ($todayDateKey) • Best: $bestScoreLabel"
+                    AppLanguage.BANGLA -> "প্রতিদিন নতুন ৫টি প্রশ্ন ($todayDateKey) • সর্বোচ্চ স্কোর: $bestScoreLabel"
+                }
+                val quizBadge = when (language) {
+                    AppLanguage.URDU -> "روزانہ"
+                    AppLanguage.ENGLISH -> "DAILY"
+                    AppLanguage.BANGLA -> "নতুন"
+                }
+                LiquidGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDailyQuiz)
+                        .testTag("home_daily_quiz_card"),
+                    cornerRadius = 20.dp,
+                    strongSurface = true,
+                    borderColor = quizAccent.copy(alpha = if (colors.isDark) 0.48f else 0.34f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = quizAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                            border = BorderStroke(1.dp, quizAccent.copy(alpha = 0.40f)),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = quizTitle,
+                                    tint = if (colors.isDark) Color(0xFFFBBF24) else quizAccent,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = quizTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = colors.titleText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = quizAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                                ) {
+                                    Text(
+                                        text = quizBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (colors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = quizSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (colors.isDark) Color(0xFFFBBF24) else quizAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
