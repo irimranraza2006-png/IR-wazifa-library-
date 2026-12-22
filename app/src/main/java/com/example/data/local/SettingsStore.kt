@@ -750,11 +750,12 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun updateGpsLocation(lat: Double, lng: Double, label: String) {
-        val resolvedDistrictId = com.example.util.LocationHierarchy
+        val resolved = com.example.util.LocationHierarchy
             .findNearestHierarchy(lat, lng, label.ifBlank { null })
-            .district.id
-        val matchedCityId = com.example.util.PrayerTimeCalculator.cityById(resolvedDistrictId).id
-        updateResolvedLocation(matchedCityId, lat, lng, label)
+        val resolvedLabel = label.trim().ifBlank {
+            "${resolved.district.label(AppLanguage.BANGLA)} - ${resolved.thana.label(AppLanguage.BANGLA)} (GPS)"
+        }
+        updateResolvedLocation(resolved.district.id, lat, lng, resolvedLabel)
     }
 
     suspend fun updateResolvedLocation(cityId: String, lat: Double, lng: Double, label: String) {

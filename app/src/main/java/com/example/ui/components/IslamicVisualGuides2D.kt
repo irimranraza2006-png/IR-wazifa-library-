@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -96,8 +102,8 @@ enum class VisualGuideTopic(
     val stepsEn: List<String>
 ) {
     NAMAZ_MALE(
-        drawableRes = R.drawable.img_namaz_male_2d,
-        titleBn = "পুরুষের নামাজের পদ্ধতি (হানাফী ২ডি চিত্র)",
+        drawableRes = R.drawable.img_namaz_male_steps_2d,
+        titleBn = "পুরুষের নামাজের পদ্ধতি (পূর্ণাঙ্গ চিত্রসহ)",
         titleUr = "مردوں کی نماز کا طریقہ (حنفی ۲ڈی گائیڈ)",
         titleEn = "Hanafi Male Salah Postures (2D Guide)",
         tabBn = "পুরুষ নামাজ",
@@ -129,8 +135,8 @@ enum class VisualGuideTopic(
         )
     ),
     NAMAZ_FEMALE(
-        drawableRes = R.drawable.img_namaz_female_2d,
-        titleBn = "মহিলাদের নামাজের পদ্ধতি (হানাফী ২ডি চিত্র)",
+        drawableRes = R.drawable.img_namaz_female_steps_2d,
+        titleBn = "মহিলাদের নামাজের পদ্ধতি (পূর্ণাঙ্গ চিত্রসহ)",
         titleUr = "خواتین کی نماز کا طریقہ (حنفی ۲ڈی گائیڈ)",
         titleEn = "Hanafi Female Salah Postures (2D Guide)",
         tabBn = "মহিলা নামাজ",
@@ -162,8 +168,8 @@ enum class VisualGuideTopic(
         )
     ),
     WUDU(
-        drawableRes = R.drawable.img_wudu_guide_2d,
-        titleBn = "ওযুর ৪টি ফরয (২ডি চিত্র)",
+        drawableRes = R.drawable.img_wudu_steps_detailed_2d,
+        titleBn = "ওযুর ৪টি ফরয (সীমানা চিত্রসহ)",
         titleUr = "وضو کے ۴ فرائض (۲ڈی گائیڈ)",
         titleEn = "4 Fard Acts of Wudu (2D Guide)",
         tabBn = "ওযুর ফরয",
@@ -544,7 +550,6 @@ private fun VisualGuideStepPager(
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { steps.size })
     val scope = rememberCoroutineScope()
-    var showOverviewSheet by remember(topic) { mutableStateOf(false) }
 
     LaunchedEffect(topic) {
         pagerState.scrollToPage(0)
@@ -632,15 +637,90 @@ private fun VisualGuideStepPager(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        VisualGuidePoseDiagram(
-                            topic = topic,
-                            stepIndex = page,
-                            gender = gender,
-                            lang = lang,
+                    val chartGallery = remember(topic, lang) {
+                        buildList<Pair<Int, String>> {
+                            add(
+                                topic.drawableRes to when (lang) {
+                                    AppLanguage.URDU -> "مکمل طریقہ"
+                                    AppLanguage.ENGLISH -> "Full Steps"
+                                    else -> "পূর্ণাঙ্গ ধাপ"
+                                }
+                            )
+                            if (topic == VisualGuideTopic.NAMAZ_MALE || topic == VisualGuideTopic.NAMAZ_FEMALE) {
+                                add(
+                                    R.drawable.img_hands_fingers_detail_2d to when (lang) {
+                                        AppLanguage.URDU -> "ہاتھ و انگلیاں"
+                                        AppLanguage.ENGLISH -> "Hands & Fingers"
+                                        else -> "হাত ও আঙুল"
+                                    }
+                                )
+                                add(
+                                    R.drawable.img_feet_posture_detail_2d to when (lang) {
+                                        AppLanguage.URDU -> "پاؤں کی حالت"
+                                        AppLanguage.ENGLISH -> "Feet & Toes"
+                                        else -> "পা ও আঙুল"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    var selectedChartIdx by remember(topic) { mutableStateOf(0) }
+                    var zoomedResId by remember { mutableStateOf<Int?>(null) }
+
+                    val safeChartIdx = selectedChartIdx.coerceIn(0, chartGallery.lastIndex)
+                    val activeChart = chartGallery[safeChartIdx]
+
+                    if (chartGallery.size > 1) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 10f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            chartGallery.forEachIndexed { idx, (_, chipLabel) ->
+                                val selected = idx == safeChartIdx
+                                Surface(
+                                    onClick = { selectedChartIdx = idx },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) colors.primaryAccent else colors.glassSurfaceStrong,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) colors.primaryAccent else colors.glassBorder
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("visual_guide_chart_chip_$idx")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    ) {
+                                        Text(
+                                            text = chipLabel,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (selected) Color.White else colors.titleText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF0E1726))
+                            .clickable { zoomedResId = activeChart.first }
+                            .testTag("visual_guide_zoomable_image")
+                    ) {
+                        Image(
+                            painter = painterResource(id = activeChart.first),
+                            contentDescription = "${topic.title(lang)} - ${activeChart.second}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(4f / 3f)
                         )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -650,12 +730,50 @@ private fun VisualGuideStepPager(
                                 .padding(10.dp)
                         ) {
                             Text(
-                                text = stepChipText,
+                                text = "$stepChipText • ${activeChart.second}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xCC0E1726),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ZoomIn,
+                                    contentDescription = "Zoom",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "بڑا دیکھیں"
+                                        AppLanguage.ENGLISH -> "Tap to Zoom"
+                                        else -> "বড় করে দেখুন"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    if (zoomedResId != null) {
+                        ZoomableGuideImageDialog(
+                            drawableRes = zoomedResId!!,
+                            title = "${topic.title(lang)} — ${activeChart.second}",
+                            onDismiss = { zoomedResId = null }
+                        )
                     }
 
                     Surface(
@@ -688,80 +806,27 @@ private fun VisualGuideStepPager(
             }
         }
 
-        // Optional static reference overview chart toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (steps.size > 1) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(steps.size) { index ->
-                        val isSelected = pagerState.currentPage == index
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .height(8.dp)
-                                .width(if (isSelected) 22.dp else 8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) colors.primaryAccent
-                                    else colors.mutedText.copy(alpha = 0.35f)
-                                )
-                        )
-                    }
+        // Step page indicator dots
+        if (steps.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(steps.size) { index ->
+                    val isSelected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(8.dp)
+                            .width(if (isSelected) 22.dp else 8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) colors.primaryAccent
+                                else colors.mutedText.copy(alpha = 0.35f)
+                            )
+                    )
                 }
-            } else {
-                Spacer(modifier = Modifier.width(1.dp))
-            }
-
-            TextButton(
-                onClick = { showOverviewSheet = !showOverviewSheet },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("visual_guide_overview_chart_toggle")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Image,
-                    contentDescription = null,
-                    tint = colors.secondaryAccent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = when {
-                        showOverviewSheet && lang == AppLanguage.URDU -> "مکمل چارٹ چھپائیں"
-                        showOverviewSheet && lang == AppLanguage.ENGLISH -> "Hide Full Reference"
-                        showOverviewSheet -> "চার্ট লুকান"
-                        lang == AppLanguage.URDU -> "مکمل چارٹ دیکھیں"
-                        lang == AppLanguage.ENGLISH -> "View Full Reference"
-                        else -> "রেফারেন্স চার্ট দেখুন"
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colors.secondaryAccent
-                )
-            }
-        }
-
-        if (showOverviewSheet) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFFFAF6EC),
-                border = BorderStroke(1.dp, colors.glassBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Image(
-                    painter = painterResource(id = topic.drawableRes),
-                    contentDescription = topic.title(lang),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .padding(6.dp)
-                )
             }
         }
 
@@ -1232,6 +1297,128 @@ fun VisualGuideFullscreenDialog(
                         gender = effectiveGender
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableGuideImageDialog(
+    drawableRes: Int,
+    title: String,
+    onDismiss: () -> Unit
+) {
+    var scale by remember(drawableRes) { mutableStateOf(1f) }
+    var offsetX by remember(drawableRes) { mutableStateOf(0f) }
+    var offsetY by remember(drawableRes) { mutableStateOf(0f) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        BackHandler(onBack = onDismiss)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xF5070D18))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("visual_guide_zoom_dialog")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(drawableRes) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                            scale = nextScale
+                            if (nextScale > 1.02f) {
+                                val maxX = (size.width * (nextScale - 1f)) / 2f
+                                val maxY = (size.height * (nextScale - 1f)) / 2f
+                                offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                            } else {
+                                offsetX = 0f
+                                offsetY = 0f
+                            }
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = drawableRes),
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offsetX
+                            translationY = offsetY
+                        }
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(Color(0xCC070D18))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("visual_guide_zoom_close_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close Zoom",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Surface(
+                color = Color(0xCC0E1726),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 20.dp)
+            ) {
+                Text(
+                    text = if (scale > 1.05f) "${String.format("%.1f", scale)}× • ট্যাপ করলে রিসেট হবে" else "দুই আঙুলে জুম করে হাত, আঙুল ও পায়ের অবস্থান দেখুন",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
             }
         }
     }

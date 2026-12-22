@@ -371,6 +371,10 @@ class HadithLibraryRepository(
         dao.deleteEntriesForCollection(collectionId)
     }
 
+    suspend fun updateTranslations(hadithId: String, bn: String, ur: String, en: String) = withContext(Dispatchers.IO) {
+        dao.updateTranslations(hadithId, bn, ur, en)
+    }
+
     suspend fun ensureAssetSeeded(context: Context) = withContext(Dispatchers.IO) {
         val raw = runCatching {
             context.assets.open("data/hadith_library.json").bufferedReader(Charsets.UTF_8).use { it.readText() }

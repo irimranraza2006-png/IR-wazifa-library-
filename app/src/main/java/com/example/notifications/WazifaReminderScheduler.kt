@@ -257,7 +257,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val language = settings.language
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val strings = AppStrings.forLanguage(language)
-        ensureChannel(nm, strings)
+        WazifaReminderScheduler.ensureAllChannels(context, language)
 
         val (baseTitle, baseBody, notificationId) = when (waqtId) {
             "zuhr" -> Triple(strings.reminderZuhrTitle, strings.reminderZuhrNotifBody, 2004)
@@ -943,8 +943,8 @@ object WazifaReminderScheduler {
     const val CHANNEL_ID = "wazifa_daily_reminders"
     const val CHANNEL_WAZIFA_QUIET_ID = "wazifa_quiet_reminders"
     const val CHANNEL_QAZA_GENTLE_ID = "prayer_qaza_gentle_reminders"
-    const val CHANNEL_AZAN_FULL = "wazifa_azan_full_call"
-    const val CHANNEL_AZAN_FALAH = "wazifa_azan_hayya_falah"
+    const val CHANNEL_AZAN_FULL = "wazifa_azan_makkah_full_v2"
+    const val CHANNEL_AZAN_FALAH = "wazifa_azan_makkah_falah_v2"
     const val CHANNEL_AZAN_TONE = "wazifa_azan_soft_tone"
     const val CHANNEL_AZAN_SILENT = "wazifa_azan_silent"
     const val WAQT_END_PREFIX = "waqt_end_"
@@ -982,27 +982,31 @@ object WazifaReminderScheduler {
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                 .build()
 
-            // 1. Azan Full Call Channel
+            // Delete legacy synthetic-tone v1 channels so Android 8+ plays the real Makkah Azan MP3
+            runCatching { nm.deleteNotificationChannel("wazifa_azan_full_call") }
+            runCatching { nm.deleteNotificationChannel("wazifa_azan_hayya_falah") }
+
+            // 1. Real Makkah Azan Full Call Channel
             val fullSound = soundUriForMode(context, AzanSoundMode.FULL_AZAN)
             val fullChan = NotificationChannel(
                 CHANNEL_AZAN_FULL,
-                "নামাযের আযান (পূর্ণ সুর)",
+                "নামাযের আযান (মক্কা - পূর্ণ আযান)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "ওয়াক্ত শুরু হওয়ার পূর্ণ সুমধুর আযান রিমাইন্ডার"
+                description = "মসজিদুল হারাম (মক্কা)-এর আসল সুমধুর পূর্ণ আযান"
                 if (fullSound != null) setSound(fullSound, audioAttrs)
                 enableVibration(true)
             }
             nm.createNotificationChannel(fullChan)
 
-            // 2. Azan Hayya 'alal-Falah Channel
+            // 2. Real Makkah Azan Hayya 'alal-Falah Channel
             val falahSound = soundUriForMode(context, AzanSoundMode.HAYYA_ALAL_FALAH)
             val falahChan = NotificationChannel(
                 CHANNEL_AZAN_FALAH,
-                "নামাযের আযান (হাইয়া আলাল ফালাহ)",
+                "নামাযের আযান (হাইয়া আলাল ফালাহ - আসল)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "হাইয়া আলাল ফালাহ ধ্বনির সংক্ষিপ্ত আযান রিমাইন্ডার"
+                description = "মক্কার আসল আযান থেকে সংক্ষিপ্ত হাইয়া আলাল ফালাহ কল"
                 if (falahSound != null) setSound(falahSound, audioAttrs)
                 enableVibration(true)
             }

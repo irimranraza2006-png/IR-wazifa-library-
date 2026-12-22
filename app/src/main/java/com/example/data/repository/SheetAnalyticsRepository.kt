@@ -60,17 +60,52 @@ class SheetAnalyticsRepository(private val context: Context) {
     private fun nowIso(): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
-    private fun resolveDistrictAndThana(settings: AppSettings): Triple<String, String, String> {
-        val loc = LocationHierarchy.resolveInitial(
-            cityId = settings.prayerCityId,
-            gpsLat = settings.gpsLatitude,
-            gpsLng = settings.gpsLongitude,
-            savedLabel = settings.gpsLocationLabel
-        )
-        val district = loc.district.label(AppLanguage.BANGLA)
-        val thana = loc.thana.label(AppLanguage.BANGLA)
-        val combined = "$district - $thana"
-        return Triple(district, thana, combined)
+    internal fun resolveDistrictAndThana(settings: AppSettings): Triple<String, String, String> {
+        val cleanLabel = settings.gpsLocationLabel
+            .replace("(GPS)", "", ignoreCase = true)
+            .replace("  ", " ")
+            .trim()
+        val hasExplicitGps = settings.gpsLatitude != null && settings.gpsLongitude != null
+        val hasExplicitLabel = cleanLabel.isNotBlank()
+
+        if (!hasExplicitGps && !hasExplicitLabel && settings.prayerCityId.isBlank()) {
+            return Triple("অনির্দিষ্ট", "", "অনির্দিষ্ট")
+        }
+
+        // If the user has GPS/saved label or non-default district, resolve accurately via LocationHierarchy
+        if (hasExplicitGps || hasExplicitLabel || settings.prayerCityId != "dhaka") {
+            val loc = LocationHierarchy.resolveInitial(
+                cityId = settings.prayerCityId,
+                gpsLat = settings.gpsLatitude,
+                gpsLng = settings.gpsLongitude,
+                savedLabel = cleanLabel
+            )
+            // Guard: if GPS is null and label explicitly contains district/thana parts, avoid silent Dhaka-Dhanmondi override
+            if (!hasExplicitGps && hasExplicitLabel && loc.district.id == "dhaka" &&
+                !cleanLabel.contains("ঢাকা") && !cleanLabel.contains("dhaka", ignoreCase = true)
+            ) {
+                val parts = cleanLabel.split(" - ", "·", ",").map { it.trim() }.filter { it.isNotBlank() }
+                val dist = parts.firstOrNull().orEmpty().ifBlank { "অনির্দিষ্ট" }
+                val th = parts.getOrNull(1).orEmpty()
+                val comb = if (th.isNotBlank()) "$dist - $th" else dist
+                return Triple(dist, th, comb)
+            }
+            val district = loc.district.label(AppLanguage.BANGLA)
+            val thana = loc.thana.label(AppLanguage.BANGLA)
+            val combined = if (thana.isNotBlank()) "$district - $thana" else district
+            return Triple(district, thana, combined)
+        }
+
+        // prayerCityId == "dhaka" with no GPS coords & no label — do NOT fabricate "Dhanmondi"
+        return Triple("অনির্দিষ্ট", "", "অনির্দিষ্ট (লোকেশন সেট হয়নি)")
+    }
+
+    private fun computeLevelLabel(totalAmalScore: Int): String = when {
+        totalAmalScore >= 1000 -> "লেভেল ৫ (আবেদ)"
+        totalAmalScore >= 500 -> "লেভেল ৪ (মুজাহিদ)"
+        totalAmalScore >= 200 -> "লেভেল ৩ (সালেহ)"
+        totalAmalScore >= 50 -> "লেভেল ২ (সালিক)"
+        else -> "লেভেল ১ (মুবতাদী)"
     }
 
     private fun buildProfileSignature(settings: AppSettings): String {
@@ -94,6 +129,7 @@ class SheetAnalyticsRepository(private val context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val signature = buildProfileSignature(settings)
         val (district, thana, combined) = resolveDistrictAndThana(settings)
+        val totalAmalScore = settings.dailyAmalHistory.values.sum()
         val payload = JSONObject().apply {
             put("eventType", "user_register")
             put("timestamp", nowIso())
@@ -105,6 +141,8 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("thana", thana)
             put("districtThana", combined)
             put("genderMode", settings.userGenderMode.key)
+            put("totalAmalScore", totalAmalScore)
+            put("level", computeLevelLabel(totalAmalScore))
             put("consentAccepted", true)
             put("appVersion", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
@@ -146,6 +184,8 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("timestamp", nowIso())
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
+            put("phone", settings.userPhoneNumber.trim())
+            put("email", settings.userEmail.trim())
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)
@@ -169,12 +209,15 @@ class SheetAnalyticsRepository(private val context: Context) {
             put("timestamp", nowIso())
             put("deviceId", deviceId())
             put("name", settings.userDisplayName.ifBlank { "অতিথি" })
+            put("phone", settings.userPhoneNumber.trim())
+            put("email", settings.userEmail.trim())
             put("district", district)
             put("thana", thana)
             put("districtThana", combined)
             put("totalAmalScore", totalAmalScore)
             put("streakDays", streakDays)
             put("todayScore", todayScore)
+            put("level", computeLevelLabel(totalAmalScore))
         }
         return postJson(payload)
     }

@@ -2417,6 +2417,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             syncTodayStreakAndWidget()
             val updated = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            if (updated.termsConsentAccepted) {
+                runCatching { sheetAnalyticsRepository.syncReturningUserIfNeeded(updated) }
+            }
         }
     }
 
@@ -2426,6 +2429,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             syncTodayStreakAndWidget()
             val updated = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)
+            if (updated.termsConsentAccepted) {
+                runCatching { sheetAnalyticsRepository.syncReturningUserIfNeeded(updated) }
+            }
         }
     }
 
@@ -3898,6 +3904,30 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 _hadithPacksStatusMessage.value = "${collectionMeta.titleBn}: অফলাইন ডেটা মুছে ফেলা হয়েছে।"
             }
         }
+    }
+
+    suspend fun translateHadithEntry(
+        entry: HadithEntryEntity,
+        targetLang: AppLanguage
+    ): String? {
+        val existing = when (targetLang) {
+            AppLanguage.BANGLA -> entry.banglaTranslation
+            AppLanguage.URDU -> entry.urduTranslation
+            AppLanguage.ENGLISH -> entry.sharh
+        }
+        if (existing.isNotBlank()) return existing
+        val translated = RuhaniAiChatService.translateHadithText(
+            arabicText = entry.arabicText,
+            existingBn = entry.banglaTranslation,
+            existingUr = entry.urduTranslation,
+            existingEn = entry.sharh,
+            targetLanguage = targetLang
+        ) ?: return null
+        val newBn = if (targetLang == AppLanguage.BANGLA) translated else entry.banglaTranslation
+        val newUr = if (targetLang == AppLanguage.URDU) translated else entry.urduTranslation
+        val newEn = if (targetLang == AppLanguage.ENGLISH) translated else entry.sharh
+        hadithLibraryRepository.updateTranslations(entry.hadithId, newBn, newUr, newEn)
+        return translated
     }
 
     fun observeNamazLogsForDate(dateKey: String) =

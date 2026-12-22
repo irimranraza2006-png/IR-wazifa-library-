@@ -989,9 +989,9 @@ private fun AccountProfileStep(
                     label = {
                         Text(
                             when (currentLanguage) {
-                                AppLanguage.BANGLA -> "মোবাইল নম্বর (ঐচ্ছিক)"
-                                AppLanguage.URDU -> "فون نمبر (اختیاری)"
-                                AppLanguage.ENGLISH -> "Phone Number (Optional)"
+                                AppLanguage.BANGLA -> "মোবাইল / হোয়াটসঅ্যাপ (উপহার ও যোগাযোগের জন্য)"
+                                AppLanguage.URDU -> "فون / واٹس ایپ (رابطے اور انعامات کے لیے)"
+                                AppLanguage.ENGLISH -> "Phone / WhatsApp (Optional contact)"
                             }
                         )
                     },
@@ -1017,9 +1017,9 @@ private fun AccountProfileStep(
                     label = {
                         Text(
                             when (currentLanguage) {
-                                AppLanguage.BANGLA -> "ইমেইল (ঐচ্ছিক)"
-                                AppLanguage.URDU -> "ای میل (اختیاری)"
-                                AppLanguage.ENGLISH -> "Email (Optional)"
+                                AppLanguage.BANGLA -> "ইমেইল (মাসিক র‍্যাংক ও দোয়া ইমেইলের জন্য)"
+                                AppLanguage.URDU -> "ای میل (ماہانہ رینک اور دعائیہ ای میل کے لیے)"
+                                AppLanguage.ENGLISH -> "Email (For monthly rank & dua emails)"
                             }
                         )
                     },

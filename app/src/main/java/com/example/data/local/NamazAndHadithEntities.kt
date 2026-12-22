@@ -231,6 +231,9 @@ interface HadithLibraryDao {
 
     @Query("DELETE FROM hadith_entries WHERE collectionId = :collectionId")
     suspend fun deleteEntriesForCollection(collectionId: String)
+
+    @Query("UPDATE hadith_entries SET banglaTranslation = :bn, urduTranslation = :ur, sharh = :en WHERE hadithId = :hadithId")
+    suspend fun updateTranslations(hadithId: String, bn: String, ur: String, en: String)
 }
 
 /**

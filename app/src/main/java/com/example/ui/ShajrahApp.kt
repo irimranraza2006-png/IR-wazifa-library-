@@ -1286,6 +1286,7 @@ private fun HadithLibraryRoute(
         onToggleBookmark = viewModel::toggleHadithBookmark,
         onSaveLastRead = viewModel::saveHadithLastRead,
         onSelectTranslationLang = viewModel::setHadithTranslationLang,
+        onTranslateEntry = viewModel::translateHadithEntry,
         isEmbeddedTab = isEmbeddedTab,
         onClose = {
             if (isEmbeddedTab) viewModel.selectTab(MainTab.HOME) else viewModel.closeHadithLibrary()

@@ -2432,7 +2432,11 @@ fun RuhaniIlajScreen(
                                                 collection = col,
                                                 itemCount = itemCountByBook[col.id] ?: col.count,
                                                 lang = lang,
-                                                onOpenBook = { openBook(col.id, fromMonth = null) },
+                                                onOpenBook = {
+                                                    val total = itemCountByBook[col.id] ?: col.count
+                                                    if (total >= 2) openBaharIndex(col.id)
+                                                    else openBook(col.id, fromMonth = null)
+                                                },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }

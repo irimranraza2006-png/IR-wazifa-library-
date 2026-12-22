@@ -236,10 +236,18 @@ fun RatingFeedbackDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = when (language) {
-                            AppLanguage.BANGLA -> "রেটিং ও মতামত"
-                            AppLanguage.URDU -> "ریٹنگ اور رائے"
-                            AppLanguage.ENGLISH -> "Rate & Feedback"
+                        text = if (isExitPrompt) {
+                            when (language) {
+                                AppLanguage.BANGLA -> "অ্যাপটি কেমন লাগল?"
+                                AppLanguage.URDU -> "ایپ کیسی لگی؟"
+                                AppLanguage.ENGLISH -> "How did you like the app?"
+                            }
+                        } else {
+                            when (language) {
+                                AppLanguage.BANGLA -> "রেটিং ও মতামত"
+                                AppLanguage.URDU -> "ریٹنگ اور رائے"
+                                AppLanguage.ENGLISH -> "Rate & Feedback"
+                            }
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.titleText,
@@ -272,92 +280,104 @@ fun RatingFeedbackDialog(
                                 imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarBorder,
                                 contentDescription = "$star star",
                                 tint = if (star <= rating) Color(0xFFF59E0B) else colors.mutedText,
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(if (isExitPrompt) 34.dp else 30.dp)
                             )
                         }
                     }
                 }
 
-                // Category Chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    categories.forEach { cat ->
-                        val sel = selectedCategory == cat
-                        Surface(
-                            onClick = { selectedCategory = cat },
-                            shape = CircleShape,
-                            color = if (sel) colors.primaryAccent else colors.glassSurface,
-                            border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp)
+                if (!isExitPrompt) {
+                    // Category Chips (manual Settings feedback only)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categories.forEach { cat ->
+                            val sel = selectedCategory == cat
+                            Surface(
+                                onClick = { selectedCategory = cat },
+                                shape = CircleShape,
+                                color = if (sel) colors.primaryAccent else colors.glassSurface,
+                                border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text(
-                                    text = cat,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (sel) Color.White else colors.titleText,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (sel) Color.White else colors.titleText,
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = {
-                        Text(
-                            when (language) {
-                                AppLanguage.BANGLA -> "আপনার নাম (ঐচ্ছিক)"
-                                AppLanguage.URDU -> "آپ کا نام (اختیاری)"
-                                AppLanguage.ENGLISH -> "Your Name (Optional)"
-                            }
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("rating_name_input")
-                )
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = {
+                            Text(
+                                when (language) {
+                                    AppLanguage.BANGLA -> "আপনার নাম (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "آپ کا نام (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Your Name (Optional)"
+                                }
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rating_name_input")
+                    )
+                }
 
                 OutlinedTextField(
                     value = comment,
                     onValueChange = { comment = it },
                     label = {
                         Text(
-                            when (language) {
-                                AppLanguage.BANGLA -> "আপনার মতামত বা পরামর্শ লিখুন"
-                                AppLanguage.URDU -> "اپنی رائے یا تجویز لکھیں"
-                                AppLanguage.ENGLISH -> "Share your thoughts or suggestions"
+                            if (isExitPrompt) {
+                                when (language) {
+                                    AppLanguage.BANGLA -> "মতামত লিখুন (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "رائے لکھیں (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Write a comment (optional)"
+                                }
+                            } else {
+                                when (language) {
+                                    AppLanguage.BANGLA -> "আপনার মতামত বা পরামর্শ লিখুন"
+                                    AppLanguage.URDU -> "اپنی رائے یا تجویز لکھیں"
+                                    AppLanguage.ENGLISH -> "Share your thoughts or suggestions"
+                                }
                             }
                         )
                     },
-                    minLines = 3,
-                    maxLines = 5,
+                    minLines = if (isExitPrompt) 2 else 3,
+                    maxLines = if (isExitPrompt) 3 else 5,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rating_comment_input")
                 )
 
-                // Transparent privacy & shared metadata notice
-                Text(
-                    text = when (language) {
-                        AppLanguage.BANGLA -> "পাঠানোর সময় শুধুমাত্র রেটিং, মন্তব্য, অ্যাপ ভার্সন (v${BuildConfig.VERSION_NAME}), নির্বাচিত এলাকা (${cityLabel.ifBlank { "অনির্দিষ্ট" }}) ও লগইন অবস্থা (${if (isSignedIn) "লগইনকৃত" else "গেস্ট"}) যুক্ত হবে।"
-                        AppLanguage.URDU -> "بھیجتے وقت صرف ریٹنگ، رائے، ایپ ورژن، منتخب شہر اور لاگ ان کی حالت شامل ہوگی۔"
-                        AppLanguage.ENGLISH -> "Sending includes your rating, comment, app version (v${BuildConfig.VERSION_NAME}), selected area, and sign-in status only."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedText
-                )
+                if (!isExitPrompt) {
+                    // Transparent privacy & shared metadata notice (Settings feedback only)
+                    Text(
+                        text = when (language) {
+                            AppLanguage.BANGLA -> "পাঠানোর সময় শুধুমাত্র রেটিং, মন্তব্য, অ্যাপ ভার্সন (v${BuildConfig.VERSION_NAME}), নির্বাচিত এলাকা (${cityLabel.ifBlank { "অনির্দিষ্ট" }}) ও লগইন অবস্থা (${if (isSignedIn) "লগইনকৃত" else "গেস্ট"}) যুক্ত হবে।"
+                            AppLanguage.URDU -> "بھیجتے وقت صرف ریٹنگ، رائے، ایپ ورژن، منتخب شہر اور لاگ ان کی حالت شامل ہوگی۔"
+                            AppLanguage.ENGLISH -> "Sending includes your rating, comment, app version (v${BuildConfig.VERSION_NAME}), selected area, and sign-in status only."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
+                }
 
-                // Primary: Automatic Google Sheet submission with graceful offline Email fallback
+                // Primary: Direct Google Sheet submission (no mailto/WhatsApp interruption on exit)
                 Button(
                     onClick = {
                         if (isSending) return@Button
@@ -366,15 +386,19 @@ fun RatingFeedbackDialog(
                         scope.launch {
                             val posted = postToSheet()
                             isSending = false
-                            if (posted) {
+                            if (posted || isExitPrompt) {
                                 onShowMessage(
                                     when (language) {
-                                        AppLanguage.BANGLA -> "ধন্যবাদ! আপনার রেটিং ও মতামত সফলভাবে সংরক্ষিত হয়েছে।"
-                                        AppLanguage.URDU -> "شکریہ! آپ کی ریٹنگ اور رائے محفوظ ہوگئی۔"
-                                        AppLanguage.ENGLISH -> "Thank you! Your rating and feedback were saved."
+                                        AppLanguage.BANGLA -> if (posted) {
+                                            "জাযাকাল্লাহু খাইরান! আপনার মতামত সফলভাবে পাঠানো হয়েছে।"
+                                        } else {
+                                            "ধন্যবাদ! আপনার মতামত সংরক্ষিত হয়েছে।"
+                                        }
+                                        AppLanguage.URDU -> "جزاک اللہ خیراً! آپ کی رائے محفوظ ہوگئی۔"
+                                        AppLanguage.ENGLISH -> "Thank you! Your rating has been recorded."
                                     }
                                 )
-                                onDismiss()
+                                if (isExitPrompt && onExitApp != null) onExitApp() else onDismiss()
                             } else {
                                 val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
                                     data = Uri.parse("mailto:$DEVELOPER_EMAIL")
@@ -424,49 +448,12 @@ fun RatingFeedbackDialog(
                             }
                         } else {
                             when (language) {
-                                AppLanguage.BANGLA -> "রেটিং ও মতামত পাঠান"
-                                AppLanguage.URDU -> "ریٹنگ اور رائے ارسال کریں"
-                                AppLanguage.ENGLISH -> "Submit Feedback"
+                                AppLanguage.BANGLA -> if (isExitPrompt) "সাবমিট করুন" else "রেটিং ও মতামত পাঠান"
+                                AppLanguage.URDU -> if (isExitPrompt) "جمع کریں" else "ریٹنگ اور رائے ارسال کریں"
+                                AppLanguage.ENGLISH -> if (isExitPrompt) "Submit" else "Submit Feedback"
                             }
                         },
                         fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // Secondary: 1-tap WhatsApp
-                OutlinedButton(
-                    onClick = {
-                        saveLocally()
-                        val msg = Uri.encode(buildPayloadSummary())
-                        val waIntent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$msg")
-                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                        runCatching { context.startActivity(waIntent) }
-                        onShowMessage(
-                            when (language) {
-                                AppLanguage.BANGLA -> "ধন্যবাদ! হোয়াটসঅ্যাপে পাঠাতে সম্পন্ন করুন।"
-                                AppLanguage.URDU -> "شکریہ! واٹس ایپ سے ارسال کریں۔"
-                                AppLanguage.ENGLISH -> "Thank you! Send via WhatsApp to finish."
-                            }
-                        )
-                        onDismiss()
-                    },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("rating_submit_whatsapp_btn")
-                ) {
-                    Text(
-                        text = when (language) {
-                            AppLanguage.BANGLA -> "হোয়াটসঅ্যাপে পাঠান"
-                            AppLanguage.URDU -> "واٹس ایپ پر بھیجیں"
-                            AppLanguage.ENGLISH -> "Send via WhatsApp"
-                        },
-                        color = colors.doneAccent,
-                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -480,9 +467,9 @@ fun RatingFeedbackDialog(
                     ) {
                         Text(
                             text = when (language) {
-                                AppLanguage.BANGLA -> "পরে / অ্যাপ থেকে বের হন"
+                                AppLanguage.BANGLA -> "পরে / বের হন"
                                 AppLanguage.URDU -> "بعد میں / باہر نکلیں"
-                                AppLanguage.ENGLISH -> "Later / Exit App"
+                                AppLanguage.ENGLISH -> "Later / Exit"
                             },
                             color = colors.mutedText,
                             fontWeight = FontWeight.SemiBold

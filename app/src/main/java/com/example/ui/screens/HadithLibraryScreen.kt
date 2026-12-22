@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +125,7 @@ fun HadithLibraryScreen(
     onToggleBookmark: (hadithId: String, collectionId: String, chapterId: String, babId: String, titleBn: String) -> Unit,
     onSaveLastRead: (collectionId: String, chapterId: String, babId: String, hadithId: String) -> Unit,
     onSelectTranslationLang: (String) -> Unit,
+    onTranslateEntry: (suspend (HadithEntryEntity, AppLanguage) -> String?)? = null,
     isEmbeddedTab: Boolean = false,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -432,7 +434,8 @@ fun HadithLibraryScreen(
                             onToggleBookmark = {
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
-                            onShareCard = { payload -> shareCardPayload = payload }
+                            onShareCard = { payload -> shareCardPayload = payload },
+                            onTranslateEntry = onTranslateEntry
                         )
                     }
                 }
@@ -450,6 +453,9 @@ fun HadithLibraryScreen(
                 val entries by remember(col.collectionId, sec.chapterId, sec.babId) {
                     observeEntriesForBab(col.collectionId, sec.chapterId, sec.babId)
                 }.collectAsState(initial = emptyList())
+                val hasMissingRows = entries.any {
+                    it.arabicText.isBlank() && it.banglaTranslation.isBlank() && it.urduTranslation.isBlank() && it.sharh.isBlank()
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -459,6 +465,58 @@ fun HadithLibraryScreen(
                             title = "${if (isUrduUi) col.titleUr else col.titleBn} • ${sec.volume.ifBlank { sec.chapterId }}",
                             note = if (isUrduUi) "${entries.size} احادیث" else "${entries.size}টি হাদিস • আরবি মূল ও অনুবাদ"
                         )
+                    }
+                    if (hasMissingRows && col.isDownloadable) {
+                        item(key = "missing_text_banner_${sec.chapterId}") {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 14.dp,
+                                contentPadding = PaddingValues(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Filled.Info, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(20.dp))
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = when (appLang) {
+                                                AppLanguage.URDU -> "بعض احادیث کا متن پیک میں خالی ہے"
+                                                AppLanguage.ENGLISH -> "Some entries lack text in this pack"
+                                                else -> "কিছু হাদিসের পাঠ মূল প্যাকে অনুপলব্ধ"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.titleText
+                                        )
+                                        Text(
+                                            text = when (appLang) {
+                                                AppLanguage.URDU -> "اوپن سورس پیک دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔"
+                                                AppLanguage.ENGLISH -> "Try re-downloading the pack to fetch updated text."
+                                                else -> "আপডেটকৃত পাঠ আনতে প্যাকটি পুনরায় ডাউনলোড করে দেখতে পারেন।"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onDownloadPack(col) },
+                                        enabled = downloadingPackId != col.collectionId,
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(
+                                            when (appLang) {
+                                                AppLanguage.URDU -> "ری ڈاؤنلوڈ"
+                                                AppLanguage.ENGLISH -> "Retry"
+                                                else -> "পুনরায়"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primaryAccent
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     items(entries, key = { it.hadithId }) { entry ->
                         HadithEntryCard(
@@ -472,7 +530,8 @@ fun HadithLibraryScreen(
                             onToggleBookmark = {
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
-                            onShareCard = { payload -> shareCardPayload = payload }
+                            onShareCard = { payload -> shareCardPayload = payload },
+                            onTranslateEntry = onTranslateEntry
                         )
                     }
                 }
@@ -505,7 +564,8 @@ fun HadithLibraryScreen(
                             onToggleBookmark = {
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
-                            onShareCard = { payload -> shareCardPayload = payload }
+                            onShareCard = { payload -> shareCardPayload = payload },
+                            onTranslateEntry = onTranslateEntry
                         )
                     }
                     if (totalCount > entries.size || entries.size >= collectionLoadLimit) {
@@ -602,7 +662,8 @@ fun HadithLibraryScreen(
                                 onToggleBookmark = {
                                     onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                                 },
-                                onShareCard = { payload -> shareCardPayload = payload }
+                                onShareCard = { payload -> shareCardPayload = payload },
+                                onTranslateEntry = onTranslateEntry
                             )
                         }
                     }
@@ -733,7 +794,8 @@ fun HadithLibraryScreen(
                                     onToggleBookmark = {
                                         onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                                     },
-                                    onShareCard = { payload -> shareCardPayload = payload }
+                                    onShareCard = { payload -> shareCardPayload = payload },
+                                    onTranslateEntry = onTranslateEntry
                                 )
                             }
                         }
@@ -1201,16 +1263,48 @@ private fun HadithEntryCard(
     translationSizeSp: Float,
     bookmarked: Boolean,
     onToggleBookmark: () -> Unit,
-    onShareCard: (ShareCardPayload) -> Unit = {}
+    onShareCard: (ShareCardPayload) -> Unit = {},
+    onTranslateEntry: (suspend (HadithEntryEntity, AppLanguage) -> String?)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val primaryTranslation = when {
-        appLang == AppLanguage.ENGLISH && entry.sharh.isNotBlank() -> entry.sharh
-        preferredLang == HadithTranslationLanguage.URDU && entry.urduTranslation.isNotBlank() -> entry.urduTranslation
-        else -> entry.banglaTranslation.ifBlank { entry.sharh }
+    val scope = rememberCoroutineScope()
+    var isTranslating by remember(entry.hadithId) { mutableStateOf(false) }
+    var translateError by remember(entry.hadithId) { mutableStateOf(false) }
+    var localTranslatedText by remember(entry.hadithId, appLang) { mutableStateOf<String?>(null) }
+
+    val targetLang = when {
+        appLang == AppLanguage.ENGLISH -> AppLanguage.ENGLISH
+        appLang == AppLanguage.URDU || preferredLang == HadithTranslationLanguage.URDU -> AppLanguage.URDU
+        else -> AppLanguage.BANGLA
+    }
+
+    val effectiveBn = if (targetLang == AppLanguage.BANGLA && !localTranslatedText.isNullOrBlank()) {
+        localTranslatedText!!
+    } else entry.banglaTranslation
+    val effectiveUr = if (targetLang == AppLanguage.URDU && !localTranslatedText.isNullOrBlank()) {
+        localTranslatedText!!
+    } else entry.urduTranslation
+    val effectiveEn = if (targetLang == AppLanguage.ENGLISH && !localTranslatedText.isNullOrBlank()) {
+        localTranslatedText!!
+    } else entry.sharh
+
+    val hasTargetTranslation = when (targetLang) {
+        AppLanguage.BANGLA -> effectiveBn.isNotBlank()
+        AppLanguage.URDU -> effectiveUr.isNotBlank()
+        AppLanguage.ENGLISH -> effectiveEn.isNotBlank()
+    }
+    val hasAnySourceText = entry.arabicText.isNotBlank() ||
+        effectiveBn.isNotBlank() ||
+        effectiveUr.isNotBlank() ||
+        effectiveEn.isNotBlank()
+
+    val primaryTranslation = when (targetLang) {
+        AppLanguage.BANGLA -> effectiveBn.ifBlank { effectiveEn }.ifBlank { effectiveUr }
+        AppLanguage.URDU -> effectiveUr.ifBlank { effectiveBn }.ifBlank { effectiveEn }
+        AppLanguage.ENGLISH -> effectiveEn.ifBlank { effectiveBn }.ifBlank { effectiveUr }
     }
     val displayNumber = entry.hadithNumber.trimStart('0').ifBlank { entry.hadithNumber }
     val shareText = buildString {
@@ -1302,56 +1396,151 @@ private fun HadithEntryCard(
                     )
                 }
             }
-            val needsEnglishFallback = entry.banglaTranslation.isBlank() &&
-                entry.sharh.isNotBlank() &&
-                appLang != AppLanguage.ENGLISH &&
-                preferredLang != HadithTranslationLanguage.URDU &&
-                !showBoth
-            val needsUrduFallback = entry.banglaTranslation.isBlank() &&
-                entry.sharh.isBlank() &&
-                entry.urduTranslation.isNotBlank() &&
-                preferredLang != HadithTranslationLanguage.URDU &&
-                !showBoth
 
-            if ((showBoth || preferredLang == HadithTranslationLanguage.BANGLA) && entry.banglaTranslation.isNotBlank()) {
+            // Show target-language text first; fall back cleanly to any available language so card is never blank.
+            val showBangla = effectiveBn.isNotBlank() && (
+                showBoth ||
+                    targetLang == AppLanguage.BANGLA ||
+                    (targetLang == AppLanguage.URDU && effectiveUr.isBlank()) ||
+                    (targetLang == AppLanguage.ENGLISH && effectiveEn.isBlank())
+                )
+            val showUrdu = effectiveUr.isNotBlank() && (
+                showBoth ||
+                    targetLang == AppLanguage.URDU ||
+                    (targetLang == AppLanguage.BANGLA && effectiveBn.isBlank() && effectiveEn.isBlank()) ||
+                    (targetLang == AppLanguage.ENGLISH && effectiveEn.isBlank() && effectiveBn.isBlank())
+                )
+            val showEnglish = effectiveEn.isNotBlank() && (
+                showBoth ||
+                    targetLang == AppLanguage.ENGLISH ||
+                    (targetLang == AppLanguage.BANGLA && effectiveBn.isBlank()) ||
+                    (targetLang == AppLanguage.URDU && effectiveUr.isBlank() && effectiveBn.isBlank())
+                )
+
+            if (showBangla) {
+                if (targetLang != AppLanguage.BANGLA && !showBoth) {
+                    Text(
+                        text = when (targetLang) {
+                            AppLanguage.URDU -> "بنگالی ترجمہ (اردو متن دستیاب نہ ہونے پر):"
+                            else -> "Bangla fallback (English unavailable in pack):"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
                 Text(
-                    text = entry.banglaTranslation,
+                    text = effectiveBn,
                     fontSize = translationSizeSp.sp,
                     color = colors.bodyText
                 )
             }
-            if ((showBoth || preferredLang == HadithTranslationLanguage.URDU || needsUrduFallback) && entry.urduTranslation.isNotBlank()) {
-                if (needsUrduFallback) {
+            if (showUrdu) {
+                if (targetLang != AppLanguage.URDU && !showBoth) {
                     Text(
-                        text = "উর্দু পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):",
+                        text = when (targetLang) {
+                            AppLanguage.ENGLISH -> "Urdu fallback (English unavailable in pack):"
+                            else -> "উর্দু পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
-                        text = entry.urduTranslation,
+                        text = effectiveUr,
                         fontFamily = fonts.urdu,
                         fontSize = translationSizeSp.sp,
-                        color = if (needsUrduFallback) colors.bodyText else colors.mutedText,
+                        color = if (targetLang == AppLanguage.URDU || !showBangla) colors.bodyText else colors.mutedText,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
-            if (entry.sharh.isNotBlank() && (appLang == AppLanguage.ENGLISH || showBoth || entry.banglaTranslation.isBlank())) {
-                if (needsEnglishFallback) {
+            if (showEnglish) {
+                if (targetLang != AppLanguage.ENGLISH && !showBoth) {
                     Text(
-                        text = "ইংরেজি পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):",
+                        text = when (targetLang) {
+                            AppLanguage.URDU -> "انگریزی ترجمہ (اردو متن دستیاب نہ ہونے پر):"
+                            else -> "ইংরেজি পাঠ (এই হাদিসটির বাংলা অনুবাদ মূল প্যাকে অনুপলব্ধ):"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
                 }
                 Text(
-                    text = entry.sharh,
+                    text = effectiveEn,
                     fontSize = (translationSizeSp - 0.5f).coerceAtLeast(13f).sp,
                     color = colors.bodyText
                 )
             }
+
+            // Explicit message if open-source pack lacked ALL text for this entry number (e.g. Intro #9–#55)
+            if (!hasAnySourceText) {
+                Text(
+                    text = when (targetLang) {
+                        AppLanguage.URDU -> "اس نمبر کا متن اوپن سورس پیک میں خالی ہے۔"
+                        AppLanguage.ENGLISH -> "Original text for this entry is empty in the open-source pack."
+                        else -> "ওপেন-সোর্স মূল প্যাকে এই নম্বরটির পাঠ অনুপলব্ধ রয়েছে।"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.mutedText
+                )
+            }
+
+            // 1-Tap on-demand AI translation into active language (cached offline in Room after first tap)
+            if (!hasTargetTranslation && hasAnySourceText && onTranslateEntry != null) {
+                OutlinedButton(
+                    onClick = {
+                        if (isTranslating) return@OutlinedButton
+                        isTranslating = true
+                        translateError = false
+                        scope.launch {
+                            val result = onTranslateEntry(entry, targetLang)
+                            isTranslating = false
+                            if (!result.isNullOrBlank()) {
+                                localTranslatedText = result
+                            } else {
+                                translateError = true
+                            }
+                        }
+                    },
+                    enabled = !isTranslating,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("hadith_translate_btn_${entry.hadithId}")
+                ) {
+                    if (isTranslating) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (targetLang) {
+                                AppLanguage.URDU -> "ترجمہ ہو رہا ہے..."
+                                AppLanguage.ENGLISH -> "Translating..."
+                                else -> "অনুবাদ হচ্ছে..."
+                            }
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                translateError && targetLang == AppLanguage.URDU -> "دوبارہ کوشش کریں (انٹرنیٹ چیک کریں)"
+                                translateError && targetLang == AppLanguage.ENGLISH -> "Retry translation (check internet)"
+                                translateError -> "আবার চেষ্টা করুন (ইন্টারনেট প্রয়োজন)"
+                                targetLang == AppLanguage.URDU -> "اردو میں ترجمہ کریں"
+                                targetLang == AppLanguage.ENGLISH -> "Translate to English"
+                                else -> "বাংলায় অনুবাদ করুন"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
             if (entry.grading.isNotBlank()) {
                 val gradeLine = buildList {
                     add(entry.grading)

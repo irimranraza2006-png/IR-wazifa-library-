@@ -2227,8 +2227,8 @@ fun SettingsScreen(
                             )
 
                             val soundOptions = listOf(
-                                Triple(AzanSoundMode.FULL_AZAN, "পূর্ণ সুমধুর আযান", "হৃদয়স্পর্শী পূর্ণ আযান ধ্বনি"),
-                                Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "হাইয়া আলাল ফালাহ", "সংক্ষিপ্ত আযান ধ্বনি (কল্যাণের দিকে এসো)"),
+                                Triple(AzanSoundMode.FULL_AZAN, "মসজিদুল হারাম (মক্কা) পূর্ণ আযান", "আসল সুমধুর মানব কণ্ঠের পূর্ণ আযান (৩:২২)"),
+                                Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "হাইয়া আলাল ফালাহ (আসল আযান)", "মক্কার আসল আযান থেকে সংক্ষিপ্ত ১১ সেকেন্ড"),
                                 Triple(AzanSoundMode.TONE_ONLY, "কোমল সুর (টোন)", "শান্ত ও পরিমিত সংকেত সুর"),
                                 Triple(AzanSoundMode.SILENT, "নীরব (শুধু নোটিফিকেশন)", "শব্দহীন ও নীরব বার্তা")
                             )

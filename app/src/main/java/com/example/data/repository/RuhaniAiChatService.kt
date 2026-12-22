@@ -27,6 +27,8 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -1898,6 +1900,64 @@ class RuhaniAiChatService(private val context: Context) {
                 if (results.size >= 3) break
             }
             return results.distinct().take(3)
+        }
+
+        /**
+         * Translates a single Hadith text into Bangla, Urdu, or English via Firebase AI Logic,
+         * preserving full Arabic diacritic honorifics per Ahl-e-Sunnat wal Jamaat guidelines.
+         */
+        suspend fun translateHadithText(
+            arabicText: String,
+            existingBn: String,
+            existingUr: String,
+            existingEn: String,
+            targetLanguage: AppLanguage
+        ): String? = withContext(Dispatchers.IO) {
+            val source = buildString {
+                if (arabicText.isNotBlank()) appendLine("Arabic:\n$arabicText")
+                if (existingBn.isNotBlank()) appendLine("Bangla:\n$existingBn")
+                if (existingUr.isNotBlank()) appendLine("Urdu:\n$existingUr")
+                if (existingEn.isNotBlank()) appendLine("English:\n$existingEn")
+            }.trim()
+            if (source.isBlank()) return@withContext null
+
+            val targetLabel = when (targetLanguage) {
+                AppLanguage.BANGLA -> "Bengali (বাংলা)"
+                AppLanguage.URDU -> "Urdu (اردو)"
+                AppLanguage.ENGLISH -> "English"
+            }
+            val prompt = """
+                Translate the following Hadith faithfully into $targetLabel following Ahl-e-Sunnat wal Jamaat (Hanafi) scholarly etiquette.
+                Strict rules:
+                - Output ONLY the translated text in $targetLabel (no commentary, no intro, no markdown headers).
+                - Always use full Arabic diacritic honorifics verbatim (never abbreviations like (সাঃ) or ﷺ):
+                  صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ
+                  رَضِيَ اللّٰهُ تَعَالَى عَنْهُ
+                  رَضِيَ اللّٰهُ تَعَالَى عَنْهَا
+                  رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ
+                - Preserve narrator chain and exact meaning accurately.
+
+                Source:
+                $source
+            """.trimIndent()
+
+            val modelsToTry = listOf(MODEL_FLASH_LITE, MODEL_FLASH_38)
+            for (modelName in modelsToTry) {
+                val result = runCatching {
+                    val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                        modelName = modelName,
+                        generationConfig = generationConfig {
+                            temperature = 0.15f
+                            maxOutputTokens = 1024
+                        }
+                    )
+                    model.generateContent(prompt).text?.trim()
+                }.getOrNull()
+                if (!result.isNullOrBlank()) {
+                    return@withContext result
+                }
+            }
+            null
         }
     }
 }

@@ -131,4 +131,52 @@ class CoreFeaturesPolishedTest {
 
         assertTrue("User should be marked as rated after markUserRated", RatingPromptPolicy.hasUserRated(context))
     }
+
+    @Test
+    fun sheetAnalyticsRepository_neverReportsFalseDhakaDhanmondiWhenUnset() {
+        val repo = com.example.data.repository.SheetAnalyticsRepository(context)
+        val unset = com.example.data.model.AppSettings(
+            prayerCityId = "dhaka",
+            gpsLatitude = null,
+            gpsLongitude = null,
+            gpsLocationLabel = ""
+        )
+        val (district, thana, combined) = repo.resolveDistrictAndThana(unset)
+        assertFalse("Must never fabricate Dhanmondi when location is unset", combined.contains("ধানমন্ডি"))
+        assertEquals("অনির্দিষ্ট", district)
+        assertEquals("", thana)
+    }
+
+    @Test
+    fun sheetAnalyticsRepository_resolvesSaidpurGpsAccurately() {
+        val repo = com.example.data.repository.SheetAnalyticsRepository(context)
+        val saidpur = com.example.data.model.AppSettings(
+            prayerCityId = "nilphamari",
+            gpsLatitude = 25.7785,
+            gpsLongitude = 88.8974,
+            gpsLocationLabel = "নীলফামারী - সৈয়দপুর (GPS)"
+        )
+        val (district, thana, combined) = repo.resolveDistrictAndThana(saidpur)
+        assertTrue("Expected Nilphamari district, got $district", district.contains("নীলফামারী"))
+        assertTrue("Expected Saidpur thana, got $thana", thana.contains("সৈ"))
+        assertFalse("Must never fall back to Dhaka", combined.contains("ঢাকা"))
+    }
+
+    @Test
+    fun settingsStore_updateGpsLocationPreservesNilphamariId() = runBlocking {
+        val store = SettingsStore(context)
+        store.updateGpsLocation(25.7785, 88.8974, "নীলফামারী - সৈয়দপুর (GPS)")
+        val updated = store.settingsFlow.first()
+        assertEquals("nilphamari", updated.prayerCityId)
+        assertTrue(updated.gpsLocationLabel.contains("সৈ"))
+    }
+
+    @Test
+    fun visualGuideTopics_useUpdatedDetailedWebpDrawables() {
+        assertEquals(R.drawable.img_namaz_male_steps_2d, VisualGuideTopic.NAMAZ_MALE.drawableRes)
+        assertEquals(R.drawable.img_namaz_female_steps_2d, VisualGuideTopic.NAMAZ_FEMALE.drawableRes)
+        assertEquals(R.drawable.img_wudu_steps_detailed_2d, VisualGuideTopic.WUDU.drawableRes)
+        assertTrue(R.raw.azan_full_call != 0)
+        assertTrue(R.raw.azan_hayya_falah != 0)
+    }
 }

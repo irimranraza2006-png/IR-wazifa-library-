@@ -1342,7 +1342,12 @@ object LocationHierarchy {
             .let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFC) }
             .trim()
 
-    private fun thanaMatchesHint(thana: LocationThana, areaHint: String?): Boolean {
+    private fun thanaMatchesHint(
+        thana: LocationThana,
+        areaHint: String?,
+        districtNameBn: String? = null,
+        districtNameEn: String? = null
+    ): Boolean {
         if (areaHint.isNullOrBlank()) return false
         val hintNorm = normalizeLoc(areaHint)
         val enNorm = normalizeLoc(thana.nameEn)
@@ -1358,8 +1363,12 @@ object LocationHierarchy {
             .replace("সদর", "")
             .replace("উপজেলা", "")
             .trim()
-        return (cleanEn.length >= 4 && hintNorm.contains(cleanEn)) ||
-            (cleanBn.length >= 3 && hintNorm.contains(cleanBn))
+        val distEnNorm = districtNameEn?.let(::normalizeLoc).orEmpty()
+        val distBnNorm = districtNameBn?.let(::normalizeLoc).orEmpty()
+        val isEnSameAsDistrict = cleanEn.isNotEmpty() && cleanEn == distEnNorm
+        val isBnSameAsDistrict = cleanBn.isNotEmpty() && cleanBn == distBnNorm
+        return (!isEnSameAsDistrict && cleanEn.length >= 4 && hintNorm.contains(cleanEn)) ||
+            (!isBnSameAsDistrict && cleanBn.length >= 3 && hintNorm.contains(cleanBn))
     }
 
     fun findNearestHierarchy(
@@ -1379,7 +1388,8 @@ object LocationHierarchy {
                         val tLat = thana.latitude ?: continue
                         val tLon = thana.longitude ?: continue
                         val realKm = haversineKm(latitude, longitude, tLat, tLon)
-                        val isExplicitHintMatch = realKm <= 45.0 && thanaMatchesHint(thana, areaHint)
+                        val isExplicitHintMatch = realKm <= 45.0 &&
+                            thanaMatchesHint(thana, areaHint, dist.nameBn, dist.nameEn)
                         val hintBonus = if (isExplicitHintMatch) 28.0 else 0.0
                         val effectiveScore = (realKm - hintBonus).coerceAtLeast(0.0)
                         if (effectiveScore < bestThanaScore ||
@@ -1408,8 +1418,9 @@ object LocationHierarchy {
                     val dKm = haversineKm(latitude, longitude, dist.latitude, dist.longitude)
                     if (dKm < bestDistKm) {
                         bestDistKm = dKm
-                        val matchedThana = dist.thanas.firstOrNull { thanaMatchesHint(it, areaHint) }
-                            ?: dist.thanas.first()
+                        val matchedThana = dist.thanas.firstOrNull {
+                            thanaMatchesHint(it, areaHint, dist.nameBn, dist.nameEn)
+                        } ?: dist.thanas.first()
                         bestSelection = SelectedLocationHierarchy(c, div, dist, matchedThana, matchedThana.areas.first())
                     }
                 }
@@ -1435,8 +1446,13 @@ object LocationHierarchy {
                             labelNorm.contains(normalizeLoc(dist.nameEn)) ||
                             labelNorm.contains(normalizeLoc(dist.nameUr))
                         if (distMatch) {
+                            // Prefer exact full-name match first so "Nilphamari - Saidpur" never resolves to "Nilphamari Sadar"
                             val explicitThana = dist.thanas.firstOrNull { t ->
-                                thanaMatchesHint(t, cleanLabel)
+                                val en = normalizeLoc(t.nameEn)
+                                val bn = normalizeLoc(t.nameBn)
+                                labelNorm.contains(en) || labelNorm.contains(bn)
+                            } ?: dist.thanas.firstOrNull { t ->
+                                thanaMatchesHint(t, cleanLabel, dist.nameBn, dist.nameEn)
                             }
                             val thana = explicitThana ?: if (gpsLat != null && gpsLng != null) {
                                 findNearestHierarchy(gpsLat, gpsLng, cleanLabel).thana
