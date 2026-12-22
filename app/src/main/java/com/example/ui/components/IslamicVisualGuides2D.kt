@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -104,7 +105,7 @@ enum class VisualGuideTopic(
     val stepsEn: List<String>
 ) {
     NAMAZ_MALE(
-        drawableRes = R.drawable.img_namaz_male_steps_2d,
+        drawableRes = R.drawable.fg_male_vs_female_bn,
         titleBn = "পুরুষের নামাজের পদ্ধতি (পূর্ণাঙ্গ চিত্রসহ)",
         titleUr = "مردوں کی نماز کا طریقہ (حنفی ۲ڈی گائیڈ)",
         titleEn = "Hanafi Male Salah Postures (2D Guide)",
@@ -137,7 +138,7 @@ enum class VisualGuideTopic(
         )
     ),
     NAMAZ_FEMALE(
-        drawableRes = R.drawable.img_namaz_female_steps_2d,
+        drawableRes = R.drawable.fg_female_takbir_qiyam_bn,
         titleBn = "মহিলাদের নামাজের পদ্ধতি (পূর্ণাঙ্গ চিত্রসহ)",
         titleUr = "خواتین کی نماز کا طریقہ (حنفی ۲ڈی گائیڈ)",
         titleEn = "Hanafi Female Salah Postures (2D Guide)",
@@ -170,7 +171,7 @@ enum class VisualGuideTopic(
         )
     ),
     WUDU(
-        drawableRes = R.drawable.img_wudu_steps_detailed_2d,
+        drawableRes = R.drawable.fg_wudu_fard_zones_bn,
         titleBn = "ওযুর ৪টি ফরয (সীমানা চিত্রসহ)",
         titleUr = "وضو کے ۴ فرائض (۲ڈی گائیڈ)",
         titleEn = "4 Fard Acts of Wudu (2D Guide)",
@@ -200,7 +201,7 @@ enum class VisualGuideTopic(
         )
     ),
     GHUSL(
-        drawableRes = R.drawable.img_ghusl_guide_2d,
+        drawableRes = R.drawable.fg_ghusl_fard_3_bn,
         titleBn = "গোসলের ৩টি ফরয (২ডি চিত্র)",
         titleUr = "غسل کے ۳ فرائض (۲ڈی گائیڈ)",
         titleEn = "3 Fard Acts of Ghusl (2D Guide)",
@@ -227,7 +228,7 @@ enum class VisualGuideTopic(
         )
     ),
     TAYAMMUM(
-        drawableRes = R.drawable.img_tayammum_guide_2d,
+        drawableRes = R.drawable.fg_tayammum_steps_bn,
         titleBn = "তায়াম্মুমের ৩টি ফরয (২ডি চিত্র)",
         titleUr = "تیمم کے ۳ فرائض (۲ڈی گائیڈ)",
         titleEn = "3 Fard Acts of Tayammum (2D Guide)",
@@ -254,7 +255,7 @@ enum class VisualGuideTopic(
         )
     ),
     MASAH(
-        drawableRes = R.drawable.img_masah_khuff_guide_2d,
+        drawableRes = R.drawable.fg_masah_khuff_bn,
         titleBn = "মোজা ও ব্যান্ডেজে মাসাহ (২ডি চিত্র)",
         titleUr = "موزوں اور پٹی پر مسح (۲ڈی گائیڈ)",
         titleEn = "Masah on Leather Socks & Bandage (2D)",
@@ -278,7 +279,7 @@ enum class VisualGuideTopic(
         )
     ),
     SAJDAH_SAHW_WITR(
-        drawableRes = R.drawable.img_sajdah_sahw_witr_2d,
+        drawableRes = R.drawable.fg_witr_sahw_bn,
         titleBn = "বিতর কুনুত ও সিজদায়ে সাহু (২ডি চিত্র)",
         titleUr = "وتر قنوت اور سجدہ سہو (۲ڈی گائیڈ)",
         titleEn = "Witr Qunoot & Sajdah Sahw (2D)",
@@ -304,6 +305,17 @@ enum class VisualGuideTopic(
             "3. Completion: Perform two calm Sajdahs, sit again to recite Tashahhud, Durood, and Dua, then complete Salam to both sides."
         )
     );
+
+    @DrawableRes
+    fun drawableFor(lang: AppLanguage): Int = when (this) {
+        NAMAZ_MALE -> if (lang == AppLanguage.BANGLA) R.drawable.fg_male_vs_female_bn else R.drawable.fg_male_vs_female_en
+        NAMAZ_FEMALE -> if (lang == AppLanguage.BANGLA) R.drawable.fg_female_takbir_qiyam_bn else R.drawable.fg_female_takbir_qiyam_en
+        WUDU -> if (lang == AppLanguage.BANGLA) R.drawable.fg_wudu_fard_zones_bn else R.drawable.fg_wudu_fard_zones_en
+        GHUSL -> if (lang == AppLanguage.BANGLA) R.drawable.fg_ghusl_fard_3_bn else R.drawable.fg_ghusl_fard_3_en
+        TAYAMMUM -> if (lang == AppLanguage.BANGLA) R.drawable.fg_tayammum_steps_bn else R.drawable.fg_tayammum_steps_en
+        MASAH -> if (lang == AppLanguage.BANGLA) R.drawable.fg_masah_khuff_bn else R.drawable.fg_masah_khuff_en
+        SAJDAH_SAHW_WITR -> if (lang == AppLanguage.BANGLA) R.drawable.fg_witr_sahw_bn else R.drawable.fg_witr_sahw_en
+    }
 
     fun title(lang: AppLanguage): String = when (lang) {
         AppLanguage.URDU -> titleUr
@@ -493,15 +505,22 @@ fun VisualGuideInlineCard(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            VisualGuidePoseDiagram(
-                topic = topic,
-                stepIndex = 0,
-                gender = gender,
-                lang = lang,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 10f)
-            )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFF8F5EE)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = topic.drawableFor(lang)),
+                    contentDescription = topic.title(lang),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 10f)
+                )
+            }
             Text(
                 text = when (lang) {
                     AppLanguage.URDU -> "مکمل کتاب کی شکل میں ہر مرحلہ دیکھنے کے لیے ٹیپ کریں"
@@ -709,34 +728,51 @@ private fun VisualGuideStepPager(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val chartGallery = remember(topic, lang) {
-                        buildList<Pair<Int, String>> {
-                            add(
-                                topic.drawableRes to when (lang) {
-                                    AppLanguage.URDU -> "مکمل طریقہ"
-                                    AppLanguage.ENGLISH -> "Full Steps"
-                                    else -> "পূর্ণাঙ্গ ধাপ"
-                                }
+                    val chartGallery = remember(topic, lang, gender) {
+                        val cardIds = when (topic) {
+                            VisualGuideTopic.NAMAZ_MALE -> listOf(
+                                "male_takbir",
+                                "male_feet_qiyam",
+                                "male_hands_clasp",
+                                "male_ruku",
+                                "male_sajdah",
+                                "sajdah_toes",
+                                "male_qadah",
+                                "tashahhud_finger",
+                                "hands_detail",
+                                "salam_turning",
+                                "male_vs_female"
                             )
-                            if (topic == VisualGuideTopic.NAMAZ_MALE || topic == VisualGuideTopic.NAMAZ_FEMALE) {
-                                add(
-                                    R.drawable.img_hands_fingers_detail_2d to when (lang) {
-                                        AppLanguage.URDU -> "ہاتھ و انگلیاں"
-                                        AppLanguage.ENGLISH -> "Hands & Fingers"
-                                        else -> "হাত ও আঙুল"
-                                    }
-                                )
-                                add(
-                                    R.drawable.img_feet_posture_detail_2d to when (lang) {
-                                        AppLanguage.URDU -> "پاؤں کی حالت"
-                                        AppLanguage.ENGLISH -> "Feet & Toes"
-                                        else -> "পা ও আঙুল"
-                                    }
-                                )
+                            VisualGuideTopic.NAMAZ_FEMALE -> listOf(
+                                "female_takbir_qiyam",
+                                "female_ruku",
+                                "female_sajdah",
+                                "sajdah_toes",
+                                "female_qadah",
+                                "male_vs_female",
+                                "tashahhud_finger",
+                                "salam_turning"
+                            )
+                            VisualGuideTopic.WUDU -> listOf("wudu_fard_zones", "wudu_dry_spots")
+                            VisualGuideTopic.GHUSL -> if (gender == UserGenderMode.FEMALE) {
+                                listOf("ghusl_fard_3", "ghusl_female_zones", "ghusl_male_zones")
+                            } else {
+                                listOf("ghusl_fard_3", "ghusl_male_zones", "ghusl_female_zones")
                             }
+                            VisualGuideTopic.TAYAMMUM -> listOf("tayammum_steps")
+                            VisualGuideTopic.MASAH -> listOf("masah_khuff")
+                            VisualGuideTopic.SAJDAH_SAHW_WITR -> listOf("witr_sahw")
+                        }
+                        val byId = FiqhGuideCatalog.allCards.associateBy { it.id }
+                        cardIds.mapNotNull { id ->
+                            byId[id]?.let { card -> card.imageFor(lang) to card.title(lang) }
+                        }.ifEmpty {
+                            listOf(topic.drawableFor(lang) to topic.title(lang))
                         }
                     }
-                    var selectedChartIdx by remember(topic) { mutableStateOf(0) }
+                    var selectedChartIdx by remember(topic, page) {
+                        mutableStateOf(page.coerceIn(0, chartGallery.lastIndex))
+                    }
                     var zoomedResId by remember { mutableStateOf<Int?>(null) }
 
                     val safeChartIdx = selectedChartIdx.coerceIn(0, chartGallery.lastIndex)
@@ -770,7 +806,9 @@ private fun VisualGuideStepPager(
                                         Text(
                                             text = chipLabel,
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (selected) Color.White else colors.titleText
+                                            color = if (selected) Color.White else colors.titleText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -782,17 +820,15 @@ private fun VisualGuideStepPager(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF0E1726))
+                            .background(Color(0xFFF8F5EE))
                             .clickable { zoomedResId = activeChart.first }
                             .testTag("visual_guide_zoomable_image")
                     ) {
                         Image(
                             painter = painterResource(id = activeChart.first),
                             contentDescription = "${topic.title(lang)} - ${activeChart.second}",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(4f / 3f)
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -1149,9 +1185,20 @@ fun VisualGuideHubDialog(
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
-    val topics = remember(initialGender) { VisualGuideTopic.topicsForGender(initialGender) }
-    var selectedTopic by remember(initialGender) { mutableStateOf(topics.first()) }
-    var showToc by remember { mutableStateOf(false) }
+    val orderedCategories = remember(initialGender) {
+        FiqhGuideCatalog.orderedCategories(initialGender)
+    }
+    var selectedCategory by remember { mutableStateOf<FiqhGuideCategory?>(null) }
+    var zoomedCard by remember { mutableStateOf<FiqhGuideCard?>(null) }
+    var detailTopic by remember { mutableStateOf<VisualGuideTopic?>(null) }
+
+    val visibleSections = remember(selectedCategory, orderedCategories) {
+        val cats = if (selectedCategory != null) listOf(selectedCategory!!) else orderedCategories
+        cats.map { cat -> cat to FiqhGuideCatalog.cardsFor(cat) }
+    }
+    val totalVisibleCount = remember(visibleSections) {
+        visibleSections.sumOf { it.second.size }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1161,7 +1208,12 @@ fun VisualGuideHubDialog(
         )
     ) {
         BackHandler {
-            if (showToc) showToc = false else onDismiss()
+            when {
+                zoomedCard != null -> zoomedCard = null
+                detailTopic != null -> detailTopic = null
+                selectedCategory != null -> selectedCategory = null
+                else -> onDismiss()
+            }
         }
 
         Surface(
@@ -1186,7 +1238,7 @@ fun VisualGuideHubDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { if (showToc) showToc = false else onDismiss() },
+                            onClick = onDismiss,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("visual_guide_back_btn")
@@ -1225,200 +1277,324 @@ fun VisualGuideHubDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            val genderTag = when {
-                                initialGender == UserGenderMode.FEMALE && lang == AppLanguage.URDU -> "خواتین سیکشن"
-                                initialGender == UserGenderMode.FEMALE && lang == AppLanguage.ENGLISH -> "Female Edition"
-                                initialGender == UserGenderMode.FEMALE -> "মহিলা সংস্করণ"
-                                lang == AppLanguage.URDU -> "مرد حضرات سیکشن"
-                                lang == AppLanguage.ENGLISH -> "Male Edition"
-                                else -> "পুরুষ সংস্করণ"
+                            val countBadge = when (lang) {
+                                AppLanguage.URDU -> "${formatDigits(totalVisibleCount, lang)} تصاویر • اردو تفصیلات"
+                                AppLanguage.ENGLISH -> "$totalVisibleCount Illustrated Cards • English"
+                                else -> "${formatDigits(totalVisibleCount, lang)}টি চিত্র • বাংলা ব্যাখ্যা"
                             }
                             Text(
-                                text = "$genderTag • ${formatDigits(topics.size, lang)} ${
-                                    when (lang) {
-                                        AppLanguage.URDU -> "ابواب"
-                                        AppLanguage.ENGLISH -> "Chapters"
-                                        else -> "বাব"
-                                    }
-                                }",
+                                text = countBadge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.secondaryAccent
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { showToc = !showToc },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("visual_guide_toc_toggle")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FormatListBulleted,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    showToc && lang == AppLanguage.URDU -> "پڑھیں"
-                                    showToc && lang == AppLanguage.ENGLISH -> "Read"
-                                    showToc -> "পড়ুন"
-                                    lang == AppLanguage.URDU -> "فہرست"
-                                    lang == AppLanguage.ENGLISH -> "Contents"
-                                    else -> "সূচীপত্র"
-                                },
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
+                                color = colors.secondaryAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
-                if (showToc) {
-                    LazyColumn(
+                // Category Filter Pills (>=48dp touch targets)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val allSelected = selectedCategory == null
+                    Surface(
+                        onClick = { selectedCategory = null },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (allSelected) colors.primaryAccent else colors.glassSurfaceStrong,
+                        border = BorderStroke(
+                            1.dp,
+                            if (allSelected) colors.primaryAccent else colors.glassBorder
+                        ),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("visual_guide_cat_all")
                     ) {
-                        itemsIndexed(topics, key = { _, item -> item.name }) { index, topic ->
-                            val isActive = selectedTopic == topic
-                            val stepCount = topic.steps(lang, initialGender).size
-                            Surface(
-                                onClick = {
-                                    selectedTopic = topic
-                                    showToc = false
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "سبھی (${formatDigits(FiqhGuideCatalog.allCards.size, lang)})"
+                                    AppLanguage.ENGLISH -> "All (${FiqhGuideCatalog.allCards.size})"
+                                    else -> "সবগুলো (${formatDigits(FiqhGuideCatalog.allCards.size, lang)})"
                                 },
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (isActive) colors.primaryAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isActive) colors.primaryAccent else colors.glassBorder
-                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (allSelected) Color.White else colors.titleText,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    orderedCategories.forEach { category ->
+                        val isSelected = selectedCategory == category
+                        Surface(
+                            onClick = { selectedCategory = category },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isSelected) colors.primaryAccent else colors.glassSurfaceStrong,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("visual_guide_cat_${category.name.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = category.chipLabel(lang),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSelected) Color.White else colors.titleText,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Categorized Textbook Cards List
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("visual_guide_catalog_list"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    visibleSections.forEach { (category, cards) ->
+                        item(key = "section_${category.name}") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 68.dp)
-                                    .testTag("visual_guide_toc_item_${topic.name.lowercase()}")
+                                    .padding(top = 6.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isActive) colors.primaryAccent else colors.secondaryAccent.copy(alpha = 0.18f),
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = formatDigits(index + 1, lang),
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isActive) Color.White else colors.secondaryAccent
-                                            )
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.URDU -> "باب ${formatDigits(index + 1, lang)}: ${topic.tabLabel(lang)}"
-                                                AppLanguage.ENGLISH -> "Bab ${index + 1}: ${topic.tabLabel(lang)}"
-                                                else -> "বাব ${formatDigits(index + 1, lang)}: ${topic.tabLabel(lang)}"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.titleText
-                                        )
-                                        Text(
-                                            text = topic.subtitle(lang, initialGender),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.mutedText,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = category.title(lang),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.primaryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = colors.glassSurface
+                                        color = colors.primaryAccent
                                     ) {
                                         Text(
-                                            text = when (lang) {
-                                                AppLanguage.URDU -> "${formatDigits(stepCount, lang)} مراحل"
-                                                AppLanguage.ENGLISH -> "$stepCount steps"
-                                                else -> "${formatDigits(stepCount, lang)} ধাপ"
-                                            },
+                                            text = formatDigits(cards.size, lang),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.primaryAccent,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    val activeIndex = topics.indexOf(selectedTopic).coerceAtLeast(0)
-                    val nextTopic = topics.getOrNull(activeIndex + 1)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Chapter strip inside reader for instant Bab switching (>=48dp touch targets)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.URDU -> "ابواب:"
-                                    AppLanguage.ENGLISH -> "Babs:"
-                                    else -> "বাব:"
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = colors.mutedText
-                            )
-                            topics.forEachIndexed { idx, topic ->
-                                val active = selectedTopic == topic
-                                Surface(
-                                    onClick = { selectedTopic = topic },
-                                    shape = CircleShape,
-                                    color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (active) colors.primaryAccent else colors.glassBorder
-                                    ),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("visual_guide_tab_${topic.name.lowercase()}")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = formatDigits(idx + 1, lang),
-                                            color = if (active) Color.White else colors.titleText,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
                             }
                         }
 
-                        VisualGuideStepPager(
-                            topic = selectedTopic,
-                            lang = lang,
-                            gender = initialGender,
-                            chapterNumber = activeIndex + 1,
-                            onNextChapter = nextTopic?.let { target -> { selectedTopic = target } }
+                        items(cards, key = { it.id }) { card ->
+                            FiqhGuideCardItem(
+                                card = card,
+                                lang = lang,
+                                onZoom = { zoomedCard = card },
+                                onOpenDetails = { detailTopic = card.linkedTopic }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    zoomedCard?.let { card ->
+        ZoomableGuideImageDialog(
+            drawableRes = card.imageFor(lang),
+            title = card.title(lang),
+            onDismiss = { zoomedCard = null }
+        )
+    }
+
+    detailTopic?.let { topic ->
+        VisualGuideFullscreenDialog(
+            topic = topic,
+            onDismiss = { detailTopic = null }
+        )
+    }
+}
+
+@Composable
+private fun FiqhGuideCardItem(
+    card: FiqhGuideCard,
+    lang: AppLanguage,
+    onZoom: () -> Unit,
+    onOpenDetails: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val warmIvory = Color(0xFFF8F5EE)
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.glassSurfaceStrong,
+        border = BorderStroke(1.dp, colors.glassBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("fiqh_card_${card.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(warmIvory)
+                    .clickable(onClick = onZoom)
+                    .testTag("fiqh_card_image_${card.id}")
+            ) {
+                Image(
+                    painter = painterResource(id = card.imageFor(lang)),
+                    contentDescription = card.title(lang),
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xCC0E1726),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ZoomIn,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "بڑا دیکھیں"
+                                AppLanguage.ENGLISH -> "Zoom"
+                                else -> "বড় দেখুন"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
                         )
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = card.title(lang),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = colors.titleText
+                )
+                Text(
+                    text = card.summary(lang),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.bodyText
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                    border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = card.keyPoint(lang),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.secondaryAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onZoom,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("fiqh_card_zoom_${card.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ZoomIn,
+                        contentDescription = null,
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "بڑا کر کے دیکھیں"
+                            AppLanguage.ENGLISH -> "Zoom Card"
+                            else -> "জুম করে দেখুন"
+                        },
+                        color = colors.primaryAccent,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = onOpenDetails,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("fiqh_card_details_${card.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "مفصل فقہی حکم"
+                            AppLanguage.ENGLISH -> "Full Fiqh Guide"
+                            else -> "বিস্তারিত বিধান"
+                        },
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1577,6 +1753,8 @@ private fun ZoomableGuideImageDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFF8F5EE))
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -1617,6 +1795,7 @@ private fun ZoomableGuideImageDialog(
                 }
             }
 
+            val lang = LocalAppSettings.current.language
             Surface(
                 color = Color(0xCC0E1726),
                 shape = RoundedCornerShape(999.dp),
@@ -1626,7 +1805,14 @@ private fun ZoomableGuideImageDialog(
                     .padding(bottom = 20.dp)
             ) {
                 Text(
-                    text = if (scale > 1.05f) "${String.format("%.1f", scale)}× • ট্যাপ করলে রিসেট হবে" else "দুই আঙুলে জুম করে হাত, আঙুল ও পায়ের অবস্থান দেখুন",
+                    text = when {
+                        scale > 1.05f && lang == AppLanguage.URDU -> "${String.format("%.1f", scale)}× • ٹیپ کر کے ری سیٹ کریں"
+                        scale > 1.05f && lang == AppLanguage.ENGLISH -> "${String.format("%.1f", scale)}× • Tap to reset"
+                        scale > 1.05f -> "${String.format("%.1f", scale)}× • ট্যাপ করলে রিসেট হবে"
+                        lang == AppLanguage.URDU -> "دو انگلیوں سے زوم کر کے تفصیلات دیکھیں"
+                        lang == AppLanguage.ENGLISH -> "Pinch with two fingers to zoom in on details"
+                        else -> "দুই আঙুলে জুম করে হাত, আঙুল ও পায়ের অবস্থান দেখুন"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)

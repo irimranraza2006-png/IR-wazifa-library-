@@ -505,9 +505,9 @@ fun IslamicToolsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.URDU -> "۲ڈی تصویری کتبِ فقہ (۶ ابواب)"
-                                    AppLanguage.ENGLISH -> "2D Visual Fiqh Reader (6 Babs)"
-                                    else -> "২ডি চিত্র সহায়িকা (কিতাব আকারে ৬ বাব)"
+                                    AppLanguage.URDU -> "۲ڈی فقہ و نماز کتاب (۲۶ تصاویر)"
+                                    AppLanguage.ENGLISH -> "2D Fiqh & Salah Kitab (26 Cards)"
+                                    else -> "২ডি ফিকহ ও নামায কিতাব (২৬টি চিত্র)"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.titleText,
@@ -515,13 +515,9 @@ fun IslamicToolsScreen(
                             )
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.URDU -> "وضو، غسل، تیمم، مسح، نماز، وتر و سجدہ سہو"
-                                    AppLanguage.ENGLISH -> "Wudu, Ghusl, Tayammum, Masah, Salah, Witr & Sajdah Sahw"
-                                    else -> if (settings.userGenderMode == UserGenderMode.FEMALE) {
-                                        "মহিলাদের নামায (প্রতিটি রুকন), ওযু, গোসল, তায়াম্মুম, মাসাহ ও বিতর"
-                                    } else {
-                                        "পুরুষদের নামায (প্রতিটি রুকন), ওযু, গোসল, তায়াম্মুম, মাসাহ ও বিতর"
-                                    }
+                                    AppLanguage.URDU -> "طہارت، مرد/خواتین کی نماز، وتر و سہو، روزہ اور مکروہ اوقات"
+                                    AppLanguage.ENGLISH -> "Taharah, Male & Female Salah, Witr, Sahw, Roza & Sun Times"
+                                    else -> "তাহারাত, পুরুষ ও মহিলা নামায, বিতর-সাহু, রোযা ও নিষিদ্ধ সময়"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText

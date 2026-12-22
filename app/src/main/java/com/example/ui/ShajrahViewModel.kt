@@ -2735,11 +2735,6 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             result.fold(
                 onSuccess = { user ->
                     val meta = cloudSyncRepository.fetchCloudBackupMeta().getOrNull()
-                    _cloudSyncState.value = _cloudSyncState.value.copy(
-                        user = user,
-                        isBusy = false,
-                        remoteMeta = meta
-                    )
                     val currentSettings = uiState.value.settings
                     val autoName = if (currentSettings.userDisplayName.isBlank() && user.displayName.isNotBlank()) user.displayName else null
                     val autoEmail = if (currentSettings.userEmail.isBlank() && user.email.isNotBlank()) user.email else null
@@ -2757,11 +2752,90 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                             email = autoEmail
                         )
                     }
+
+                    // Instant automatic sync on login — zero buttons required!
+                    var syncSummary = ""
+                    if (meta != null && (currentSettings.lastCloudSyncAtMs == 0L || meta.updatedAtMs >= currentSettings.lastCloudSyncAtMs)) {
+                        val restoredOk = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val backupJson = cloudSyncRepository.downloadCloudBackup().getOrNull()
+                                    ?: return@runCatching false
+                                val restoredSettings = repository.importBackupJson(
+                                    rawJson = backupJson.toString(),
+                                    onRestoreQuranState = { quranObj ->
+                                        quranRepository.importUserStateJson(quranObj)
+                                    },
+                                    onRestoreNaykAamalState = { naykObj ->
+                                        naykAamalStore.importAllJson(naykObj)
+                                    }
+                                ).getOrNull()
+                                if (restoredSettings != null) {
+                                    WazifaReminderScheduler.syncAllReminders(getApplication(), restoredSettings)
+                                }
+                                // Keep Google email/name populated if backup had them blank
+                                val latest = repository.settingsStore.currentSettings()
+                                val fixName = if (latest.userDisplayName.isBlank() && user.displayName.isNotBlank()) user.displayName else null
+                                val fixEmail = if (latest.userEmail.isBlank() && user.email.isNotBlank()) user.email else null
+                                if (fixName != null || fixEmail != null) {
+                                    repository.settingsStore.updateUserProfile(displayName = fixName, email = fixEmail)
+                                }
+                                syncTodayStreakAndWidget()
+                                repository.settingsStore.updateLastCloudSyncMs(System.currentTimeMillis())
+                                true
+                            }.getOrDefault(false)
+                        }
+                        if (restoredOk) {
+                            syncSummary = when (lang) {
+                                AppLanguage.BANGLA -> " • পূর্বের সব তথ্য অটো-সিঙ্ক হয়েছে"
+                                AppLanguage.URDU -> " • پرانا ڈیٹا خودکار بحال ہو گیا"
+                                AppLanguage.ENGLISH -> " • Previous data auto-synced"
+                            }
+                        }
+                    } else {
+                        // Brand new user or local is newer -> auto-upload immediately
+                        val uploadedMs = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val quranState = quranRepository.exportUserStateJson()
+                                val naykState = naykAamalStore.exportAllJson()
+                                val jsonStr = repository.exportBackupJson(
+                                    quranState = quranState,
+                                    naykAamalState = naykState
+                                )
+                                val rootJson = JSONObject(jsonStr)
+                                val settingsSnap = repository.settingsStore.currentSettings()
+                                val customCount = repository.customAmalsFlow.first().size
+                                val counts = CloudBackupCounts(
+                                    bookmarkCount = settingsSnap.ruhaniBookmarks.size + uiState.value.bookmarkIds.size + uiState.value.quran.bookmarks.size,
+                                    noteCount = settingsSnap.ruhaniNotes.size,
+                                    chillaCount = settingsSnap.chillaItems.size,
+                                    duaCount = settingsSnap.personalDuas.size,
+                                    customAmalCount = customCount
+                                )
+                                cloudSyncRepository.uploadCloudBackup(rootJson, counts).getOrNull()
+                            }.getOrNull()
+                        }
+                        if (uploadedMs != null) {
+                            repository.settingsStore.updateLastCloudSyncMs(uploadedMs)
+                        }
+                    }
+
+                    // Keep Sheet analytics row up-to-date (deduplicated by email/deviceId)
+                    runCatching {
+                        val latestSettings = repository.settingsStore.currentSettings()
+                        sheetAnalyticsRepository.syncReturningUserIfNeeded(latestSettings)
+                    }
+
+                    val freshMeta = cloudSyncRepository.fetchCloudBackupMeta().getOrNull() ?: meta
+                    _cloudSyncState.value = _cloudSyncState.value.copy(
+                        user = user,
+                        isBusy = false,
+                        remoteMeta = freshMeta
+                    )
                     _snackbarMessages.tryEmit(
                         when (lang) {
-                            AppLanguage.BANGLA -> "Google অ্যাকাউন্ট যুক্ত হয়েছে: ${user.email.ifBlank { user.displayName }}"
-                            AppLanguage.URDU -> "Google اکاؤنٹ منسلک ہو گیا: ${user.email.ifBlank { user.displayName }}"
-                            AppLanguage.ENGLISH -> "Signed in as ${user.email.ifBlank { user.displayName }}"
+                            AppLanguage.BANGLA -> "স্বাগতম, ${user.displayName.ifBlank { user.email }}$syncSummary"
+                            AppLanguage.URDU -> "خوش آمدید، ${user.displayName.ifBlank { user.email }}$syncSummary"
+                            AppLanguage.ENGLISH -> "Welcome, ${user.displayName.ifBlank { user.email }}$syncSummary"
                         }
                     )
                 },

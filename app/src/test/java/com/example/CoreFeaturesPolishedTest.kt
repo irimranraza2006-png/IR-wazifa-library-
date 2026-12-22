@@ -173,11 +173,53 @@ class CoreFeaturesPolishedTest {
 
     @Test
     fun visualGuideTopics_useUpdatedDetailedWebpDrawables() {
-        assertEquals(R.drawable.img_namaz_male_steps_2d, VisualGuideTopic.NAMAZ_MALE.drawableRes)
-        assertEquals(R.drawable.img_namaz_female_steps_2d, VisualGuideTopic.NAMAZ_FEMALE.drawableRes)
-        assertEquals(R.drawable.img_wudu_steps_detailed_2d, VisualGuideTopic.WUDU.drawableRes)
+        assertEquals(R.drawable.fg_male_vs_female_bn, VisualGuideTopic.NAMAZ_MALE.drawableRes)
+        assertEquals(R.drawable.fg_female_takbir_qiyam_bn, VisualGuideTopic.NAMAZ_FEMALE.drawableRes)
+        assertEquals(R.drawable.fg_wudu_fard_zones_bn, VisualGuideTopic.WUDU.drawableRes)
+        assertEquals(
+            R.drawable.fg_wudu_fard_zones_bn,
+            VisualGuideTopic.WUDU.drawableFor(com.example.data.model.AppLanguage.BANGLA)
+        )
+        assertEquals(
+            R.drawable.fg_wudu_fard_zones_en,
+            VisualGuideTopic.WUDU.drawableFor(com.example.data.model.AppLanguage.ENGLISH)
+        )
+        assertEquals(
+            R.drawable.fg_wudu_fard_zones_en,
+            VisualGuideTopic.WUDU.drawableFor(com.example.data.model.AppLanguage.URDU)
+        )
         assertTrue(R.raw.azan_full_call != 0)
         assertTrue(R.raw.azan_hayya_falah != 0)
+    }
+
+    @Test
+    fun fiqhGuideCatalog_mapsLanguagesCorrectlyWithAll26Cards() {
+        val cards = com.example.ui.components.FiqhGuideCatalog.allCards
+        assertEquals("Expected all 26 unique cards (52 BN+EN assets)", 26, cards.size)
+        assertEquals(26, cards.map { it.id }.toSet().size)
+
+        for (card in cards) {
+            assertEquals(
+                "Bangla must show BN image for ${card.id}",
+                card.drawableBn,
+                card.imageFor(com.example.data.model.AppLanguage.BANGLA)
+            )
+            assertEquals(
+                "English must show EN image for ${card.id}",
+                card.drawableEn,
+                card.imageFor(com.example.data.model.AppLanguage.ENGLISH)
+            )
+            assertEquals(
+                "Urdu must show EN image for ${card.id}",
+                card.drawableEn,
+                card.imageFor(com.example.data.model.AppLanguage.URDU)
+            )
+            assertTrue("BN/UR/EN fields blank for ${card.id}",
+                card.titleBn.isNotBlank() && card.titleUr.isNotBlank() && card.titleEn.isNotBlank() &&
+                    card.summaryBn.isNotBlank() && card.summaryUr.isNotBlank() && card.summaryEn.isNotBlank() &&
+                    card.keyPointBn.isNotBlank() && card.keyPointUr.isNotBlank() && card.keyPointEn.isNotBlank()
+            )
+        }
     }
 
     @Test

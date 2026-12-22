@@ -190,7 +190,9 @@ fun ShajrahApp(
         }
     }
 
-    val onboardingAndTourDone = uiState.settings.onboardingCompleted &&
+    val isAuthenticated = cloudSyncState.user != null
+    val onboardingAndTourDone = isAuthenticated &&
+        uiState.settings.onboardingCompleted &&
         uiState.settings.lastOnboardingVersion >= com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
     LaunchedEffect(splashHoldActive, uiState.isLoading, onboardingAndTourDone) {
         if (!splashHoldActive && !uiState.isLoading && onboardingAndTourDone && !missedCheckInEvaluatedThisSession) {
@@ -844,9 +846,8 @@ fun ShajrahApp(
                     )
                 }
 
-                // First-Launch AND Update-Aware Single-Page Welcome Overlay (preserves all existing user data)
-                val needsOnboarding = !uiState.settings.onboardingCompleted ||
-                    uiState.settings.lastOnboardingVersion < com.example.data.model.AppSettings.CURRENT_ONBOARDING_VERSION
+                // First-Launch, Update-Aware & Mandatory Sign-In Gate (Logout always returns cleanly here)
+                val needsOnboarding = !onboardingAndTourDone
                 if (!splashHoldActive && !uiState.isLoading && needsOnboarding) {
                     OnboardingOverlay(
                         currentLanguage = uiState.settings.language,
