@@ -587,14 +587,50 @@ fun UserProfileScreen(
                             val totalAmalPoints = remember(settings.dailyAmalHistory) {
                                 settings.dailyAmalHistory.values.sumOf { it.coerceAtLeast(0) }
                             }
-                            val badges = remember(streakSummary.currentStreak, settings.quizBestScore, totalAmalPoints, settings.ramadanFastsDone.size) {
+                            val badges = remember(streakSummary.currentStreak, settings.quizBestScore, totalAmalPoints, settings.ramadanFastsDone.size, lang) {
                                 buildList {
-                                    if (streakSummary.currentStreak >= 3) add("৩ দিনের ধারাবাহিকতা" to Color(0xFF059669))
-                                    if (streakSummary.currentStreak >= 7) add("সাপ্তাহিক মুজাহিদ (৭ দিন)" to Color(0xFF0284C7))
-                                    if (streakSummary.currentStreak >= 30) add("মাসিক স্টার (৩০ দিন)" to Color(0xFFD97706))
-                                    if (settings.quizBestScore >= 4) add("কুইজ মাস্টার" to Color(0xFF7C3AED))
-                                    if (totalAmalPoints >= 30) add("নিয়মিত আমলকারী" to Color(0xFF0F766E))
-                                    if (settings.ramadanFastsDone.isNotEmpty()) add("রোযাদার (${settings.ramadanFastsDone.size})" to Color(0xFFBE185D))
+                                    if (streakSummary.currentStreak >= 3) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "3 دن کا تسلسل"
+                                            AppLanguage.ENGLISH -> "3-Day Streak"
+                                            AppLanguage.BANGLA -> "৩ দিনের ধারাবাহিকতা"
+                                        } to Color(0xFF059669)
+                                    )
+                                    if (streakSummary.currentStreak >= 7) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "ہفتہ وار مجاہد (7 دن)"
+                                            AppLanguage.ENGLISH -> "Weekly Consistent (7d)"
+                                            AppLanguage.BANGLA -> "সাপ্তাহিক মুজাহিদ (৭ দিন)"
+                                        } to Color(0xFF0284C7)
+                                    )
+                                    if (streakSummary.currentStreak >= 30) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "ماہانہ اسٹار (30 دن)"
+                                            AppLanguage.ENGLISH -> "Monthly Star (30d)"
+                                            AppLanguage.BANGLA -> "মাসিক স্টার (৩০ দিন)"
+                                        } to Color(0xFFD97706)
+                                    )
+                                    if (settings.quizBestScore >= 4) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "کوئز ماسٹر"
+                                            AppLanguage.ENGLISH -> "Quiz Master"
+                                            AppLanguage.BANGLA -> "কুইজ মাস্টার"
+                                        } to Color(0xFF7C3AED)
+                                    )
+                                    if (totalAmalPoints >= 30) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "پابندِ عمل"
+                                            AppLanguage.ENGLISH -> "Steady Practitioner"
+                                            AppLanguage.BANGLA -> "নিয়মিত আমলকারী"
+                                        } to Color(0xFF0F766E)
+                                    )
+                                    if (settings.ramadanFastsDone.isNotEmpty()) add(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "روزہ دار (${formatDigits(settings.ramadanFastsDone.size, lang)})"
+                                            AppLanguage.ENGLISH -> "Fasting (${settings.ramadanFastsDone.size})"
+                                            AppLanguage.BANGLA -> "রোযাদার (${formatDigits(settings.ramadanFastsDone.size, lang)})"
+                                        } to Color(0xFFBE185D)
+                                    )
                                 }
                             }
                             if (badges.isNotEmpty()) {
@@ -992,13 +1028,21 @@ fun UserProfileScreen(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "মহিলাদের ব্যক্তিগত ওজর ও কাযা হিসাব",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "خواتین کا ذاتی عذر اور قضا حساب"
+                                                AppLanguage.ENGLISH -> "Sisters' Private Pause & Qaza Log"
+                                                AppLanguage.BANGLA -> "মহিলাদের ব্যক্তিগত ওজর ও কাযা হিসাব"
+                                            },
                                             style = MaterialTheme.typography.titleSmall,
                                             color = colors.titleText,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "বিরতি মোড চালু থাকলে অ্যালার্ম নীরব ও স্ট্রিক সুরক্ষিত থাকবে",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "وقفہ موڈ آن ہونے پر الارم خاموش اور اسٹریک محفوظ رہے گی"
+                                                AppLanguage.ENGLISH -> "When pause mode is on, alarms mute and your streak stays safe"
+                                                AppLanguage.BANGLA -> "বিরতি মোড চালু থাকলে অ্যালার্ম নীরব ও স্ট্রিক সুরক্ষিত থাকবে"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
                                         )
@@ -1014,16 +1058,28 @@ fun UserProfileScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "নীরব বিরতি মোড",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "خاموش وقفہ موڈ"
+                                                AppLanguage.ENGLISH -> "Quiet Pause Mode"
+                                                AppLanguage.BANGLA -> "নীরব বিরতি মোড"
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.titleText,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = if (sistersLog.pauseActive) {
-                                                "শুরুর তারিখ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "شروع کی تاریخ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                    AppLanguage.ENGLISH -> "Started: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                    AppLanguage.BANGLA -> "শুরুর তারিখ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                }
                                             } else {
-                                                "বন্ধ আছে (শেষ বিরতি: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "بند ہے (آخری وقفہ: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                    AppLanguage.ENGLISH -> "Off (last pause: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                    AppLanguage.BANGLA -> "বন্ধ আছে (শেষ বিরতি: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                }
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
@@ -1048,8 +1104,15 @@ fun UserProfileScreen(
                                                 }
                                             }
                                             onShowMessage(
-                                                if (enable) "নীরব বিরতি মোড চালু হয়েছে"
-                                                else "বিরতি শেষ — ফরয গোসলের রিমাইন্ডার চালু হয়েছে"
+                                                if (enable) when (lang) {
+                                                    AppLanguage.URDU -> "خاموش وقفہ موڈ آن ہو گیا"
+                                                    AppLanguage.ENGLISH -> "Quiet pause mode enabled"
+                                                    AppLanguage.BANGLA -> "নীরব বিরতি মোড চালু হয়েছে"
+                                                } else when (lang) {
+                                                    AppLanguage.URDU -> "وقفہ ختم — فرض غسل کا ریمائنڈر آن ہو گیا"
+                                                    AppLanguage.ENGLISH -> "Pause ended — obligatory ghusl reminder enabled"
+                                                    AppLanguage.BANGLA -> "বিরতি শেষ — ফরয গোসলের রিমাইন্ডার চালু হয়েছে"
+                                                }
                                             )
                                         },
                                         modifier = Modifier.testTag("profile_sisters_pause_switch")
@@ -1057,7 +1120,11 @@ fun UserProfileScreen(
                                 }
 
                                 Text(
-                                    text = "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; দোয়া, দরূদ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "آن ہونے پر قرآن کی آیات ادب سے مخفی رہتی ہیں؛ دعا، درود، استغفار، ذکر اور مسائل کھلے رہتے ہیں۔"
+                                        AppLanguage.ENGLISH -> "When active, Quranic recitation verses stay respectfully hidden while duas, Durood, istighfar, dhikr & rulings remain open."
+                                        AppLanguage.BANGLA -> "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; দোয়া, দরূদ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.mutedText
                                 )
@@ -1068,7 +1135,11 @@ fun UserProfileScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "ফরয গোসল বাকি আছে",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "فرض غسل باقی ہے"
+                                            AppLanguage.ENGLISH -> "Fard Ghusl Pending"
+                                            AppLanguage.BANGLA -> "ফরয গোসল বাকি আছে"
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.titleText
                                     )
@@ -1084,7 +1155,11 @@ fun UserProfileScreen(
                                 HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
                                 Text(
-                                    text = "রমযানের কাযা রোযা (বাকি: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)}টি)",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "رمضان کے قضا روزے (باقی: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)})"
+                                        AppLanguage.ENGLISH -> "Ramadan Qaza Fasts (left: ${sistersLog.ramadanQazaRemaining})"
+                                        AppLanguage.BANGLA -> "রমযানের কাযা রোযা (বাকি: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)}টি)"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = roseAccent,
                                     fontWeight = FontWeight.Bold
@@ -1094,7 +1169,15 @@ fun UserProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("মোট কাযা", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "کل قضا"
+                                            AppLanguage.ENGLISH -> "Total Qaza"
+                                            AppLanguage.BANGLA -> "মোট কাযা"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.bodyText
+                                    )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = {
@@ -1129,7 +1212,15 @@ fun UserProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("আদায় হয়েছে", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ادا ہو چکے"
+                                            AppLanguage.ENGLISH -> "Completed"
+                                            AppLanguage.BANGLA -> "আদায় হয়েছে"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.bodyText
+                                    )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = {
@@ -1172,7 +1263,15 @@ fun UserProfileScreen(
                                     ) {
                                         Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("মহিলাদের কিতাব", maxLines = 1, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "خواتین کی کتب"
+                                                AppLanguage.ENGLISH -> "Women's Books"
+                                                AppLanguage.BANGLA -> "মহিলাদের কিতাব"
+                                            },
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                     OutlinedButton(
                                         onClick = onOpenNamazAhkam,
@@ -1183,7 +1282,16 @@ fun UserProfileScreen(
                                             .heightIn(min = 48.dp)
                                             .testTag("profile_open_women_namaz_btn")
                                     ) {
-                                        Text("নামাযের পদ্ধতি", color = roseAccent, maxLines = 1, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "نماز کا طریقہ"
+                                                AppLanguage.ENGLISH -> "Namaz Method"
+                                                AppLanguage.BANGLA -> "নামাযের পদ্ধতি"
+                                            },
+                                            color = roseAccent,
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
@@ -1594,10 +1702,26 @@ private fun CommunityLeaderboardDialog(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         listOf(
-                            "আজকে" to personalStats.today,
-                            "৭ দিন" to personalStats.weekly,
-                            "মাস" to personalStats.monthly,
-                            "মোট" to personalStats.allTime
+                            when (lang) {
+                                AppLanguage.URDU -> "آج"
+                                AppLanguage.ENGLISH -> "Today"
+                                AppLanguage.BANGLA -> "আজকে"
+                            } to personalStats.today,
+                            when (lang) {
+                                AppLanguage.URDU -> "7 دن"
+                                AppLanguage.ENGLISH -> "7 Days"
+                                AppLanguage.BANGLA -> "৭ দিন"
+                            } to personalStats.weekly,
+                            when (lang) {
+                                AppLanguage.URDU -> "مہینہ"
+                                AppLanguage.ENGLISH -> "Month"
+                                AppLanguage.BANGLA -> "মাস"
+                            } to personalStats.monthly,
+                            when (lang) {
+                                AppLanguage.URDU -> "کل"
+                                AppLanguage.ENGLISH -> "Total"
+                                AppLanguage.BANGLA -> "মোট"
+                            } to personalStats.allTime
                         ).forEach { (lbl, value) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(

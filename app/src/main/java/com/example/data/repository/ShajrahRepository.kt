@@ -400,6 +400,8 @@ class ShajrahRepository(
                 put("liquidGlassBlur", settings.liquidGlassBlur)
                 put("backgroundAnimation", settings.backgroundAnimation)
                 put("arabicFontSizeSp", settings.arabicFontSizeSp.toDouble())
+                put("quranArabicFontSizeSp", settings.quranArabicFontSizeSp.toDouble())
+                put("quranPinchZoomEnabled", settings.quranPinchZoomEnabled)
                 put("bodyFontSizeSp", settings.bodyFontSizeSp.toDouble())
                 put("arabicLineHeightMultiplier", settings.arabicLineHeightMultiplier.toDouble())
                 put("cardDensity", settings.cardDensity.key)
@@ -461,7 +463,7 @@ class ShajrahRepository(
                 put("namazSunnahTrackingEnabled", settings.namazSunnahTrackingEnabled)
                 put("naflDailyGoalRakats", settings.naflDailyGoalRakats)
                 put("namazReportDefaultView", settings.namazReportDefaultView)
-                put("hadithTranslationLang", if (settings.hadithTranslationLang == "ur") "ur" else "bn")
+                put("hadithTranslationLang", settings.hadithTranslationLang.takeIf { it in setOf("bn", "ur", "en") } ?: "bn")
                 put("hadithArabicFontSizeSp", settings.hadithArabicFontSizeSp.toDouble())
                 put("hadithTranslationFontSizeSp", settings.hadithTranslationFontSizeSp.toDouble())
                 put("hadithShowBothTranslations", settings.hadithShowBothTranslations)
@@ -517,6 +519,9 @@ class ShajrahRepository(
             })
             put("ruhaniNotes", JSONObject().apply {
                 settings.ruhaniNotes.forEach { (k, v) -> put(k, v) }
+            })
+            put("studyNotes", JSONObject().apply {
+                settings.studyNotes.forEach { (k, v) -> put(k, v) }
             })
             put("ruhaniBookLastRead", JSONObject().apply {
                 settings.ruhaniBookLastRead.forEach { (k, v) -> put(k, v) }
@@ -591,6 +596,8 @@ class ShajrahRepository(
                     liquidGlassBlur = s.optBoolean("liquidGlassBlur", true),
                     backgroundAnimation = s.optBoolean("backgroundAnimation", true),
                     arabicFontSizeSp = s.optDouble("arabicFontSizeSp", 26.0).toFloat(),
+                    quranArabicFontSizeSp = s.optDouble("quranArabicFontSizeSp", 20.0).toFloat().coerceIn(16f, 34f),
+                    quranPinchZoomEnabled = s.optBoolean("quranPinchZoomEnabled", false),
                     bodyFontSizeSp = s.optDouble("bodyFontSizeSp", 15.5).toFloat(),
                     arabicLineHeightMultiplier = s.optDouble("arabicLineHeightMultiplier", 1.75).toFloat(),
                     cardDensity = CardDensity.fromKey(s.optString("cardDensity", "standard")),
@@ -668,7 +675,7 @@ class ShajrahRepository(
                             .takeIf { it in setOf("daily", "weekly", "monthly") } ?: "daily"
                     } else existingSettings.namazReportDefaultView,
                     hadithTranslationLang = if (s.has("hadithTranslationLang")) {
-                        if (s.optString("hadithTranslationLang", "bn") == "ur") "ur" else "bn"
+                        s.optString("hadithTranslationLang", "bn").takeIf { it in setOf("bn", "ur", "en") } ?: "bn"
                     } else existingSettings.hadithTranslationLang,
                     hadithArabicFontSizeSp = if (s.has("hadithArabicFontSizeSp")) {
                         s.optDouble("hadithArabicFontSizeSp", existingSettings.hadithArabicFontSizeSp.toDouble()).toFloat().coerceIn(18f, 40f)
@@ -762,50 +769,52 @@ class ShajrahRepository(
                     dao.upsertBookmark(BookmarkEntity(amalId = arr.getString(i)))
                 }
             }
-            val rBookmarks = if (root.has("ruhaniBookmarks")) {
-                val arr = root.getJSONArray("ruhaniBookmarks")
+            val rBookmarks = root.optJSONArray("ruhaniBookmarks")?.let { arr ->
                 buildSet<String> {
                     for (i in 0 until arr.length()) {
                         val s = arr.optString(i, "")
                         if (s.isNotBlank()) add(s)
                     }
                 }
-            } else null
-            val rNotes = if (root.has("ruhaniNotes")) {
-                val obj = root.getJSONObject("ruhaniNotes")
+            }
+            val rNotes = root.optJSONObject("ruhaniNotes")?.let { obj ->
                 buildMap<String, String> {
                     obj.keys().forEach { k ->
                         val v = obj.optString(k, "")
                         if (v.isNotBlank()) put(k, v)
                     }
                 }
-            } else null
-            val rLastRead = if (root.has("ruhaniBookLastRead")) {
-                val obj = root.getJSONObject("ruhaniBookLastRead")
+            }
+            val sNotes = root.optJSONObject("studyNotes")?.let { obj ->
                 buildMap<String, String> {
                     obj.keys().forEach { k ->
                         val v = obj.optString(k, "")
                         if (v.isNotBlank()) put(k, v)
                     }
                 }
-            } else null
-            val rHistory = if (root.has("dailyAmalHistory")) {
-                val obj = root.getJSONObject("dailyAmalHistory")
+            }
+            val rLastRead = root.optJSONObject("ruhaniBookLastRead")?.let { obj ->
+                buildMap<String, String> {
+                    obj.keys().forEach { k ->
+                        val v = obj.optString(k, "")
+                        if (v.isNotBlank()) put(k, v)
+                    }
+                }
+            }
+            val rHistory = root.optJSONObject("dailyAmalHistory")?.let { obj ->
                 buildMap<String, Int> {
                     obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
                 }
-            } else null
-            val rJummah = if (root.has("jummahChecklistDone")) {
-                val arr = root.getJSONArray("jummahChecklistDone")
+            }
+            val rJummah = root.optJSONArray("jummahChecklistDone")?.let { arr ->
                 buildSet<String> {
                     for (i in 0 until arr.length()) {
                         val s = arr.optString(i, "")
                         if (s.isNotBlank()) add(s)
                     }
                 }
-            } else null
-            val rQaza = if (root.has("qazaCounts")) {
-                val q = root.getJSONObject("qazaCounts")
+            }
+            val rQaza = root.optJSONObject("qazaCounts")?.let { q ->
                 QazaNamazCounts(
                     fajr = q.optInt("fajr", 0).coerceAtLeast(0),
                     zuhr = q.optInt("zuhr", 0).coerceAtLeast(0),
@@ -814,12 +823,11 @@ class ShajrahRepository(
                     isha = q.optInt("isha", 0).coerceAtLeast(0),
                     witr = q.optInt("witr", 0).coerceAtLeast(0)
                 )
-            } else null
-            val rChillas = if (root.has("chillaItems")) {
-                val arr = root.getJSONArray("chillaItems")
+            }
+            val rChillas = root.optJSONArray("chillaItems")?.let { arr ->
                 buildList<ChillaTrackerItem> {
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
                         val datesArr = o.optJSONArray("dates")
                         val dates = buildSet<String> {
                             if (datesArr != null) {
@@ -841,12 +849,11 @@ class ShajrahRepository(
                         )
                     }
                 }
-            } else null
-            val rDuas = if (root.has("personalDuas")) {
-                val arr = root.getJSONArray("personalDuas")
+            }
+            val rDuas = root.optJSONArray("personalDuas")?.let { arr ->
                 buildList<PersonalDuaItem> {
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
                         add(
                             PersonalDuaItem(
                                 id = o.optString("id", "dua_$i"),
@@ -858,11 +865,12 @@ class ShajrahRepository(
                         )
                     }
                 }
-            } else null
+            }
 
             settingsStore.applyRestoredExtendedState(
                 ruhaniBookmarks = rBookmarks,
                 ruhaniNotes = rNotes,
+                studyNotes = sNotes,
                 ruhaniBookLastRead = rLastRead,
                 dailyAmalHistory = rHistory,
                 jummahChecklistDone = rJummah,

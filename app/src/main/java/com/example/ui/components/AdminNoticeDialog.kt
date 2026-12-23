@@ -43,8 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.AppLanguage
 import com.example.data.repository.AdminNoticeItem
 import com.example.data.repository.SheetAnalyticsRepository
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import kotlinx.coroutines.launch
 
@@ -56,6 +58,7 @@ fun AdminNoticeManagerDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val lang = LocalAppSettings.current.language
     val scope = rememberCoroutineScope()
 
     var currentNotice by remember { mutableStateOf<AdminNoticeItem?>(null) }
@@ -64,8 +67,14 @@ fun AdminNoticeManagerDialog(
 
     var titleInput by remember { mutableStateOf("") }
     var bodyInput by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("জুমা'র রিমাইন্ডার") }
-    val categories = listOf("জুমা'র রিমাইন্ডার", "বিশেষ আমল", "সাধারণ নোটিশ", "অ্যাপ আপডেট")
+    val categories = remember(lang) {
+        when (lang) {
+            AppLanguage.URDU -> listOf("جمعہ ریمائنڈر", "خاص عمل", "عام نوٹس", "ایپ اپڈیٹ")
+            AppLanguage.ENGLISH -> listOf("Jumu'ah Reminder", "Special Amal", "General Notice", "App Update")
+            AppLanguage.BANGLA -> listOf("জুমা'র রিমাইন্ডার", "বিশেষ আমল", "সাধারণ নোটিশ", "অ্যাপ আপডেট")
+        }
+    }
+    var selectedCategory by remember(categories) { mutableStateOf(categories.first()) }
 
     LaunchedEffect(Unit) {
         currentNotice = analyticsRepository.fetchActiveNotice()
@@ -104,7 +113,11 @@ fun AdminNoticeManagerDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "লাইভ নোটিশ ও রিমাইন্ডার",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "لائیو نوٹس اور ریمائنڈر"
+                            AppLanguage.ENGLISH -> "Live Notice & Reminder"
+                            AppLanguage.BANGLA -> "লাইভ নোটিশ ও রিমাইন্ডার"
+                        },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = colors.titleText,
                         modifier = Modifier.weight(1f)
@@ -135,7 +148,11 @@ fun AdminNoticeManagerDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "বর্তমানে চালু: ${currentNotice!!.category}",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "فی الحال فعال: ${currentNotice!!.category}"
+                                        AppLanguage.ENGLISH -> "Currently active: ${currentNotice!!.category}"
+                                        AppLanguage.BANGLA -> "বর্তমানে চালু: ${currentNotice!!.category}"
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.primaryAccent
                                 )
@@ -159,9 +176,21 @@ fun AdminNoticeManagerDialog(
                                         isBusy = false
                                         if (ok) {
                                             currentNotice = null
-                                            onShowMessage("চালু থাকা নোটিশ সরিয়ে ফেলা হয়েছে।")
+                                            onShowMessage(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "فعال نوٹس ہٹا دیا گیا ہے۔"
+                                                    AppLanguage.ENGLISH -> "Active notice cleared."
+                                                    AppLanguage.BANGLA -> "চালু থাকা নোটিশ সরিয়ে ফেলা হয়েছে।"
+                                                }
+                                            )
                                         } else {
-                                            onShowMessage("নোটিশ সরাতে ব্যর্থ হয়েছে। Apps Script আপডেট করা আছে কিনা দেখুন।")
+                                            onShowMessage(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "نوٹس ہٹانا ناکام رہا۔ Apps Script چیک کریں۔"
+                                                    AppLanguage.ENGLISH -> "Failed to clear notice. Check Apps Script update."
+                                                    AppLanguage.BANGLA -> "নোটিশ সরাতে ব্যর্থ হয়েছে। Apps Script আপডেট করা আছে কিনা দেখুন।"
+                                                }
+                                            )
                                         }
                                     }
                                 },
@@ -226,7 +255,15 @@ fun AdminNoticeManagerDialog(
                 OutlinedTextField(
                     value = titleInput,
                     onValueChange = { titleInput = it.take(100) },
-                    label = { Text("নোটিশের শিরোনাম") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "نوٹس کا عنوان"
+                                AppLanguage.ENGLISH -> "Notice Title"
+                                AppLanguage.BANGLA -> "নোটিশের শিরোনাম"
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("admin_notice_title_input")
                 )
@@ -234,7 +271,15 @@ fun AdminNoticeManagerDialog(
                 OutlinedTextField(
                     value = bodyInput,
                     onValueChange = { bodyInput = it.take(500) },
-                    label = { Text("বিস্তারিত বার্তা") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "تفصیلی پیغام"
+                                AppLanguage.ENGLISH -> "Detailed Message"
+                                AppLanguage.BANGLA -> "বিস্তারিত বার্তা"
+                            }
+                        )
+                    },
                     minLines = 3,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().testTag("admin_notice_body_input")
@@ -249,7 +294,13 @@ fun AdminNoticeManagerDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
-                        Text("বন্ধ করুন")
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "بند کریں"
+                                AppLanguage.ENGLISH -> "Close"
+                                AppLanguage.BANGLA -> "বন্ধ করুন"
+                            }
+                        )
                     }
                     Button(
                         enabled = !isBusy && titleInput.isNotBlank() && bodyInput.isNotBlank(),
@@ -272,9 +323,21 @@ fun AdminNoticeManagerDialog(
                                     )
                                     titleInput = ""
                                     bodyInput = ""
-                                    onShowMessage("সব ইউজারের হোম স্ক্রিনে লাইভ নোটিশ প্রকাশিত হয়েছে!")
+                                    onShowMessage(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "تمام صارفین کی ہوم اسکرین پر لائیو نوٹس شائع ہو گیا!"
+                                            AppLanguage.ENGLISH -> "Live notice published to all users' Home screens!"
+                                            AppLanguage.BANGLA -> "সব ইউজারের হোম স্ক্রিনে লাইভ নোটিশ প্রকাশিত হয়েছে!"
+                                        }
+                                    )
                                 } else {
-                                    onShowMessage("প্রকাশ করতে ব্যর্থ। ইন্টারনেট ও Apps Script আপডেট চেক করুন।")
+                                    onShowMessage(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "شائع کرنے میں ناکامی۔ انٹرنیٹ اور Apps Script چیک کریں۔"
+                                            AppLanguage.ENGLISH -> "Publish failed. Check internet and Apps Script update."
+                                            AppLanguage.BANGLA -> "প্রকাশ করতে ব্যর্থ। ইন্টারনেট ও Apps Script আপডেট চেক করুন।"
+                                        }
+                                    )
                                 }
                             }
                         },
@@ -282,7 +345,18 @@ fun AdminNoticeManagerDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_notice_publish_btn")
                     ) {
-                        Text(if (isBusy) "পাঠানো হচ্ছে..." else "প্রকাশ করুন", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                isBusy && lang == AppLanguage.URDU -> "بھیجا جا رہا ہے..."
+                                isBusy && lang == AppLanguage.ENGLISH -> "Publishing..."
+                                isBusy -> "পাঠানো হচ্ছে..."
+                                lang == AppLanguage.URDU -> "شائع کریں"
+                                lang == AppLanguage.ENGLISH -> "Publish"
+                                else -> "প্রকাশ করুন"
+                            },
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

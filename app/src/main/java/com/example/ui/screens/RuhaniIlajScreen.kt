@@ -124,7 +124,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.util.ArabicAudioPlayer
 import kotlinx.coroutines.launch
 import com.example.data.local.CustomAmalEntity
 import com.example.data.model.ProfileData
@@ -2117,13 +2116,21 @@ fun RuhaniIlajScreen(
                                             Icon(Icons.Filled.Favorite, contentDescription = null, tint = rose)
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "ব্যক্তিগত ওজর, গোসল ও কাযা রোযা",
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "ذاتی عذر، غسل اور قضا روزے"
+                                                        AppLanguage.ENGLISH -> "Private Pause, Ghusl & Qaza Fasts"
+                                                        AppLanguage.BANGLA -> "ব্যক্তিগত ওজর, গোসল ও কাযা রোযা"
+                                                    },
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = colors.titleText,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = "আপনার প্রোফাইল প্যানেলে নিরাপদে নিয়ন্ত্রণ করুন",
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "اپنے پروفائل پینل میں محفوظ طریقے سے منظم کریں"
+                                                        AppLanguage.ENGLISH -> "Manage privately in your profile panel"
+                                                        AppLanguage.BANGLA -> "আপনার প্রোফাইল প্যানেলে নিরাপদে নিয়ন্ত্রণ করুন"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.mutedText
                                                 )
@@ -2187,7 +2194,11 @@ fun RuhaniIlajScreen(
                                                 AppLanguage.URDU -> "کتاب الطہارت و نجاست"
                                                 AppLanguage.ENGLISH -> "Book of Purity"
                                             },
-                                            subtitle = "কাপড় ও শরীর পাক",
+                                            subtitle = when (lang) {
+                                                AppLanguage.URDU -> "کپڑے اور جسم کی پاکی"
+                                                AppLanguage.ENGLISH -> "Clothes & body purity"
+                                                AppLanguage.BANGLA -> "কাপড় ও শরীর পাক"
+                                            },
                                             accent = colors.primaryAccent,
                                             tag = "library_open_taharah_kitab_btn",
                                             onClick = { activeLibraryGuide = LibraryQuickGuide.TAHARAH_KITAB },
@@ -2199,7 +2210,11 @@ fun RuhaniIlajScreen(
                                                 AppLanguage.URDU -> "ضروری دینی گائیڈ"
                                                 AppLanguage.ENGLISH -> "Essential Guides"
                                             },
-                                            subtitle = "কলেমা, নামায, জানাযা",
+                                            subtitle = when (lang) {
+                                                AppLanguage.URDU -> "کلمے، نماز، جنازہ"
+                                                AppLanguage.ENGLISH -> "Kalimas, Salah, Janazah"
+                                                AppLanguage.BANGLA -> "কলেমা, নামায, জানাযা"
+                                            },
                                             accent = colors.secondaryAccent,
                                             tag = "library_open_essential_guides_btn",
                                             onClick = { activeLibraryGuide = LibraryQuickGuide.ESSENTIAL_GUIDES },
@@ -2216,7 +2231,11 @@ fun RuhaniIlajScreen(
                                             AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
                                             AppLanguage.ENGLISH -> "99 Names of Allah (Asmaul Husna)"
                                         },
-                                        subtitle = "অর্থ ও বিশেষ আমল ও ফযীলত",
+                                        subtitle = when (lang) {
+                                            AppLanguage.URDU -> "معنی، خاص عمل اور فضیلت"
+                                            AppLanguage.ENGLISH -> "Meanings, amal & virtues"
+                                            AppLanguage.BANGLA -> "অর্থ ও বিশেষ আমল ও ফযীলত"
+                                        },
                                         accent = colors.primaryAccent,
                                         tag = "library_open_asmaul_husna_btn",
                                         onClick = { activeLibraryGuide = LibraryQuickGuide.ASMAUL_HUSNA },
@@ -2256,7 +2275,11 @@ fun RuhaniIlajScreen(
                                             AppLanguage.URDU -> "کتاب الطہارت"
                                             AppLanguage.ENGLISH -> "Taharah Kitab"
                                         },
-                                        subtitle = "তাহারাত ও মাসআলা",
+                                        subtitle = when (lang) {
+                                            AppLanguage.URDU -> "طہارت اور مسائل"
+                                            AppLanguage.ENGLISH -> "Purification & rulings"
+                                            AppLanguage.BANGLA -> "তাহারাত ও মাসআলা"
+                                        },
                                         accent = colors.primaryAccent,
                                         tag = "library_home_taharah_btn",
                                         onClick = { activeLibraryGuide = LibraryQuickGuide.TAHARAH_KITAB },
@@ -2268,7 +2291,11 @@ fun RuhaniIlajScreen(
                                             AppLanguage.URDU -> "اسماء الحسنیٰ"
                                             AppLanguage.ENGLISH -> "99 Names"
                                         },
-                                        subtitle = "আসমাউল হুসনা",
+                                        subtitle = when (lang) {
+                                            AppLanguage.URDU -> "اسماء الحسنیٰ"
+                                            AppLanguage.ENGLISH -> "Asmaul Husna"
+                                            AppLanguage.BANGLA -> "আসমাউল হুসনা"
+                                        },
                                         accent = colors.doneAccent,
                                         tag = "library_home_asma_btn",
                                         onClick = { activeLibraryGuide = LibraryQuickGuide.ASMAUL_HUSNA },
@@ -2280,7 +2307,11 @@ fun RuhaniIlajScreen(
                                             AppLanguage.URDU -> "ضروری دینی گائیڈ"
                                             AppLanguage.ENGLISH -> "Deeni Guide"
                                         },
-                                        subtitle = "নামায, জুমুআহ ও সফর",
+                                        subtitle = when (lang) {
+                                            AppLanguage.URDU -> "نماز، جمعہ اور سفر"
+                                            AppLanguage.ENGLISH -> "Salah, Jummah & travel"
+                                            AppLanguage.BANGLA -> "নামায, জুমুআহ ও সফর"
+                                        },
                                         accent = colors.secondaryAccent,
                                         tag = "library_home_guides_btn",
                                         onClick = { activeLibraryGuide = LibraryQuickGuide.ESSENTIAL_GUIDES },
@@ -3077,7 +3108,11 @@ private fun RuhaniIlajCard(
                                 color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.10f)
                             ) {
                                 Text(
-                                    text = "${formatDigits(item.countTarget, lang)} বার",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "${formatDigits(item.countTarget, lang)} بار"
+                                        AppLanguage.ENGLISH -> "${item.countTarget}x"
+                                        AppLanguage.BANGLA -> "${formatDigits(item.countTarget, lang)} বার"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold,
@@ -3099,25 +3134,67 @@ private fun RuhaniIlajCard(
             }
 
             if (item.arabic.isNotBlank()) {
+                val arabicBlockKind = remember(item.arabic, settings.language) {
+                    com.example.util.MixedScriptBidiHelper.detectScriptKind(item.arabic, settings.language)
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = colors.arabicSurface,
                     border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.65f))
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = item.arabic,
-                            fontFamily = fonts.arabic,
-                            fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(20f, 32f).sp,
-                            lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(20f, 32f) * 1.82f).sp,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                    when (arabicBlockKind) {
+                        com.example.util.MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> {
+                            val blockSp = (settings.arabicFontSizeSp - 2f).coerceIn(19f, 30f)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(
+                                        item.arabic,
+                                        primaryIsRtl = true
+                                    ),
+                                    fontFamily = fonts.arabic,
+                                    fontSize = blockSp.sp,
+                                    lineHeight = (blockSp * 2.02f).sp,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                        com.example.util.MixedScriptBidiHelper.ScriptKind.URDU_PROSE -> {
+                            val urduSp = (settings.bodyFontSizeSp + 1f).coerceIn(15f, 22f)
+                            IslamicRichText(
+                                text = item.arabic,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = fonts.urdu,
+                                    fontSize = urduSp.sp,
+                                    lineHeight = (urduSp * 2.25f).sp
+                                ),
+                                color = colors.titleText,
+                                arabicColor = colors.primaryAccent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                        else -> {
+                            val mixedSp = settings.bodyFontSizeSp.coerceIn(14.5f, 22f)
+                            IslamicRichText(
+                                text = item.arabic,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = mixedSp.sp,
+                                    lineHeight = (mixedSp * 1.92f).sp
+                                ),
+                                color = colors.titleText,
+                                arabicColor = colors.primaryAccent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -3665,13 +3742,6 @@ private fun RuhaniFocusReaderOverlay(
     val context = LocalContext.current
 
     var sepiaTheme by remember { mutableStateOf(!colors.isDark) }
-    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-    val audioKey = "focus_${item.id}"
-    val isPlaying = playingAudioId == audioKey
-
-    DisposableEffect(Unit) {
-        onDispose { ArabicAudioPlayer.stop() }
-    }
 
     val bgColor = if (sepiaTheme) Color(0xFFFBF5E9) else Color(0xFF0A1424)
     val surfaceColor = if (sepiaTheme) Color(0xFFF3E9D4) else Color(0xFF132238)
@@ -3783,24 +3853,66 @@ private fun RuhaniFocusReaderOverlay(
                 }
 
                 if (item.arabic.isNotBlank()) {
+                    val focusArabicKind = remember(item.arabic, settings.language) {
+                        com.example.util.MixedScriptBidiHelper.detectScriptKind(item.arabic, settings.language)
+                    }
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = surfaceColor,
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                text = item.arabic,
-                                fontFamily = fonts.arabic,
-                                fontSize = (settings.arabicFontSizeSp + 4f).coerceIn(24f, 40f).sp,
-                                lineHeight = ((settings.arabicFontSizeSp + 4f).coerceIn(24f, 40f) * 1.85f).sp,
-                                color = textColor,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                            )
+                        when (focusArabicKind) {
+                            com.example.util.MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> {
+                                val focusSp = (settings.arabicFontSizeSp + 2f).coerceIn(22f, 34f)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(
+                                            item.arabic,
+                                            primaryIsRtl = true
+                                        ),
+                                        fontFamily = fonts.arabic,
+                                        fontSize = focusSp.sp,
+                                        lineHeight = (focusSp * 2.05f).sp,
+                                        color = textColor,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                                    )
+                                }
+                            }
+                            com.example.util.MixedScriptBidiHelper.ScriptKind.URDU_PROSE -> {
+                                val urduSp = (settings.bodyFontSizeSp + 2f).coerceIn(16f, 24f)
+                                IslamicRichText(
+                                    text = item.arabic,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = fonts.urdu,
+                                        fontSize = urduSp.sp,
+                                        lineHeight = (urduSp * 2.25f).sp
+                                    ),
+                                    color = textColor,
+                                    arabicColor = accentColor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
+                            }
+                            else -> {
+                                val mixedSp = (settings.bodyFontSizeSp + 1f).coerceIn(15.5f, 24f)
+                                IslamicRichText(
+                                    text = item.arabic,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = mixedSp.sp,
+                                        lineHeight = (mixedSp * 1.92f).sp
+                                    ),
+                                    color = textColor,
+                                    arabicColor = accentColor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -3843,51 +3955,6 @@ private fun RuhaniFocusReaderOverlay(
                             contentDescription = "Previous",
                             tint = if (itemIndex > 0) textColor else mutedColor.copy(alpha = 0.35f)
                         )
-                    }
-
-                    Surface(
-                        onClick = {
-                            val spoken = buildString {
-                                append(item.title)
-                                if (item.arabic.isNotBlank()) append(". ").append(item.arabic)
-                                if (item.body.isNotBlank()) append(". ").append(item.body)
-                            }
-                            ArabicAudioPlayer.toggleSpeakMultilingual(
-                                context = context,
-                                id = audioKey,
-                                rawText = spoken,
-                                appLanguage = lang,
-                                onError = onShowMessage
-                            )
-                        },
-                        shape = CircleShape,
-                        color = if (isPlaying) colors.secondaryAccent else accentColor,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("focus_reader_audio_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> if (isPlaying) "থামান" else "শুনুন"
-                                    AppLanguage.URDU -> if (isPlaying) "روکیں" else "سنیں"
-                                    AppLanguage.ENGLISH -> if (isPlaying) "Stop" else "Listen"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
 
                     IconButton(

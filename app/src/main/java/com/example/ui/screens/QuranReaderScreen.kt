@@ -83,6 +83,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -126,6 +127,7 @@ import com.example.ui.components.shareTextChooser
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -154,6 +156,7 @@ fun QuranReaderScreen(
     onToggleBookmark: (QuranBookmark) -> Unit,
     onStepArabicSize: (Float) -> Unit,
     onSetArabicSize: (Float) -> Unit = {},
+    onTogglePinchZoom: (Boolean) -> Unit = {},
     onSetReadingMode: (QuranReadingMode) -> Unit = {},
     onToggleTapToTranslate: (Boolean) -> Unit = {},
     onSetQuranLanguage: (AppLanguage) -> Unit = {},
@@ -179,6 +182,7 @@ fun QuranReaderScreen(
     var showGoToPageDialog by remember { mutableStateOf(false) }
     var showReadingSettingsSheet by remember { mutableStateOf(false) }
     var pinchZoomScale by remember { mutableFloatStateOf(1f) }
+    val pinchZoomEnabled = settings.quranPinchZoomEnabled
     var autoScrollEnabled by remember { mutableStateOf(false) }
     var autoScrollSpeed by remember { mutableFloatStateOf(1.0f) }
     var ayahSliderValue by remember(request, verses.size) {
@@ -435,25 +439,52 @@ fun QuranReaderScreen(
         }
     }
 
-    val pinchZoomModifier = Modifier.pointerInput(settings.arabicFontSizeSp) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            var zoomedDuringGesture = false
-            do {
-                val event = awaitPointerEvent()
-                if (event.changes.count { it.pressed } >= 2) {
-                    val zoom = event.calculateZoom()
-                    if (zoom != 1f) {
-                        pinchZoomScale = (pinchZoomScale * zoom).coerceIn(0.80f, 2.20f)
-                        zoomedDuringGesture = true
-                        event.changes.forEach { it.consume() }
+    val latestQuranFontSizeSp by rememberUpdatedState(settings.quranArabicFontSizeSp.coerceIn(16f, 34f))
+    val baseMushafFontSp = settings.quranArabicFontSizeSp.coerceIn(16f, 34f)
+    val stepMushafFontSize: (Float) -> Unit = { delta ->
+        pinchZoomScale = 1f
+        onSetArabicSize((baseMushafFontSp + delta).coerceIn(16f, 34f))
+    }
+
+    // Reset live pinch scale only after persisted size actually updates to avoid snap-back flicker
+    LaunchedEffect(settings.quranArabicFontSizeSp) {
+        pinchZoomScale = 1f
+    }
+
+    val pinchZoomModifier = if (!pinchZoomEnabled) {
+        Modifier
+    } else {
+        Modifier.pointerInput(pinchZoomEnabled) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var accumulatedZoom = 1f
+                var zoomActivated = false
+                do {
+                    val event = awaitPointerEvent()
+                    val pressedCount = event.changes.count { it.pressed }
+                    if (pressedCount >= 2) {
+                        val stepZoom = event.calculateZoom()
+                        if (stepZoom != 1f && stepZoom.isFinite()) {
+                            accumulatedZoom = (accumulatedZoom * stepZoom).coerceIn(0.65f, 1.55f)
+                            if (!zoomActivated && abs(accumulatedZoom - 1f) >= 0.16f) {
+                                zoomActivated = true
+                            }
+                            if (zoomActivated) {
+                                pinchZoomScale = accumulatedZoom.coerceIn(0.75f, 1.40f)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
+
+                if (zoomActivated) {
+                    val nextEffective = (latestQuranFontSizeSp * pinchZoomScale).coerceIn(16f, 34f)
+                    if (abs(nextEffective - latestQuranFontSizeSp) >= 0.5f) {
+                        onSetArabicSize(nextEffective)
+                    } else {
+                        pinchZoomScale = 1f
                     }
                 }
-            } while (event.changes.any { it.pressed })
-            if (zoomedDuringGesture && pinchZoomScale != 1f) {
-                val persisted = (settings.arabicFontSizeSp * pinchZoomScale).coerceIn(18f, 44f)
-                onSetArabicSize(persisted)
-                pinchZoomScale = 1f
             }
         }
     }
@@ -823,7 +854,7 @@ fun QuranReaderScreen(
             val curIdx = pagerState.currentPage
             val canPrev = curIdx > 0
             val canNext = curIdx < pages.lastIndex
-            val effectiveFontSp = (settings.arabicFontSizeSp * pinchZoomScale).toInt()
+            val effectiveFontSp = (baseMushafFontSp * pinchZoomScale).coerceIn(16f, 32f).toInt()
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -905,7 +936,7 @@ fun QuranReaderScreen(
                     }
 
                     IconButton(
-                        onClick = { onStepArabicSize(-2f) },
+                        onClick = { stepMushafFontSize(-2f) },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("quran_quick_font_dec_btn")
@@ -930,7 +961,7 @@ fun QuranReaderScreen(
                     )
 
                     IconButton(
-                        onClick = { onStepArabicSize(2f) },
+                        onClick = { stepMushafFontSize(2f) },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("quran_quick_font_inc_btn")
@@ -1108,7 +1139,7 @@ fun QuranReaderScreen(
                             arabicText = tapTranslationResult?.arabicText?.ifBlank { activeVerse.textIndoPak }
                                 ?: activeVerse.textIndoPak,
                             ayahNumber = activeVerse.ayahNumber,
-                            fontSizeSp = settings.arabicFontSizeSp,
+                            fontSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 32f),
                             lineHeightMultiplier = settings.arabicLineHeightMultiplier,
                             textColor = colors.titleText,
                             textAlign = TextAlign.Start,
@@ -1496,7 +1527,7 @@ fun QuranReaderScreen(
                             color = colors.titleText,
                             fontWeight = FontWeight.SemiBold
                         )
-                        val effectiveSp = (settings.arabicFontSizeSp * pinchZoomScale).toInt()
+                        val effectiveSp = (baseMushafFontSp * pinchZoomScale).coerceIn(16f, 32f).toInt()
                         Text(
                             text = "${formatDigits(effectiveSp, lang)} sp",
                             style = MaterialTheme.typography.labelSmall,
@@ -1507,13 +1538,21 @@ fun QuranReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (pinchZoomScale != 1f) {
+                        if (pinchZoomScale != 1f || abs(settings.quranArabicFontSizeSp - 20f) >= 0.5f) {
                             GlassPillButton(
-                                onClick = { pinchZoomScale = 1f },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                onClick = {
+                                    pinchZoomScale = 1f
+                                    onSetArabicSize(20f)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("quran_sheet_font_reset")
                             ) {
                                 Text(
-                                    text = "100%",
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "ডিফল্ট"
+                                        AppLanguage.URDU -> "ڈیفالٹ"
+                                        AppLanguage.ENGLISH -> "Default"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold
@@ -1521,7 +1560,7 @@ fun QuranReaderScreen(
                             }
                         }
                         IconButton(
-                            onClick = { onStepArabicSize(-2f) },
+                            onClick = { stepMushafFontSize(-2f) },
                             modifier = Modifier.testTag("quran_sheet_font_dec")
                         ) {
                             Icon(
@@ -1531,7 +1570,7 @@ fun QuranReaderScreen(
                             )
                         }
                         IconButton(
-                            onClick = { onStepArabicSize(2f) },
+                            onClick = { stepMushafFontSize(2f) },
                             modifier = Modifier.testTag("quran_sheet_font_inc")
                         ) {
                             Icon(
@@ -1540,6 +1579,56 @@ fun QuranReaderScreen(
                                 tint = colors.primaryAccent
                             )
                         }
+                    }
+                }
+
+                // Pinch-to-Zoom Switch (Locked by default to prevent accidental palm/touch resize)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "পিঞ্চ জুম (২ আঙুলে)"
+                                    AppLanguage.URDU -> "پنچ زوم (دو انگلیوں سے)"
+                                    AppLanguage.ENGLISH -> "Pinch to Zoom"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "বন্ধ থাকলে হাত লাগলে লেখা বড় বা ছোট হবে না"
+                                    AppLanguage.URDU -> "بند رکھنے سے معمولی چھونے سے خط بڑا چھوٹا نہیں ہوگا"
+                                    AppLanguage.ENGLISH -> "Keep off to avoid accidental touch resizing"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
+                        }
+                        Switch(
+                            checked = pinchZoomEnabled,
+                            onCheckedChange = { enabled ->
+                                onTogglePinchZoom(enabled)
+                                if (!enabled) pinchZoomScale = 1f
+                            },
+                            modifier = Modifier.testTag("quran_sheet_pinch_zoom_switch")
+                        )
                     }
                 }
 
@@ -2037,7 +2126,7 @@ private fun FocusedAyahBanner(
                 ArabicAyahWithCircleMarker(
                     arabicText = verse.textIndoPak,
                     ayahNumber = verse.ayahNumber,
-                    fontSizeSp = (settings.arabicFontSizeSp - 2f).coerceIn(20f, 30f),
+                    fontSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 30f),
                     lineHeightMultiplier = settings.arabicLineHeightMultiplier,
                     textColor = colors.titleText,
                     textAlign = TextAlign.Start,

@@ -27,7 +27,9 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -55,11 +58,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.HadithBookmarkEntity
 import com.example.data.model.AmalItem
+import com.example.data.model.AppLanguage
 import com.example.data.model.ProfileData
 import com.example.data.model.QuranBookmark
 import com.example.data.model.QuranChapter
+import com.example.data.model.QuranLastRead
 import com.example.data.model.RuhaniIlajItem
+import com.example.data.repository.HadithCollectionMeta
 import com.example.i18n.formatDigits
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
@@ -89,6 +96,17 @@ fun SearchAndBookmarksScreen(
     onToggleWazifaBookmark: (amalId: String) -> Unit,
     onOpenQuranBookmark: (QuranBookmark) -> Unit,
     onRemoveQuranBookmark: (String) -> Unit,
+    hadithBookmarks: List<HadithBookmarkEntity> = emptyList(),
+    hadithCollections: List<HadithCollectionMeta> = emptyList(),
+    studyNotes: Map<String, String> = emptyMap(),
+    quranLastRead: QuranLastRead? = null,
+    quranKhatamCount: Int = 0,
+    hadithLastReadCount: Int = 0,
+    onOpenHadithBookmark: (HadithBookmarkEntity) -> Unit = {},
+    onRemoveHadithBookmark: (HadithBookmarkEntity) -> Unit = {},
+    onSaveStudyNote: (noteKey: String, note: String) -> Unit = { _, _ -> },
+    onResumeQuran: () -> Unit = {},
+    onOpenHadithTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -99,8 +117,11 @@ fun SearchAndBookmarksScreen(
     val wazifaLang = settings.wazifaLanguage
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    // 0 = অজিফা বুকমার্ক (Wazifa Bookmarks), 1 = কুরআন বুকমার্ক (Quran Bookmarks)
+    // 0 = অজিফা (Wazifa), 1 = কুরআন (Quran), 2 = হাদিস (Hadith)
     var selectedBookmarkSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var editingNoteKey by remember { mutableStateOf<String?>(null) }
+    var editingNoteTitle by remember { mutableStateOf("") }
+    var editingNoteDraft by remember { mutableStateOf("") }
 
     val allIndexedAmals = remember(profiles) {
         profiles.flatMap { profile ->
@@ -141,6 +162,87 @@ fun SearchAndBookmarksScreen(
 
     val chapterById = remember(quranChapters) {
         quranChapters.associateBy { it.id }
+    }
+
+    if (editingNoteKey != null) {
+        val targetKey = editingNoteKey!!
+        AlertDialog(
+            onDismissRequest = { editingNoteKey = null },
+            title = {
+                Text(
+                    text = editingNoteTitle,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = editingNoteDraft,
+                    onValueChange = { editingNoteDraft = it },
+                    placeholder = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "اپنا ذاتی نوٹ لکھیں..."
+                                AppLanguage.ENGLISH -> "Write a short personal note..."
+                                AppLanguage.BANGLA -> "আপনার সংক্ষিপ্ত ব্যক্তিগত নোট লিখুন..."
+                            }
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("unified_bookmark_note_input")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSaveStudyNote(targetKey, editingNoteDraft)
+                        editingNoteKey = null
+                    },
+                    modifier = Modifier.testTag("unified_bookmark_note_save")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                            AppLanguage.BANGLA -> "সংরক্ষণ"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (!studyNotes[targetKey].isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                onSaveStudyNote(targetKey, "")
+                                editingNoteKey = null
+                            }
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "حذف"
+                                    AppLanguage.ENGLISH -> "Delete"
+                                    AppLanguage.BANGLA -> "মুছুন"
+                                },
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    TextButton(onClick = { editingNoteKey = null }) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "منسوخ"
+                                AppLanguage.ENGLISH -> "Cancel"
+                                AppLanguage.BANGLA -> "বাতিল"
+                            }
+                        )
+                    }
+                }
+            }
+        )
     }
 
     Box(
@@ -431,11 +533,110 @@ fun SearchAndBookmarksScreen(
                     }
                 }
             } else {
-                // Unified Bookmark Sub-Tabs: অজিফা বুকমার্ক | কুরআন বুকমার্ক
+                // Compact Reading Progress Summary (Quran & Hadith)
+                if (quranLastRead != null || quranKhatamCount > 0 || hadithLastReadCount > 0) {
+                    item(key = "unified_reading_progress_card") {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("unified_reading_progress_card"),
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "مطالعہ کی پیشرفت"
+                                        AppLanguage.ENGLISH -> "Reading Progress"
+                                        AppLanguage.BANGLA -> "পড়ার অগ্রগতি"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.primaryAccent
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (quranLastRead != null || quranKhatamCount > 0) {
+                                        Surface(
+                                            onClick = onResumeQuran,
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.primaryAccent.copy(alpha = 0.10f),
+                                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "قرآن پاک"
+                                                        AppLanguage.ENGLISH -> "Quran"
+                                                        AppLanguage.BANGLA -> "কুরআন"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.titleText
+                                                )
+                                                val qMeta = if (quranLastRead != null) {
+                                                    "${strings.quranParaPrefix} ${formatDigits(quranLastRead.juzNumber, lang)} • ${strings.ayahLabel} ${formatDigits(quranLastRead.ayahNumber, lang)}"
+                                                } else {
+                                                    "${formatDigits(quranKhatamCount, lang)}/${formatDigits(30, lang)} ${strings.quranParaPrefix}"
+                                                }
+                                                Text(
+                                                    text = qMeta,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (hadithLastReadCount > 0) {
+                                        Surface(
+                                            onClick = onOpenHadithTab,
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.secondaryAccent.copy(alpha = 0.10f),
+                                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.25f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "حدیث لائبریری"
+                                                        AppLanguage.ENGLISH -> "Hadith"
+                                                        AppLanguage.BANGLA -> "হাদিস"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.titleText
+                                                )
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "${formatDigits(hadithLastReadCount, lang)} کتب زیرِ مطالعہ"
+                                                        AppLanguage.ENGLISH -> "${formatDigits(hadithLastReadCount, lang)} active books"
+                                                        AppLanguage.BANGLA -> "${formatDigits(hadithLastReadCount, lang)}টি কিতাব পঠিত"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Unified Bookmark Sub-Tabs: অজিফা | কুরআন | হাদিস
                 item(key = "unified_bookmark_subtabs") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         GlassPillButton(
                             onClick = { selectedBookmarkSubTab = 0 },
@@ -443,11 +644,11 @@ fun SearchAndBookmarksScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("subtab_wazifa_bookmarks"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = "${strings.subTabWazifaBookmarks} (${formatDigits(bookmarkedAmals.size, lang)})",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (selectedBookmarkSubTab == 0) colors.primaryAccent else colors.bodyText,
                                 fontWeight = if (selectedBookmarkSubTab == 0) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
@@ -463,13 +664,38 @@ fun SearchAndBookmarksScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("subtab_quran_bookmarks"),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = "${strings.subTabQuranBookmarks} (${formatDigits(quranBookmarks.size, lang)})",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (selectedBookmarkSubTab == 1) colors.primaryAccent else colors.bodyText,
                                 fontWeight = if (selectedBookmarkSubTab == 1) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        GlassPillButton(
+                            onClick = { selectedBookmarkSubTab = 2 },
+                            selected = selectedBookmarkSubTab == 2,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("subtab_hadith_bookmarks"),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
+                        ) {
+                            val hadithTabLabel = when (lang) {
+                                AppLanguage.URDU -> "حدیث"
+                                AppLanguage.ENGLISH -> "Hadith"
+                                AppLanguage.BANGLA -> "হাদিস"
+                            }
+                            Text(
+                                text = "$hadithTabLabel (${formatDigits(hadithBookmarks.size, lang)})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selectedBookmarkSubTab == 2) colors.primaryAccent else colors.bodyText,
+                                fontWeight = if (selectedBookmarkSubTab == 2) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(),
@@ -498,7 +724,7 @@ fun SearchAndBookmarksScreen(
                             )
                         }
                     }
-                } else {
+                } else if (selectedBookmarkSubTab == 1) {
                     if (quranBookmarks.isEmpty()) {
                         item(key = "no_quran_bookmarks") {
                             EmptyBookmarkStateCard(
@@ -519,6 +745,8 @@ fun SearchAndBookmarksScreen(
                             } else {
                                 "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}"
                             }
+                            val qNoteKey = "quran:${bm.id}"
+                            val qNote = studyNotes[qNoteKey].orEmpty()
                             LiquidGlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -527,66 +755,195 @@ fun SearchAndBookmarksScreen(
                                 onClick = { onOpenQuranBookmark(bm) },
                                 contentPadding = PaddingValues(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
-                                        contentAlignment = Alignment.Center
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                            contentDescription = null,
-                                            tint = colors.primaryAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        IslamicRichText(
-                                            text = surahName,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.titleText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        val bmSubtitle = if (bm.withTranslation && bm.pageNumber <= 0) {
-                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranTranslationModeTag}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
-                                        } else {
-                                            "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                contentDescription = null,
+                                                tint = colors.primaryAccent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                         }
-                                        Text(
-                                            text = bmSubtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
-                                    if (bmChapter != null) {
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            IslamicRichText(
+                                                text = surahName,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.titleText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            val bmSubtitle = if (bm.withTranslation && bm.pageNumber <= 0) {
+                                                "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranTranslationModeTag}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                            } else {
+                                                "${strings.quranParaPrefix} ${formatDigits(bm.juzNumber, lang)}, ${strings.quranPagePrefix} ${formatDigits(bm.pageNumber, lang)}, ${strings.ayahLabel} ${formatDigits(bm.ayahNumber, lang)}"
+                                            }
                                             Text(
-                                                text = bmChapter.arabicName,
-                                                fontFamily = fonts.arabic,
-                                                fontSize = 18.sp,
-                                                color = colors.primaryAccent,
-                                                maxLines = 1
+                                                text = bmSubtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.mutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                editingNoteKey = qNoteKey
+                                                editingNoteTitle = surahName
+                                                editingNoteDraft = qNote
+                                            },
+                                            modifier = Modifier.testTag("edit_quran_note_${bm.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.EditNote,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "ذاتی نوٹ"
+                                                    AppLanguage.ENGLISH -> "Study note"
+                                                    AppLanguage.BANGLA -> "ব্যক্তিগত নোট"
+                                                },
+                                                tint = if (qNote.isNotBlank()) colors.primaryAccent else colors.mutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveQuranBookmark(bm.id) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("remove_quran_bookmark_${bm.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DeleteOutline,
+                                                contentDescription = strings.bookmarkRemoveDesc,
+                                                tint = colors.mutedText
                                             )
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { onRemoveQuranBookmark(bm.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("remove_quran_bookmark_${bm.id}")
+                                    if (qNote.isNotBlank()) {
+                                        Text(
+                                            text = qNote,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.primaryAccent,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(start = 50.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (hadithBookmarks.isEmpty()) {
+                        item(key = "no_hadith_bookmarks") {
+                            EmptyBookmarkStateCard(
+                                title = when (lang) {
+                                    AppLanguage.URDU -> "کوئی حدیث بک مارک نہیں"
+                                    AppLanguage.ENGLISH -> "No Hadith Bookmarks Yet"
+                                    AppLanguage.BANGLA -> "কোনো হাদিস বুকমার্ক নেই"
+                                },
+                                hint = when (lang) {
+                                    AppLanguage.URDU -> "حدیث ٹیب میں کسی بھی حدیث کو محفوظ کریں، وہ یہاں نظر آئے گی۔"
+                                    AppLanguage.ENGLISH -> "Bookmark any hadith in the Hadith tab to access it here."
+                                    AppLanguage.BANGLA -> "হাদিস ট্যাবে যেকোনো হাদিস বুকমার্ক করলে তা এখানে দেখা যাবে।"
+                                },
+                                testTag = "empty_hadith_bookmarks_card"
+                            )
+                        }
+                    } else {
+                        items(hadithBookmarks, key = { "bm_hadith_${it.hadithId}" }) { bm ->
+                            val bmCol = hadithCollections.firstOrNull { it.collectionId == bm.collectionId }
+                            val hTitle = bmCol?.localizedTitle(lang) ?: bm.collectionId
+                            val hNoteKey = "hadith:${bm.hadithId}"
+                            val hNote = studyNotes[hNoteKey].orEmpty()
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("unified_hadith_bookmark_${bm.hadithId}"),
+                                cornerRadius = 18.dp,
+                                onClick = { onOpenHadithBookmark(bm) },
+                                contentPadding = PaddingValues(14.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.DeleteOutline,
-                                            contentDescription = strings.bookmarkRemoveDesc,
-                                            tint = colors.mutedText
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Bookmark,
+                                                contentDescription = null,
+                                                tint = colors.secondaryAccent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = hTitle,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.titleText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "#${bm.titleBn.trimStart('0').ifBlank { bm.hadithId }}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.mutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                editingNoteKey = hNoteKey
+                                                editingNoteTitle = "$hTitle #${bm.titleBn.trimStart('0').ifBlank { bm.hadithId }}"
+                                                editingNoteDraft = hNote
+                                            },
+                                            modifier = Modifier.testTag("edit_hadith_note_${bm.hadithId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.EditNote,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "ذاتی نوٹ"
+                                                    AppLanguage.ENGLISH -> "Study note"
+                                                    AppLanguage.BANGLA -> "ব্যক্তিগত নোট"
+                                                },
+                                                tint = if (hNote.isNotBlank()) colors.primaryAccent else colors.mutedText
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveHadithBookmark(bm) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("remove_unified_hadith_bookmark_${bm.hadithId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DeleteOutline,
+                                                contentDescription = strings.bookmarkRemoveDesc,
+                                                tint = colors.mutedText
+                                            )
+                                        }
+                                    }
+                                    if (hNote.isNotBlank()) {
+                                        Text(
+                                            text = hNote,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.primaryAccent,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(start = 50.dp)
                                         )
                                     }
                                 }

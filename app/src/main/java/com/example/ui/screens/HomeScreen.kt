@@ -1531,7 +1531,11 @@ fun HomeScreen(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isFemaleDeck) "নেক আমল • ৬৩" else "নেক আমল • ৭২",
+                                    text = when (language) {
+                                        AppLanguage.URDU -> if (isFemaleDeck) "نیک اعمال • ۶۳" else "نیک اعمال • ۷۲"
+                                        AppLanguage.ENGLISH -> if (isFemaleDeck) "Nayk Aamal • 63" else "Nayk Aamal • 72"
+                                        AppLanguage.BANGLA -> if (isFemaleDeck) "নেক আমল • ৬৩" else "নেক আমল • ৭২"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.titleText,
                                     fontWeight = FontWeight.Bold,
@@ -1539,7 +1543,11 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} সম্পন্ন",
+                                    text = when (language) {
+                                        AppLanguage.URDU -> "${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} مکمل"
+                                        AppLanguage.ENGLISH -> "$naykAamalDoneCount / $totalForDeck done"
+                                        AppLanguage.BANGLA -> "${formatDigits(naykAamalDoneCount, language)} / ${formatDigits(totalForDeck, language)} সম্পন্ন"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.mutedText,
                                     maxLines = 1

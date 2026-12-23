@@ -333,7 +333,7 @@ fun TasbihCounterSheet(
                             text = combinedArabic,
                             fontFamily = fonts.arabic,
                             fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f).sp,
-                            lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f) * 1.65f).sp,
+                            lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f) * 1.98f).sp,
                             color = colors.titleText,
                             textAlign = TextAlign.Center,
                             modifier = Modifier

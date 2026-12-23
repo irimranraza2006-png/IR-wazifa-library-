@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.util.ArabicAudioPlayer
 import com.example.util.QuranAudioPlayer
 import com.example.data.model.AppLanguage
 import com.example.data.model.QuranChapter
@@ -180,11 +179,6 @@ fun QuranTafsirModalSheet(
     val settings = LocalAppSettings.current
     val fonts = LocalAppFonts.current
     val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
-    val ttsPlayingId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-
-    DisposableEffect(Unit) {
-        onDispose { ArabicAudioPlayer.stop() }
-    }
 
     val hasBangla = remember(request) {
         (request.ayahEntry?.resolveForDisplay(AppLanguage.BANGLA) != null) ||
@@ -426,8 +420,6 @@ fun QuranTafsirModalSheet(
             val audioKey = targetAyahNum?.let { "${request.surahNumber}:$it" }
             val isAyahPlaying = audioKey != null && audioState.activeKey == audioKey && audioState.isPlaying
             val isAyahPreparing = audioKey != null && audioState.activeKey == audioKey && audioState.isPreparing
-            val tafsirTtsId = "tafsir_${request.surahNumber}_${request.ayahNumber ?: 0}"
-            val isTafsirSpeaking = ttsPlayingId == tafsirTtsId
 
             // Compact Single-Row Action Bar (Audio + Copy + Share + Ask AI) for generous reading space
             Row(
@@ -440,7 +432,6 @@ fun QuranTafsirModalSheet(
                 if (targetAyahNum != null && targetAyahNum > 0) {
                     Surface(
                         onClick = {
-                            ArabicAudioPlayer.stop()
                             QuranAudioPlayer.togglePlayAyah(
                                 context = context,
                                 surahId = request.surahNumber,
@@ -491,56 +482,6 @@ fun QuranTafsirModalSheet(
                                 maxLines = 1
                             )
                         }
-                    }
-                }
-
-                Surface(
-                    onClick = {
-                        QuranAudioPlayer.stop()
-                        ArabicAudioPlayer.toggleSpeak(
-                            context = context,
-                            id = tafsirTtsId,
-                            arabicText = "",
-                            fallbackText = rawTafsirText,
-                            appLanguage = tafsirLang,
-                            onError = { msg ->
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    },
-                    shape = CircleShape,
-                    color = if (isTafsirSpeaking) colors.secondaryAccent.copy(alpha = 0.22f) else colors.glassSurface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isTafsirSpeaking) colors.secondaryAccent else colors.glassBorder
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("tafsir_tts_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isTafsirSpeaking) Icons.Filled.StopCircle else Icons.Filled.VolumeUp,
-                            contentDescription = null,
-                            tint = if (isTafsirSpeaking) colors.secondaryAccent else colors.titleText,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = when (settings.language) {
-                                AppLanguage.BANGLA -> if (isTafsirSpeaking) " থামান" else " শুনুন"
-                                AppLanguage.URDU -> if (isTafsirSpeaking) " روکیں" else " سنیں"
-                                AppLanguage.ENGLISH -> if (isTafsirSpeaking) " Stop" else " Listen"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isTafsirSpeaking) colors.secondaryAccent else colors.titleText,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
                     }
                 }
 

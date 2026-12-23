@@ -117,6 +117,7 @@ class SettingsStore(private val context: Context) {
         val DAILY_AMAL_HISTORY_JSON = stringPreferencesKey("daily_amal_history_json")
         val RUHANI_BOOKMARKS_JSON = stringPreferencesKey("ruhani_bookmarks_json")
         val RUHANI_NOTES_JSON = stringPreferencesKey("ruhani_notes_json")
+        val STUDY_NOTES_JSON = stringPreferencesKey("study_notes_json")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val LAST_ONBOARDING_VERSION = intPreferencesKey("last_onboarding_version")
         val LAST_COACH_TOUR_VERSION = intPreferencesKey("last_coach_tour_version")
@@ -175,6 +176,8 @@ class SettingsStore(private val context: Context) {
         val NAMAZ_REPORT_DEFAULT_VIEW = stringPreferencesKey("namaz_report_default_view")
         val HADITH_TRANSLATION_LANG = stringPreferencesKey("hadith_translation_lang")
         val HADITH_ARABIC_FONT_SIZE = floatPreferencesKey("hadith_arabic_font_size")
+        val QURAN_ARABIC_FONT_SIZE = floatPreferencesKey("quran_arabic_font_size")
+        val QURAN_PINCH_ZOOM_ENABLED = booleanPreferencesKey("quran_pinch_zoom_enabled")
         val HADITH_TRANSLATION_FONT_SIZE = floatPreferencesKey("hadith_translation_font_size")
         val HADITH_SHOW_BOTH_TRANSLATIONS = booleanPreferencesKey("hadith_show_both_translations")
         val TERMS_CONSENT_ACCEPTED = booleanPreferencesKey("terms_consent_accepted")
@@ -285,6 +288,7 @@ class SettingsStore(private val context: Context) {
             dailyAmalHistory = parseStringIntMap(prefs[Keys.DAILY_AMAL_HISTORY_JSON]),
             ruhaniBookmarks = parseStringSet(prefs[Keys.RUHANI_BOOKMARKS_JSON]),
             ruhaniNotes = parseStringStringMap(prefs[Keys.RUHANI_NOTES_JSON]),
+            studyNotes = parseStringStringMap(prefs[Keys.STUDY_NOTES_JSON]),
             ruhaniBookLastRead = parseStringStringMap(prefs[Keys.RUHANI_BOOK_LAST_READ_JSON]),
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             lastOnboardingVersion = prefs[Keys.LAST_ONBOARDING_VERSION] ?: 0,
@@ -337,8 +341,10 @@ class SettingsStore(private val context: Context) {
             namazSunnahTrackingEnabled = prefs[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] ?: true,
             naflDailyGoalRakats = (prefs[Keys.NAFL_DAILY_GOAL_RAKATS] ?: 4).coerceIn(0, 40),
             namazReportDefaultView = prefs[Keys.NAMAZ_REPORT_DEFAULT_VIEW]?.takeIf { it in setOf("daily", "weekly", "monthly") } ?: "daily",
-            hadithTranslationLang = if (prefs[Keys.HADITH_TRANSLATION_LANG] == "ur") "ur" else "bn",
+            hadithTranslationLang = prefs[Keys.HADITH_TRANSLATION_LANG]?.takeIf { it in setOf("bn", "ur", "en") } ?: "bn",
             hadithArabicFontSizeSp = (prefs[Keys.HADITH_ARABIC_FONT_SIZE] ?: 24f).coerceIn(18f, 40f),
+            quranArabicFontSizeSp = (prefs[Keys.QURAN_ARABIC_FONT_SIZE] ?: 20f).coerceIn(16f, 34f),
+            quranPinchZoomEnabled = prefs[Keys.QURAN_PINCH_ZOOM_ENABLED] ?: false,
             hadithTranslationFontSizeSp = (prefs[Keys.HADITH_TRANSLATION_FONT_SIZE] ?: 15f).coerceIn(12f, 24f),
             hadithShowBothTranslations = prefs[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] ?: false,
             azanSoundMode = AzanSoundMode.fromKey(prefs[Keys.AZAN_SOUND_MODE]),
@@ -725,8 +731,10 @@ class SettingsStore(private val context: Context) {
             it[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] = settings.namazSunnahTrackingEnabled
             it[Keys.NAFL_DAILY_GOAL_RAKATS] = settings.naflDailyGoalRakats.coerceIn(0, 40)
             it[Keys.NAMAZ_REPORT_DEFAULT_VIEW] = settings.namazReportDefaultView.takeIf { v -> v in setOf("daily", "weekly", "monthly") } ?: "daily"
-            it[Keys.HADITH_TRANSLATION_LANG] = if (settings.hadithTranslationLang == "ur") "ur" else "bn"
+            it[Keys.HADITH_TRANSLATION_LANG] = settings.hadithTranslationLang.takeIf { l -> l in setOf("bn", "ur", "en") } ?: "bn"
             it[Keys.HADITH_ARABIC_FONT_SIZE] = settings.hadithArabicFontSizeSp.coerceIn(18f, 40f)
+            it[Keys.QURAN_ARABIC_FONT_SIZE] = settings.quranArabicFontSizeSp.coerceIn(16f, 34f)
+            it[Keys.QURAN_PINCH_ZOOM_ENABLED] = settings.quranPinchZoomEnabled
             it[Keys.HADITH_TRANSLATION_FONT_SIZE] = settings.hadithTranslationFontSizeSp.coerceIn(12f, 24f)
             it[Keys.HADITH_SHOW_BOTH_TRANSLATIONS] = settings.hadithShowBothTranslations
             it[Keys.AZAN_SOUND_MODE] = settings.azanSoundMode.key
@@ -826,6 +834,16 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun saveStudyNote(noteKey: String, note: String) {
+        if (noteKey.isBlank()) return
+        context.shajrahDataStore.edit { prefs ->
+            val map = parseStringStringMap(prefs[Keys.STUDY_NOTES_JSON]).toMutableMap()
+            val cleaned = note.trim()
+            if (cleaned.isEmpty()) map.remove(noteKey) else map[noteKey] = cleaned
+            prefs[Keys.STUDY_NOTES_JSON] = serializeStringStringMap(map)
+        }
+    }
+
     suspend fun updateRuhaniBookLastRead(collectionId: String, itemId: String) {
         if (collectionId.isBlank() || itemId.isBlank()) return
         context.shajrahDataStore.edit { prefs ->
@@ -844,6 +862,7 @@ class SettingsStore(private val context: Context) {
     suspend fun applyRestoredExtendedState(
         ruhaniBookmarks: Set<String>?,
         ruhaniNotes: Map<String, String>?,
+        studyNotes: Map<String, String>? = null,
         ruhaniBookLastRead: Map<String, String>?,
         dailyAmalHistory: Map<String, Int>?,
         jummahChecklistDone: Set<String>?,
@@ -854,6 +873,7 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { prefs ->
             ruhaniBookmarks?.let { prefs[Keys.RUHANI_BOOKMARKS_JSON] = serializeStringSet(it) }
             ruhaniNotes?.let { prefs[Keys.RUHANI_NOTES_JSON] = serializeStringStringMap(it) }
+            studyNotes?.let { prefs[Keys.STUDY_NOTES_JSON] = serializeStringStringMap(it) }
             ruhaniBookLastRead?.let { prefs[Keys.RUHANI_BOOK_LAST_READ_JSON] = serializeStringStringMap(it) }
             dailyAmalHistory?.let { prefs[Keys.DAILY_AMAL_HISTORY_JSON] = serializeStringIntMap(it) }
             jummahChecklistDone?.let { prefs[Keys.JUMMAH_CHECKLIST_JSON] = serializeStringSet(it) }
@@ -1018,13 +1038,20 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setHadithTranslationLang(langCode: String) {
-        // Strictly allow Bangla ("bn") or Urdu ("ur") only for Hadith translations
-        val safe = if (langCode == "ur") "ur" else "bn"
+        val safe = langCode.takeIf { it in setOf("bn", "ur", "en") } ?: "bn"
         context.shajrahDataStore.edit { it[Keys.HADITH_TRANSLATION_LANG] = safe }
     }
 
     suspend fun setHadithArabicFontSize(sizeSp: Float) {
         context.shajrahDataStore.edit { it[Keys.HADITH_ARABIC_FONT_SIZE] = sizeSp.coerceIn(18f, 40f) }
+    }
+
+    suspend fun updateQuranArabicFontSize(sizeSp: Float) {
+        context.shajrahDataStore.edit { it[Keys.QURAN_ARABIC_FONT_SIZE] = sizeSp.coerceIn(16f, 34f) }
+    }
+
+    suspend fun updateQuranPinchZoomEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.QURAN_PINCH_ZOOM_ENABLED] = enabled }
     }
 
     suspend fun setHadithTranslationFontSize(sizeSp: Float) {

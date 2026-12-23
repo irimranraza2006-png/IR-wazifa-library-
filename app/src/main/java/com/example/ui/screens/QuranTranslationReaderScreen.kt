@@ -510,8 +510,8 @@ fun QuranTranslationReaderScreen(
                                     )
                                 } else {
                                     val isFatiha = row.surahNumber == 1
-                                    val arFontSizeSp = (settings.arabicFontSizeSp + if (isFatiha) 4f else 3f).coerceIn(20f, 44f)
-                                    val arLineHeightSp = arFontSizeSp * maxOf(settings.arabicLineHeightMultiplier, if (isFatiha) 2.15f else 1.98f)
+                                    val arFontSizeSp = (settings.quranArabicFontSizeSp + if (isFatiha) 2f else 1f).coerceIn(18f, 34f)
+                                    val arLineHeightSp = arFontSizeSp * maxOf(settings.arabicLineHeightMultiplier, if (isFatiha) 2.15f else 2.02f)
                                     val medallionSizeSp = (arFontSizeSp * 1.06f).coerceIn(20f, 36f)
                                     val ringColor = colors.primaryAccent
                                     val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
@@ -1260,8 +1260,8 @@ private fun SurahTranslationIntroCard(
                         Text(
                             text = meta.bismillahArabic,
                             fontFamily = fonts.arabic,
-                            fontSize = (settings.arabicFontSizeSp - 1f).coerceAtLeast(20f).sp,
-                            lineHeight = ((settings.arabicFontSizeSp - 1f).coerceAtLeast(20f) * settings.arabicLineHeightMultiplier).sp,
+                            fontSize = settings.quranArabicFontSizeSp.coerceIn(18f, 32f).sp,
+                            lineHeight = (settings.quranArabicFontSizeSp.coerceIn(18f, 32f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
                             color = colors.primaryAccent,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -1506,8 +1506,8 @@ private fun TranslatedAyahCard(
                         ArabicAyahWithCircleMarker(
                             arabicText = ayah.arabic,
                             ayahNumber = ayah.ayahNumber,
-                            fontSizeSp = settings.arabicFontSizeSp,
-                            lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                            fontSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 34f),
+                            lineHeightMultiplier = maxOf(settings.arabicLineHeightMultiplier, 1.98f),
                             textColor = colors.titleText,
                             textAlign = TextAlign.Start,
                             modifier = Modifier

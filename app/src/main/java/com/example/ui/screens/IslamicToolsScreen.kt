@@ -702,8 +702,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Calculate,
                         accent = colors.secondaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Qaza: ${qazaCounts.total}, Hanafi ledger" else "কাযা ${formatDigits(qazaCounts.total, lang)} ওয়াক্ত • লেজার ও হিসাব",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "قضا، زکوٰۃ و میراث"
+                            AppLanguage.ENGLISH -> "Qaza, Zakat & Miras"
+                            AppLanguage.BANGLA -> "কাযা, যাকাত ও মীরাস"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "قضا ${formatDigits(qazaCounts.total, lang)} اوقات • حساب و لیجر"
+                            AppLanguage.ENGLISH -> "Qaza: ${qazaCounts.total}, Hanafi ledger"
+                            AppLanguage.BANGLA -> "কাযা ${formatDigits(qazaCounts.total, lang)} ওয়াক্ত • লেজার ও হিসাব"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
                         modifier = Modifier
                             .weight(1f)
@@ -723,8 +731,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Quiz,
                         accent = colors.doneAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Daily Mas'ala Quiz" else "দৈনিক মাসআলা কুইজ",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Best score: $quizBestScore/$totalQuizCount" else "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/${formatDigits(totalQuizCount, lang)}",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "روزانہ مسئلہ کوئز"
+                            AppLanguage.ENGLISH -> "Daily Mas'ala Quiz"
+                            AppLanguage.BANGLA -> "দৈনিক মাসআলা কুইজ"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "بہترین اسکور: ${formatDigits(quizBestScore, lang)}/${formatDigits(totalQuizCount, lang)}"
+                            AppLanguage.ENGLISH -> "Best score: $quizBestScore/$totalQuizCount"
+                            AppLanguage.BANGLA -> "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/${formatDigits(totalQuizCount, lang)}"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.QUIZ },
                         modifier = Modifier
                             .weight(1f)
@@ -733,8 +749,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.MenuBook,
                         accent = colors.secondaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Essential Guides" else "জরুরি দ্বীনি গাইড",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "6 Kalimas, Taharah, Eid, Duas" else "৬ কলেমা, গোসল, ঈদ ও দোয়া",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "ضروری دینی گائیڈ"
+                            AppLanguage.ENGLISH -> "Essential Guides"
+                            AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "۶ کلمے، طہارت، عید و دعائیں"
+                            AppLanguage.ENGLISH -> "6 Kalimas, Taharah, Eid, Duas"
+                            AppLanguage.BANGLA -> "৬ কলেমা, গোসল, ঈদ ও দোয়া"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
                         modifier = Modifier
                             .weight(1f)
@@ -751,8 +775,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.WaterDrop,
                         accent = colors.doneAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Taharah Kitab" else "পাক-নাপাকি কিতাব",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Purifying clothes, body & Wudu" else "কাপড় ও শরীর পাক, অযু ও তায়াম্মুম",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "کتاب الطہارت"
+                            AppLanguage.ENGLISH -> "Taharah Kitab"
+                            AppLanguage.BANGLA -> "পাক-নাপাকি কিতাব"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "کپڑے، جسم کی پاکی، وضو و تیمم"
+                            AppLanguage.ENGLISH -> "Purifying clothes, body & Wudu"
+                            AppLanguage.BANGLA -> "কাপড় ও শরীর পাক, অযু ও তায়াম্মুম"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
                         modifier = Modifier
                             .weight(1f)
@@ -761,8 +793,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.PictureAsPdf,
                         accent = Color(0xFFD9383A),
-                        title = if (lang == AppLanguage.ENGLISH) "Routine PDF" else "রুটিন PDF এক্সপোর্ট",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Share daily wazifa PDF" else "দৈনিক ওযীফা শেয়ার করুন",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "معمولات PDF"
+                            AppLanguage.ENGLISH -> "Routine PDF"
+                            AppLanguage.BANGLA -> "রুটিন PDF এক্সপোর্ট"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "روزانہ وظائف شیئر کریں"
+                            AppLanguage.ENGLISH -> "Share daily wazifa PDF"
+                            AppLanguage.BANGLA -> "দৈনিক ওযীফা শেয়ার করুন"
+                        },
                         onClick = {
                             val ok = WazifaPdfExporter.exportAndShareRoutinePdf(
                                 context = context,
@@ -773,9 +813,17 @@ fun IslamicToolsScreen(
                             )
                             onShowMessage(
                                 if (ok) {
-                                    if (lang == AppLanguage.ENGLISH) "Routine PDF ready to share" else "আপনার ওযীফা রুটিন PDF তৈরি হয়েছে"
+                                    when (lang) {
+                                        AppLanguage.URDU -> "آپ کا وظیفہ روٹین PDF تیار ہے"
+                                        AppLanguage.ENGLISH -> "Routine PDF ready to share"
+                                        AppLanguage.BANGLA -> "আপনার ওযীফা রুটিন PDF তৈরি হয়েছে"
+                                    }
                                 } else {
-                                    if (lang == AppLanguage.ENGLISH) "Could not export PDF" else "PDF তৈরি করা যায়নি"
+                                    when (lang) {
+                                        AppLanguage.URDU -> "PDF تیار نہیں ہو سکا"
+                                        AppLanguage.ENGLISH -> "Could not export PDF"
+                                        AppLanguage.BANGLA -> "PDF তৈরি করা যায়নি"
+                                    }
                                 }
                             )
                         },
@@ -814,13 +862,21 @@ fun IslamicToolsScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "ব্যক্তিগত ওজর ও কাযা হিসাব",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "ذاتی عذر و قضا حساب"
+                                        AppLanguage.ENGLISH -> "Private Pause & Qaza Log"
+                                        AppLanguage.BANGLA -> "ব্যক্তিগত ওজর ও কাযা হিসাব"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.titleText,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "বিরতি মোড, ফরয গোসল, কাযা রোযা ও মহিলা কিতাব",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "وقفہ موڈ، فرض غسل، قضا روزے اور خواتین کی کتابیں"
+                                        AppLanguage.ENGLISH -> "Pause mode, Fard Ghusl, Qaza fasts & women's books"
+                                        AppLanguage.BANGLA -> "বিরতি মোড, ফরয গোসল, কাযা রোযা ও মহিলা কিতাব"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.mutedText
                                 )
@@ -916,16 +972,56 @@ private fun ToolGridCard(
 }
 
 private fun subViewTitle(subView: IslamicToolSubView, lang: AppLanguage): String = when (subView) {
-    IslamicToolSubView.SAVED_HUB -> if (lang == AppLanguage.ENGLISH) "Unified Saved Hub" else "আমার সংরক্ষণ (বুকমার্ক ও নোট)"
-    IslamicToolSubView.ADHKAR -> if (lang == AppLanguage.ENGLISH) "Morning & Evening Adhkar" else "সকাল-সন্ধ্যার মাসনূন আযকার"
-    IslamicToolSubView.CHILLA -> if (lang == AppLanguage.ENGLISH) "Chilla & Khatam Tracker" else "চিল্লা ও খতম ট্র্যাকার"
-    IslamicToolSubView.PERSONAL_DUA -> if (lang == AppLanguage.ENGLISH) "Personal Dua Board" else "আমার ব্যক্তিগত দোয়া বোর্ড"
-    IslamicToolSubView.ASMAUL_HUSNA -> if (lang == AppLanguage.ENGLISH) "99 Names of Allah" else "আল্লাহর ৯৯টি পবিত্র নাম"
-    IslamicToolSubView.CALCULATORS -> if (lang == AppLanguage.ENGLISH) "Qaza, Zakat & Miras" else "কাযা, যাকাত ও মীরাস"
-    IslamicToolSubView.QUIZ -> if (lang == AppLanguage.ENGLISH) "Daily Islamic Quiz" else "দৈনিক মাসআলা ও সুন্নাত কুইজ"
-    IslamicToolSubView.ESSENTIAL_GUIDES -> if (lang == AppLanguage.ENGLISH) "Essential Islamic Guides" else "জরুরি দ্বীনি গাইড"
-    IslamicToolSubView.SISTERS_PRIVATE -> "ব্যক্তিগত ওজর ও কাযা হিসাব"
-    IslamicToolSubView.TAHARAH_KITAB -> if (lang == AppLanguage.ENGLISH) "Taharah & Purification Kitab" else "পাক-নাপাকি ও কাপড় পাক কিতাব"
+    IslamicToolSubView.SAVED_HUB -> when (lang) {
+        AppLanguage.URDU -> "محفوظ کردہ (بک مارکس اور نوٹس)"
+        AppLanguage.ENGLISH -> "Unified Saved Hub"
+        AppLanguage.BANGLA -> "আমার সংরক্ষণ (বুকমার্ক ও নোট)"
+    }
+    IslamicToolSubView.ADHKAR -> when (lang) {
+        AppLanguage.URDU -> "صبح و شام کے مسنون اذکار"
+        AppLanguage.ENGLISH -> "Morning & Evening Adhkar"
+        AppLanguage.BANGLA -> "সকাল-সন্ধ্যার মাসনূন আযকার"
+    }
+    IslamicToolSubView.CHILLA -> when (lang) {
+        AppLanguage.URDU -> "چلہ و ختم ٹریکر"
+        AppLanguage.ENGLISH -> "Chilla & Khatam Tracker"
+        AppLanguage.BANGLA -> "চিল্লা ও খতম ট্র্যাকার"
+    }
+    IslamicToolSubView.PERSONAL_DUA -> when (lang) {
+        AppLanguage.URDU -> "ذاتی دعا بورڈ"
+        AppLanguage.ENGLISH -> "Personal Dua Board"
+        AppLanguage.BANGLA -> "আমার ব্যক্তিগত দোয়া বোর্ড"
+    }
+    IslamicToolSubView.ASMAUL_HUSNA -> when (lang) {
+        AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
+        AppLanguage.ENGLISH -> "99 Names of Allah"
+        AppLanguage.BANGLA -> "আল্লাহর ৯৯টি পবিত্র নাম"
+    }
+    IslamicToolSubView.CALCULATORS -> when (lang) {
+        AppLanguage.URDU -> "قضا، زکوٰۃ و میراث"
+        AppLanguage.ENGLISH -> "Qaza, Zakat & Miras"
+        AppLanguage.BANGLA -> "কাযা, যাকাত ও মীরাস"
+    }
+    IslamicToolSubView.QUIZ -> when (lang) {
+        AppLanguage.URDU -> "روزانہ مسئلہ و سنت کوئز"
+        AppLanguage.ENGLISH -> "Daily Islamic Quiz"
+        AppLanguage.BANGLA -> "দৈনিক মাসআলা ও সুন্নাত কুইজ"
+    }
+    IslamicToolSubView.ESSENTIAL_GUIDES -> when (lang) {
+        AppLanguage.URDU -> "ضروری دینی گائیڈ"
+        AppLanguage.ENGLISH -> "Essential Islamic Guides"
+        AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
+    }
+    IslamicToolSubView.SISTERS_PRIVATE -> when (lang) {
+        AppLanguage.URDU -> "ذاتی عذر و قضا حساب"
+        AppLanguage.ENGLISH -> "Private Pause & Qaza Log"
+        AppLanguage.BANGLA -> "ব্যক্তিগত ওজর ও কাযা হিসাব"
+    }
+    IslamicToolSubView.TAHARAH_KITAB -> when (lang) {
+        AppLanguage.URDU -> "کتاب الطہارت و نجاست"
+        AppLanguage.ENGLISH -> "Taharah & Purification Kitab"
+        AppLanguage.BANGLA -> "পাক-নাপাকি ও কাপড় পাক কিতাব"
+    }
     IslamicToolSubView.NONE -> ""
 }
 
@@ -974,10 +1070,22 @@ private fun UnifiedSavedHubSubView(
     ) {
         item(key = "saved_hub_tabs") {
             val labels = listOf(
-                if (lang == AppLanguage.ENGLISH) "All" else "সব",
-                if (lang == AppLanguage.ENGLISH) "Quran (${quranBookmarks.size})" else "কুরআন (${formatDigits(quranBookmarks.size, lang)})",
-                if (lang == AppLanguage.ENGLISH) "Wazifa (${savedAmals.size})" else "ওযীফা (${formatDigits(savedAmals.size, lang)})",
-                if (lang == AppLanguage.ENGLISH) "Library (${savedLibrary.size})" else "লাইব্রেরি (${formatDigits(savedLibrary.size, lang)})"
+                when (lang) { AppLanguage.URDU -> "سب"; AppLanguage.ENGLISH -> "All"; AppLanguage.BANGLA -> "সব" },
+                when (lang) {
+                    AppLanguage.URDU -> "قرآن (${formatDigits(quranBookmarks.size, lang)})"
+                    AppLanguage.ENGLISH -> "Quran (${quranBookmarks.size})"
+                    AppLanguage.BANGLA -> "কুরআন (${formatDigits(quranBookmarks.size, lang)})"
+                },
+                when (lang) {
+                    AppLanguage.URDU -> "وظائف (${formatDigits(savedAmals.size, lang)})"
+                    AppLanguage.ENGLISH -> "Wazifa (${savedAmals.size})"
+                    AppLanguage.BANGLA -> "ওযীফা (${formatDigits(savedAmals.size, lang)})"
+                },
+                when (lang) {
+                    AppLanguage.URDU -> "لائبریری (${formatDigits(savedLibrary.size, lang)})"
+                    AppLanguage.ENGLISH -> "Library (${savedLibrary.size})"
+                    AppLanguage.BANGLA -> "লাইব্রেরি (${formatDigits(savedLibrary.size, lang)})"
+                }
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1009,7 +1117,11 @@ private fun UnifiedSavedHubSubView(
         if ((tab == 0 || tab == 1) && quranBookmarks.isNotEmpty()) {
             item(key = "saved_quran_hdr") {
                 Text(
-                    text = if (lang == AppLanguage.ENGLISH) "Quran Bookmarks" else "কুরআন বুকমার্ক",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "قرآن بک مارکس"
+                        AppLanguage.ENGLISH -> "Quran Bookmarks"
+                        AppLanguage.BANGLA -> "কুরআন বুকমার্ক"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.primaryAccent,
                     fontWeight = FontWeight.Bold
@@ -1036,7 +1148,11 @@ private fun UnifiedSavedHubSubView(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "পারা ${formatDigits(bm.juzNumber, lang)}, আয়াত ${formatDigits(bm.ayahNumber, lang)}, পৃষ্ঠা ${formatDigits(bm.pageNumber, lang)}",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "پارہ ${formatDigits(bm.juzNumber, lang)}، آیت ${formatDigits(bm.ayahNumber, lang)}، صفحہ ${formatDigits(bm.pageNumber, lang)}"
+                                    AppLanguage.ENGLISH -> "Juz ${bm.juzNumber}, Ayah ${bm.ayahNumber}, Page ${bm.pageNumber}"
+                                    AppLanguage.BANGLA -> "পারা ${formatDigits(bm.juzNumber, lang)}, আয়াত ${formatDigits(bm.ayahNumber, lang)}, পৃষ্ঠা ${formatDigits(bm.pageNumber, lang)}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
                             )
@@ -1050,7 +1166,11 @@ private fun UnifiedSavedHubSubView(
         if ((tab == 0 || tab == 2) && savedAmals.isNotEmpty()) {
             item(key = "saved_wazifa_hdr") {
                 Text(
-                    text = if (lang == AppLanguage.ENGLISH) "Daily Wazifa Bookmarks" else "দৈনিক ওযীফা বুকমার্ক",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "روزانہ وظائف بک مارکس"
+                        AppLanguage.ENGLISH -> "Daily Wazifa Bookmarks"
+                        AppLanguage.BANGLA -> "দৈনিক ওযীফা বুকমার্ক"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.doneAccent,
                     fontWeight = FontWeight.Bold
@@ -1092,7 +1212,11 @@ private fun UnifiedSavedHubSubView(
         if ((tab == 0 || tab == 3) && savedLibrary.isNotEmpty()) {
             item(key = "saved_lib_hdr") {
                 Text(
-                    text = if (lang == AppLanguage.ENGLISH) "Library Bookmarks & Notes" else "লাইব্রেরি বুকমার্ক ও নোট",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "لائبریری بک مارکس اور نوٹس"
+                        AppLanguage.ENGLISH -> "Library Bookmarks & Notes"
+                        AppLanguage.BANGLA -> "লাইব্রেরি বুকমার্ক ও নোট"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.secondaryAccent,
                     fontWeight = FontWeight.Bold
@@ -1120,7 +1244,11 @@ private fun UnifiedSavedHubSubView(
                         )
                         if (note.isNotBlank()) {
                             Text(
-                                text = "নোট: $note",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "نوٹ: $note"
+                                    AppLanguage.ENGLISH -> "Note: $note"
+                                    AppLanguage.BANGLA -> "নোট: $note"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.secondaryAccent,
                                 fontWeight = FontWeight.Medium
@@ -1139,10 +1267,10 @@ private fun UnifiedSavedHubSubView(
                     contentPadding = PaddingValues(24.dp)
                 ) {
                     Text(
-                        text = if (lang == AppLanguage.ENGLISH) {
-                            "No bookmarks yet. Bookmark any Quran ayah, daily wazifa, or library item to view them all here."
-                        } else {
-                            "এখনো কোনো বুকমার্ক সংরক্ষণ করা হয়নি। কুরআন, দৈনিক ওযীফা বা লাইব্রেরির যেকোনো আমল বুকমার্ক করলে এখানে একসাথে দেখতে পাবেন।"
+                        text = when (lang) {
+                            AppLanguage.URDU -> "ابھی کوئی بک مارک محفوظ نہیں ہے۔ قرآن، روزانہ وظائف یا لائبریری سے کسی بھی عمل کو بک مارک کریں تو یہاں سب ایک ساتھ نظر آئیں گے۔"
+                            AppLanguage.ENGLISH -> "No bookmarks yet. Bookmark any Quran ayah, daily wazifa, or library item to view them all here."
+                            AppLanguage.BANGLA -> "এখনো কোনো বুকমার্ক সংরক্ষণ করা হয়নি। কুরআন, দৈনিক ওযীফা বা লাইব্রেরির যেকোনো আমল বুকমার্ক করলে এখানে একসাথে দেখতে পাবেন।"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText
@@ -1162,6 +1290,7 @@ private fun SistersPrivateSubView(
     onShowMessage: (String) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val lang = LocalAppSettings.current.language
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
 
     LazyColumn(
@@ -1179,7 +1308,11 @@ private fun SistersPrivateSubView(
                 contentPadding = PaddingValues(14.dp)
             ) {
                 Text(
-                    text = "এই অংশটি সম্পূর্ণ ব্যক্তিগত ও হোম স্ক্রিন থেকে গোপন রাখা হয়েছে। বিরতি মোড চালু থাকলে নামাযের অ্যালার্ম নীরব থাকবে এবং আপনার স্ট্রিক ভাঙবে না।",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "یہ حصہ مکمل طور پر ذاتی اور ہوم اسکرین سے پوشیدہ رکھا گیا ہے۔ وقفہ موڈ آن ہونے پر نماز کے الارم خاموش رہیں گے اور آپ کا تسلسل نہیں ٹوٹے گا۔"
+                        AppLanguage.ENGLISH -> "This section is completely private and hidden from the home screen. While pause mode is active, prayer alarms stay muted and your streak won't break."
+                        AppLanguage.BANGLA -> "এই অংশটি সম্পূর্ণ ব্যক্তিগত ও হোম স্ক্রিন থেকে গোপন রাখা হয়েছে। বিরতি মোড চালু থাকলে নামাযের অ্যালার্ম নীরব থাকবে এবং আপনার স্ট্রিক ভাঙবে না।"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.bodyText
                 )
@@ -1200,16 +1333,28 @@ private fun SistersPrivateSubView(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "নীরব বিরতি মোড",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "خاموش وقفہ موڈ"
+                                    AppLanguage.ENGLISH -> "Quiet Pause Mode"
+                                    AppLanguage.BANGLA -> "নীরব বিরতি মোড"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (log.pauseActive) {
-                                    "শুরুর তারিখ: ${log.pauseStartDate.ifBlank { todayKey }}"
+                                    when (lang) {
+                                        AppLanguage.URDU -> "آغاز کی تاریخ: ${log.pauseStartDate.ifBlank { todayKey }}"
+                                        AppLanguage.ENGLISH -> "Started: ${log.pauseStartDate.ifBlank { todayKey }}"
+                                        AppLanguage.BANGLA -> "শুরুর তারিখ: ${log.pauseStartDate.ifBlank { todayKey }}"
+                                    }
                                 } else {
-                                    "চালু নেই (শেষ বিরতি: ${log.lastEndDate.ifBlank { "—" }})"
+                                    when (lang) {
+                                        AppLanguage.URDU -> "بند ہے (آخری وقفہ: ${log.lastEndDate.ifBlank { "—" }})"
+                                        AppLanguage.ENGLISH -> "Inactive (last pause: ${log.lastEndDate.ifBlank { "—" }})"
+                                        AppLanguage.BANGLA -> "চালু নেই (শেষ বিরতি: ${log.lastEndDate.ifBlank { "—" }})"
+                                    }
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
@@ -1233,13 +1378,31 @@ private fun SistersPrivateSubView(
                                         )
                                     }
                                 }
-                                onShowMessage(if (enable) "বিরতি মোড চালু হয়েছে" else "বিরতি শেষ — ফরয গোসলের নোট যুক্ত হয়েছে")
+                                onShowMessage(
+                                    if (enable) {
+                                        when (lang) {
+                                            AppLanguage.URDU -> "وقفہ موڈ آن ہو گیا"
+                                            AppLanguage.ENGLISH -> "Pause mode enabled"
+                                            AppLanguage.BANGLA -> "বিরতি মোড চালু হয়েছে"
+                                        }
+                                    } else {
+                                        when (lang) {
+                                            AppLanguage.URDU -> "وقفہ ختم — فرض غسل کی یاد دہانی شامل کر دی گئی"
+                                            AppLanguage.ENGLISH -> "Pause ended — Fard Ghusl reminder added"
+                                            AppLanguage.BANGLA -> "বিরতি শেষ — ফরয গোসলের নোট যুক্ত হয়েছে"
+                                        }
+                                    }
+                                )
                             },
                             modifier = Modifier.testTag("sisters_pause_switch")
                         )
                     }
                     Text(
-                        text = "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; তবে দোয়া, দরূদ শরীফ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "آن ہونے پر قرآنِ پاک کی آیات ادب کے ساتھ چھپا دی جاتی ہیں؛ تاہم دعائیں، درود شریف، استغفار، ذکر اور مسائل مکمل کھلے رہتے ہیں۔"
+                            AppLanguage.ENGLISH -> "While enabled, Quranic recitation verses are respectfully hidden; duas, Durood Sharif, istighfar, dhikr, and rulings remain fully open."
+                            AppLanguage.BANGLA -> "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; তবে দোয়া, দরূদ শরীফ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -1249,7 +1412,11 @@ private fun SistersPrivateSubView(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "ফরয গোসল বাকি আছে",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "فرض غسل باقی ہے"
+                                AppLanguage.ENGLISH -> "Fard Ghusl pending"
+                                AppLanguage.BANGLA -> "ফরয গোসল বাকি আছে"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.titleText
                         )
@@ -1275,7 +1442,11 @@ private fun SistersPrivateSubView(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "ফরয গোসলের প্র্যাকটিক্যাল চেকলিস্ট",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "فرض غسل کی عملی چیک لسٹ"
+                            AppLanguage.ENGLISH -> "Fard Ghusl Practical Checklist"
+                            AppLanguage.BANGLA -> "ফরয গোসলের প্র্যাকটিক্যাল চেকলিস্ট"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold
@@ -1333,23 +1504,39 @@ private fun SistersPrivateSubView(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "পরিচ্ছন্নতা, নেইলপলিশ ও পর্দার জরুরি মাসআলা",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "پاکیزگی، نیل پالش اور پردے کے ضروری مسائل"
+                            AppLanguage.ENGLISH -> "Hygiene, Nail Polish & Hijab Rulings"
+                            AppLanguage.BANGLA -> "পরিচ্ছন্নতা, নেইলপলিশ ও পর্দার জরুরি মাসআলা"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.secondaryAccent,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "• নেইলপলিশ ও কৃত্রিম নখের আঠা অযু-গোসলে পানি পৌঁছাতে বাধা দেয়; তাই নামায ও গোসলের আগে তুলে নিতে হবে। প্রাকৃতিক মেহেদীর রঙ পানি পৌঁছাতে বাধা দেয় না।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "• نیل پالش اور مصنوعی ناخنوں کی گوند وضو و غسل میں پانی پہنچنے سے روکتی ہے، لہٰذا نماز و غسل سے پہلے اتارنا ضروری ہے۔ قدرتی مہندی کا رنگ پانی پہنچنے میں رکاوٹ نہیں بنتا۔"
+                            AppLanguage.ENGLISH -> "• Nail polish and artificial nail glue block water during Wudu/Ghusl and must be removed beforehand. Natural henna stain does not block water."
+                            AppLanguage.BANGLA -> "• নেইলপলিশ ও কৃত্রিম নখের আঠা অযু-গোসলে পানি পৌঁছাতে বাধা দেয়; তাই নামায ও গোসলের আগে তুলে নিতে হবে। প্রাকৃতিক মেহেদীর রঙ পানি পৌঁছাতে বাধা দেয় না।"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.bodyText
                     )
                     Text(
-                        text = "• বোনা চুল (বেণী): চুল আগে থেকে বেণী বাঁধা থাকলে এবং বেণী না খুলেই মাথার চুলের গোড়ায় ভালোভাবে পানি পৌঁছে গেলে বেণী খোলা ফরয নয় (সহীহ মুসলিম)।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "• گندھے ہوئے بال (چٹیا): اگر بال پہلے سے گندھے ہوں اور بغیر کھولے جڑوں تک پانی اچھی طرح پہنچ جائے تو چٹیا کھولنا فرض نہیں (صحیح مسلم)۔"
+                            AppLanguage.ENGLISH -> "• Braided hair: If hair is already braided and water reaches the roots thoroughly without unbraiding, unbraiding is not obligatory (Sahih Muslim)."
+                            AppLanguage.BANGLA -> "• বোনা চুল (বেণী): চুল আগে থেকে বেণী বাঁধা থাকলে এবং বেণী না খুলেই মাথার চুলের গোড়ায় ভালোভাবে পানি পৌঁছে গেলে বেণী খোলা ফরয নয় (সহীহ মুসলিম)।"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.bodyText
                     )
                     Text(
-                        text = "• ওজর শেষে পুনরায় শুরু: হায়েয বা নিফাস বন্ধ হয়ে যাওয়ার পর যে ওয়াক্তে গোসলের সময় বাকি থাকে সেই ওয়াক্ত থেকেই ফরয নামায ও রোযা পুনরায় শুরু করতে হবে।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "• عذر ختم ہونے پر دوبارہ آغاز: حیض یا نفاس بند ہونے کے بعد جس وقت میں غسل کا وقت باقی ہو، اسی وقت سے فرض نماز اور روزہ دوبارہ شروع کرنا ہوگا۔"
+                            AppLanguage.ENGLISH -> "• Resuming after pause: Once menstruation or lochia ends, resume obligatory prayer and fasting from the prayer window that has enough time remaining for Ghusl."
+                            AppLanguage.BANGLA -> "• ওজর শেষে পুনরায় শুরু: হায়েয বা নিফাস বন্ধ হয়ে যাওয়ার পর যে ওয়াক্তে গোসলের সময় বাকি থাকে সেই ওয়াক্ত থেকেই ফরয নামায ও রোযা পুনরায় শুরু করতে হবে।"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.bodyText
                     )
@@ -1369,7 +1556,11 @@ private fun SistersPrivateSubView(
                         ) {
                             Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.doneAccent)
                             Text(
-                                text = "হায়েযের দাগ ও কাপড় পাকের বিস্তারিত কিতাব",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "حیض کے داغ اور کپڑے پاک کرنے کی تفصیلی کتاب"
+                                    AppLanguage.ENGLISH -> "Detailed Guide on Stains & Purifying Clothes"
+                                    AppLanguage.BANGLA -> "হায়েযের দাগ ও কাপড় পাকের বিস্তারিত কিতাব"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.doneAccent,
                                 fontWeight = FontWeight.Bold
@@ -1388,7 +1579,11 @@ private fun SistersPrivateSubView(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "রমযানের কাযা রোযার হিসাব",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "رمضان کے قضا روزوں کا حساب"
+                            AppLanguage.ENGLISH -> "Ramadan Qaza Fasts Log"
+                            AppLanguage.BANGLA -> "রমযানের কাযা রোযার হিসাব"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold
@@ -1398,7 +1593,15 @@ private fun SistersPrivateSubView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("মোট কাযা রোযা", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "کل قضا روزے"
+                                AppLanguage.ENGLISH -> "Total Qaza Fasts"
+                                AppLanguage.BANGLA -> "মোট কাযা রোযা"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.bodyText
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             IconButton(
                                 onClick = {
@@ -1412,7 +1615,7 @@ private fun SistersPrivateSubView(
                                 },
                                 modifier = Modifier.size(48.dp).testTag("sisters_qaza_total_minus")
                             ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease total") }
-                            Text("${log.ramadanQazaFastsTotal}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.titleText)
+                            Text(formatDigits(log.ramadanQazaFastsTotal, lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.titleText)
                             IconButton(
                                 onClick = {
                                     onUpdateLog { cur ->
@@ -1428,7 +1631,15 @@ private fun SistersPrivateSubView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("আদায় করা হয়েছে", style = MaterialTheme.typography.bodyMedium, color = colors.bodyText)
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "ادا شدہ روزے"
+                                AppLanguage.ENGLISH -> "Completed"
+                                AppLanguage.BANGLA -> "আদায় করা হয়েছে"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.bodyText
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             IconButton(
                                 onClick = {
@@ -1438,7 +1649,7 @@ private fun SistersPrivateSubView(
                                 },
                                 modifier = Modifier.size(48.dp).testTag("sisters_qaza_done_minus")
                             ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease completed") }
-                            Text("${log.ramadanQazaFastsCompleted}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.doneAccent)
+                            Text(formatDigits(log.ramadanQazaFastsCompleted, lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.doneAccent)
                             IconButton(
                                 onClick = {
                                     onUpdateLog { cur ->
@@ -1451,7 +1662,11 @@ private fun SistersPrivateSubView(
                         }
                     }
                     Text(
-                        text = "বাকি আছে: ${log.ramadanQazaRemaining}টি রোযা",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "باقی روزے: ${formatDigits(log.ramadanQazaRemaining, lang)}"
+                            AppLanguage.ENGLISH -> "Remaining: ${log.ramadanQazaRemaining} fasts"
+                            AppLanguage.BANGLA -> "বাকি আছে: ${formatDigits(log.ramadanQazaRemaining, lang)}টি রোযা"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.primaryAccent,
                         fontWeight = FontWeight.Bold
@@ -1477,13 +1692,21 @@ private fun SistersPrivateSubView(
                     Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "মহিলাদের কিতাব ও মাসআলা",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "خواتین کی کتابیں اور مسائل"
+                                AppLanguage.ENGLISH -> "Women's Books & Rulings"
+                                AppLanguage.BANGLA -> "মহিলাদের কিতাব ও মাসআলা"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "জান্নাতী আওরাত, মাহানামা খাওয়াতীন, পর্দা ও জরুরি বিধান",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "جنتی عورت، ماہنامہ خواتین، پردہ اور ضروری احکام"
+                                AppLanguage.ENGLISH -> "Jannati Aurat, Mahanama Khawateen, hijab & essential rulings"
+                                AppLanguage.BANGLA -> "জান্নাতী আওরাত, মাহানামা খাওয়াতীন, পর্দা ও জরুরি বিধান"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.mutedText
                         )

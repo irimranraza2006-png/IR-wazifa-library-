@@ -180,7 +180,11 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                         color = colors.bodyText
                     )
                     Text(
-                        text = "${entry.reference}, কার্ডে ট্যাপ করে গণনা করুন",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "${entry.reference}، گنتی کے لیے کارڈ پر ٹیپ کریں"
+                            AppLanguage.ENGLISH -> "${entry.reference} • Tap card to count"
+                            AppLanguage.BANGLA -> "${entry.reference}, কার্ডে ট্যাপ করে গণনা করুন"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -220,7 +224,11 @@ fun ChillaTrackerSubView(
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (lang == AppLanguage.ENGLISH) "Start New Chilla / Khatam" else "নতুন চিল্লা / খতম শুরু করুন (৭/১১/২১/৪০ দিন)",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "نیا چلہ / ختم شروع کریں (7/11/21/40 دن)"
+                        AppLanguage.ENGLISH -> "Start New Chilla / Khatam (7/11/21/40 days)"
+                        AppLanguage.BANGLA -> "নতুন চিল্লা / খতম শুরু করুন (৭/১১/২১/৪০ দিন)"
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -230,7 +238,11 @@ fun ChillaTrackerSubView(
             item(key = "chilla_empty") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(20.dp)) {
                     Text(
-                        text = "যেকোনো ৭, ১১, ২১ বা ৪০ দিনের চিল্লা (যেমন: দুরূদ শরীফ, ইস্তিগফার, সূরা ওয়াকিয়া) এখানে যোগ করে প্রতিদিন ১-ট্যাপে সম্পন্ন মার্ক করতে পারবেন।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "کوئی بھی 7، 11، 21 یا 40 دن کا چلہ (مثلاً درود شریف، استغفار، سورہ واقعہ) یہاں شامل کریں اور روزانہ ایک ٹیپ سے مکمل کریں۔"
+                            AppLanguage.ENGLISH -> "Add any 7, 11, 21, or 40-day Chilla (e.g., Durood Sharif, Istighfar, Surah Waqiah) and mark each day complete with one tap."
+                            AppLanguage.BANGLA -> "যেকোনো ৭, ১১, ২১ বা ৪০ দিনের চিল্লা (যেমন: দুরূদ শরীফ, ইস্তিগফার, সূরা ওয়াকিয়া) এখানে যোগ করে প্রতিদিন ১-ট্যাপে সম্পন্ন মার্ক করতে পারবেন।"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText
                     )
@@ -261,7 +273,11 @@ fun ChillaTrackerSubView(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${formatDigits(chilla.completedDaysCount, lang)} / ${formatDigits(chilla.totalDays, lang)} দিন, বাকি ${formatDigits(chilla.remainingDays, lang)} দিন",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "${formatDigits(chilla.completedDaysCount, lang)} / ${formatDigits(chilla.totalDays, lang)} دن، باقی ${formatDigits(chilla.remainingDays, lang)} دن"
+                                    AppLanguage.ENGLISH -> "${chilla.completedDaysCount} / ${chilla.totalDays} days • ${chilla.remainingDays} left"
+                                    AppLanguage.BANGLA -> "${formatDigits(chilla.completedDaysCount, lang)} / ${formatDigits(chilla.totalDays, lang)} দিন, বাকি ${formatDigits(chilla.remainingDays, lang)} দিন"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (chilla.isFinished) colors.doneAccent else colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold
@@ -297,7 +313,11 @@ fun ChillaTrackerSubView(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (doneToday) "আজকের চিল্লা সম্পন্ন হয়েছে" else "আজকের আমল সম্পন্ন মার্ক করুন",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> if (doneToday) "آج کا چلہ مکمل ہو گیا" else "آج کا عمل مکمل نشان زد کریں"
+                                    AppLanguage.ENGLISH -> if (doneToday) "Today's Chilla Completed" else "Mark Today Complete"
+                                    AppLanguage.BANGLA -> if (doneToday) "আজকের চিল্লা সম্পন্ন হয়েছে" else "আজকের আমল সম্পন্ন মার্ক করুন"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (doneToday) colors.doneAccent else colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
@@ -315,13 +335,30 @@ fun ChillaTrackerSubView(
         var note by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("নতুন চিল্লা যোগ করুন", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "نیا چلہ شامل کریں"
+                        AppLanguage.ENGLISH -> "Add New Chilla"
+                        AppLanguage.BANGLA -> "নতুন চিল্লা যোগ করুন"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("আমলের নাম (যেমন: দুরূদে তাজ / ইয়া লতীফু)") },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "عمل کا نام (مثلاً درودِ تاج / یا لطیفُ)"
+                                    AppLanguage.ENGLISH -> "Amal name (e.g. Durood-e-Taj / Ya Latifu)"
+                                    AppLanguage.BANGLA -> "আমলের নাম (যেমন: দুরূদে তাজ / ইয়া লতীফু)"
+                                }
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -336,7 +373,11 @@ fun ChillaTrackerSubView(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "${formatDigits(d, lang)} দিন",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "${formatDigits(d, lang)} دن"
+                                        AppLanguage.ENGLISH -> "${d}d"
+                                        AppLanguage.BANGLA -> "${formatDigits(d, lang)} দিন"
+                                    },
                                     color = if (sel) Color.White else colors.titleText,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
@@ -349,7 +390,15 @@ fun ChillaTrackerSubView(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("নোট / ওয়াক্ত (ঐচ্ছিক)") },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "نوٹ / وقت (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Note / Waqt (Optional)"
+                                    AppLanguage.BANGLA -> "নোট / ওয়াক্ত (ঐচ্ছিক)"
+                                }
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -363,10 +412,26 @@ fun ChillaTrackerSubView(
                             showAddDialog = false
                         }
                     }
-                ) { Text("শুরু করুন") }
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "شروع کریں"
+                            AppLanguage.ENGLISH -> "Start"
+                            AppLanguage.BANGLA -> "শুরু করুন"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("বাতিল") }
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
             }
         )
     }
@@ -380,6 +445,7 @@ fun PersonalDuaBoardSubView(
     onDelete: (String) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val lang = LocalAppSettings.current.language
     var showAdd by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -396,14 +462,25 @@ fun PersonalDuaBoardSubView(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("ব্যক্তিগত দোয়া / হাজত যোগ করুন", fontWeight = FontWeight.Bold)
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "ذاتی دعا / حاجت شامل کریں"
+                        AppLanguage.ENGLISH -> "Add Personal Dua / Request"
+                        AppLanguage.BANGLA -> "ব্যক্তিগত দোয়া / হাজত যোগ করুন"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
         if (items.isEmpty()) {
             item(key = "dua_board_empty") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(20.dp)) {
                     Text(
-                        text = "মা-বাবা, পরিবার, অসুস্থ আত্মীয় বা নিজের বিশেষ হাজতের দোয়ার তালিকা এখানে লিখে রাখুন। মুনাজাতের সময় এক নজরে মনে পড়ে যাবে।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "والدین، خاندان، بیمار رشتہ داروں یا اپنی خاص حاجتوں کی فہرست یہاں محفوظ رکھیں تاکہ مناجات کے وقت یاد رہیں۔"
+                            AppLanguage.ENGLISH -> "Save personal dua requests for parents, family, the sick, or your own needs so they stay in mind during supplication."
+                            AppLanguage.BANGLA -> "মা-বাবা, পরিবার, অসুস্থ আত্মীয় বা নিজের বিশেষ হাজতের দোয়ার তালিকা এখানে লিখে রাখুন। মুনাজাতের সময় এক নজরে মনে পড়ে যাবে।"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText
                     )
@@ -431,7 +508,15 @@ fun PersonalDuaBoardSubView(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(dua.title, style = MaterialTheme.typography.titleSmall, color = colors.titleText, fontWeight = FontWeight.Bold)
                         if (dua.forWhom.isNotBlank()) {
-                            Text("যার জন্য: ${dua.forWhom}", style = MaterialTheme.typography.labelMedium, color = colors.primaryAccent)
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "جن کے لیے: ${dua.forWhom}"
+                                    AppLanguage.ENGLISH -> "For: ${dua.forWhom}"
+                                    AppLanguage.BANGLA -> "যার জন্য: ${dua.forWhom}"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent
+                            )
                         }
                         if (dua.note.isNotBlank()) {
                             Text(dua.note, style = MaterialTheme.typography.bodySmall, color = colors.mutedText)
@@ -451,12 +536,59 @@ fun PersonalDuaBoardSubView(
         var note by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("ব্যক্তিগত দোয়া লিখুন", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "ذاتی دعا لکھیں"
+                        AppLanguage.ENGLISH -> "Write Personal Dua"
+                        AppLanguage.BANGLA -> "ব্যক্তিগত দোয়া লিখুন"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("দোয়ার বিষয় / হাজত") }, singleLine = true)
-                    OutlinedTextField(value = forWhom, onValueChange = { forWhom = it }, label = { Text("যার জন্য (মা-বাবা/পরিবার/নিজের)") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("বিস্তারিত নোট (ঐচ্ছিক)") })
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "دعا کا موضوع / حاجت"
+                                    AppLanguage.ENGLISH -> "Dua topic / need"
+                                    AppLanguage.BANGLA -> "দোয়ার বিষয় / হাজত"
+                                }
+                            )
+                        },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = forWhom,
+                        onValueChange = { forWhom = it },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "جن کے لیے (والدین/خاندان/ذاتی)"
+                                    AppLanguage.ENGLISH -> "For whom (Parents/Family/Self)"
+                                    AppLanguage.BANGLA -> "যার জন্য (মা-বাবা/পরিবার/নিজের)"
+                                }
+                            )
+                        },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "تفصیلی نوٹ (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Detailed note (Optional)"
+                                    AppLanguage.BANGLA -> "বিস্তারিত নোট (ঐচ্ছিক)"
+                                }
+                            )
+                        }
+                    )
                 }
             },
             confirmButton = {
@@ -465,9 +597,27 @@ fun PersonalDuaBoardSubView(
                         onAdd(title.trim(), forWhom.trim(), note.trim())
                         showAdd = false
                     }
-                }) { Text("সংরক্ষণ") }
+                }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                            AppLanguage.BANGLA -> "সংরক্ষণ"
+                        }
+                    )
+                }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("বাতিল") } }
+            dismissButton = {
+                TextButton(onClick = { showAdd = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
+            }
         )
     }
 }
@@ -497,7 +647,15 @@ fun AsmaulHusnaSubView(onShowMessage: (String) -> Unit) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("নাম, অর্থ বা ফযীলত খুঁজুন...") },
+                placeholder = {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "نام، معنی یا فضیلت تلاش کریں..."
+                            AppLanguage.ENGLISH -> "Search name, meaning, or virtue..."
+                            AppLanguage.BANGLA -> "নাম, অর্থ বা ফযীলত খুঁজুন..."
+                        }
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -593,7 +751,12 @@ fun CalculatorsHubSubView(
     ) {
         item(key = "calc_tabs") {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("কাযা নামায", "হানাফী যাকাত", "মীরাস (উত্তরাধিকার)").forEachIndexed { idx, label ->
+                val calcTabs = when (lang) {
+                    AppLanguage.URDU -> listOf("قضا نماز", "حنفی زکوٰۃ", "وراثت (میراث)")
+                    AppLanguage.ENGLISH -> listOf("Qaza Namaz", "Hanafi Zakat", "Inheritance")
+                    AppLanguage.BANGLA -> listOf("কাযা নামায", "হানাফী যাকাত", "মীরাস (উত্তরাধিকার)")
+                }
+                calcTabs.forEachIndexed { idx, label ->
                     val sel = tab == idx
                     Surface(
                         onClick = { tab = idx },
@@ -625,13 +788,21 @@ fun CalculatorsHubSubView(
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, strongSurface = true, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "মোট বাকি কাযা নামায: ${formatDigits(qazaCounts.total, lang)} ওয়াক্ত",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "کل باقی قضا نمازیں: ${formatDigits(qazaCounts.total, lang)} اوقات"
+                                    AppLanguage.ENGLISH -> "Total Remaining Qaza: ${qazaCounts.total} prayers"
+                                    AppLanguage.BANGLA -> "মোট বাকি কাযা নামায: ${formatDigits(qazaCounts.total, lang)} ওয়াক্ত"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "প্রতিটি ওয়াক্ত আলাদাভাবে সংরক্ষিত। কাজা আদায় নিশ্চিত করলে লেজারে এন্ট্রি হবে এবং কখনো শূন্যের নিচে যাবে না বা ডাবল-কাউন্ট হবে না।",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "ہر وقت الگ محفوظ ہوتا ہے۔ قضا ادا کرنے کی تصدیق کرنے پر لیجر میں اندراج ہو گا اور تعداد کبھی صفر سے نیچے نہیں جائے گی۔"
+                                    AppLanguage.ENGLISH -> "Each prayer is tracked separately. Confirming Qaza logs a ledger entry and never drops below zero or double-counts."
+                                    AppLanguage.BANGLA -> "প্রতিটি ওয়াক্ত আলাদাভাবে সংরক্ষিত। কাজা আদায় নিশ্চিত করলে লেজারে এন্ট্রি হবে এবং কখনো শূন্যের নিচে যাবে না বা ডাবল-কাউন্ট হবে না।"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
                             )
@@ -653,7 +824,14 @@ fun CalculatorsHubSubView(
                                     colors = ButtonDefaults.buttonColors(containerColor = colors.secondaryAccent),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("+১ বছর যোগ করুন", maxLines = 1)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "+1 سال شامل کریں"
+                                            AppLanguage.ENGLISH -> "+1 Year"
+                                            AppLanguage.BANGLA -> "+১ বছর যোগ করুন"
+                                        },
+                                        maxLines = 1
+                                    )
                                 }
                                 Button(
                                     onClick = { showInitialBalanceDialog = true },
@@ -661,7 +839,14 @@ fun CalculatorsHubSubView(
                                     colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("হিসাব সম্পাদনা", maxLines = 1)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "حساب ترمیم کریں"
+                                            AppLanguage.ENGLISH -> "Edit Balance"
+                                            AppLanguage.BANGLA -> "হিসাব সম্পাদনা"
+                                        },
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -679,10 +864,22 @@ fun CalculatorsHubSubView(
                         }
                         val monthsApprox = daysNeeded / 30
                         val remDays = daysNeeded % 30
-                        val durationText = when {
-                            daysNeeded < 30 -> "${formatDigits(daysNeeded, lang)} দিন"
-                            remDays == 0 -> "${formatDigits(monthsApprox, lang)} মাস (${formatDigits(daysNeeded, lang)} দিন)"
-                            else -> "${formatDigits(monthsApprox, lang)} মাস ${formatDigits(remDays, lang)} দিন"
+                        val durationText = when (lang) {
+                            AppLanguage.URDU -> when {
+                                daysNeeded < 30 -> "${formatDigits(daysNeeded, lang)} دن"
+                                remDays == 0 -> "${formatDigits(monthsApprox, lang)} ماہ (${formatDigits(daysNeeded, lang)} دن)"
+                                else -> "${formatDigits(monthsApprox, lang)} ماہ ${formatDigits(remDays, lang)} دن"
+                            }
+                            AppLanguage.ENGLISH -> when {
+                                daysNeeded < 30 -> "$daysNeeded days"
+                                remDays == 0 -> "$monthsApprox months ($daysNeeded days)"
+                                else -> "$monthsApprox mo $remDays d"
+                            }
+                            AppLanguage.BANGLA -> when {
+                                daysNeeded < 30 -> "${formatDigits(daysNeeded, lang)} দিন"
+                                remDays == 0 -> "${formatDigits(monthsApprox, lang)} মাস (${formatDigits(daysNeeded, lang)} দিন)"
+                                else -> "${formatDigits(monthsApprox, lang)} মাস ${formatDigits(remDays, lang)} দিন"
+                            }
                         }
                         LiquidGlassCard(
                             modifier = Modifier
@@ -701,12 +898,20 @@ fun CalculatorsHubSubView(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "স্মার্ট কাযা রোডম্যাপ প্ল্যানার",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "اسمارٹ قضا روڈ میپ پلانر"
+                                                AppLanguage.ENGLISH -> "Smart Qaza Roadmap Planner"
+                                                AppLanguage.BANGLA -> "স্মার্ট কাযা রোডম্যাপ প্ল্যানার"
+                                            },
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                             color = colors.titleText
                                         )
                                         Text(
-                                            text = "প্রতিদিন অতিরিক্ত কয় ওয়াক্ত কাযা পড়বেন?",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "روزانہ کتنی اضافی قضا نمازیں پڑھیں گے؟"
+                                                AppLanguage.ENGLISH -> "Extra Qaza prayers per day?"
+                                                AppLanguage.BANGLA -> "প্রতিদিন অতিরিক্ত কয় ওয়াক্ত কাযা পড়বেন?"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
                                         )
@@ -717,7 +922,7 @@ fun CalculatorsHubSubView(
                                             enabled = dailyPlanTarget > 1,
                                             modifier = Modifier.size(48.dp).testTag("qaza_plan_minus")
                                         ) {
-                                            Icon(Icons.Filled.Remove, contentDescription = "কমান", tint = colors.secondaryAccent)
+                                            Icon(Icons.Filled.Remove, contentDescription = if (lang == AppLanguage.ENGLISH) "Decrease" else if (lang == AppLanguage.URDU) "کم کریں" else "কমান", tint = colors.secondaryAccent)
                                         }
                                         Text(
                                             text = formatDigits(dailyPlanTarget, lang),
@@ -729,7 +934,7 @@ fun CalculatorsHubSubView(
                                             enabled = dailyPlanTarget < 12,
                                             modifier = Modifier.size(48.dp).testTag("qaza_plan_plus")
                                         ) {
-                                            Icon(Icons.Filled.Add, contentDescription = "বাড়ান", tint = colors.secondaryAccent)
+                                            Icon(Icons.Filled.Add, contentDescription = if (lang == AppLanguage.ENGLISH) "Increase" else if (lang == AppLanguage.URDU) "بڑھائیں" else "বাড়ান", tint = colors.secondaryAccent)
                                         }
                                     }
                                 }
@@ -746,7 +951,15 @@ fun CalculatorsHubSubView(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
-                                            Text("সম্ভাব্য সময়", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "ممکنہ مدت"
+                                                    AppLanguage.ENGLISH -> "Estimated Time"
+                                                    AppLanguage.BANGLA -> "সম্ভাব্য সময়"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText
+                                            )
                                             Text(
                                                 text = durationText,
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -754,7 +967,15 @@ fun CalculatorsHubSubView(
                                             )
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("আনুমানিক সমাপ্তি", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "متوقع تکمیل"
+                                                    AppLanguage.ENGLISH -> "Target Completion"
+                                                    AppLanguage.BANGLA -> "আনুমানিক সমাপ্তি"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText
+                                            )
                                             Text(
                                                 text = finishDateLabel,
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -767,14 +988,32 @@ fun CalculatorsHubSubView(
                         }
                     }
                 }
-                val rows = listOf(
-                    Triple("fajr", "ফজর (২ রাকাত ফরজ)", qazaCounts.fajr),
-                    Triple("zuhr", "যোহর (৪ রাকাত ফরজ)", qazaCounts.zuhr),
-                    Triple("asr", "আসর (৪ রাকাত ফরজ)", qazaCounts.asr),
-                    Triple("maghrib", "মাগরিব (৩ রাকাত ফরজ)", qazaCounts.maghrib),
-                    Triple("isha", "এশা (৪ রাকাত ফরজ)", qazaCounts.isha),
-                    Triple("witr", "হানাফি বিতর (৩ রাকাত ওয়াজিব)", qazaCounts.witr)
-                )
+                val rows = when (lang) {
+                    AppLanguage.URDU -> listOf(
+                        Triple("fajr", "فجر (2 رکعت فرض)", qazaCounts.fajr),
+                        Triple("zuhr", "ظہر (4 رکعت فرض)", qazaCounts.zuhr),
+                        Triple("asr", "عصر (4 رکعت فرض)", qazaCounts.asr),
+                        Triple("maghrib", "مغرب (3 رکعت فرض)", qazaCounts.maghrib),
+                        Triple("isha", "عشاء (4 رکعت فرض)", qazaCounts.isha),
+                        Triple("witr", "حنفی وتر (3 رکعت واجب)", qazaCounts.witr)
+                    )
+                    AppLanguage.ENGLISH -> listOf(
+                        Triple("fajr", "Fajr (2 Fard)", qazaCounts.fajr),
+                        Triple("zuhr", "Zuhr (4 Fard)", qazaCounts.zuhr),
+                        Triple("asr", "Asr (4 Fard)", qazaCounts.asr),
+                        Triple("maghrib", "Maghrib (3 Fard)", qazaCounts.maghrib),
+                        Triple("isha", "Isha (4 Fard)", qazaCounts.isha),
+                        Triple("witr", "Hanafi Witr (3 Wajib)", qazaCounts.witr)
+                    )
+                    AppLanguage.BANGLA -> listOf(
+                        Triple("fajr", "ফজর (২ রাকাত ফরজ)", qazaCounts.fajr),
+                        Triple("zuhr", "যোহর (৪ রাকাত ফরজ)", qazaCounts.zuhr),
+                        Triple("asr", "আসর (৪ রাকাত ফরজ)", qazaCounts.asr),
+                        Triple("maghrib", "মাগরিব (৩ রাকাত ফরজ)", qazaCounts.maghrib),
+                        Triple("isha", "এশা (৪ রাকাত ফরজ)", qazaCounts.isha),
+                        Triple("witr", "হানাফি বিতর (৩ রাকাত ওয়াজিব)", qazaCounts.witr)
+                    )
+                }
                 items(rows, key = { it.first }) { (waqtId, label, count) ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -786,7 +1025,7 @@ fun CalculatorsHubSubView(
                                 Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.titleText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     IconButton(onClick = { onAddQazaBalance(waqtId, -1, "ব্যালেন্স সংশোধন") }, enabled = count > 0) {
-                                        Icon(Icons.Filled.Remove, contentDescription = "কমান", tint = if (count > 0) colors.doneAccent else colors.mutedText)
+                                        Icon(Icons.Filled.Remove, contentDescription = if (lang == AppLanguage.ENGLISH) "Decrease" else if (lang == AppLanguage.URDU) "کم کریں" else "কমান", tint = if (count > 0) colors.doneAccent else colors.mutedText)
                                     }
                                     Text(
                                         text = formatDigits(count, lang),
@@ -795,7 +1034,7 @@ fun CalculatorsHubSubView(
                                         fontWeight = FontWeight.Bold
                                     )
                                     IconButton(onClick = { onAddQazaBalance(waqtId, 1, "কাজা যোগ") }) {
-                                        Icon(Icons.Filled.Add, contentDescription = "যোগ করুন", tint = colors.primaryAccent)
+                                        Icon(Icons.Filled.Add, contentDescription = if (lang == AppLanguage.ENGLISH) "Add" else if (lang == AppLanguage.URDU) "شامل کریں" else "যোগ করুন", tint = colors.primaryAccent)
                                     }
                                 }
                             }
@@ -806,7 +1045,15 @@ fun CalculatorsHubSubView(
                                     colors = ButtonDefaults.buttonColors(containerColor = colors.doneAccent),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("কাজা আদায় নিশ্চিত করুন (-১)", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "قضا ادا کی تصدیق کریں (-1)"
+                                            AppLanguage.ENGLISH -> "Confirm Qaza Prayed (-1)"
+                                            AppLanguage.BANGLA -> "কাজা আদায় নিশ্চিত করুন (-১)"
+                                        },
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -815,13 +1062,34 @@ fun CalculatorsHubSubView(
                 item(key = "qaza_hanafi_notes") {
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("হানাফি ফিকহি নোট (সতর্কতা)", style = MaterialTheme.typography.titleSmall, color = colors.titleText, fontWeight = FontWeight.Bold)
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "حنفی فقہی نوٹ (اہم)"
+                                    AppLanguage.ENGLISH -> "Hanafi Fiqh Notes (Important)"
+                                    AppLanguage.BANGLA -> "হানাফি ফিকহি নোট (সতর্কতা)"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
                             val isFemaleQazaMode = LocalAppSettings.current.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
                             Text(
-                                text = if (isFemaleQazaMode) {
-                                    "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• হায়েজ ও নিফাসকালীন নামাজ মাফ — অ্যাপ কখনো অনুমান করে কোনো দিন বাদ দেয় না; সন্দেহ হলে বিজ্ঞ আলেম/মুফতির পরামর্শ নিন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
-                                } else {
-                                    "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• সন্দেহ বা দীর্ঘমেয়াদী কাজা হিসাবের ক্ষেত্রে বিজ্ঞ আলেম/মুফতির পরামর্শ নিয়ে ব্যালেন্স নির্ধারণ করুন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
+                                text = when (lang) {
+                                    AppLanguage.URDU -> if (isFemaleQazaMode) {
+                                        "• بلوغت کے بعد چھوٹی ہوئی ہر فرض اور 3 رکعت واجب وتر کی قضا ضروری ہے۔\n• حیض و نفاس کے ایام کی نماز معاف ہے — ایپ خود سے کوئی دن منہا نہیں کرتی؛ شک کی صورت میں عالم/مفتی سے رجوع کریں۔\n• فوت شدہ وقت خودکار طور پر ادا شمار نہیں ہوتا؛ آپ کو خود تصدیق کرنی ہوگی۔"
+                                    } else {
+                                        "• بلوغت کے بعد چھوٹی ہوئی ہر فرض اور 3 رکعت واجب وتر کی قضا ضروری ہے۔\n• شک یا طویل حساب کے لیے عالم/مفتی سے مشورہ کر کے بیلنس مقرر کریں۔\n• فوت شدہ وقت خودکار طور پر ادا شمار نہیں ہوتا؛ آپ کو خود تصدیق کرنی ہوگی۔"
+                                    }
+                                    AppLanguage.ENGLISH -> if (isFemaleQazaMode) {
+                                        "• Every missed Fard and 3-rakat Wajib Witr since puberty must be made up.\n• Prayers during Hayd & Nifas are excused — the app never auto-deducts days; consult a qualified scholar if unsure.\n• Missed prayers are never auto-marked as made up; please confirm manually."
+                                    } else {
+                                        "• Every missed Fard and 3-rakat Wajib Witr since puberty must be made up.\n• Consult a qualified scholar/mufti when estimating long-term balances.\n• Missed prayers are never auto-marked as made up; please confirm manually."
+                                    }
+                                    AppLanguage.BANGLA -> if (isFemaleQazaMode) {
+                                        "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• হায়েজ ও নিফাসকালীন নামাজ মাফ — অ্যাপ কখনো অনুমান করে কোনো দিন বাদ দেয় না; সন্দেহ হলে বিজ্ঞ আলেম/মুফতির পরামর্শ নিন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
+                                    } else {
+                                        "• বালেগ হওয়ার পর থেকে ছুটে যাওয়া প্রতিটি ফরজ ও ৩ রাকাত বিতর ওয়াজিবের কাজা আদায় আবশ্যক।\n• সন্দেহ বা দীর্ঘমেয়াদী কাজা হিসাবের ক্ষেত্রে বিজ্ঞ আলেম/মুফতির পরামর্শ নিয়ে ব্যালেন্স নির্ধারণ করুন।\n• মিসড ওয়াক্ত স্বয়ংক্রিয়ভাবে কাজা আদায় নিশ্চিত হিসেবে গণ্য হয় না; আপনাকে নিজে নিশ্চিত করতে হবে।"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText
@@ -832,7 +1100,11 @@ fun CalculatorsHubSubView(
                 if (qazaTransactions.isNotEmpty()) {
                     item(key = "qaza_tx_header") {
                         Text(
-                            text = "সাম্প্রতিক লেনদেন ইতিহাস (${formatDigits(qazaTransactions.size.coerceAtMost(15), lang)})",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "حالیہ لین دین کی تاریخ (${formatDigits(qazaTransactions.size.coerceAtMost(15), lang)})"
+                                AppLanguage.ENGLISH -> "Recent Transaction History (${qazaTransactions.size.coerceAtMost(15)})"
+                                AppLanguage.BANGLA -> "সাম্প্রতিক লেনদেন ইতিহাস (${formatDigits(qazaTransactions.size.coerceAtMost(15), lang)})"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
@@ -876,13 +1148,22 @@ fun CalculatorsHubSubView(
 
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("হানাফী যাকাত ক্যালকুলেটর (২.৫%)", style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = cashStr, onValueChange = { cashStr = it }, label = { Text("নগদ টাকা ও ব্যাংক ব্যালেন্স") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = goldStr, onValueChange = { goldStr = it }, label = { Text("স্বর্ণের বাজার মূল্য") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = silverStr, onValueChange = { silverStr = it }, label = { Text("রূপার বাজার মূল্য") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = businessStr, onValueChange = { businessStr = it }, label = { Text("ব্যবসায়িক পণ্যের মূল্য") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = debtStr, onValueChange = { debtStr = it }, label = { Text("তাৎক্ষণিক ঋণ / দেনা (বাদ যাবে)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = nisabStr, onValueChange = { nisabStr = it }, label = { Text("নিসাব (৫২.৫ তোলা রূপার বর্তমান মূল্য)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "حنفی زکوٰۃ کیلکولیٹر (2.5%)"
+                                    AppLanguage.ENGLISH -> "Hanafi Zakat Calculator (2.5%)"
+                                    AppLanguage.BANGLA -> "হানাফী যাকাত ক্যালকুলেটর (২.৫%)"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedTextField(value = cashStr, onValueChange = { cashStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "نقد رقم اور بینک بیلنس"; AppLanguage.ENGLISH -> "Cash & Bank Balance"; AppLanguage.BANGLA -> "নগদ টাকা ও ব্যাংক ব্যালেন্স" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = goldStr, onValueChange = { goldStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "سونے کی بازاری قیمت"; AppLanguage.ENGLISH -> "Gold Market Value"; AppLanguage.BANGLA -> "স্বর্ণের বাজার মূল্য" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = silverStr, onValueChange = { silverStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "چاندی کی بازاری قیمت"; AppLanguage.ENGLISH -> "Silver Market Value"; AppLanguage.BANGLA -> "রূপার বাজার মূল্য" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = businessStr, onValueChange = { businessStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "تجارتی مال کی قیمت"; AppLanguage.ENGLISH -> "Business Inventory Value"; AppLanguage.BANGLA -> "ব্যবসায়িক পণ্যের মূল্য" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = debtStr, onValueChange = { debtStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "فوری قرض / واجبات (منہا ہوگا)"; AppLanguage.ENGLISH -> "Immediate Debt (Deducted)"; AppLanguage.BANGLA -> "তাৎক্ষণিক ঋণ / দেনা (বাদ যাবে)" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = nisabStr, onValueChange = { nisabStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "نصاب (52.5 تولہ چاندی کی موجودہ قیمت)"; AppLanguage.ENGLISH -> "Nisab (52.5 tola silver value)"; AppLanguage.BANGLA -> "নিসাব (৫২.৫ তোলা রূপার বর্তমান মূল্য)" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -891,9 +1172,21 @@ fun CalculatorsHubSubView(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("নিট যাকাতযোগ্য সম্পদ: ${total.coerceAtLeast(0.0).roundToInt()} টাকা", style = MaterialTheme.typography.bodyMedium, color = colors.titleText)
                                     Text(
-                                        text = if (zakatDue > 0) "প্রদেয় যাকাত (২.৫%): ${zakatDue.roundToInt()} টাকা" else "নিসাব পূর্ণ না হওয়ায় যাকাত ফরয নয়",
+                                        when (lang) {
+                                            AppLanguage.URDU -> "خالص قابلِ زکوٰۃ مال: ${total.coerceAtLeast(0.0).roundToInt()}"
+                                            AppLanguage.ENGLISH -> "Net Zakatable Wealth: ${total.coerceAtLeast(0.0).roundToInt()}"
+                                            AppLanguage.BANGLA -> "নিট যাকাতযোগ্য সম্পদ: ${total.coerceAtLeast(0.0).roundToInt()} টাকা"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.titleText
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> if (zakatDue > 0) "واجب الادا زکوٰۃ (2.5%): ${zakatDue.roundToInt()}" else "نصاب پورا نہ ہونے پر زکوٰۃ فرض نہیں"
+                                            AppLanguage.ENGLISH -> if (zakatDue > 0) "Zakat Due (2.5%): ${zakatDue.roundToInt()}" else "Below Nisab — Zakat is not obligatory"
+                                            AppLanguage.BANGLA -> if (zakatDue > 0) "প্রদেয় যাকাত (২.৫%): ${zakatDue.roundToInt()} টাকা" else "নিসাব পূর্ণ না হওয়ায় যাকাত ফরয নয়"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.doneAccent,
                                         fontWeight = FontWeight.Bold
@@ -922,17 +1215,39 @@ fun CalculatorsHubSubView(
 
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("প্রাথমিক ইসলামী মীরাস (ফারায়েয) হিসাব", style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "ابتدائی اسلامی میراث (فرائض) حساب"
+                                    AppLanguage.ENGLISH -> "Basic Islamic Inheritance (Faraid)"
+                                    AppLanguage.BANGLA -> "প্রাথমিক ইসলামী মীরাস (ফারায়েয) হিসাব"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
                             OutlinedTextField(
                                 value = totalEstateStr,
                                 onValueChange = { totalEstateStr = it },
-                                label = { Text("মোট বণ্টনযোগ্য সম্পদ (টাকা বা শতক)") },
+                                label = {
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "کل قابلِ تقسیم ترکہ"
+                                            AppLanguage.ENGLISH -> "Total Distributable Estate"
+                                            AppLanguage.BANGLA -> "মোট বণ্টনযোগ্য সম্পদ (টাকা বা শতক)"
+                                        }
+                                    )
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("স্ত্রী আছেন" to 1, "স্বামী আছেন" to 2, "কেউ নন" to 0).forEach { (lbl, code) ->
+                                val spouseOptions = when (lang) {
+                                    AppLanguage.URDU -> listOf("بیوی" to 1, "شوہر" to 2, "کوئی نہیں" to 0)
+                                    AppLanguage.ENGLISH -> listOf("Wife" to 1, "Husband" to 2, "None" to 0)
+                                    AppLanguage.BANGLA -> listOf("স্ত্রী আছেন" to 1, "স্বামী আছেন" to 2, "কেউ নন" to 0)
+                                }
+                                spouseOptions.forEach { (lbl, code) ->
                                     val sel = (code == 1 && hasWife) || (code == 2 && hasHusband) || (code == 0 && !hasWife && !hasHusband)
                                     Surface(
                                         onClick = { hasWife = code == 1; hasHusband = code == 2 },
@@ -945,14 +1260,30 @@ fun CalculatorsHubSubView(
                                 }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("পুত্র সন্তান: $sonsCount জন", fontWeight = FontWeight.SemiBold, color = colors.titleText)
+                                Text(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "بیٹے: ${formatDigits(sonsCount, lang)}"
+                                        AppLanguage.ENGLISH -> "Sons: $sonsCount"
+                                        AppLanguage.BANGLA -> "পুত্র সন্তান: $sonsCount জন"
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.titleText
+                                )
                                 Row {
                                     IconButton(onClick = { sonsCount = (sonsCount - 1).coerceAtLeast(0) }) { Icon(Icons.Filled.Remove, null) }
                                     IconButton(onClick = { sonsCount++ }) { Icon(Icons.Filled.Add, null) }
                                 }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("কন্যা সন্তান: $daughtersCount জন", fontWeight = FontWeight.SemiBold, color = colors.titleText)
+                                Text(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "بیٹیاں: ${formatDigits(daughtersCount, lang)}"
+                                        AppLanguage.ENGLISH -> "Daughters: $daughtersCount"
+                                        AppLanguage.BANGLA -> "কন্যা সন্তান: $daughtersCount জন"
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.titleText
+                                )
                                 Row {
                                     IconButton(onClick = { daughtersCount = (daughtersCount - 1).coerceAtLeast(0) }) { Icon(Icons.Filled.Remove, null) }
                                     IconButton(onClick = { daughtersCount++ }) { Icon(Icons.Filled.Add, null) }
@@ -964,11 +1295,19 @@ fun CalculatorsHubSubView(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    if (hasWife) Text("স্ত্রীর অংশ (${if (hasChildren) "১/৮" else "১/৪"}): ${spouseShare.roundToInt()}", fontWeight = FontWeight.Bold, color = colors.titleText)
-                                    if (hasHusband) Text("স্বামীর অংশ (${if (hasChildren) "১/৪" else "১/২"}): ${spouseShare.roundToInt()}", fontWeight = FontWeight.Bold, color = colors.titleText)
-                                    if (sonsCount > 0) Text("প্রতি পুত্রের অংশ: ${sonShare.roundToInt()}", fontWeight = FontWeight.Bold, color = colors.primaryAccent)
-                                    if (daughtersCount > 0) Text("প্রতি কন্যার অংশ: ${daughterShare.roundToInt()}", fontWeight = FontWeight.Bold, color = colors.doneAccent)
-                                    Text("বিঃদ্রঃ পিতা-মাতা বা জটিল ওয়ারিশের ক্ষেত্রে অভিজ্ঞ মুফতির ফতোয়া গ্রহণ করুন।", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                    if (hasWife) Text(when (lang) { AppLanguage.URDU -> "بیوی کا حصہ (${if (hasChildren) "1/8" else "1/4"}): ${spouseShare.roundToInt()}"; AppLanguage.ENGLISH -> "Wife's Share (${if (hasChildren) "1/8" else "1/4"}): ${spouseShare.roundToInt()}"; AppLanguage.BANGLA -> "স্ত্রীর অংশ (${if (hasChildren) "১/৮" else "১/৪"}): ${spouseShare.roundToInt()}" }, fontWeight = FontWeight.Bold, color = colors.titleText)
+                                    if (hasHusband) Text(when (lang) { AppLanguage.URDU -> "شوہر کا حصہ (${if (hasChildren) "1/4" else "1/2"}): ${spouseShare.roundToInt()}"; AppLanguage.ENGLISH -> "Husband's Share (${if (hasChildren) "1/4" else "1/2"}): ${spouseShare.roundToInt()}"; AppLanguage.BANGLA -> "স্বামীর অংশ (${if (hasChildren) "১/৪" else "১/২"}): ${spouseShare.roundToInt()}" }, fontWeight = FontWeight.Bold, color = colors.titleText)
+                                    if (sonsCount > 0) Text(when (lang) { AppLanguage.URDU -> "ہر بیٹے کا حصہ: ${sonShare.roundToInt()}"; AppLanguage.ENGLISH -> "Each Son's Share: ${sonShare.roundToInt()}"; AppLanguage.BANGLA -> "প্রতি পুত্রের অংশ: ${sonShare.roundToInt()}" }, fontWeight = FontWeight.Bold, color = colors.primaryAccent)
+                                    if (daughtersCount > 0) Text(when (lang) { AppLanguage.URDU -> "ہر بیٹی کا حصہ: ${daughterShare.roundToInt()}"; AppLanguage.ENGLISH -> "Each Daughter's Share: ${daughterShare.roundToInt()}"; AppLanguage.BANGLA -> "প্রতি কন্যার অংশ: ${daughterShare.roundToInt()}" }, fontWeight = FontWeight.Bold, color = colors.doneAccent)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نوٹ: والدین یا پیچیدہ ورثاء کی صورت میں مستند مفتی سے فتویٰ لیں۔"
+                                            AppLanguage.ENGLISH -> "Note: For parents or complex heirs, consult a qualified Mufti."
+                                            AppLanguage.BANGLA -> "বিঃদ্রঃ পিতা-মাতা বা জটিল ওয়ারিশের ক্ষেত্রে অভিজ্ঞ মুফতির ফতোয়া গ্রহণ করুন।"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
                                 }
                             }
                         }
@@ -988,15 +1327,23 @@ fun CalculatorsHubSubView(
 
         AlertDialog(
             onDismissRequest = { showInitialBalanceDialog = false },
-            title = { Text("প্রাথমিক কাজা হিসাব সম্পাদনা") },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "ابتدائی قضا حساب ترمیم کریں"
+                        AppLanguage.ENGLISH -> "Edit Initial Qaza Balance"
+                        AppLanguage.BANGLA -> "প্রাথমিক কাজা হিসাব সম্পাদনা"
+                    }
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = fajrStr, onValueChange = { fajrStr = it }, label = { Text("ফজর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = zuhrStr, onValueChange = { zuhrStr = it }, label = { Text("যোহর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = asrStr, onValueChange = { asrStr = it }, label = { Text("আসর") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = maghribStr, onValueChange = { maghribStr = it }, label = { Text("মাগরিব") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = ishaStr, onValueChange = { ishaStr = it }, label = { Text("এশা") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = witrStr, onValueChange = { witrStr = it }, label = { Text("হানাফি বিতর (ওয়াজিব)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = fajrStr, onValueChange = { fajrStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "فجر"; AppLanguage.ENGLISH -> "Fajr"; AppLanguage.BANGLA -> "ফজর" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = zuhrStr, onValueChange = { zuhrStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "ظہر"; AppLanguage.ENGLISH -> "Zuhr"; AppLanguage.BANGLA -> "যোহর" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = asrStr, onValueChange = { asrStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "عصر"; AppLanguage.ENGLISH -> "Asr"; AppLanguage.BANGLA -> "আসর" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = maghribStr, onValueChange = { maghribStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "مغرب"; AppLanguage.ENGLISH -> "Maghrib"; AppLanguage.BANGLA -> "মাগরিব" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ishaStr, onValueChange = { ishaStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "عشاء"; AppLanguage.ENGLISH -> "Isha"; AppLanguage.BANGLA -> "এশা" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = witrStr, onValueChange = { witrStr = it }, label = { Text(when (lang) { AppLanguage.URDU -> "حنفی وتر (واجب)"; AppLanguage.ENGLISH -> "Hanafi Witr (Wajib)"; AppLanguage.BANGLA -> "হানাফি বিতর (ওয়াজিব)" }) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -1012,10 +1359,26 @@ fun CalculatorsHubSubView(
                         )
                     )
                     showInitialBalanceDialog = false
-                }) { Text("সংরক্ষণ করুন") }
+                }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                            AppLanguage.BANGLA -> "সংরক্ষণ করুন"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showInitialBalanceDialog = false }) { Text("বাতিল") }
+                TextButton(onClick = { showInitialBalanceDialog = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
             }
         )
     }
@@ -1083,8 +1446,16 @@ fun IslamicQuizSubView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    true to "আজকের কুইজ ($todayKey)",
-                    false to "বিষয়ভিত্তিক প্র্যাকটিস"
+                    true to when (lang) {
+                        AppLanguage.URDU -> "آج کا کوئز ($todayKey)"
+                        AppLanguage.ENGLISH -> "Today's Quiz ($todayKey)"
+                        AppLanguage.BANGLA -> "আজকের কুইজ ($todayKey)"
+                    },
+                    false to when (lang) {
+                        AppLanguage.URDU -> "موضوعاتی پریکٹس"
+                        AppLanguage.ENGLISH -> "Topic Practice"
+                        AppLanguage.BANGLA -> "বিষয়ভিত্তিক প্র্যাকটিস"
+                    }
                 ).forEach { (isDaily, label) ->
                     val active = dailyMode == isDaily
                     Surface(
@@ -1120,10 +1491,22 @@ fun IslamicQuizSubView(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (adminCount > 0) {
-                            "প্রতিদিন নতুন প্রশ্ন আসে! আজকের সেটে অ্যাডমিনের দেওয়া ${formatDigits(adminCount, lang)}টি লাইভ প্রশ্নসহ মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন রয়েছে।"
-                        } else {
-                            "প্রতিদিন স্বয়ংক্রিয়ভাবে নতুন ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন আসে। খেলে জিতুন ও কমিউনিটি র‍্যাংকে এগিয়ে যান!"
+                        text = when (lang) {
+                            AppLanguage.URDU -> if (adminCount > 0) {
+                                "روزانہ نئے سوالات! آج کے سیٹ میں ایڈمن کے ${formatDigits(adminCount, lang)} لائیو سوالات سمیت کل ${formatDigits(questionEntries.size, lang)} سوالات ہیں۔"
+                            } else {
+                                "روزانہ خودکار طور پر نئے ${formatDigits(questionEntries.size, lang)} سوالات آتے ہیں۔ کھیلیں اور کمیونٹی رینکنگ میں آگے بڑھیں!"
+                            }
+                            AppLanguage.ENGLISH -> if (adminCount > 0) {
+                                "Fresh questions every day! Today's set has ${questionEntries.size} questions including $adminCount live admin question(s)."
+                            } else {
+                                "A new set of ${questionEntries.size} questions arrives daily. Play to climb the community leaderboard!"
+                            }
+                            AppLanguage.BANGLA -> if (adminCount > 0) {
+                                "প্রতিদিন নতুন প্রশ্ন আসে! আজকের সেটে অ্যাডমিনের দেওয়া ${formatDigits(adminCount, lang)}টি লাইভ প্রশ্নসহ মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন রয়েছে।"
+                            } else {
+                                "প্রতিদিন স্বয়ংক্রিয়ভাবে নতুন ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন আসে। খেলে জিতুন ও কমিউনিটি র‍্যাংকে এগিয়ে যান!"
+                            }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.titleText,
@@ -1163,21 +1546,42 @@ fun IslamicQuizSubView(
             item(key = "quiz_result") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(20.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text("مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে", style = MaterialTheme.typography.titleMedium, color = colors.doneAccent, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}",
+                            when (lang) {
+                                AppLanguage.URDU -> "مَا شَاءَ اللّٰهُ — کوئز مکمل ہو گیا"
+                                AppLanguage.ENGLISH -> "Ma Sha Allah — Quiz Complete"
+                                AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.doneAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "آپ کا اسکور: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                AppLanguage.ENGLISH -> "Your Score: $score / ${questionEntries.size}"
+                                AppLanguage.BANGLA -> "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                            },
                             style = MaterialTheme.typography.headlineMedium,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)}",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "بہترین اسکور: ${formatDigits(maxOf(bestScore, score), lang)}"
+                                AppLanguage.ENGLISH -> "Best Score: ${maxOf(bestScore, score)}"
+                                AppLanguage.BANGLA -> "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)}"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.primaryAccent
                         )
                         if (dailyMode) {
                             Text(
-                                text = "আপনার আজকের ফলাফল ও উত্তর লিডারবোর্ডে সংরক্ষিত হচ্ছে।",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "آپ کا آج کا نتیجہ اور جوابات لیڈر بورڈ میں محفوظ ہو رہے ہیں۔"
+                                    AppLanguage.ENGLISH -> "Your result and answers are being saved to the leaderboard."
+                                    AppLanguage.BANGLA -> "আপনার আজকের ফলাফল ও উত্তর লিডারবোর্ডে সংরক্ষিত হচ্ছে।"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedText
                             )
@@ -1195,7 +1599,13 @@ fun IslamicQuizSubView(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("আবার খেলুন")
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "دوبارہ کھیلیں"
+                                    AppLanguage.ENGLISH -> "Play Again"
+                                    AppLanguage.BANGLA -> "আবার খেলুন"
+                                }
+                            )
                         }
                     }
                 }
@@ -1207,14 +1617,29 @@ fun IslamicQuizSubView(
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            val quizLbl = if (dailyMode) {
+                                when (lang) {
+                                    AppLanguage.URDU -> "آج کا کوئز"
+                                    AppLanguage.ENGLISH -> "Today's Quiz"
+                                    AppLanguage.BANGLA -> "আজকের কুইজ"
+                                }
+                            } else selectedTopic.labelBn
                             Text(
-                                text = "${if (dailyMode) "আজকের কুইজ" else selectedTopic.labelBn} • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "$quizLbl • سوال ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                    AppLanguage.ENGLISH -> "$quizLbl • Q${safeIdx + 1} / ${questionEntries.size}"
+                                    AppLanguage.BANGLA -> "$quizLbl • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "স্কোর: ${formatDigits(score, lang)}",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "اسکور: ${formatDigits(score, lang)}"
+                                    AppLanguage.ENGLISH -> "Score: $score"
+                                    AppLanguage.BANGLA -> "স্কোর: ${formatDigits(score, lang)}"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.doneAccent,
                                 fontWeight = FontWeight.Bold
@@ -1227,7 +1652,11 @@ fun IslamicQuizSubView(
                                 border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f))
                             ) {
                                 Text(
-                                    text = "★ অ্যাডমিন লাইভ প্রশ্ন",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "★ ایڈمن لائیو سوال"
+                                        AppLanguage.ENGLISH -> "★ Live Admin Question"
+                                        AppLanguage.BANGLA -> "★ অ্যাডমিন লাইভ প্রশ্ন"
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.secondaryAccent,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1291,7 +1720,22 @@ fun IslamicQuizSubView(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
-                                Text(if (safeIdx + 1 < questionEntries.size) "পরবর্তী প্রশ্ন" else "ফলাফল দেখুন", fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (safeIdx + 1 < questionEntries.size) {
+                                        when (lang) {
+                                            AppLanguage.URDU -> "اگلا سوال"
+                                            AppLanguage.ENGLISH -> "Next Question"
+                                            AppLanguage.BANGLA -> "পরবর্তী প্রশ্ন"
+                                        }
+                                    } else {
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نتیجہ دیکھیں"
+                                            AppLanguage.ENGLISH -> "View Results"
+                                            AppLanguage.BANGLA -> "ফলাফল দেখুন"
+                                        }
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -1311,16 +1755,38 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
     val isFemaleMode = genderMode == com.example.data.model.UserGenderMode.FEMALE
     // 0 = 6 Kalimas, 1 = Pak-Napaki, 2 = Namaz & Wudu, 3 = Jummah & Eid, 4 = Janaza, 5 = Safar/Qasr, 6 = Daily Sunnah Duas, 7 = Parda & Kantho (Female only)
     var tab by remember(isFemaleMode) { mutableIntStateOf(0) }
-    val tabs = remember(isFemaleMode) {
-        buildList {
-            add("৬ কলেমা")
-            add("পাক-নাপাকি ও গোসল")
-            add("নামায ও অযু")
-            add("জুমুআহ ও ঈদ")
-            add("জানাযা")
-            add("সফর ও কসর")
-            add("দৈনন্দিন দোয়া ও সুন্নাত")
-            if (isFemaleMode) add("পর্দা ও কণ্ঠ (মহিলা)")
+    val tabs = remember(isFemaleMode, lang) {
+        when (lang) {
+            AppLanguage.URDU -> buildList {
+                add("6 کلمے")
+                add("پاک و ناپاک اور غسل")
+                add("نماز اور وضو")
+                add("جمعہ اور عید")
+                add("جنازہ")
+                add("سفر اور قصر")
+                add("روزمرہ دعائیں و سنت")
+                if (isFemaleMode) add("پردہ اور آواز (خواتین)")
+            }
+            AppLanguage.ENGLISH -> buildList {
+                add("6 Kalimas")
+                add("Purity & Ghusl")
+                add("Namaz & Wudu")
+                add("Jumu'ah & Eid")
+                add("Janazah")
+                add("Travel & Qasr")
+                add("Daily Duas & Sunnah")
+                if (isFemaleMode) add("Hijab & Voice (Sisters)")
+            }
+            AppLanguage.BANGLA -> buildList {
+                add("৬ কলেমা")
+                add("পাক-নাপাকি ও গোসল")
+                add("নামায ও অযু")
+                add("জুমুআহ ও ঈদ")
+                add("জানাযা")
+                add("সফর ও কসর")
+                add("দৈনন্দিন দোয়া ও সুন্নাত")
+                if (isFemaleMode) add("পর্দা ও কণ্ঠ (মহিলা)")
+            }
         }
     }
 
@@ -1378,7 +1844,15 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                                         .padding(vertical = 2.dp)
                                 )
                             }
-                            Text("অর্থ: ${k.meaningBn}", style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "معنی: ${k.meaningBn}"
+                                    AppLanguage.ENGLISH -> "Meaning: ${k.meaningBn}"
+                                    AppLanguage.BANGLA -> "অর্থ: ${k.meaningBn}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.bodyText
+                            )
                         }
                     }
                 }
@@ -1394,7 +1868,11 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "ফরয গোসলের সুন্নাত ও পরিপূর্ণ ধাপ (৪ দফা)",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "فرض غسل کے سنت اور مکمل مراحل (4 نکات)"
+                                    AppLanguage.ENGLISH -> "Fard Ghusl Sunnah & Complete Steps (4 Points)"
+                                    AppLanguage.BANGLA -> "ফরয গোসলের সুন্নাত ও পরিপূর্ণ ধাপ (৪ দফা)"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold
@@ -1413,7 +1891,15 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                             rule.stepsBn.forEachIndexed { idx, s ->
                                 Text("${formatDigits(idx + 1, lang)}. $s", style = MaterialTheme.typography.bodySmall, color = colors.titleText)
                             }
-                            Text("সূত্র: ${rule.sourceBn}", style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "حوالہ: ${rule.sourceBn}"
+                                    AppLanguage.ENGLISH -> "Source: ${rule.sourceBn}"
+                                    AppLanguage.BANGLA -> "সূত্র: ${rule.sourceBn}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText
+                            )
                         }
                     }
                 }

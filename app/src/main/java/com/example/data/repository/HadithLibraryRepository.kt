@@ -18,7 +18,37 @@ data class HadithBabMeta(
     val titleBn: String,
     val titleUr: String,
     val comingSoon: Boolean = true
-)
+) {
+    fun localizedTitle(lang: com.example.data.model.AppLanguage): String = when (lang) {
+        com.example.data.model.AppLanguage.URDU -> titleUr.ifBlank { titleBn }
+        com.example.data.model.AppLanguage.ENGLISH -> when (babId) {
+            "chahal_ch1_iman_b1" -> "Hadiths 1–17 (Intention, Faith & Sunnah)"
+            "chahal_ch2_mawt_b1" -> "Hadiths 18–30 (Shroud, Patience & Visiting Graves)"
+            "chahal_ch3_nikah_b1" -> "Hadiths 31–40 (Mahr, Veil & Iddah)"
+            "farameen_ch1_ilm_b1" -> "Hadiths 1–15 (Virtues & Calling to Good)"
+            "farameen_ch2_dua_b1" -> "Hadiths 16–30 (Duas & Social Etiquette)"
+            "farameen_ch3_akhirah_b1" -> "Hadiths 31–40 (Tribulations, Love & Prayer)"
+            "anwaar_b1_intro" -> "Introduction & Book Overview"
+            "anwaar_b2_pre" -> "Introduction to Hadith Sciences"
+            "anwaar_b2_def" -> "Definition & Categories of Hadith"
+            "anwaar_b3_iman" -> "Book of Faith (Iman & Islam)"
+            "anwaar_b3_taqdir" -> "Divine Decree (Taqdir) & Beliefs"
+            "riaz_us_saliheen_notes_notes_b1" -> "All Notes & Summaries"
+            "bukhari_wahy_b1" -> "Accounts of Revelation"
+            "bukhari_wahy_b2" -> "Importance of Intention"
+            "bukhari_iman_b1" -> "Foundations of Islam"
+            "bukhari_iman_b2" -> "Branches of Faith"
+            "muslim_iman_b1" -> "Iman, Islam & Ihsan"
+            "abudawud_taharah_b1" -> "Chapter on Purification"
+            "tirmidhi_taharah_b1" -> "Purification & Ablution"
+            "nasai_taharah_b1" -> "Rulings of Purification"
+            "ibnmajah_sunnah_b1" -> "Introduction & Following the Sunnah"
+            "mishkat_ilm_b1" -> "Virtues of Seeking Knowledge"
+            else -> babId.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+        com.example.data.model.AppLanguage.BANGLA -> titleBn
+    }
+}
 
 data class HadithChapterMeta(
     val chapterId: String,
@@ -26,7 +56,33 @@ data class HadithChapterMeta(
     val titleUr: String,
     val babs: List<HadithBabMeta>,
     val comingSoon: Boolean = true
-)
+) {
+    fun localizedTitle(lang: com.example.data.model.AppLanguage): String = when (lang) {
+        com.example.data.model.AppLanguage.URDU -> titleUr.ifBlank { titleBn }
+        com.example.data.model.AppLanguage.ENGLISH -> when (chapterId) {
+            "chahal_ch1_iman" -> "Part 1: Faith, Beliefs & Deeds (1–17)"
+            "chahal_ch2_mawt" -> "Part 2: Death, Grave & Isal-e-Sawab (18–30)"
+            "chahal_ch3_nikah" -> "Part 3: Marriage, Modesty & Family (31–40)"
+            "farameen_ch1_ilm" -> "Part 1: Salawat, Intention & Knowledge (1–15)"
+            "farameen_ch2_dua" -> "Part 2: Supplications, Character & Society (16–30)"
+            "farameen_ch3_akhirah" -> "Part 3: Caution, Deeds & Hereafter (31–40)"
+            "anwaar_ch1" -> "Part 1: Preface & Introduction"
+            "anwaar_ch2" -> "Part 2: Definitions & Principles of Hadith"
+            "anwaar_ch3" -> "Part 3: Faith & Divine Decree"
+            "riaz_us_saliheen_notes_notes" -> "Parts 1–7 (All Chapters & Notes)"
+            "bukhari_wahy" -> "Beginning of Revelation"
+            "bukhari_iman" -> "Book of Faith (Kitab al-Iman)"
+            "muslim_iman" -> "Book of Faith (Kitab al-Iman)"
+            "abudawud_taharah" -> "Book of Purification (Taharah)"
+            "tirmidhi_taharah" -> "Purification & Prayer"
+            "nasai_taharah" -> "Book of Purification (Taharah)"
+            "ibnmajah_sunnah" -> "Following the Sunnah"
+            "mishkat_ilm" -> "Book of Knowledge (Kitab al-Ilm)"
+            else -> chapterId.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+        com.example.data.model.AppLanguage.BANGLA -> titleBn
+    }
+}
 
 data class HadithCollectionMeta(
     val collectionId: String,
@@ -39,7 +95,78 @@ data class HadithCollectionMeta(
     val comingSoon: Boolean = true,
     val isStudyNote: Boolean = false,
     val isDownloadable: Boolean = false
-)
+) {
+    fun localizedTitle(lang: com.example.data.model.AppLanguage): String = when (lang) {
+        com.example.data.model.AppLanguage.URDU -> titleUr.ifBlank { titleBn }
+        com.example.data.model.AppLanguage.ENGLISH -> when (collectionId) {
+            "faizan_chahal_ahadees" -> "Faizan-e-Chahal Ahadees (40 Hadiths)"
+            "farameen_mustafa_40" -> "40 Farameen-e-Mustafa"
+            "anwaar_ul_hadees" -> "Anwaar-ul-Hadees"
+            "arbaeen_nawawi" -> "Al-Arba'een An-Nawawiyyah"
+            "sahih_bukhari" -> "Sahih al-Bukhari"
+            "sahih_muslim" -> "Sahih Muslim"
+            "sunan_abu_dawud" -> "Sunan Abi Dawud"
+            "jami_tirmidhi" -> "Jami' at-Tirmidhi"
+            "sunan_nasai" -> "Sunan an-Nasa'i"
+            "sunan_ibn_majah" -> "Sunan Ibn Majah"
+            "mishkat_ul_masabih" -> "Mishkat al-Masabih"
+            else -> collectionId.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+        com.example.data.model.AppLanguage.BANGLA -> titleBn
+    }
+
+    fun localizedCompiler(lang: com.example.data.model.AppLanguage): String = when (lang) {
+        com.example.data.model.AppLanguage.BANGLA -> compilerBn
+        com.example.data.model.AppLanguage.URDU -> when (collectionId) {
+            "faizan_chahal_ahadees" -> "مجلس المدینۃ العلمیۃ (دعوتِ اسلامی)"
+            "farameen_mustafa_40" -> "مکتبۃ المدینہ (دعوتِ اسلامی)"
+            "anwaar_ul_hadees" -> "مفتی جلال الدین احمد امجدی رحمۃ اللہ علیہ"
+            "arbaeen_nawawi" -> "امام یحییٰ بن شرف النووی رحمۃ اللہ علیہ"
+            "sahih_bukhari" -> "امام محمد بن اسماعیل البخاری رحمۃ اللہ علیہ"
+            "sahih_muslim" -> "امام مسلم بن حجاج رحمۃ اللہ علیہ"
+            "sunan_abu_dawud" -> "امام سلیمان بن اشعث ابو داؤد رحمۃ اللہ علیہ"
+            "jami_tirmidhi" -> "امام محمد بن عیسیٰ الترمذی رحمۃ اللہ علیہ"
+            "sunan_nasai" -> "امام احمد بن شعیب النسائی رحمۃ اللہ علیہ"
+            "sunan_ibn_majah" -> "امام محمد بن یزید ابن ماجہ رحمۃ اللہ علیہ"
+            "mishkat_ul_masabih" -> "امام خطیب تبریزی رحمۃ اللہ علیہ"
+            else -> compilerBn
+        }
+        com.example.data.model.AppLanguage.ENGLISH -> when (collectionId) {
+            "faizan_chahal_ahadees" -> "Majlis-ul-Madinatul Ilmiyyah (Dawat-e-Islami)"
+            "farameen_mustafa_40" -> "Maktaba-tul-Madina (Dawat-e-Islami)"
+            "anwaar_ul_hadees" -> "Mufti Jalaluddin Ahmad Amjadi (RA)"
+            "arbaeen_nawawi" -> "Imam Yahya ibn Sharaf an-Nawawi (RA)"
+            "sahih_bukhari" -> "Imam Muhammad ibn Ismail al-Bukhari (RA)"
+            "sahih_muslim" -> "Imam Muslim ibn al-Hajjaj (RA)"
+            "sunan_abu_dawud" -> "Imam Sulayman ibn al-Ash'ath Abu Dawud (RA)"
+            "jami_tirmidhi" -> "Imam Muhammad ibn Isa at-Tirmidhi (RA)"
+            "sunan_nasai" -> "Imam Ahmad ibn Shu'ayb an-Nasa'i (RA)"
+            "sunan_ibn_majah" -> "Imam Muhammad ibn Yazid Ibn Majah (RA)"
+            "mishkat_ul_masabih" -> "Imam Khatib at-Tabrizi (RA)"
+            else -> compilerBn
+        }
+    }
+
+    fun localizedPublisherNote(lang: com.example.data.model.AppLanguage): String = when (lang) {
+        com.example.data.model.AppLanguage.BANGLA -> publisherNoteBn
+        com.example.data.model.AppLanguage.URDU -> when (collectionId) {
+            "faizan_chahal_ahadees" -> "مکمل ۴۰ احادیث (عربی، بنگلہ اور اردو) آف لائن دستیاب ہیں۔"
+            "farameen_mustafa_40" -> "مکمل ۴۰ فرامینِ مصطفیٰ (عربی، بنگلہ اور اردو) آف لائن دستیاب ہیں۔"
+            "anwaar_ul_hadees" -> "باب وار مکمل حصے ۱–۳ (بنگلہ اور اردو) آف لائن دستیاب ہیں۔"
+            "arbaeen_nawawi" -> "جلد ۱ کے ۷۶ باب وار مطالعاتی نوٹس (بنگلہ اور اردو) آف لائن دستیاب ہیں۔"
+            "mishkat_ul_masabih" -> "تصدیق شدہ آن لائن پیک (عربی + انگریزی) ڈاؤن لوڈ کر کے آف لائن پڑھیں۔"
+            else -> "آن لائن پیک ڈاؤن لوڈ کر کے آف لائن مطالعہ کیا جا سکتا ہے۔"
+        }
+        com.example.data.model.AppLanguage.ENGLISH -> when (collectionId) {
+            "faizan_chahal_ahadees" -> "40 complete chapter-wise hadiths (Arabic, Bangla & Urdu) available offline."
+            "farameen_mustafa_40" -> "40 complete sayings (Arabic, Bangla & Urdu) available offline."
+            "anwaar_ul_hadees" -> "Parts 1–3 complete study chapters (Bangla & Urdu) available offline."
+            "arbaeen_nawawi" -> "76 chapter-wise study notes from Volume 1 available offline."
+            "mishkat_ul_masabih" -> "Downloadable online pack (Arabic + English) for offline reading."
+            else -> "Download the verified online pack for offline reading."
+        }
+    }
+}
 
 /**
  * Single unified Hadith Library repository.

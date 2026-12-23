@@ -2470,6 +2470,31 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val _pendingHadithBookmarkTarget = MutableStateFlow<com.example.data.local.HadithBookmarkEntity?>(null)
+    val pendingHadithBookmarkTarget: StateFlow<com.example.data.local.HadithBookmarkEntity?> = _pendingHadithBookmarkTarget.asStateFlow()
+
+    fun openHadithBookmark(bookmark: com.example.data.local.HadithBookmarkEntity) {
+        _pendingHadithBookmarkTarget.value = bookmark
+        selectTab(MainTab.HADITH)
+    }
+
+    fun consumePendingHadithBookmark() {
+        _pendingHadithBookmarkTarget.value = null
+    }
+
+    fun saveStudyNote(noteKey: String, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.saveStudyNote(noteKey, note)
+            val lang = uiState.value.settings.language
+            val msg = when (lang) {
+                AppLanguage.BANGLA -> if (note.isBlank()) "নোট মুছে ফেলা হয়েছে" else "ব্যক্তিগত নোট সংরক্ষিত হয়েছে"
+                AppLanguage.URDU -> if (note.isBlank()) "نوٹ حذف کر دیا گیا" else "ذاتی نوٹ محفوظ ہو گیا"
+                AppLanguage.ENGLISH -> if (note.isBlank()) "Note deleted" else "Personal note saved"
+            }
+            _snackbarMessages.tryEmit(msg)
+        }
+    }
+
     fun applyReadingPreset(presetKey: String) {
         viewModelScope.launch {
             repository.settingsStore.applyReadingPreset(presetKey)
@@ -2633,8 +2658,21 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stepArabicFontSize(delta: Float) {
-        val next = (uiState.value.settings.arabicFontSizeSp + delta).coerceIn(18f, 44f)
+        val next = (uiState.value.settings.arabicFontSizeSp + delta).coerceIn(16f, 44f)
         setArabicFontSize(next)
+    }
+
+    fun setQuranArabicFontSize(sizeSp: Float) {
+        viewModelScope.launch { repository.settingsStore.updateQuranArabicFontSize(sizeSp.coerceIn(16f, 34f)) }
+    }
+
+    fun stepQuranArabicFontSize(delta: Float) {
+        val next = (uiState.value.settings.quranArabicFontSizeSp + delta).coerceIn(16f, 34f)
+        setQuranArabicFontSize(next)
+    }
+
+    fun setQuranPinchZoomEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateQuranPinchZoomEnabled(enabled) }
     }
 
     fun setBodyFontSize(sizeSp: Float) {
@@ -3985,13 +4023,18 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun checkOnlineHadithPacks() {
         if (_isCheckingHadithPacks.value) return
+        val lang = uiState.value.settings.language
         viewModelScope.launch {
             _isCheckingHadithPacks.value = true
             _hadithPacksStatusMessage.value = null
             when (val res = hadithPackDownloadManager.fetchManifest()) {
                 is HadithPackDownloadManager.ManifestCheckResult.Available -> {
                     _remoteHadithPacks.value = res.packs
-                    _hadithPacksStatusMessage.value = "${res.packs.size}টি অনলাইন হাদিস প্যাক ডাউনলোডের জন্য প্রস্তুত।"
+                    _hadithPacksStatusMessage.value = when (lang) {
+                        AppLanguage.URDU -> "${res.packs.size} آن لائن حدیث پیکس ڈاؤن لوڈ کے لیے تیار ہیں۔"
+                        AppLanguage.ENGLISH -> "${res.packs.size} online hadith packs ready to download."
+                        AppLanguage.BANGLA -> "${res.packs.size}টি অনলাইন হাদিস প্যাক ডাউনলোডের জন্য প্রস্তুত।"
+                    }
                 }
                 is HadithPackDownloadManager.ManifestCheckResult.NotPublishedYet -> {
                     _hadithPacksStatusMessage.value = res.messageBn
@@ -4010,22 +4053,36 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (_downloadingHadithPackId.value != null) return
+        val lang = uiState.value.settings.language
+        val colLabel = when (lang) {
+            AppLanguage.URDU -> collectionMeta.titleUr.ifBlank { collectionMeta.titleBn }
+            AppLanguage.ENGLISH -> collectionMeta.collectionId.replace('_', ' ').replaceFirstChar { it.uppercase() }
+            AppLanguage.BANGLA -> collectionMeta.titleBn
+        }
         viewModelScope.launch {
             _downloadingHadithPackId.value = collectionMeta.collectionId
             _hadithDownloadProgress.value = HadithPackDownloadManager.HadithDownloadProgress(
                 collectionId = collectionMeta.collectionId,
                 downloadedPercent = 0,
                 remainingPercent = 100,
-                stageBn = "ডাউনলোড শুরু হচ্ছে..."
+                stageBn = when (lang) {
+                    AppLanguage.URDU -> "ڈاؤن لوڈ شروع ہو رہا ہے..."
+                    AppLanguage.ENGLISH -> "Starting download..."
+                    AppLanguage.BANGLA -> "ডাউনলোড শুরু হচ্ছে..."
+                }
             )
             when (
-                val res = hadithPackDownloadManager.downloadAndImportPack(collectionMeta, pack) { prog ->
+                val res = hadithPackDownloadManager.downloadAndImportPack(collectionMeta, pack, lang) { prog ->
                     _hadithDownloadProgress.value = prog
                 }
             ) {
                 is HadithPackDownloadManager.PackDownloadResult.Success -> {
                     refreshHadithCounts()
-                    _hadithPacksStatusMessage.value = "${collectionMeta.titleBn}: ${res.importedCount}টি হাদিস অফলাইনে যুক্ত হয়েছে।"
+                    _hadithPacksStatusMessage.value = when (lang) {
+                        AppLanguage.URDU -> "$colLabel: ${res.importedCount} احادیث آف لائن محفوظ ہو گئیں۔"
+                        AppLanguage.ENGLISH -> "$colLabel: ${res.importedCount} hadiths added offline."
+                        AppLanguage.BANGLA -> "$colLabel: ${res.importedCount}টি হাদিস অফলাইনে যুক্ত হয়েছে।"
+                    }
                 }
                 is HadithPackDownloadManager.PackDownloadResult.NotAvailable -> {
                     _hadithPacksStatusMessage.value = res.reasonBn

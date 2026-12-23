@@ -385,7 +385,7 @@ fun ShajrahApp(
                                             viewModel.openQuranJuz(navTargetId, withTranslation = true)
                                         }
                                     },
-                                    onStepArabicSize = viewModel::stepArabicFontSize,
+                                    onStepArabicSize = viewModel::stepQuranArabicFontSize,
                                     onSetQuranLanguage = viewModel::setQuranLanguage,
                                     onSetTafsirLanguage = viewModel::setTafsirLanguage,
                                     onAskAiAboutAyah = { q ->
@@ -416,8 +416,9 @@ fun ShajrahApp(
                                     },
                                     onSaveLastRead = viewModel::saveQuranLastRead,
                                     onToggleBookmark = viewModel::toggleQuranBookmark,
-                                    onStepArabicSize = viewModel::stepArabicFontSize,
-                                    onSetArabicSize = viewModel::setArabicFontSize,
+                                    onStepArabicSize = viewModel::stepQuranArabicFontSize,
+                                    onSetArabicSize = viewModel::setQuranArabicFontSize,
+                                    onTogglePinchZoom = viewModel::setQuranPinchZoomEnabled,
                                     onSetReadingMode = viewModel::setQuranReadingMode,
                                     onToggleTapToTranslate = viewModel::setTapToTranslateQuran,
                                     onSetQuranLanguage = viewModel::setQuranLanguage,
@@ -604,6 +605,8 @@ fun ShajrahApp(
 
                         ScreenDestination.GlobalSearch -> {
                             BackHandler(onBack = viewModel::closeGlobalSearch)
+                            val hadithBookmarks by viewModel.hadithBookmarksFlow.collectAsStateWithLifecycle()
+                            val hadithReadingStates by viewModel.hadithReadingStatesFlow.collectAsStateWithLifecycle()
                             SearchAndBookmarksScreen(
                                 profiles = uiState.profiles,
                                 onSearchRuhaniItems = { q -> viewModel.searchRuhaniItems(q, limit = 12) },
@@ -631,7 +634,29 @@ fun ShajrahApp(
                                     viewModel.closeGlobalSearch()
                                     viewModel.openQuranBookmark(bm)
                                 },
-                                onRemoveQuranBookmark = viewModel::removeQuranBookmark
+                                onRemoveQuranBookmark = viewModel::removeQuranBookmark,
+                                hadithBookmarks = hadithBookmarks,
+                                hadithCollections = viewModel.hadithCollections,
+                                studyNotes = uiState.settings.studyNotes,
+                                quranLastRead = uiState.quran.lastRead,
+                                quranKhatamCount = uiState.quran.khatamParas.size,
+                                hadithLastReadCount = hadithReadingStates.size,
+                                onOpenHadithBookmark = { bm ->
+                                    viewModel.closeGlobalSearch()
+                                    viewModel.openHadithBookmark(bm)
+                                },
+                                onRemoveHadithBookmark = { bm ->
+                                    viewModel.toggleHadithBookmark(bm.hadithId, bm.collectionId, bm.chapterId, bm.babId, bm.titleBn)
+                                },
+                                onSaveStudyNote = viewModel::saveStudyNote,
+                                onResumeQuran = {
+                                    viewModel.closeGlobalSearch()
+                                    viewModel.selectTab(MainTab.QURAN)
+                                },
+                                onOpenHadithTab = {
+                                    viewModel.closeGlobalSearch()
+                                    viewModel.selectTab(MainTab.HADITH)
+                                }
                             )
                         }
 
@@ -1286,6 +1311,8 @@ private fun HadithLibraryRoute(
     val downloadingPackId by viewModel.downloadingHadithPackIdFlow.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.hadithDownloadProgressFlow.collectAsStateWithLifecycle()
     val packStatusMessage by viewModel.hadithPacksStatusMessageFlow.collectAsStateWithLifecycle()
+    val pendingBookmarkTarget by viewModel.pendingHadithBookmarkTarget.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     HadithLibraryScreen(
         collections = viewModel.hadithCollections,
         bookmarks = hadithBookmarks,
@@ -1309,6 +1336,10 @@ private fun HadithLibraryRoute(
         onSaveLastRead = viewModel::saveHadithLastRead,
         onSelectTranslationLang = viewModel::setHadithTranslationLang,
         onTranslateEntry = viewModel::translateHadithEntry,
+        studyNotes = uiState.settings.studyNotes,
+        onSaveStudyNote = viewModel::saveStudyNote,
+        pendingBookmarkTarget = pendingBookmarkTarget,
+        onPendingBookmarkConsumed = viewModel::consumePendingHadithBookmark,
         isEmbeddedTab = isEmbeddedTab,
         onClose = {
             if (isEmbeddedTab) viewModel.selectTab(MainTab.HOME) else viewModel.closeHadithLibrary()
@@ -1484,6 +1515,8 @@ private fun SettingsTabRoute(
         onDeleteUploadedFont = viewModel::deleteUploadedFont,
         onSetQuranReadingMode = viewModel::setQuranReadingMode,
         onSetArabicSize = viewModel::setArabicFontSize,
+        onSetQuranArabicSize = viewModel::setQuranArabicFontSize,
+        onSetQuranPinchZoomEnabled = viewModel::setQuranPinchZoomEnabled,
         onSetBodySize = viewModel::setBodyFontSize,
         onSetArabicLineHeight = viewModel::setArabicLineHeight,
         onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AppLanguage
 import com.example.data.model.TaharahCategory
 import com.example.data.model.TaharahKitabBank
 import com.example.data.model.TaharahRuleEntry
@@ -223,13 +224,21 @@ fun TaharahKitabView(
                     Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(22.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "২ডি চিত্র সহায়িকা (ওযু, গোসল ও নামাজ)",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "2D تصویری رہنما (وضو، غسل اور نماز)"
+                                AppLanguage.ENGLISH -> "2D Visual Guide (Wudu, Ghusl & Salah)"
+                                AppLanguage.BANGLA -> "২ডি চিত্র সহায়িকা (ওযু, গোসল ও নামাজ)"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "পুরুষ ও মহিলাদের আলাদা ২ডি পদ্ধতি দেখতে ট্যাপ করুন",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "مردوں اور خواتین کے الگ 2D طریقے دیکھنے کے لیے ٹیپ کریں"
+                                AppLanguage.ENGLISH -> "Tap to view separate 2D guides for men & women"
+                                AppLanguage.BANGLA -> "পুরুষ ও মহিলাদের আলাদা ২ডি পদ্ধতি দেখতে ট্যাপ করুন"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.mutedText
                         )
@@ -266,13 +275,21 @@ fun TaharahKitabView(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "পাক-নাপাকি ও কাপড়-শরীর পাক কিতাব",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "پاک ناپاک اور کپڑے/بدن پاکی کتاب"
+                                    AppLanguage.ENGLISH -> "Purity & Cleansing (Taharah) Book"
+                                    AppLanguage.BANGLA -> "পাক-নাপাকি ও কাপড়-শরীর পাক কিতাব"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "মূল কিতাব (কাপড় পাক করার পদ্ধতি ও নাপাকির মাসআলা)",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "اصل کتاب (کپڑے پاک کرنے کا طریقہ اور ناپاکی کے مسائل)"
+                                    AppLanguage.ENGLISH -> "Original guide (washing clothes & rulings of impurity)"
+                                    AppLanguage.BANGLA -> "মূল কিতাব (কাপড় পাক করার পদ্ধতি ও নাপাকির মাসআলা)"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText
                             )
@@ -300,7 +317,11 @@ fun TaharahKitabView(
                             ) {
                                 Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
                                 Text(
-                                    text = "সম্পূর্ণ মূল কিতাব পড়ুন",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "مکمل اصل کتاب پڑھیں"
+                                        AppLanguage.ENGLISH -> "Read Full Original Book"
+                                        AppLanguage.BANGLA -> "সম্পূর্ণ মূল কিতাব পড়ুন"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold,
@@ -318,7 +339,15 @@ fun TaharahKitabView(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("রক্ত, প্রস্রাব, ৩ বার, ওয়াশিং মেশিন, তায়াম্মুম খুঁজুন...") },
+                placeholder = {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "خون، پیشاب، 3 بار، واشنگ مشین، تیمم تلاش کریں..."
+                            AppLanguage.ENGLISH -> "Search blood, urine, 3 times, washing machine, tayammum..."
+                            AppLanguage.BANGLA -> "রক্ত, প্রস্রাব, ৩ বার, ওয়াশিং মেশিন, তায়াম্মুম খুঁজুন..."
+                        }
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = colors.primaryAccent) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -376,7 +405,11 @@ fun TaharahKitabView(
             item(key = "taharah_empty") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(20.dp)) {
                     Text(
-                        text = "এই শব্দে কোনো মাসআলা পাওয়া যায়নি। অন্য শব্দ লিখে খুঁজুন বা 'সব' নির্বাচন করুন।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "اس لفظ سے کوئی مسئلہ نہیں ملا۔ دوسرا لفظ لکھیں یا 'سب' منتخب کریں۔"
+                            AppLanguage.ENGLISH -> "No ruling found for this keyword. Try another word or select 'All'."
+                            AppLanguage.BANGLA -> "এই শব্দে কোনো মাসআলা পাওয়া যায়নি। অন্য শব্দ লিখে খুঁজুন বা 'সব' নির্বাচন করুন।"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.mutedText,
                         textAlign = TextAlign.Center,
@@ -391,7 +424,13 @@ fun TaharahKitabView(
                     arabicFont = fonts.arabic,
                     onCopy = { text ->
                         clipboard.setText(AnnotatedString(text))
-                        onShowMessage("মাসআলা কপি হয়েছে")
+                        onShowMessage(
+                            when (lang) {
+                                AppLanguage.URDU -> "مسئلہ کاپی ہو گیا"
+                                AppLanguage.ENGLISH -> "Ruling copied"
+                                AppLanguage.BANGLA -> "মাসআলা কপি হয়েছে"
+                            }
+                        )
                     },
                     onShare = { text ->
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -400,7 +439,8 @@ fun TaharahKitabView(
                         }
                         context.startActivity(Intent.createChooser(intent, rule.titleBn))
                     },
-                    formatStepNumber = { num -> formatDigits(num, lang) }
+                    formatStepNumber = { num -> formatDigits(num, lang) },
+                    lang = lang
                 )
             }
         }
@@ -413,10 +453,16 @@ private fun TaharahRuleCard(
     arabicFont: androidx.compose.ui.text.font.FontFamily,
     onCopy: (String) -> Unit,
     onShare: (String) -> Unit,
-    formatStepNumber: (Int) -> String
+    formatStepNumber: (Int) -> String,
+    lang: AppLanguage
 ) {
     val colors = LocalLiquidGlassColors.current
-    val sharePayload = remember(rule) {
+    val sourcePrefix = when (lang) {
+        AppLanguage.URDU -> "حوالہ"
+        AppLanguage.ENGLISH -> "Source"
+        AppLanguage.BANGLA -> "সূত্র"
+    }
+    val sharePayload = remember(rule, lang) {
         buildString {
             appendLine(rule.titleBn)
             appendLine()
@@ -426,7 +472,7 @@ private fun TaharahRuleCard(
                 appendLine("${idx + 1}. $s")
             }
             appendLine()
-            append("সূত্র: ${rule.sourceBn}")
+            append("$sourcePrefix: ${rule.sourceBn}")
         }
     }
 
@@ -534,7 +580,7 @@ private fun TaharahRuleCard(
             }
 
             Text(
-                text = "সূত্র: ${rule.sourceBn}",
+                text = "$sourcePrefix: ${rule.sourceBn}",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText,
                 fontWeight = FontWeight.SemiBold

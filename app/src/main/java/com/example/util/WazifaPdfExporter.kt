@@ -171,7 +171,12 @@ object WazifaPdfExporter {
                 putExtra(Intent.EXTRA_SUBJECT, "IR Wazifa Library: Daily Routine PDF")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "PDF শেয়ার বা সেভ করুন"))
+            val chooserTitle = when (language) {
+                AppLanguage.URDU -> "PDF شیئر یا محفوظ کریں"
+                AppLanguage.ENGLISH -> "Share or Save PDF"
+                AppLanguage.BANGLA -> "PDF শেয়ার বা সেভ করুন"
+            }
+            context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
             true
         }.getOrElse {
             runCatching { doc.close() }

@@ -83,13 +83,21 @@ fun NamazWaqtTrackingCard(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Mosque,
-                    contentDescription = "নামাজ ট্র্যাকিং",
+                    contentDescription = when (lang) {
+                        com.example.data.model.AppLanguage.URDU -> "نماز ٹریکنگ"
+                        com.example.data.model.AppLanguage.ENGLISH -> "Prayer tracking"
+                        com.example.data.model.AppLanguage.BANGLA -> "নামাজ ট্র্যাকিং"
+                    },
                     tint = colors.primaryAccent,
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${spec.labelBn} নামাজ",
+                        text = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "نمازِ ${spec.label(lang)}"
+                            com.example.data.model.AppLanguage.ENGLISH -> "${spec.label(lang)} Prayer"
+                            com.example.data.model.AppLanguage.BANGLA -> "${spec.label(lang)} নামাজ"
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.titleText
                     )
@@ -100,8 +108,13 @@ fun NamazWaqtTrackingCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 1. Status + Fard Section
+            val fardRakatDigits = formatDigits(spec.fardRakats, lang)
             Text(
-                text = "ফরজ (${formatDigits(spec.fardRakats, lang)} রাকাত)",
+                text = when (lang) {
+                    com.example.data.model.AppLanguage.URDU -> "فرض ($fardRakatDigits رکعت)"
+                    com.example.data.model.AppLanguage.ENGLISH -> "Fard ($fardRakatDigits Rakats)"
+                    com.example.data.model.AppLanguage.BANGLA -> "ফরজ ($fardRakatDigits রাকাত)"
+                },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.titleText
             )
@@ -118,7 +131,7 @@ fun NamazWaqtTrackingCard(
                     PrayerFardStatus.QAZA_CONFIRMED
                 ).forEach { status ->
                     StatusSelectChip(
-                        label = status.labelBn,
+                        label = status.label(lang),
                         selected = fardStatus == status,
                         accent = statusAccentColor(status),
                         testTag = "fard_status_${waqtId}_${status.key}",
@@ -134,15 +147,24 @@ fun NamazWaqtTrackingCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "সুন্নত (রাকাতভিত্তিক পৃথক হিসাব)",
+                    text = when (lang) {
+                        com.example.data.model.AppLanguage.URDU -> "سنت (رکعت کے حساب سے الگ اندراج)"
+                        com.example.data.model.AppLanguage.ENGLISH -> "Sunnah (tracked separately by rakats)"
+                        com.example.data.model.AppLanguage.BANGLA -> "সুন্নত (রাকাতভিত্তিক পৃথক হিসাব)"
+                    },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.titleText
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 if (spec.sunnahMuakkadahRakats > 0) {
                     val done = log?.sunnahMuakkadahDone == true
+                    val smDigits = formatDigits(spec.sunnahMuakkadahRakats, lang)
                     CheckRowItem(
-                        label = "সুন্নতে মুয়াক্কাদা — ${formatDigits(spec.sunnahMuakkadahRakats, lang)} রাকাত",
+                        label = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "سنتِ مؤکدہ — $smDigits رکعت"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Sunnah Mu'akkadah — $smDigits Rakats"
+                            com.example.data.model.AppLanguage.BANGLA -> "সুন্নতে মুয়াক্কাদা — $smDigits রাকাত"
+                        },
                         checked = done,
                         testTag = "sunnah_muakkadah_$waqtId",
                         onClick = { onToggleSunnahCategory(true, spec.sunnahMuakkadahRakats, !done) }
@@ -150,8 +172,13 @@ fun NamazWaqtTrackingCard(
                 }
                 if (spec.sunnahGhairMuakkadahRakats > 0) {
                     val done = log?.sunnahGhairMuakkadahDone == true
+                    val sgmDigits = formatDigits(spec.sunnahGhairMuakkadahRakats, lang)
                     CheckRowItem(
-                        label = "সুন্নতে গায়রে মুয়াক্কাদা — ${formatDigits(spec.sunnahGhairMuakkadahRakats, lang)} রাকাত",
+                        label = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "سنتِ غیر مؤکدہ — $sgmDigits رکعت"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Sunnah Ghair Mu'akkadah — $sgmDigits Rakats"
+                            com.example.data.model.AppLanguage.BANGLA -> "সুন্নতে গায়রে মুয়াক্কাদা — $sgmDigits রাকাত"
+                        },
                         checked = done,
                         testTag = "sunnah_ghair_muakkadah_$waqtId",
                         onClick = { onToggleSunnahCategory(false, spec.sunnahGhairMuakkadahRakats, !done) }
@@ -165,14 +192,20 @@ fun NamazWaqtTrackingCard(
                 HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
                 Spacer(modifier = Modifier.height(10.dp))
 
+                val witrDigits = formatDigits(spec.witrRakats, lang)
                 Text(
-                    text = "হানাফি বিতর (${formatDigits(spec.witrRakats, lang)} রাকাত ওয়াজিব)",
+                    text = when (lang) {
+                        com.example.data.model.AppLanguage.URDU -> "حنفی وتر ($witrDigits رکعت واجب)"
+                        com.example.data.model.AppLanguage.ENGLISH -> "Hanafi Witr ($witrDigits Rakats Wajib)"
+                        com.example.data.model.AppLanguage.BANGLA -> "হানাফি বিতর ($witrDigits রাকাত ওয়াজিব)"
+                    },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.titleText
                 )
-                if (spec.noteBn.isNotBlank()) {
+                val noteText = spec.note(lang)
+                if (noteText.isNotBlank()) {
                     Text(
-                        text = spec.noteBn,
+                        text = noteText,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -189,7 +222,7 @@ fun NamazWaqtTrackingCard(
                         PrayerFardStatus.QAZA_CONFIRMED
                     ).forEach { st ->
                         StatusSelectChip(
-                            label = st.labelBn,
+                            label = st.label(lang),
                             selected = witrStatus == st,
                             accent = if (st == PrayerFardStatus.PRAYED || st == PrayerFardStatus.QAZA_CONFIRMED) {
                                 colors.secondaryAccent
@@ -207,18 +240,28 @@ fun NamazWaqtTrackingCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             val naflDone = naflLog?.completedRakats ?: 0
+            val goalDigits = formatDigits(naflDailyGoalRakats, lang)
+            val doneDigits = formatDigits(naflDone, lang)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "দৈনিক নফল (ঐচ্ছিক লক্ষ্য: ${formatDigits(naflDailyGoalRakats, lang)} রাকাত)",
+                        text = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "روزانہ نفل (اختیاری ہدف: $goalDigits رکعت)"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Daily Nafl (optional goal: $goalDigits Rakats)"
+                            com.example.data.model.AppLanguage.BANGLA -> "দৈনিক নফল (ঐচ্ছিক লক্ষ্য: $goalDigits রাকাত)"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.titleText
                     )
                     Text(
-                        text = "আজ আদায়: ${formatDigits(naflDone, lang)} রাকাত (লক্ষ্য পূর্ণ না হলে গুনাহ বা মিসড ধরা হয় না)",
+                        text = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "آج ادا: $doneDigits رکعت (ہدف پورا نہ ہونے پر گناہ یا فوت شمار نہیں ہوتا)"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Prayed today: $doneDigits rakats (optional — never marked missed)"
+                            com.example.data.model.AppLanguage.BANGLA -> "আজ আদায়: $doneDigits রাকাত (লক্ষ্য পূর্ণ না হলে গুনাহ বা মিসড ধরা হয় না)"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -230,7 +273,11 @@ fun NamazWaqtTrackingCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Remove,
-                        contentDescription = "২ রাকাত নফল কমান",
+                        contentDescription = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "2 رکعت نفل کم کریں"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Remove 2 Nafl rakats"
+                            com.example.data.model.AppLanguage.BANGLA -> "২ রাকাত নফল কমান"
+                        },
                         tint = if (naflDone >= 2) colors.titleText else colors.mutedText
                     )
                 }
@@ -240,7 +287,11 @@ fun NamazWaqtTrackingCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
-                        contentDescription = "২ রাকাত নফল যোগ করুন",
+                        contentDescription = when (lang) {
+                            com.example.data.model.AppLanguage.URDU -> "2 رکعت نفل شامل کریں"
+                            com.example.data.model.AppLanguage.ENGLISH -> "Add 2 Nafl rakats"
+                            com.example.data.model.AppLanguage.BANGLA -> "২ রাকাত নফল যোগ করুন"
+                        },
                         tint = colors.primaryAccent
                     )
                 }
@@ -252,6 +303,7 @@ fun NamazWaqtTrackingCard(
 @Composable
 fun FardStatusBadge(status: PrayerFardStatus, modifier: Modifier = Modifier) {
     val accent = statusAccentColor(status)
+    val lang = LocalAppSettings.current.language
     Surface(
         color = accent.copy(alpha = 0.14f),
         shape = RoundedCornerShape(10.dp),
@@ -259,12 +311,7 @@ fun FardStatusBadge(status: PrayerFardStatus, modifier: Modifier = Modifier) {
         modifier = modifier
     ) {
         Text(
-            text = when (status) {
-                PrayerFardStatus.PENDING -> "বাকি"
-                PrayerFardStatus.PRAYED -> "আদায়"
-                PrayerFardStatus.MISSED -> "মিসড"
-                PrayerFardStatus.QAZA_CONFIRMED -> "কাজা"
-            },
+            text = status.shortBadgeLabel(lang),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
             color = accent,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)

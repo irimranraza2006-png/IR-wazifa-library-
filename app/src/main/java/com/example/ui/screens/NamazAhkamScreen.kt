@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.NamazAhkamStore
+import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.data.model.NamazAhkamBook
 import com.example.data.model.NamazAhkamCatalog
@@ -150,7 +151,11 @@ fun NamazAhkamScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.titleText)
                 }
                 Text(
-                    text = "পাক-নাপাকি ও কাপড় পাক কিতাব",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "کتاب الطہارت و نجاست"
+                        AppLanguage.ENGLISH -> "Taharah & Purification Kitab"
+                        AppLanguage.BANGLA -> "পাক-নাপাকি ও কাপড় পাক কিতাব"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold,
@@ -215,7 +220,21 @@ fun NamazAhkamScreen(
                     onClick = {
                         val added = store.toggleBookmark(selectedGender, openChapter.id)
                         bookmarkRevision++
-                        onShowMessage(if (added) "অধ্যায়টি বুকমার্ক করা হয়েছে" else "বুকমার্ক সরানো হয়েছে")
+                        onShowMessage(
+                            if (added) {
+                                when (lang) {
+                                    AppLanguage.URDU -> "باب بک مارک ہو گیا"
+                                    AppLanguage.ENGLISH -> "Chapter bookmarked"
+                                    AppLanguage.BANGLA -> "অধ্যায়টি বুকমার্ক করা হয়েছে"
+                                }
+                            } else {
+                                when (lang) {
+                                    AppLanguage.URDU -> "بک مارک ہٹا دیا گیا"
+                                    AppLanguage.ENGLISH -> "Bookmark removed"
+                                    AppLanguage.BANGLA -> "বুকমার্ক সরানো হয়েছে"
+                                }
+                            }
+                        )
                     },
                     modifier = Modifier
                         .size(48.dp)
@@ -263,9 +282,20 @@ fun NamazAhkamScreen(
                                 )
                                 IconButton(
                                     onClick = {
-                                        val copyTxt = "${openChapter.title} — ${section.heading}\n\n${section.content}\n\nসূত্র: ${activeBook.title}"
+                                        val sourceLabel = when (lang) {
+                                            AppLanguage.URDU -> "حوالہ"
+                                            AppLanguage.ENGLISH -> "Source"
+                                            AppLanguage.BANGLA -> "সূত্র"
+                                        }
+                                        val copyTxt = "${openChapter.title} — ${section.heading}\n\n${section.content}\n\n$sourceLabel: ${activeBook.title}"
                                         clipboard.setText(AnnotatedString(copyTxt))
-                                        onShowMessage("অংশটি কপি করা হয়েছে")
+                                        onShowMessage(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "حصہ کاپی ہو گیا"
+                                                AppLanguage.ENGLISH -> "Section copied"
+                                                AppLanguage.BANGLA -> "অংশটি কপি করা হয়েছে"
+                                            }
+                                        )
                                     },
                                     modifier = Modifier
                                         .size(48.dp)
@@ -289,7 +319,7 @@ fun NamazAhkamScreen(
                             blocks.forEach { block ->
                                 val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
                                 lines.forEach { line ->
-                                    if (isStandaloneArabicLine(line)) {
+                                    if (isStandaloneArabicLine(line, settings.language)) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Surface(
                                                 shape = RoundedCornerShape(12.dp),
@@ -300,7 +330,7 @@ fun NamazAhkamScreen(
                                                     text = line,
                                                     fontFamily = fonts.arabic,
                                                     fontSize = (settings.arabicFontSizeSp * 0.85f).coerceIn(19f, 30f).sp,
-                                                    lineHeight = (settings.arabicFontSizeSp * 1.45f).coerceIn(32f, 50f).sp,
+                                                    lineHeight = ((settings.arabicFontSizeSp * 0.85f).coerceIn(19f, 30f) * 1.95f).sp,
                                                     color = colors.titleText,
                                                     textAlign = TextAlign.Center,
                                                     modifier = Modifier
@@ -310,13 +340,15 @@ fun NamazAhkamScreen(
                                             }
                                         }
                                     } else {
-                                        Text(
+                                        com.example.ui.components.IslamicRichText(
                                             text = line,
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = settings.bodyFontSizeSp.coerceIn(14f, 22f).sp,
                                                 lineHeight = (settings.bodyFontSizeSp * 1.65f).coerceIn(22f, 36f).sp
                                             ),
-                                            color = colors.bodyText
+                                            color = colors.bodyText,
+                                            arabicColor = colors.primaryAccent,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
                                 }
@@ -353,7 +385,13 @@ fun NamazAhkamScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("পূর্ববর্তী")
+                                Text(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "پچھلا"
+                                        AppLanguage.ENGLISH -> "Previous"
+                                        AppLanguage.BANGLA -> "পূর্ববর্তী"
+                                    }
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -364,7 +402,12 @@ fun NamazAhkamScreen(
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, "${activeBook.title}\n${openChapter.title}\n\n$preview")
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "শেয়ার করুন"))
+                                    val chooserTitle = when (lang) {
+                                        AppLanguage.URDU -> "شیئر کریں"
+                                        AppLanguage.ENGLISH -> "Share"
+                                        AppLanguage.BANGLA -> "শেয়ার করুন"
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
                                 },
                                 shape = CircleShape,
                                 modifier = Modifier
@@ -387,7 +430,13 @@ fun NamazAhkamScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("namaz_next_chapter_btn")
                             ) {
-                                Text("পরবর্তী")
+                                Text(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "اگلا"
+                                        AppLanguage.ENGLISH -> "Next"
+                                        AppLanguage.BANGLA -> "পরবর্তী"
+                                    }
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
@@ -417,7 +466,11 @@ fun NamazAhkamScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "নামাযের আহকাম ও মাসায়েল",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "نماز کے احکام و مسائل"
+                            AppLanguage.ENGLISH -> "Salah Rulings & Mas'ala"
+                            AppLanguage.BANGLA -> "নামাযের আহকাম ও মাসায়েল"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold,
@@ -426,9 +479,17 @@ fun NamazAhkamScreen(
                     )
                     Text(
                         text = if (selectedGender == UserGenderMode.FEMALE) {
-                            "হানাফী ফিকহ • মহিলাদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                            when (lang) {
+                                AppLanguage.URDU -> "حنفی فقہ • خواتین کی مقررہ کتاب (${formatDigits(activeBook.chapters.size, lang)} ابواب)"
+                                AppLanguage.ENGLISH -> "Hanafi Fiqh • Women's Guide (${activeBook.chapters.size} chapters)"
+                                AppLanguage.BANGLA -> "হানাফী ফিকহ • মহিলাদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                            }
                         } else {
-                            "হানাফী ফিকহ • পুরুষদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                            when (lang) {
+                                AppLanguage.URDU -> "حنفی فقہ • مردوں کی مقررہ کتاب (${formatDigits(activeBook.chapters.size, lang)} ابواب)"
+                                AppLanguage.ENGLISH -> "Hanafi Fiqh • Men's Guide (${activeBook.chapters.size} chapters)"
+                                AppLanguage.BANGLA -> "হানাফী ফিকহ • পুরুষদের নির্ধারিত কিতাব (${formatDigits(activeBook.chapters.size, lang)} অধ্যায়)"
+                            }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
@@ -443,9 +504,17 @@ fun NamazAhkamScreen(
                 placeholder = {
                     Text(
                         if (selectedGender == UserGenderMode.FEMALE) {
-                            "অযু, গোসল, নামায, পর্দা, হায়েয, কাযা খুঁজুন..."
+                            when (lang) {
+                                AppLanguage.URDU -> "وضو، غسل، نماز، پردہ، حیض، قضا تلاش کریں..."
+                                AppLanguage.ENGLISH -> "Search Wudu, Ghusl, Salah, hijab, Qaza..."
+                                AppLanguage.BANGLA -> "অযু, গোসল, নামায, পর্দা, হায়েয, কাযা খুঁজুন..."
+                            }
                         } else {
-                            "অযু, গোসল, নামায, জুমুআ, জানাযা, কাযা খুঁজুন..."
+                            when (lang) {
+                                AppLanguage.URDU -> "وضو، غسل، نماز، جمعہ، جنازہ، قضا تلاش کریں..."
+                                AppLanguage.ENGLISH -> "Search Wudu, Ghusl, Salah, Jummah, Janazah..."
+                                AppLanguage.BANGLA -> "অযু, গোসল, নামায, জুমুআ, জানাযা, কাযা খুঁজুন..."
+                            }
                         }
                     )
                 },
@@ -491,7 +560,11 @@ fun NamazAhkamScreen(
                                 contentPadding = PaddingValues(20.dp)
                             ) {
                                 Text(
-                                    text = "এই শব্দে কোনো মাসআলা পাওয়া যায়নি। অন্য শব্দ লিখে চেষ্টা করুন।",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "اس لفظ پر کوئی مسئلہ نہیں ملا۔ دوسرا لفظ لکھ کر کوشش کریں۔"
+                                        AppLanguage.ENGLISH -> "No rulings found for this search. Try another keyword."
+                                        AppLanguage.BANGLA -> "এই শব্দে কোনো মাসআলা পাওয়া যায়নি। অন্য শব্দ লিখে চেষ্টা করুন।"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center,
@@ -562,7 +635,11 @@ fun NamazAhkamScreen(
                             ) {
                                 Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(20.dp))
                                 Text(
-                                    text = "পাক-নাপাকি ও কাপড় পাক কিতাব",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "کتاب الطہارت و نجاست"
+                                        AppLanguage.ENGLISH -> "Taharah & Purification Kitab"
+                                        AppLanguage.BANGLA -> "পাক-নাপাকি ও কাপড় পাক কিতাব"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.doneAccent,
                                     fontWeight = FontWeight.Bold,
@@ -660,13 +737,21 @@ fun NamazAhkamScreen(
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = "${formatDigits(chapter.sections.size, lang)}টি পরিচ্ছেদ",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "${formatDigits(chapter.sections.size, lang)} حصے"
+                                                AppLanguage.ENGLISH -> "${chapter.sections.size} sections"
+                                                AppLanguage.BANGLA -> "${formatDigits(chapter.sections.size, lang)}টি পরিচ্ছেদ"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
                                         )
                                         if (isLastRead) {
                                             Text(
-                                                text = "• সর্বশেষ পড়া",
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "• آخری مطالعہ"
+                                                    AppLanguage.ENGLISH -> "• Last read"
+                                                    AppLanguage.BANGLA -> "• সর্বশেষ পড়া"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.primaryAccent,
                                                 fontWeight = FontWeight.Bold
@@ -700,16 +785,7 @@ fun NamazAhkamScreen(
     }
 }
 
-private fun isStandaloneArabicLine(line: String): Boolean {
-    var arabicCount = 0
-    var banglaCount = 0
-    var latinCount = 0
-    for (ch in line) {
-        when (ch) {
-            in '\u0600'..'\u06FF', in '\uFB50'..'\uFDFF', in '\uFE70'..'\uFEFF', 'ﷺ' -> arabicCount++
-            in '\u0980'..'\u09FF' -> banglaCount++
-            in 'A'..'Z', in 'a'..'z' -> latinCount++
-        }
-    }
-    return arabicCount >= 4 && banglaCount == 0 && latinCount == 0
-}
+private fun isStandaloneArabicLine(
+    line: String,
+    activeLanguage: com.example.data.model.AppLanguage = com.example.data.model.AppLanguage.BANGLA
+): Boolean = com.example.util.MixedScriptBidiHelper.isPureStandaloneArabicBlock(line, activeLanguage)

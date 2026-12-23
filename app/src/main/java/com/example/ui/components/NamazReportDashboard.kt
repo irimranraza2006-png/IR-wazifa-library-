@@ -141,11 +141,7 @@ fun NamazReportDashboard(
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
                         Text(
-                            text = when (view) {
-                                NamazReportView.DAILY -> "দৈনিক"
-                                NamazReportView.WEEKLY -> "সাপ্তাহিক"
-                                NamazReportView.MONTHLY -> "মাসিক"
-                            },
+                            text = view.tabLabel(lang),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                             ),
@@ -158,7 +154,11 @@ fun NamazReportDashboard(
         }
 
         Text(
-            text = "সব নামাজের হিসাব আপনার ফোনেই অফলাইনে সংরক্ষিত থাকে। কোনো তুলনা বা লিডারবোর্ড নেই।",
+            text = when (lang) {
+                AppLanguage.URDU -> "تمام نمازوں کا ریکارڈ آپ کے فون میں آف لائن محفوظ رہتا ہے۔ کوئی مقابلہ یا لیڈر بورڈ نہیں۔"
+                AppLanguage.ENGLISH -> "All prayer records stay privately offline on your phone. No comparisons or leaderboards."
+                AppLanguage.BANGLA -> "সব নামাজের হিসাব আপনার ফোনেই অফলাইনে সংরক্ষিত থাকে। কোনো তুলনা বা লিডারবোর্ড নেই।"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = colors.mutedText
         )
@@ -228,33 +228,65 @@ private fun DailyReportSection(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "আজকের নামাজ রিপোর্ট (${summary.dateKey})",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "آج کی نماز رپورٹ (${summary.dateKey})"
+                            AppLanguage.ENGLISH -> "Today's Prayer Report (${summary.dateKey})"
+                            AppLanguage.BANGLA -> "আজকের নামাজ রিপোর্ট (${summary.dateKey})"
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.titleText
                     )
                     Text(
-                        text = "পরিকল্পিত বনাম আদায় — Prayer Count ও Rakat Count আলাদাভাবে",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "طے شدہ بمقابلہ ادا — نمازوں اور رکعتوں کا الگ شمار"
+                            AppLanguage.ENGLISH -> "Planned vs prayed — prayer count and rakat count separately"
+                            AppLanguage.BANGLA -> "পরিকল্পিত বনাম আদায় — Prayer Count ও Rakat Count আলাদাভাবে"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
                 }
                 IconButton(onClick = onEditToday, modifier = Modifier.testTag("edit_today_namaz_button")) {
-                    Icon(Icons.Filled.Edit, contentDescription = "আজকের নামাজ সম্পাদনা", tint = colors.primaryAccent)
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "آج کی نماز ترمیم کریں"
+                            AppLanguage.ENGLISH -> "Edit today's prayers"
+                            AppLanguage.BANGLA -> "আজকের নামাজ সম্পাদনা"
+                        },
+                        tint = colors.primaryAccent
+                    )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricBox(
-                    title = "মোট নামাজ (সংখ্যা)",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "کل نمازیں (تعداد)"
+                        AppLanguage.ENGLISH -> "Total Prayers"
+                        AppLanguage.BANGLA -> "মোট নামাজ (সংখ্যা)"
+                    },
                     value = formatDigits(summary.totalPrayersCompleted, lang),
-                    sub = "ফরজ ${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)} / ${formatDigits(summary.fardPlannedCount, lang)}",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "فرض ${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)} / ${formatDigits(summary.fardPlannedCount, lang)}"
+                        AppLanguage.ENGLISH -> "Fard ${summary.fardPrayedCount + summary.fardQazaConfirmedCount} / ${summary.fardPlannedCount}"
+                        AppLanguage.BANGLA -> "ফরজ ${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)} / ${formatDigits(summary.fardPlannedCount, lang)}"
+                    },
                     accent = colors.doneAccent,
                     modifier = Modifier.weight(1f)
                 )
                 MetricBox(
-                    title = "মোট রাকাত",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "کل رکعتیں"
+                        AppLanguage.ENGLISH -> "Total Rakats"
+                        AppLanguage.BANGLA -> "মোট রাকাত"
+                    },
                     value = formatDigits(summary.totalRakats, lang),
-                    sub = "ফরজ ${formatDigits(summary.fardRakats, lang)} / ${formatDigits(summary.fardPlannedRakats, lang)}",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "فرض ${formatDigits(summary.fardRakats, lang)} / ${formatDigits(summary.fardPlannedRakats, lang)}"
+                        AppLanguage.ENGLISH -> "Fard ${summary.fardRakats} / ${summary.fardPlannedRakats}"
+                        AppLanguage.BANGLA -> "ফরজ ${formatDigits(summary.fardRakats, lang)} / ${formatDigits(summary.fardPlannedRakats, lang)}"
+                    },
                     accent = colors.secondaryAccent,
                     modifier = Modifier.weight(1f)
                 )
@@ -262,38 +294,71 @@ private fun DailyReportSection(
 
             HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
 
+            val rakatWord = when (lang) {
+                AppLanguage.URDU -> "رکعت"
+                AppLanguage.ENGLISH -> "rakats"
+                AppLanguage.BANGLA -> "রাকাত"
+            }
             CategoryProgressLine(
-                label = "ফরজ নামাজ",
-                rightText = "${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)}/${formatDigits(summary.fardPlannedCount, lang)} ওয়াক্ত | ${formatDigits(summary.fardRakats, lang)}/${formatDigits(summary.fardPlannedRakats, lang)} রাকাত",
+                label = when (lang) {
+                    AppLanguage.URDU -> "فرض نماز"
+                    AppLanguage.ENGLISH -> "Fard Prayer"
+                    AppLanguage.BANGLA -> "ফরজ নামাজ"
+                },
+                rightText = when (lang) {
+                    AppLanguage.URDU -> "${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)}/${formatDigits(summary.fardPlannedCount, lang)} وقت | ${formatDigits(summary.fardRakats, lang)}/${formatDigits(summary.fardPlannedRakats, lang)} $rakatWord"
+                    AppLanguage.ENGLISH -> "${summary.fardPrayedCount + summary.fardQazaConfirmedCount}/${summary.fardPlannedCount} waqts | ${summary.fardRakats}/${summary.fardPlannedRakats} $rakatWord"
+                    AppLanguage.BANGLA -> "${formatDigits(summary.fardPrayedCount + summary.fardQazaConfirmedCount, lang)}/${formatDigits(summary.fardPlannedCount, lang)} ওয়াক্ত | ${formatDigits(summary.fardRakats, lang)}/${formatDigits(summary.fardPlannedRakats, lang)} $rakatWord"
+                },
                 progress = ((summary.fardPrayedCount + summary.fardQazaConfirmedCount).toFloat() / summary.fardPlannedCount.coerceAtLeast(1)),
                 color = colors.doneAccent
             )
             CategoryProgressLine(
-                label = "সুন্নতে মুয়াক্কাদা",
-                rightText = "${formatDigits(summary.sunnahMuakkadahRakats, lang)}/${formatDigits(summary.sunnahPlannedMuakkadahRakats, lang)} রাকাত",
+                label = when (lang) {
+                    AppLanguage.URDU -> "سنتِ مؤکدہ"
+                    AppLanguage.ENGLISH -> "Sunnah Mu'akkadah"
+                    AppLanguage.BANGLA -> "সুন্নতে মুয়াক্কাদা"
+                },
+                rightText = "${formatDigits(summary.sunnahMuakkadahRakats, lang)}/${formatDigits(summary.sunnahPlannedMuakkadahRakats, lang)} $rakatWord",
                 progress = summary.sunnahMuakkadahRakats.toFloat() / summary.sunnahPlannedMuakkadahRakats.coerceAtLeast(1),
                 color = colors.primaryAccent
             )
             CategoryProgressLine(
-                label = "সুন্নতে গায়রে মুয়াক্কাদা",
-                rightText = "${formatDigits(summary.sunnahGhairMuakkadahRakats, lang)}/${formatDigits(summary.sunnahPlannedGhairMuakkadahRakats, lang)} রাকাত",
+                label = when (lang) {
+                    AppLanguage.URDU -> "سنتِ غیر مؤکدہ"
+                    AppLanguage.ENGLISH -> "Sunnah Ghair Mu'akkadah"
+                    AppLanguage.BANGLA -> "সুন্নতে গায়রে মুয়াক্কাদা"
+                },
+                rightText = "${formatDigits(summary.sunnahGhairMuakkadahRakats, lang)}/${formatDigits(summary.sunnahPlannedGhairMuakkadahRakats, lang)} $rakatWord",
                 progress = summary.sunnahGhairMuakkadahRakats.toFloat() / summary.sunnahPlannedGhairMuakkadahRakats.coerceAtLeast(1),
                 color = colors.secondaryAccent
             )
             CategoryProgressLine(
-                label = "হানাফি বিতর (ওয়াজিব)",
-                rightText = "${summary.witrStatus.labelBn} | ${formatDigits(summary.witrRakats, lang)}/৩ রাকাত",
+                label = when (lang) {
+                    AppLanguage.URDU -> "حنفی وتر (واجب)"
+                    AppLanguage.ENGLISH -> "Hanafi Witr (Wajib)"
+                    AppLanguage.BANGLA -> "হানাফি বিতর (ওয়াজিব)"
+                },
+                rightText = "${summary.witrStatus.label(lang)} | ${formatDigits(summary.witrRakats, lang)}/${formatDigits(3, lang)} $rakatWord",
                 progress = if (summary.witrRakats > 0) 1f else 0f,
                 color = colors.secondaryAccent
             )
             CategoryProgressLine(
-                label = "নফল (ঐচ্ছিক লক্ষ্য)",
-                rightText = "${formatDigits(summary.naflCompletedRakats, lang)}/${formatDigits(summary.naflGoalRakats, lang)} রাকাত",
+                label = when (lang) {
+                    AppLanguage.URDU -> "نفل (اختیاری ہدف)"
+                    AppLanguage.ENGLISH -> "Nafl (Optional Goal)"
+                    AppLanguage.BANGLA -> "নফল (ঐচ্ছিক লক্ষ্য)"
+                },
+                rightText = "${formatDigits(summary.naflCompletedRakats, lang)}/${formatDigits(summary.naflGoalRakats, lang)} $rakatWord",
                 progress = if (summary.naflGoalRakats > 0) (summary.naflCompletedRakats.toFloat() / summary.naflGoalRakats).coerceIn(0f, 1f) else 0f,
                 color = colors.primaryAccent
             )
             Text(
-                text = "নফল লক্ষ্য পূর্ণ না হলে তা কখনো গুনাহ বা মিসড হিসেবে দেখানো হয় না।",
+                text = when (lang) {
+                    AppLanguage.URDU -> "نفل کا ہدف پورا نہ ہونے پر اسے کبھی گناہ یا فوت شدہ شمار نہیں کیا جاتا۔"
+                    AppLanguage.ENGLISH -> "Missing an optional Nafl goal is never counted as sin or missed."
+                    AppLanguage.BANGLA -> "নফল লক্ষ্য পূর্ণ না হলে তা কখনো গুনাহ বা মিসড হিসেবে দেখানো হয় না।"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
             )
@@ -308,7 +373,11 @@ private fun WeeklyReportSection(
     onSelectDay: (String) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
-    val dayNames = listOf("শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহ", "শুক্র")
+    val dayNames = when (lang) {
+        AppLanguage.URDU -> listOf("ہفتہ", "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ")
+        AppLanguage.ENGLISH -> listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+        AppLanguage.BANGLA -> listOf("শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহ", "শুক্র")
+    }
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
@@ -317,27 +386,51 @@ private fun WeeklyReportSection(
     ) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "সাপ্তাহিক রিপোর্ট (শনি → শুক্র)",
+                text = when (lang) {
+                    AppLanguage.URDU -> "ہفتہ وار رپورٹ (ہفتہ تا جمعہ)"
+                    AppLanguage.ENGLISH -> "Weekly Report (Sat → Fri)"
+                    AppLanguage.BANGLA -> "সাপ্তাহিক রিপোর্ট (শনি → শুক্র)"
+                },
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = colors.titleText
             )
             Text(
-                text = "${report.startDateKey} থেকে ${report.endDateKey}",
+                text = when (lang) {
+                    AppLanguage.URDU -> "${report.startDateKey} سے ${report.endDateKey}"
+                    AppLanguage.ENGLISH -> "${report.startDateKey} to ${report.endDateKey}"
+                    AppLanguage.BANGLA -> "${report.startDateKey} থেকে ${report.endDateKey}"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricBox(
-                    title = "ফরজ আদায়",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "فرض ادا"
+                        AppLanguage.ENGLISH -> "Fard Prayed"
+                        AppLanguage.BANGLA -> "ফরজ আদায়"
+                    },
                     value = "${formatDigits(report.totalFardPrayed, lang)}/${formatDigits(report.plannedFardTotal, lang)}",
-                    sub = "${formatDigits(report.totalPrayersCompleted, lang)} মোট নামাজ",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "کل ${formatDigits(report.totalPrayersCompleted, lang)} نمازیں"
+                        AppLanguage.ENGLISH -> "${report.totalPrayersCompleted} total prayers"
+                        AppLanguage.BANGLA -> "${formatDigits(report.totalPrayersCompleted, lang)} মোট নামাজ"
+                    },
                     accent = colors.doneAccent,
                     modifier = Modifier.weight(1f)
                 )
                 MetricBox(
-                    title = "মোট রাকাত",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "کل رکعتیں"
+                        AppLanguage.ENGLISH -> "Total Rakats"
+                        AppLanguage.BANGLA -> "মোট রাকাত"
+                    },
                     value = formatDigits(report.totalRakats, lang),
-                    sub = "বিতর ${formatDigits(report.totalWitrPrayed, lang)} | নফল ${formatDigits(report.completedNaflRakatsTotal, lang)} রা.",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "وتر ${formatDigits(report.totalWitrPrayed, lang)} | نفل ${formatDigits(report.completedNaflRakatsTotal, lang)}"
+                        AppLanguage.ENGLISH -> "Witr ${report.totalWitrPrayed} | Nafl ${report.completedNaflRakatsTotal}"
+                        AppLanguage.BANGLA -> "বিতর ${formatDigits(report.totalWitrPrayed, lang)} | নফল ${formatDigits(report.completedNaflRakatsTotal, lang)} রা."
+                    },
                     accent = colors.secondaryAccent,
                     modifier = Modifier.weight(1f)
                 )
@@ -392,7 +485,7 @@ private fun WeeklyReportSection(
                             color = colors.titleText
                         )
                         Text(
-                            text = "${formatDigits(done, lang)}/৫",
+                            text = "${formatDigits(done, lang)}/${formatDigits(5, lang)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = if (done == 5) colors.doneAccent else colors.mutedText
                         )
@@ -400,7 +493,11 @@ private fun WeeklyReportSection(
                 }
             }
             Text(
-                text = "যেকোনো বারে/দিনে ট্যাপ করলে ওই দিনের নামাজ দেখা বা সংশোধন করা যাবে।",
+                text = when (lang) {
+                    AppLanguage.URDU -> "کسی بھی دن پر ٹیپ کر کے اس دن کی نمازیں دیکھیں یا ترمیم کریں۔"
+                    AppLanguage.ENGLISH -> "Tap any day to view or update that day's prayers."
+                    AppLanguage.BANGLA -> "যেকোনো বারে/দিনে ট্যাপ করলে ওই দিনের নামাজ দেখা বা সংশোধন করা যাবে।"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
             )
@@ -419,10 +516,23 @@ private fun WeeklyReportSection(
                 fardPct >= 55 -> colors.primaryAccent
                 else -> Color(0xFFD97706)
             }
+            val pctStr = formatDigits(fardPct, lang)
             val muhasabaMessage = when {
-                fardPct >= 85 -> "মাশাআল্লাহ! এই সপ্তাহে আপনার ফরয নামাযের ধারাবাহিকতা অসাধারণ ($fardPct%)। আল্লাহ তা কবুল করুন।"
-                fardPct >= 55 -> "আলহামদুলিল্লাহ! ভালো অগ্রগতি হয়েছে ($fardPct%)। আর একটু মনোযোগ দিলে ইনশাআল্লাহ ১০০% সম্ভব।"
-                else -> "হতাশ হবেন না — প্রতিটি নতুন দিন নতুন সুযোগ। আগামী সপ্তাহে অন্তত ১ ওয়াক্ত করে বাড়িয়ে শুরু করুন।"
+                fardPct >= 85 -> when (lang) {
+                    AppLanguage.URDU -> "ماشاءاللہ! اس ہفتے آپ کی فرض نمازوں کی پابندی بہترین رہی ($pctStr%)۔ اللہ قبول فرمائے۔"
+                    AppLanguage.ENGLISH -> "MashaAllah! Your Fard consistency this week is inspiring ($fardPct%). May Allah accept it."
+                    AppLanguage.BANGLA -> "মাশাআল্লাহ! এই সপ্তাহে আপনার ফরয নামাযের ধারাবাহিকতা অসাধারণ ($pctStr%)। আল্লাহ তা কবুল করুন।"
+                }
+                fardPct >= 55 -> when (lang) {
+                    AppLanguage.URDU -> "الحمدللہ! اچھی پیش رفت ہے ($pctStr%)۔ تھوڑی مزید توجہ سے ان شاءاللہ 100% ممکن ہے۔"
+                    AppLanguage.ENGLISH -> "Alhamdulillah! Solid progress ($fardPct%). With a little more focus, 100% is within reach."
+                    AppLanguage.BANGLA -> "আলহামদুলিল্লাহ! ভালো অগ্রগতি হয়েছে ($pctStr%)। আর একটু মনোযোগ দিলে ইনশাআল্লাহ ১০০% সম্ভব।"
+                }
+                else -> when (lang) {
+                    AppLanguage.URDU -> "مایوس نہ ہوں — ہر نیا دن ایک نیا موقع ہے۔ آئندہ ہفتے کم از کم 1 وقت بڑھا کر آغاز کریں۔"
+                    AppLanguage.ENGLISH -> "Do not lose hope — every new day is a fresh start. Try adding at least 1 more waqt next week."
+                    AppLanguage.BANGLA -> "হতাশ হবেন না — প্রতিটি নতুন দিন নতুন সুযোগ। আগামী সপ্তাহে অন্তত ১ ওয়াক্ত করে বাড়িয়ে শুরু করুন।"
+                }
             }
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -442,12 +552,16 @@ private fun WeeklyReportSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "সাপ্তাহিক মুহাছাবা (আত্মপর্যালোচনা)",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "ہفتہ وار محاسبہ (خود احتسابی)"
+                                AppLanguage.ENGLISH -> "Weekly Muhasaba (Self-Reflection)"
+                                AppLanguage.BANGLA -> "সাপ্তাহিক মুহাছাবা (আত্মপর্যালোচনা)"
+                            },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = muhasabaAccent
                         )
                         Text(
-                            text = "${formatDigits(fardPct, lang)}%",
+                            text = "$pctStr%",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = muhasabaAccent
                         )
@@ -467,7 +581,11 @@ private fun WeeklyReportSection(
                     )
                     if (bestDayIdx != null && weakestDayIdx != null && bestDayIdx != weakestDayIdx) {
                         Text(
-                            text = "সেরা দিন: ${dayNames.getOrElse(bestDayIdx) { "" }} • মনোযোগ দরকার: ${dayNames.getOrElse(weakestDayIdx) { "" }}",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "بہترین دن: ${dayNames.getOrElse(bestDayIdx) { "" }} • توجہ درکار: ${dayNames.getOrElse(weakestDayIdx) { "" }}"
+                                AppLanguage.ENGLISH -> "Best day: ${dayNames.getOrElse(bestDayIdx) { "" }} • Needs focus: ${dayNames.getOrElse(weakestDayIdx) { "" }}"
+                                AppLanguage.BANGLA -> "সেরা দিন: ${dayNames.getOrElse(bestDayIdx) { "" }} • মনোযোগ দরকার: ${dayNames.getOrElse(weakestDayIdx) { "" }}"
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.mutedText
                         )
@@ -496,7 +614,11 @@ private fun MonthlyReportSection(
         val dow = monthCalendar.get(Calendar.DAY_OF_WEEK)
         (dow - Calendar.SATURDAY + 7) % 7
     }
-    val dayHeaders = listOf("শ", "র", "সো", "ম", "বু", "বৃ", "শু")
+    val dayHeaders = when (lang) {
+        AppLanguage.URDU -> listOf("ہفتہ", "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ")
+        AppLanguage.ENGLISH -> listOf("S", "S", "M", "T", "W", "T", "F")
+        AppLanguage.BANGLA -> listOf("শ", "র", "সো", "ম", "বু", "বৃ", "শু")
+    }
 
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -507,7 +629,15 @@ private fun MonthlyReportSection(
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = onPrevMonth, modifier = Modifier.testTag("namaz_month_prev")) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "আগের মাস", tint = colors.titleText)
+                    Icon(
+                        Icons.Filled.ChevronLeft,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "پچھلا مہینہ"
+                            AppLanguage.ENGLISH -> "Previous month"
+                            AppLanguage.BANGLA -> "আগের মাস"
+                        },
+                        tint = colors.titleText
+                    )
                 }
                 Text(
                     text = monthTitle,
@@ -523,7 +653,11 @@ private fun MonthlyReportSection(
                 ) {
                     Icon(
                         Icons.Filled.ChevronRight,
-                        contentDescription = "পরের মাস",
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "اگلا مہینہ"
+                            AppLanguage.ENGLISH -> "Next month"
+                            AppLanguage.BANGLA -> "পরের মাস"
+                        },
                         tint = if (canGoNext) colors.titleText else colors.mutedText
                     )
                 }
@@ -531,16 +665,32 @@ private fun MonthlyReportSection(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricBox(
-                    title = "ফরজ আদায়",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "فرض ادا"
+                        AppLanguage.ENGLISH -> "Fard Prayed"
+                        AppLanguage.BANGLA -> "ফরজ আদায়"
+                    },
                     value = formatDigits(report.fardPrayedTotal + report.fardQazaConfirmedTotal, lang),
-                    sub = "মিসড ${formatDigits(report.fardMissedTotal, lang)} | কাজা নিশ্চিত ${formatDigits(report.fardQazaConfirmedTotal, lang)}",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "فوت ${formatDigits(report.fardMissedTotal, lang)} | قضا ${formatDigits(report.fardQazaConfirmedTotal, lang)}"
+                        AppLanguage.ENGLISH -> "Missed ${report.fardMissedTotal} | Qaza ${report.fardQazaConfirmedTotal}"
+                        AppLanguage.BANGLA -> "মিসড ${formatDigits(report.fardMissedTotal, lang)} | কাজা নিশ্চিত ${formatDigits(report.fardQazaConfirmedTotal, lang)}"
+                    },
                     accent = colors.doneAccent,
                     modifier = Modifier.weight(1f)
                 )
                 MetricBox(
-                    title = "মোট রাকাত",
+                    title = when (lang) {
+                        AppLanguage.URDU -> "کل رکعتیں"
+                        AppLanguage.ENGLISH -> "Total Rakats"
+                        AppLanguage.BANGLA -> "মোট রাকাত"
+                    },
                     value = formatDigits(report.totalRakats, lang),
-                    sub = "সুন্নত ${formatDigits(report.totalSunnahRakats, lang)} | নফল ${formatDigits(report.totalNaflRakats, lang)}",
+                    sub = when (lang) {
+                        AppLanguage.URDU -> "سنت ${formatDigits(report.totalSunnahRakats, lang)} | نفل ${formatDigits(report.totalNaflRakats, lang)}"
+                        AppLanguage.ENGLISH -> "Sunnah ${report.totalSunnahRakats} | Nafl ${report.totalNaflRakats}"
+                        AppLanguage.BANGLA -> "সুন্নত ${formatDigits(report.totalSunnahRakats, lang)} | নফল ${formatDigits(report.totalNaflRakats, lang)}"
+                    },
                     accent = colors.secondaryAccent,
                     modifier = Modifier.weight(1f)
                 )
@@ -596,7 +746,7 @@ private fun MonthlyReportSection(
                                     )
                                     if (day.isTracked) {
                                         Text(
-                                            text = "${formatDigits(done, lang)}/৫",
+                                            text = "${formatDigits(done, lang)}/${formatDigits(5, lang)}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                                             color = colors.mutedText
                                         )
@@ -610,7 +760,11 @@ private fun MonthlyReportSection(
                 }
             }
             Text(
-                text = "যেকোনো তারিখে ট্যাপ করে ওই দিনের নামাজ দেখুন, সংশোধন করুন এবং অডিট লগ দেখুন।",
+                text = when (lang) {
+                    AppLanguage.URDU -> "کسی بھی تاریخ پر ٹیپ کر کے اس دن کی نمازیں دیکھیں، ترمیم کریں اور لاگ چیک کریں۔"
+                    AppLanguage.ENGLISH -> "Tap any date to view prayers, edit status, and inspect the audit log."
+                    AppLanguage.BANGLA -> "যেকোনো তারিখে ট্যাপ করে ওই দিনের নামাজ দেখুন, সংশোধন করুন এবং অডিট লগ দেখুন।"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.mutedText
             )
@@ -632,6 +786,7 @@ private fun HistoricalDayEditDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    val lang = LocalAppSettings.current.language
     val logs by remember(dateKey) { observeLogsForDate(dateKey) }.collectAsState(initial = emptyList())
     val nafl by remember(dateKey) { observeNaflForDate(dateKey) }.collectAsState(initial = null)
     val audits by remember(dateKey) { observeAuditLogsForDate(dateKey) }.collectAsState(initial = emptyList())
@@ -639,7 +794,15 @@ private fun HistoricalDayEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("তারিখ: $dateKey (সংশোধন)") },
+        title = {
+            Text(
+                when (lang) {
+                    AppLanguage.URDU -> "تاریخ: $dateKey (ترمیم)"
+                    AppLanguage.ENGLISH -> "Date: $dateKey (Edit)"
+                    AppLanguage.BANGLA -> "তারিখ: $dateKey (সংশোধন)"
+                }
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -649,7 +812,7 @@ private fun HistoricalDayEditDialog(
                     val spec = HanafiPrayerSpecs.specFor(waqtId)
                     val cur = PrayerFardStatus.fromKey(byWaqt[waqtId]?.fardStatus)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(spec.labelBn, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                        Text(spec.label(lang), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PrayerFardStatus.entries.forEach { st ->
                                 val selected = cur == st
@@ -662,12 +825,7 @@ private fun HistoricalDayEditDialog(
                                         .clickable { onSetFardStatus(waqtId, st) }
                                 ) {
                                     Text(
-                                        text = when (st) {
-                                            PrayerFardStatus.PENDING -> "বাকি"
-                                            PrayerFardStatus.PRAYED -> "আদায়"
-                                            PrayerFardStatus.MISSED -> "মিসড"
-                                            PrayerFardStatus.QAZA_CONFIRMED -> "কাজা"
-                                        },
+                                        text = st.shortBadgeLabel(lang),
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                     )
@@ -678,7 +836,14 @@ private fun HistoricalDayEditDialog(
                 }
                 HorizontalDivider()
                 val witrCur = PrayerFardStatus.fromKey(byWaqt["isha"]?.witrStatus)
-                Text("হানাফি বিতর (৩ রাকাত ওয়াজিব): ${witrCur.labelBn}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "حنفی وتر (3 رکعت واجب): ${witrCur.label(lang)}"
+                        AppLanguage.ENGLISH -> "Hanafi Witr (3 Wajib): ${witrCur.label(lang)}"
+                        AppLanguage.BANGLA -> "হানাফি বিতর (৩ রাকাত ওয়াজিব): ${witrCur.label(lang)}"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(PrayerFardStatus.PENDING, PrayerFardStatus.PRAYED, PrayerFardStatus.MISSED, PrayerFardStatus.QAZA_CONFIRMED).forEach { st ->
                         val selected = witrCur == st
@@ -691,12 +856,7 @@ private fun HistoricalDayEditDialog(
                                 .clickable { onSetWitrStatus(st) }
                         ) {
                             Text(
-                                text = when (st) {
-                                    PrayerFardStatus.PENDING -> "বাকি"
-                                    PrayerFardStatus.PRAYED -> "আদায়"
-                                    PrayerFardStatus.MISSED -> "মিসড"
-                                    PrayerFardStatus.QAZA_CONFIRMED -> "কাজা"
-                                },
+                                text = st.shortBadgeLabel(lang),
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
@@ -705,15 +865,35 @@ private fun HistoricalDayEditDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val curNafl = nafl?.completedRakats ?: 0
-                    Text("নফল: $curNafl/$naflGoal রা.", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onSetNafl((curNafl - 2).coerceAtLeast(0), ((curNafl - 2).coerceAtLeast(0)) / 2) }) { Text("-২") }
-                    TextButton(onClick = { onSetNafl(curNafl + 2, (curNafl + 2) / 2) }) { Text("+২") }
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "نفل: ${formatDigits(curNafl, lang)}/${formatDigits(naflGoal, lang)} رکعت"
+                            AppLanguage.ENGLISH -> "Nafl: $curNafl/$naflGoal rakats"
+                            AppLanguage.BANGLA -> "নফল: ${formatDigits(curNafl, lang)}/${formatDigits(naflGoal, lang)} রা."
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { onSetNafl((curNafl - 2).coerceAtLeast(0), ((curNafl - 2).coerceAtLeast(0)) / 2) }) {
+                        Text("-${formatDigits(2, lang)}")
+                    }
+                    TextButton(onClick = { onSetNafl(curNafl + 2, (curNafl + 2) / 2) }) {
+                        Text("+${formatDigits(2, lang)}")
+                    }
                 }
                 if (audits.isNotEmpty()) {
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(14.dp), tint = colors.mutedText)
-                        Text("সংশোধনের ইতিহাস (${audits.size})", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.mutedText)
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "ترمیم کی تاریخ (${formatDigits(audits.size, lang)})"
+                                AppLanguage.ENGLISH -> "Edit History (${audits.size})"
+                                AppLanguage.BANGLA -> "সংশোধনের ইতিহাস (${formatDigits(audits.size, lang)})"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.mutedText
+                        )
                     }
                     audits.take(3).forEach { a ->
                         Text(
@@ -726,7 +906,15 @@ private fun HistoricalDayEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("সম্পন্ন") }
+            TextButton(onClick = onDismiss) {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "مکمل"
+                        AppLanguage.ENGLISH -> "Done"
+                        AppLanguage.BANGLA -> "সম্পন্ন"
+                    }
+                )
+            }
         }
     )
 }

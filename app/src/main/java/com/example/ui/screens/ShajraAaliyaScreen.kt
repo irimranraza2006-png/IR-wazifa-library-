@@ -133,7 +133,7 @@ fun ShajraAaliyaScreen(
                                 text = document.bismillah,
                                 fontFamily = fonts.arabic,
                                 fontSize = settings.arabicFontSizeSp.coerceIn(20f, 32f).sp,
-                                lineHeight = (settings.arabicFontSizeSp * 1.65f).sp,
+                                lineHeight = (settings.arabicFontSizeSp.coerceIn(20f, 32f) * 1.95f).sp,
                                 color = colors.primaryAccent,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()

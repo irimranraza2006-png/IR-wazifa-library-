@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
+import com.example.data.model.AppLanguage
 import com.example.data.model.ProfileData
 import com.example.i18n.formatDigits
 import com.example.ui.components.ArabicAyahWithCircleMarker
@@ -222,10 +223,12 @@ fun ProfileDetailScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profile.title.get(language),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                lineHeight = if (language == AppLanguage.URDU) 34.sp else 24.sp
+                            ),
                             color = colors.titleText,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -853,12 +856,17 @@ private fun AmalGlassCard(
                     }
 
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         IslamicRichText(
                             text = amal.title.get(language),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = if (language == AppLanguage.URDU) 34.sp else 26.sp
+                            ),
                             color = colors.titleText
                         )
                         Row(

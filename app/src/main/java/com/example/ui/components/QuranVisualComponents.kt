@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -27,9 +29,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +42,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.QuranChapter
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.util.MixedScriptBidiHelper
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -182,7 +188,7 @@ private val HARAKAT_MARKS_REGEX = Regex("[\\u064B-\\u0652\\u0670]")
 /**
  * Formats multi-script Islamic text (Bangla + Arabic + Urdu + English) so EVERY script
  * renders strictly in its own configured font (`fonts.bangla`, `fonts.arabic`, `fonts.urdu`, `fonts.english`)
- * with zero cross-script fallback corruption.
+ * with Unicode BiDi isolation and zero cross-script glyph corruption or alignment flips.
  */
 fun formatIslamicRichText(
     text: String,
@@ -191,17 +197,33 @@ fun formatIslamicRichText(
     banglaFont: FontFamily? = null,
     preferUrduForArabicScript: Boolean = false,
     arabicColor: Color? = null,
-    arabicFontSize: TextUnit = TextUnit.Unspecified
+    arabicFontSize: TextUnit = TextUnit.Unspecified,
+    primaryIsRtl: Boolean? = null,
+    wholeTextIsUrdu: Boolean = false,
+    highlightQuery: String = "",
+    highlightColor: Color = Color(0x66FFD54F)
 ): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
-    val cacheKey = "${System.identityHashCode(arabicFont)}:${System.identityHashCode(urduFont)}:${System.identityHashCode(banglaFont)}:$preferUrduForArabicScript:${arabicColor?.value ?: 0UL}:${arabicFontSize.value}:$text"
+    val activeLang = if (preferUrduForArabicScript) AppLanguage.URDU else AppLanguage.BANGLA
+    val detectedKind = MixedScriptBidiHelper.detectScriptKind(text, activeLang)
+    val resolvedPrimaryRtl = primaryIsRtl ?: (
+        detectedKind == MixedScriptBidiHelper.ScriptKind.URDU_PROSE ||
+            detectedKind == MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE
+        )
+    val resolvedWholeUrdu = wholeTextIsUrdu || detectedKind == MixedScriptBidiHelper.ScriptKind.URDU_PROSE
+    val trimmedQuery = highlightQuery.trim()
+
+    val cacheKey = "${System.identityHashCode(arabicFont)}:${System.identityHashCode(urduFont)}:${System.identityHashCode(banglaFont)}:$preferUrduForArabicScript:$resolvedPrimaryRtl:$resolvedWholeUrdu:${arabicColor?.value ?: 0UL}:${arabicFontSize.value}:$trimmedQuery:${highlightColor.value}:$text"
     islamicRichTextCache.get(cacheKey)?.let { return it }
+
     val cleaned = cleanDisplayProse(text)
+    val bidiSafe = MixedScriptBidiHelper.isolateMixedScriptForBidi(cleaned, primaryIsRtl = resolvedPrimaryRtl)
+
     val built = buildAnnotatedString {
-        append(cleaned)
+        append(bidiSafe)
         // Style Bangla runs with the dedicated Bangla font if provided
         if (banglaFont != null) {
-            for (m in BANGLA_RUN_REGEX.findAll(cleaned)) {
+            for (m in BANGLA_RUN_REGEX.findAll(bidiSafe)) {
                 addStyle(
                     style = SpanStyle(fontFamily = banglaFont),
                     start = m.range.first,
@@ -210,12 +232,13 @@ fun formatIslamicRichText(
             }
         }
         // Style Arabic / Urdu runs with their respective dedicated fonts
-        for (match in ARABIC_OR_URDU_RUN_REGEX.findAll(cleaned)) {
+        for (match in ARABIC_OR_URDU_RUN_REGEX.findAll(bidiSafe)) {
             val span = match.value
-            val hasUrduChars = span.any { it in URDU_MARKER_CHARS }
-            val hasQuranHarakat = HARAKAT_MARKS_REGEX.containsMatchIn(span)
-            val isUrduRun = (hasUrduChars && span.length >= 4) ||
-                (preferUrduForArabicScript && !hasQuranHarakat)
+            val isUrduRun = MixedScriptBidiHelper.isUrduRunInMixedText(
+                span = span,
+                preferUrduForArabicScript = preferUrduForArabicScript,
+                wholeTextIsUrdu = resolvedWholeUrdu
+            )
             val targetFont = if (isUrduRun) urduFont else arabicFont
             addStyle(
                 style = SpanStyle(
@@ -226,6 +249,24 @@ fun formatIslamicRichText(
                 start = match.range.first,
                 end = match.range.last + 1
             )
+        }
+        // Highlight search query matches (case-insensitive)
+        if (trimmedQuery.length >= 2) {
+            var searchStart = 0
+            while (searchStart < bidiSafe.length) {
+                val matchIdx = bidiSafe.indexOf(trimmedQuery, startIndex = searchStart, ignoreCase = true)
+                if (matchIdx < 0) break
+                val matchEnd = (matchIdx + trimmedQuery.length).coerceAtMost(bidiSafe.length)
+                addStyle(
+                    style = SpanStyle(
+                        background = highlightColor,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    start = matchIdx,
+                    end = matchEnd
+                )
+                searchStart = matchEnd
+            }
         }
     }
     islamicRichTextCache.put(cacheKey, built)
@@ -242,21 +283,80 @@ fun IslamicRichText(
     arabicFontSize: TextUnit = TextUnit.Unspecified,
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
+    overflow: TextOverflow = TextOverflow.Clip,
+    highlightQuery: String = "",
+    highlightColor: Color = Color(0x66FFD54F)
 ) {
     val fonts = LocalAppFonts.current
-    val isUrduUi = com.example.ui.theme.LocalAppSettings.current.language == com.example.data.model.AppLanguage.URDU
-    val effectiveStyle = LocalTextStyle.current.merge(style)
+    val activeLang = com.example.ui.theme.LocalAppSettings.current.language
+    val isUrduUi = activeLang == AppLanguage.URDU
+    val scriptKind = remember(text, activeLang) {
+        MixedScriptBidiHelper.detectScriptKind(text, activeLang)
+    }
+    val paragraphIsRtl = scriptKind == MixedScriptBidiHelper.ScriptKind.URDU_PROSE ||
+        scriptKind == MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE
+    val wholeTextIsUrdu = scriptKind == MixedScriptBidiHelper.ScriptKind.URDU_PROSE
+
+    val baseStyle = LocalTextStyle.current.merge(style)
+    val hasInlineArabicInBangla = remember(text, scriptKind) {
+        scriptKind == MixedScriptBidiHelper.ScriptKind.BANGLA_PROSE && ARABIC_OR_URDU_RUN_REGEX.containsMatchIn(text)
+    }
+    val adjustedLineHeight = remember(baseStyle.fontSize, baseStyle.lineHeight, wholeTextIsUrdu, hasInlineArabicInBangla) {
+        if (baseStyle.fontSize == TextUnit.Unspecified) {
+            baseStyle.lineHeight
+        } else if (wholeTextIsUrdu) {
+            val minNastaliqLine = baseStyle.fontSize.value * 2.25f
+            val maxNastaliqLine = baseStyle.fontSize.value * 2.65f
+            val currentLh = if (baseStyle.lineHeight != TextUnit.Unspecified) baseStyle.lineHeight.value else minNastaliqLine
+            currentLh.coerceIn(minNastaliqLine, maxNastaliqLine).sp
+        } else if (hasInlineArabicInBangla) {
+            val minMixedLine = baseStyle.fontSize.value * 1.90f
+            val currentLh = if (baseStyle.lineHeight != TextUnit.Unspecified) baseStyle.lineHeight.value else minMixedLine
+            currentLh.coerceAtLeast(minMixedLine).sp
+        } else {
+            baseStyle.lineHeight
+        }
+    }
+    val effectiveStyle = baseStyle.copy(
+        fontFamily = when {
+            wholeTextIsUrdu -> fonts.urdu
+            scriptKind == MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> fonts.arabic
+            scriptKind == MixedScriptBidiHelper.ScriptKind.BANGLA_PROSE -> baseStyle.fontFamily ?: fonts.bangla
+            else -> baseStyle.fontFamily ?: fonts.english
+        },
+        lineHeight = adjustedLineHeight,
+        lineHeightStyle = if (wholeTextIsUrdu || hasInlineArabicInBangla) {
+            LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.None
+            )
+        } else {
+            baseStyle.lineHeightStyle
+        },
+        textDirection = if (paragraphIsRtl) TextDirection.Rtl else TextDirection.Ltr
+    )
     val resolvedArabicSize = remember(arabicFontSize, effectiveStyle.fontSize) {
         if (arabicFontSize != TextUnit.Unspecified) {
             arabicFontSize
         } else if (effectiveStyle.fontSize != TextUnit.Unspecified) {
-            (effectiveStyle.fontSize.value * 1.12f).sp
+            (effectiveStyle.fontSize.value * 1.04f).sp
         } else {
             TextUnit.Unspecified
         }
     }
-    val annotated = remember(text, fonts.arabic, fonts.urdu, fonts.bangla, isUrduUi, arabicColor, resolvedArabicSize) {
+    val annotated = remember(
+        text,
+        fonts.arabic,
+        fonts.urdu,
+        fonts.bangla,
+        isUrduUi,
+        paragraphIsRtl,
+        wholeTextIsUrdu,
+        arabicColor,
+        resolvedArabicSize,
+        highlightQuery,
+        highlightColor
+    ) {
         formatIslamicRichText(
             text = text,
             arabicFont = fonts.arabic,
@@ -264,18 +364,26 @@ fun IslamicRichText(
             banglaFont = fonts.bangla,
             preferUrduForArabicScript = isUrduUi,
             arabicColor = arabicColor,
-            arabicFontSize = resolvedArabicSize
+            arabicFontSize = resolvedArabicSize,
+            primaryIsRtl = paragraphIsRtl,
+            wholeTextIsUrdu = wholeTextIsUrdu,
+            highlightQuery = highlightQuery,
+            highlightColor = highlightColor
         )
     }
-    Text(
-        text = annotated,
-        modifier = modifier,
-        style = effectiveStyle,
-        color = color,
-        textAlign = textAlign,
-        maxLines = maxLines,
-        overflow = overflow
-    )
+    val layoutDirection = if (paragraphIsRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val resolvedAlign = textAlign ?: TextAlign.Start
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+        Text(
+            text = annotated,
+            modifier = modifier,
+            style = effectiveStyle,
+            color = color,
+            textAlign = resolvedAlign,
+            maxLines = maxLines,
+            overflow = overflow
+        )
+    }
 }
 
 @Composable

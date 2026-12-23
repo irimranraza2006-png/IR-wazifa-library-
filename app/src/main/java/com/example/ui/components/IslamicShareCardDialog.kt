@@ -545,7 +545,13 @@ fun IslamicShareCardDialog(
                                     }
                                 )
                             }.onFailure {
-                                onShowMessage("সেভ করা যায়নি")
+                                onShowMessage(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "محفوظ نہیں ہو سکا"
+                                        AppLanguage.ENGLISH -> "Could not save card"
+                                        AppLanguage.BANGLA -> "সেভ করা যায়নি"
+                                    }
+                                )
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
@@ -557,7 +563,11 @@ fun IslamicShareCardDialog(
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (lang == AppLanguage.ENGLISH) "Save" else "সেভ",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "محفوظ"
+                                AppLanguage.ENGLISH -> "Save"
+                                AppLanguage.BANGLA -> "সেভ"
+                            },
                             maxLines = 1
                         )
                     }

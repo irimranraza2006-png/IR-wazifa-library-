@@ -212,7 +212,16 @@ fun DailyHadithCard(
                     onClick = { onCopy(fullText) },
                     modifier = Modifier.testTag("daily_hadith_copy_btn")
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "কপি করুন", tint = colors.mutedText, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "کاپی کریں"
+                            AppLanguage.ENGLISH -> "Copy"
+                            AppLanguage.BANGLA -> "কপি করুন"
+                        },
+                        tint = colors.mutedText,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 if (onShareCard != null) {
                     IconButton(
@@ -221,7 +230,11 @@ fun DailyHadithCard(
                     ) {
                         Icon(
                             Icons.Filled.Image,
-                            contentDescription = "ইমেজ কার্ড তৈরি ও শেয়ার",
+                            contentDescription = when (lang) {
+                                AppLanguage.URDU -> "تصویری کارڈ بنائیں اور شیئر کریں"
+                                AppLanguage.ENGLISH -> "Create & share image card"
+                                AppLanguage.BANGLA -> "ইমেজ কার্ড তৈরি ও শেয়ার"
+                            },
                             tint = colors.secondaryAccent,
                             modifier = Modifier.size(18.dp)
                         )
@@ -231,7 +244,16 @@ fun DailyHadithCard(
                     onClick = { onShare(fullText) },
                     modifier = Modifier.testTag("daily_hadith_share_btn")
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = "শেয়ার করুন", tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "شیئر کریں"
+                            AppLanguage.ENGLISH -> "Share"
+                            AppLanguage.BANGLA -> "শেয়ার করুন"
+                        },
+                        tint = colors.primaryAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

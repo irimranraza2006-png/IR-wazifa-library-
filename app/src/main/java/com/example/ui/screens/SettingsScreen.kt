@@ -206,6 +206,8 @@ fun SettingsScreen(
     onDeleteUploadedFont: (String) -> Unit,
     onSetQuranReadingMode: (QuranReadingMode) -> Unit,
     onSetArabicSize: (Float) -> Unit,
+    onSetQuranArabicSize: (Float) -> Unit = {},
+    onSetQuranPinchZoomEnabled: (Boolean) -> Unit = {},
     onSetBodySize: (Float) -> Unit,
     onSetArabicLineHeight: (Float) -> Unit,
     onSetDefaultShowTranslation: (Boolean) -> Unit,
@@ -1342,6 +1344,32 @@ fun SettingsScreen(
                                 onValueChange = onSetArabicSize
                             )
                             CompactSliderRow(
+                                label = when (lang) {
+                                    AppLanguage.URDU -> "قرآن مجید کا عربی خط سائز"
+                                    AppLanguage.ENGLISH -> "Quran Mushaf Arabic Size"
+                                    AppLanguage.BANGLA -> "কুরআন মুসহাফ আরবি ফন্ট সাইজ"
+                                },
+                                valueText = "${formatDigits(settings.quranArabicFontSizeSp.roundToInt(), lang)}sp",
+                                value = settings.quranArabicFontSizeSp,
+                                valueRange = 16f..34f,
+                                onValueChange = onSetQuranArabicSize
+                            )
+                            CompactSwitchRow(
+                                title = when (lang) {
+                                    AppLanguage.URDU -> "قرآن پنچ زوم (دو انگلیوں سے)"
+                                    AppLanguage.ENGLISH -> "Quran Pinch-to-Zoom"
+                                    AppLanguage.BANGLA -> "কুরআন পিঞ্চ জুম (২ আঙুলে)"
+                                },
+                                subtitle = when (lang) {
+                                    AppLanguage.URDU -> "بند رکھنے سے معمولی چھونے سے خط بڑا چھوٹا نہیں ہوگا"
+                                    AppLanguage.ENGLISH -> "Off by default to avoid accidental touch resizing"
+                                    AppLanguage.BANGLA -> "বন্ধ থাকলে হাত লাগলে আয়াতের মাপ বদলাবে না"
+                                },
+                                checked = settings.quranPinchZoomEnabled,
+                                onCheckedChange = onSetQuranPinchZoomEnabled,
+                                switchTag = "settings_quran_pinch_zoom_switch"
+                            )
+                            CompactSliderRow(
                                 label = strings.bodySizeLabel,
                                 valueText = "${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp",
                                 value = settings.bodyFontSizeSp,
@@ -1375,13 +1403,21 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
                     Text(
-                        text = "হাদিস লাইব্রেরি সেটিংস (আরবি + বাংলা/উর্দু)",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "حدیث لائبریری ترتیبات (عربی + اردو/بنگلہ/انگریزی)"
+                            AppLanguage.ENGLISH -> "Hadith Library Settings (Arabic + Bangla/Urdu/English)"
+                            AppLanguage.BANGLA -> "হাদিস লাইব্রেরি সেটিংস (আরবি + বাংলা/উর্দু/ইংরেজি)"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "হাদিস অনুবাদে শুধুমাত্র বাংলা অথবা উর্দু সমর্থিত (ইংরেজি অনুবাদ বা উচ্চারণ নেই)।",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "آن لائن پیک میں دستیاب ترجمہ منتخب کریں (کوئی تلفظ/رومن نہیں)۔"
+                            AppLanguage.ENGLISH -> "Choose translation language available in packs."
+                            AppLanguage.BANGLA -> "অনলাইন প্যাক অনুযায়ী হাদিসের অনুবাদের ভাষা বেছে নিন।"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -1390,38 +1426,62 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompactSegmentChip(
-                            label = "বাংলা অনুবাদ",
-                            selected = settings.hadithTranslationLang != "ur",
+                            label = "বাংলা",
+                            selected = settings.hadithTranslationLang == "bn" || (settings.hadithTranslationLang != "ur" && settings.hadithTranslationLang != "en"),
                             onClick = { onSetHadithTranslationLang("bn") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("settings_hadith_lang_bn")
                         )
                         CompactSegmentChip(
-                            label = "اردو ترجمہ",
+                            label = "اردو",
                             selected = settings.hadithTranslationLang == "ur",
                             onClick = { onSetHadithTranslationLang("ur") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("settings_hadith_lang_ur")
                         )
+                        CompactSegmentChip(
+                            label = "English",
+                            selected = settings.hadithTranslationLang == "en",
+                            onClick = { onSetHadithTranslationLang("en") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_hadith_lang_en")
+                        )
                     }
                     CompactSwitchRow(
-                        title = "বাংলা ও উর্দু উভয় অনুবাদ একসাথে দেখান",
-                        subtitle = "আরবি মূল সবসময় RTL-এ প্রদর্শিত থাকবে",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "اردو اور بنگلہ دونوں ترجمے ساتھ دکھائیں"
+                            AppLanguage.ENGLISH -> "Show both Bangla & Urdu translations"
+                            AppLanguage.BANGLA -> "বাংলা ও উর্দু উভয় অনুবাদ একসাথে দেখান"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "اصل عربی متن ہمیشہ RTL میں رہے گا"
+                            AppLanguage.ENGLISH -> "Original Arabic text is always displayed RTL"
+                            AppLanguage.BANGLA -> "আরবি মূল সবসময় RTL-এ প্রদর্শিত থাকবে"
+                        },
                         checked = settings.hadithShowBothTranslations,
                         onCheckedChange = onSetHadithShowBothTranslations,
                         switchTag = "settings_hadith_both_switch"
                     )
                     CompactSliderRow(
-                        label = "হাদিস আরবি ফন্ট সাইজ",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "حدیث عربی فونٹ سائز"
+                            AppLanguage.ENGLISH -> "Hadith Arabic Font Size"
+                            AppLanguage.BANGLA -> "হাদিস আরবি ফন্ট সাইজ"
+                        },
                         valueText = "${formatDigits(settings.hadithArabicFontSizeSp.roundToInt(), lang)}sp",
                         value = settings.hadithArabicFontSizeSp,
                         valueRange = 18f..36f,
                         onValueChange = onSetHadithArabicFontSize
                     )
                     CompactSliderRow(
-                        label = "হাদিস অনুবাদ ফন্ট সাইজ",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "حدیث ترجمہ فونٹ سائز"
+                            AppLanguage.ENGLISH -> "Hadith Translation Font Size"
+                            AppLanguage.BANGLA -> "হাদিস অনুবাদ ফন্ট সাইজ"
+                        },
                         valueText = "${formatDigits(settings.hadithTranslationFontSizeSp.roundToInt(), lang)}sp",
                         value = settings.hadithTranslationFontSizeSp,
                         valueRange = 12f..22f,
@@ -1480,27 +1540,51 @@ fun SettingsScreen(
                     testTag = "settings_hijri_accordion"
                 ) {
                     Text(
-                        text = "নামাজ ট্র্যাকিং সেটিংস",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "نماز ٹریکنگ کی ترتیبات"
+                            AppLanguage.ENGLISH -> "Namaz Tracking Settings"
+                            AppLanguage.BANGLA -> "নামাজ ট্র্যাকিং সেটিংস"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold
                     )
                     CompactSwitchRow(
-                        title = "সুন্নত (মুয়াক্কাদা ও গায়রে মুয়াক্কাদা) ট্র্যাকিং",
-                        subtitle = "ফরজ ও বিতরের সাথে আলাদা রাকাতভিত্তিক হিসাব রাখুন",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "سنت (مؤکدہ و غیر مؤکدہ) ٹریکنگ"
+                            AppLanguage.ENGLISH -> "Sunnah (Mu'akkadah & Ghair) Tracking"
+                            AppLanguage.BANGLA -> "সুন্নত (মুয়াক্কাদা ও গায়রে মুয়াক্কাদা) ট্র্যাকিং"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "فرض اور وتر کے ساتھ الگ رکعت وار حساب رکھیں"
+                            AppLanguage.ENGLISH -> "Track Sunnah rakats separately alongside Fard & Witr"
+                            AppLanguage.BANGLA -> "ফরজ ও বিতরের সাথে আলাদা রাকাতভিত্তিক হিসাব রাখুন"
+                        },
                         checked = settings.namazSunnahTrackingEnabled,
                         onCheckedChange = onSetNamazSunnahTrackingEnabled,
                         switchTag = "settings_namaz_sunnah_switch"
                     )
                     CompactSliderRow(
-                        label = "দৈনিক নফল লক্ষ্য (ঐচ্ছিক)",
-                        valueText = "${formatDigits(settings.naflDailyGoalRakats, lang)} রাকাত",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "روزانہ نفل ہدف (اختیاری)"
+                            AppLanguage.ENGLISH -> "Daily Nafl Goal (Optional)"
+                            AppLanguage.BANGLA -> "দৈনিক নফল লক্ষ্য (ঐচ্ছিক)"
+                        },
+                        valueText = when (lang) {
+                            AppLanguage.URDU -> "${formatDigits(settings.naflDailyGoalRakats, lang)} رکعت"
+                            AppLanguage.ENGLISH -> "${settings.naflDailyGoalRakats} rakats"
+                            AppLanguage.BANGLA -> "${formatDigits(settings.naflDailyGoalRakats, lang)} রাকাত"
+                        },
                         value = settings.naflDailyGoalRakats.toFloat(),
                         valueRange = 0f..20f,
                         onValueChange = { onSetNaflDailyGoalRakats(it.roundToInt()) }
                     )
                     Text(
-                        text = "রিপোর্টের ডিফল্ট ভিউ",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "رپورٹ کا ڈیفالٹ منظر"
+                            AppLanguage.ENGLISH -> "Default Report View"
+                            AppLanguage.BANGLA -> "রিপোর্টের ডিফল্ট ভিউ"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.titleText,
                         fontWeight = FontWeight.SemiBold
@@ -1509,7 +1593,12 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("daily" to "দৈনিক", "weekly" to "সাপ্তাহিক", "monthly" to "মাসিক").forEach { (key, lbl) ->
+                        val reportLabels = when (lang) {
+                            AppLanguage.URDU -> listOf("daily" to "روزانہ", "weekly" to "ہفتہ وار", "monthly" to "ماہانہ")
+                            AppLanguage.ENGLISH -> listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly")
+                            AppLanguage.BANGLA -> listOf("daily" to "দৈনিক", "weekly" to "সাপ্তাহিক", "monthly" to "মাসিক")
+                        }
+                        reportLabels.forEach { (key, lbl) ->
                             CompactSegmentChip(
                                 label = lbl,
                                 selected = settings.namazReportDefaultView == key,
@@ -2235,12 +2324,26 @@ fun SettingsScreen(
                                 color = colors.mutedText
                             )
 
-                            val soundOptions = listOf(
-                                Triple(AzanSoundMode.FULL_AZAN, "মসজিদুল হারাম (মক্কা) পূর্ণ আযান", "আসল সুমধুর মানব কণ্ঠের পূর্ণ আযান (৩:২২)"),
-                                Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "হাইয়া আলাল ফালাহ (আসল আযান)", "মক্কার আসল আযান থেকে সংক্ষিপ্ত ১১ সেকেন্ড"),
-                                Triple(AzanSoundMode.TONE_ONLY, "কোমল সুর (টোন)", "শান্ত ও পরিমিত সংকেত সুর"),
-                                Triple(AzanSoundMode.SILENT, "নীরব (শুধু নোটিফিকেশন)", "শব্দহীন ও নীরব বার্তা")
-                            )
+                            val soundOptions = when (lang) {
+                                AppLanguage.URDU -> listOf(
+                                    Triple(AzanSoundMode.FULL_AZAN, "مسجد الحرام (مکہ) مکمل اذان", "اصل خوش الحان انسانی آواز میں مکمل اذان (3:22)"),
+                                    Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "حی علی الفلاح (اصل اذان)", "مکہ مکرمہ کی اصل اذان کا مختصر 11 سیکنڈ کلپ"),
+                                    Triple(AzanSoundMode.TONE_ONLY, "نرم دھن (ٹون)", "پرسکون اور ہلکی اطلاع کی آواز"),
+                                    Triple(AzanSoundMode.SILENT, "خاموش (صرف نوٹیفکیشن)", "بغیر آواز کے پیغام")
+                                )
+                                AppLanguage.ENGLISH -> listOf(
+                                    Triple(AzanSoundMode.FULL_AZAN, "Masjid al-Haram (Makkah) Full Azan", "Authentic full human-voice Azan (3:22)"),
+                                    Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "Hayya 'alal Falah (Real Azan)", "Short 11-second clip from the Makkah Azan"),
+                                    Triple(AzanSoundMode.TONE_ONLY, "Soft Alert Tone", "Calm and subtle chime"),
+                                    Triple(AzanSoundMode.SILENT, "Silent (Notification Only)", "Visual notification with no sound")
+                                )
+                                AppLanguage.BANGLA -> listOf(
+                                    Triple(AzanSoundMode.FULL_AZAN, "মসজিদুল হারাম (মক্কা) পূর্ণ আযান", "আসল সুমধুর মানব কণ্ঠের পূর্ণ আযান (৩:২২)"),
+                                    Triple(AzanSoundMode.HAYYA_ALAL_FALAH, "হাইয়া আলাল ফালাহ (আসল আযান)", "মক্কার আসল আযান থেকে সংক্ষিপ্ত ১১ সেকেন্ড"),
+                                    Triple(AzanSoundMode.TONE_ONLY, "কোমল সুর (টোন)", "শান্ত ও পরিমিত সংকেত সুর"),
+                                    Triple(AzanSoundMode.SILENT, "নীরব (শুধু নোটিফিকেশন)", "শব্দহীন ও নীরব বার্তা")
+                                )
+                            }
 
                             soundOptions.forEach { (mode, labelBn, subBn) ->
                                 val selected = settings.azanSoundMode == mode
@@ -2923,7 +3026,7 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = if (lang == AppLanguage.URDU) pack.titleUr else pack.titleBn,
+                                                text = pack.localizedTitle(lang),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = colors.bodyText,
                                                 fontWeight = FontWeight.SemiBold
@@ -3072,14 +3175,22 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = colors.primaryAccent)
                                 Text(
-                                    text = "অ্যাডমিন / ডেভেলপার প্যানেল",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "ایڈمن / ڈیولپر پینل"
+                                        AppLanguage.ENGLISH -> "Admin / Developer Panel"
+                                        AppLanguage.BANGLA -> "অ্যাডমিন / ডেভেলপার প্যানেল"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.titleText,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
-                                text = "অ্যাডমিন: ${IslamicContentBank.DEVELOPER_EMAIL}\nক্যাটালগ: v$catalogVersion ($catalogBookCount টি কিতাব, $catalogItemCount টি বিষয়) • অ্যাপ: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "ایڈمن: ${IslamicContentBank.DEVELOPER_EMAIL}\nکیٹلاگ: v$catalogVersion ($catalogBookCount کتب، $catalogItemCount موضوعات) • ایپ: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                    AppLanguage.ENGLISH -> "Admin: ${IslamicContentBank.DEVELOPER_EMAIL}\nCatalog: v$catalogVersion ($catalogBookCount books, $catalogItemCount items) • App: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                    AppLanguage.BANGLA -> "অ্যাডমিন: ${IslamicContentBank.DEVELOPER_EMAIL}\nক্যাটালগ: v$catalogVersion ($catalogBookCount টি কিতাব, $catalogItemCount টি বিষয়) • অ্যাপ: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.mutedText
                             )
@@ -3093,7 +3204,11 @@ fun SettingsScreen(
                                         .heightIn(min = 48.dp)
                                 ) {
                                     Text(
-                                        if (isCheckingContentUpdate) "চেক হচ্ছে..." else "কনটেন্ট সিঙ্ক",
+                                        when (lang) {
+                                            AppLanguage.URDU -> if (isCheckingContentUpdate) "چیک ہو رہا ہے..." else "مواد سنک"
+                                            AppLanguage.ENGLISH -> if (isCheckingContentUpdate) "Checking..." else "Content Sync"
+                                            AppLanguage.BANGLA -> if (isCheckingContentUpdate) "চেক হচ্ছে..." else "কনটেন্ট সিঙ্ক"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -3107,7 +3222,11 @@ fun SettingsScreen(
                                         .heightIn(min = 48.dp)
                                 ) {
                                     Text(
-                                        "ক্লাউড ফোর্স সিঙ্ক",
+                                        when (lang) {
+                                            AppLanguage.URDU -> "کلاؤڈ فورس سنک"
+                                            AppLanguage.ENGLISH -> "Cloud Force Sync"
+                                            AppLanguage.BANGLA -> "ক্লাউড ফোর্স সিঙ্ক"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -3124,7 +3243,11 @@ fun SettingsScreen(
                                     .testTag("settings_open_admin_quiz_btn")
                             ) {
                                 Text(
-                                    "কুইজ প্রকাশ ও সবার উত্তর/র‍্যাংক দেখুন",
+                                    when (lang) {
+                                        AppLanguage.URDU -> "کوئز شائع کریں اور جوابات/رینک دیکھیں"
+                                        AppLanguage.ENGLISH -> "Publish Quiz & View Answers/Ranks"
+                                        AppLanguage.BANGLA -> "কুইজ প্রকাশ ও সবার উত্তর/র‍্যাংক দেখুন"
+                                    },
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
@@ -3151,7 +3274,11 @@ fun SettingsScreen(
                                     .testTag("settings_open_admin_notice_btn")
                             ) {
                                 Text(
-                                    "লাইভ নোটিশ / জুমা'র রিমাইন্ডার পাঠান",
+                                    when (lang) {
+                                        AppLanguage.URDU -> "لائیو نوٹس / جمعہ کی یاد دہانی بھیجیں"
+                                        AppLanguage.ENGLISH -> "Send Live Notice / Jumu'ah Reminder"
+                                        AppLanguage.BANGLA -> "লাইভ নোটিশ / জুমা'র রিমাইন্ডার পাঠান"
+                                    },
                                     color = colors.primaryAccent,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
@@ -3443,11 +3570,24 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showContactDialog = false },
-            title = { Text("যোগাযোগ করুন", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "رابطہ کریں"
+                        AppLanguage.ENGLISH -> "Contact Us"
+                        AppLanguage.BANGLA -> "যোগাযোগ করুন"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "বানান/তথ্য সংশোধন, নতুন কিতাবের অনুরোধ বা যেকোনো পরামর্শের জন্য সরাসরি হোয়াটসঅ্যাপে যোগাযোগ করুন:",
+                        when (lang) {
+                            AppLanguage.URDU -> "املا/معلومات کی اصلاح، نئی کتاب کی درخواست یا کسی بھی مشورے کے لیے واٹس ایپ پر رابطہ کریں:"
+                            AppLanguage.ENGLISH -> "Reach out on WhatsApp for corrections, new book requests, or any feedback:"
+                            AppLanguage.BANGLA -> "বানান/তথ্য সংশোধন, নতুন কিতাবের অনুরোধ বা যেকোনো পরামর্শের জন্য সরাসরি হোয়াটসঅ্যাপে যোগাযোগ করুন:"
+                        },
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
@@ -3456,18 +3596,42 @@ fun SettingsScreen(
                             showContactDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) { Text("ভুল / সংশোধন জানান") }
+                    ) {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "غلطی / اصلاح بتائیں"
+                                AppLanguage.ENGLISH -> "Report Error / Correction"
+                                AppLanguage.BANGLA -> "ভুল / সংশোধন জানান"
+                            }
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             sendWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
                             showContactDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) { Text("নতুন বইয়ের অনুরোধ করুন") }
+                    ) {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "نئی کتاب کی درخواست کریں"
+                                AppLanguage.ENGLISH -> "Request a New Book"
+                                AppLanguage.BANGLA -> "নতুন বইয়ের অনুরোধ করুন"
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showContactDialog = false }) { Text("বন্ধ করুন") }
+                TextButton(onClick = { showContactDialog = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "بند کریں"
+                            AppLanguage.ENGLISH -> "Close"
+                            AppLanguage.BANGLA -> "বন্ধ করুন"
+                        }
+                    )
+                }
             }
         )
     }
@@ -3478,13 +3642,24 @@ fun SettingsScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFBE185D))
-                    Text("অ্যাপটি সাপোর্ট করুন", fontWeight = FontWeight.Bold)
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "ایپ کی معاونت کریں"
+                            AppLanguage.ENGLISH -> "Support the App"
+                            AppLanguage.BANGLA -> "অ্যাপটি সাপোর্ট করুন"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "IR Wazifa Library সবার জন্য সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত। ইসলামিক কিতাব ডিজিটাইজেশন ও সার্ভার খরচ চালাতে স্বেচ্ছায় হাদিয়া/সাপোর্ট পাঠাতে পারেন (Personal — Send Money):",
+                        when (lang) {
+                            AppLanguage.URDU -> "IR Wazifa Library سب کے لیے مکمل مفت اور اشتہارات سے پاک ہے۔ کتابوں کی ڈیجیٹائزیشن اور سرور کے اخراجات کے لیے رضاکارانہ ہدیہ بھیج سکتے ہیں (Personal — Send Money):"
+                            AppLanguage.ENGLISH -> "IR Wazifa Library is completely free and ad-free. You may optionally contribute toward book digitization and hosting (Personal — Send Money):"
+                            AppLanguage.BANGLA -> "IR Wazifa Library সবার জন্য সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত। ইসলামিক কিতাব ডিজিটাইজেশন ও সার্ভার খরচ চালাতে স্বেচ্ছায় হাদিয়া/সাপোর্ট পাঠাতে পারেন (Personal — Send Money):"
+                        },
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(
@@ -3535,7 +3710,13 @@ fun SettingsScreen(
                             IconButton(
                                 onClick = {
                                     clipboard.setText(AnnotatedString(IslamicContentBank.DEVELOPER_SUPPORT_NUMBER))
-                                    onShowMessage("নম্বরটি কপি হয়েছে: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}")
+                                    onShowMessage(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نمبر کاپی ہو گیا: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                            AppLanguage.ENGLISH -> "Number copied: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                            AppLanguage.BANGLA -> "নম্বরটি কপি হয়েছে: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                        }
+                                    )
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -3544,7 +3725,11 @@ fun SettingsScreen(
                         }
                     }
                     Text(
-                        "সাপোর্টারদের জন্য আন্তরিক কৃতজ্ঞতা ও প্রতি মাসে বিশেষ দোয়ার তালিকায় নাম রাখা হয়।",
+                        when (lang) {
+                            AppLanguage.URDU -> "معاونین کا تہ دل سے شکریہ اور ہر ماہ خصوصی دعا کی فہرست میں نام رکھا جاتا ہے۔"
+                            AppLanguage.ENGLISH -> "Heartfelt thanks to supporters — included in our monthly special dua list."
+                            AppLanguage.BANGLA -> "সাপোর্টারদের জন্য আন্তরিক কৃতজ্ঞতা ও প্রতি মাসে বিশেষ দোয়ার তালিকায় নাম রাখা হয়।"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -3560,11 +3745,27 @@ fun SettingsScreen(
                             showSupportDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) { Text("হোয়াটসঅ্যাপে TrxID জানান") }
+                    ) {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "واٹس ایپ پر TrxID بھیجیں"
+                                AppLanguage.ENGLISH -> "Send TrxID on WhatsApp"
+                                AppLanguage.BANGLA -> "হোয়াটসঅ্যাপে TrxID জানান"
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSupportDialog = false }) { Text("বন্ধ করুন") }
+                TextButton(onClick = { showSupportDialog = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "بند کریں"
+                            AppLanguage.ENGLISH -> "Close"
+                            AppLanguage.BANGLA -> "বন্ধ করুন"
+                        }
+                    )
+                }
             }
         )
     }

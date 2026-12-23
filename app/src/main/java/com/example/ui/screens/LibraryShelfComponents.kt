@@ -1067,20 +1067,54 @@ internal fun PdfStyleBookEntry(
         }
 
         if (arabic.isNotBlank()) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
-            ) {
-                Text(
-                    text = arabic,
-                    fontFamily = fonts.arabic,
-                    fontSize = cleanArabicSize.sp,
-                    lineHeight = cleanArabicLineHeight.sp,
-                    color = colors.titleText,
-                    textAlign = TextAlign.Right,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                )
+            val blockKind = androidx.compose.runtime.remember(arabic) {
+                com.example.util.MixedScriptBidiHelper.detectScriptKind(arabic, com.example.data.model.AppLanguage.BANGLA)
+            }
+            when (blockKind) {
+                com.example.util.MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+                    ) {
+                        Text(
+                            text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(arabic, primaryIsRtl = true),
+                            fontFamily = fonts.arabic,
+                            fontSize = cleanArabicSize.sp,
+                            lineHeight = (cleanArabicSize * 2.05f).sp,
+                            color = colors.titleText,
+                            textAlign = TextAlign.Right,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        )
+                    }
+                }
+                com.example.util.MixedScriptBidiHelper.ScriptKind.URDU_PROSE -> {
+                    com.example.ui.components.IslamicRichText(
+                        text = arabic,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = fonts.urdu,
+                            fontSize = (cleanBodySize + 0.5f).sp,
+                            lineHeight = ((cleanBodySize + 0.5f) * 2.25f).sp
+                        ),
+                        color = colors.titleText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+                else -> {
+                    com.example.ui.components.IslamicRichText(
+                        text = arabic,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = cleanBodySize.sp,
+                            lineHeight = (cleanBodySize * 1.92f).sp
+                        ),
+                        color = colors.titleText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
             }
         }
 
@@ -1089,7 +1123,7 @@ internal fun PdfStyleBookEntry(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = cleanBodySize.sp,
-                    lineHeight = (cleanBodySize * 1.72f).sp
+                    lineHeight = (cleanBodySize * 1.92f).sp
                 ),
                 color = colors.bodyText,
                 modifier = Modifier.fillMaxWidth()

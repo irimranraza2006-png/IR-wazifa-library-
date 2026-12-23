@@ -84,12 +84,18 @@ import com.example.ui.theme.LocalLiquidGlassColors
 import java.util.Calendar
 import java.util.Locale
 
-private enum class NaykAamalTab(val titleBn: String) {
-    TODAY("আজকের"),
-    WEEKLY("সাপ্তাহিক"),
-    MONTHLY("মাসিক"),
-    YEARLY_LIFE("বার্ষিক ও সারাজীবন"),
-    REPORT("রিপোর্ট ও দোয়া")
+private enum class NaykAamalTab(val titleBn: String, val titleUr: String, val titleEn: String) {
+    TODAY("আজকের", "آج کے", "Today"),
+    WEEKLY("সাপ্তাহিক", "ہفتہ وار", "Weekly"),
+    MONTHLY("মাসিক", "ماہانہ", "Monthly"),
+    YEARLY_LIFE("বার্ষিক ও সারাজীবন", "سالانہ و عمر بھر", "Yearly & Life"),
+    REPORT("রিপোর্ট ও দোয়া", "رپورٹ و دعا", "Report & Dua");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> titleUr
+        AppLanguage.ENGLISH -> titleEn
+        AppLanguage.BANGLA -> titleBn
+    }
 }
 
 @Composable
@@ -203,7 +209,11 @@ fun NaykAamalScreen(
     }
 
     val nightDuaArabic = "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ"
-    val nightDuaBangla = "হে আল্লাহ! আমাকে আপনার যিকির, শুকরিয়া এবং উত্তমরূপে ইবাদত করার তাওফীক দান করুন। আজকের যেসব নেক আমল ছুটে গেছে তা ক্ষমা করুন এবং আগামীকাল আরও সুন্দরভাবে আদায়ের শক্তি দিন। آمِيْن"
+    val nightDuaTranslation = when (lang) {
+        AppLanguage.URDU -> "اے اللہ! اپنے ذکر، شکر اور بہترین انداز میں عبادت کرنے پر میری مدد فرما۔ آج جو نیک اعمال رہ گئے انہیں معاف فرما اور کل بہتر انداز میں ادا کرنے کی توفیق عطا فرما۔ آمِيْن"
+        AppLanguage.ENGLISH -> "O Allah! Help me to remember You, thank You, and worship You well. Forgive the good deeds I missed today and grant me strength to fulfill them better tomorrow. Ameen."
+        AppLanguage.BANGLA -> "হে আল্লাহ! আমাকে আপনার যিকির, শুকরিয়া এবং উত্তমরূপে ইবাদত করার তাওফীক দান করুন। আজকের যেসব নেক আমল ছুটে গেছে তা ক্ষমা করুন এবং আগামীকাল আরও সুন্দরভাবে আদায়ের শক্তি দিন। آمِيْن"
+    }
 
     Column(
         modifier = modifier
@@ -233,7 +243,11 @@ fun NaykAamalScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (genderMode == UserGenderMode.FEMALE) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)",
+                    text = when (lang) {
+                        AppLanguage.URDU -> if (genderMode == UserGenderMode.FEMALE) "نیک اعمال (خواتین • 63)" else "نیک اعمال (مرد • 72)"
+                        AppLanguage.ENGLISH -> if (genderMode == UserGenderMode.FEMALE) "Nayk Aamal (Sisters • 63)" else "Nayk Aamal (Brothers • 72)"
+                        AppLanguage.BANGLA -> if (genderMode == UserGenderMode.FEMALE) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold,
@@ -241,7 +255,11 @@ fun NaykAamalScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "দৈনন্দিন আত্ম-হিসাব ও মুহাসাবা",
+                    text = when (lang) {
+                        AppLanguage.URDU -> "روزانہ خود احتسابی و محاسبہ"
+                        AppLanguage.ENGLISH -> "Daily Self-Accountability (Muhasaba)"
+                        AppLanguage.BANGLA -> "দৈনন্দিন আত্ম-হিসাব ও মুহাসাবা"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText
                 )
@@ -287,14 +305,18 @@ fun NaykAamalScreen(
                 )
                 Text(
                     text = if (settings.naykAamalUseIshaOffset) {
-                        "রাতের রিমাইন্ডার: এশার ১ ঘণ্টা পর"
+                        when (lang) {
+                            AppLanguage.URDU -> "رات کی یاد دہانی: عشاء کے 1 گھنٹے بعد"
+                            AppLanguage.ENGLISH -> "Night reminder: 1 hr after Isha"
+                            AppLanguage.BANGLA -> "রাতের রিমাইন্ডার: এশার ১ ঘণ্টা পর"
+                        }
                     } else {
-                        String.format(
-                            Locale.US,
-                            "রাতের রিমাইন্ডার: %02d:%02d",
-                            settings.naykAamalReminderHour,
-                            settings.naykAamalReminderMinute
-                        )
+                        val timeText = String.format(Locale.US, "%02d:%02d", settings.naykAamalReminderHour, settings.naykAamalReminderMinute)
+                        when (lang) {
+                            AppLanguage.URDU -> "رات کی یاد دہانی: $timeText"
+                            AppLanguage.ENGLISH -> "Night reminder: $timeText"
+                            AppLanguage.BANGLA -> "রাতের রিমাইন্ডার: $timeText"
+                        }
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.titleText,
@@ -309,7 +331,14 @@ fun NaykAamalScreen(
                             context,
                             { _, h, m ->
                                 onUpdateReminder(true, h, m, false)
-                                onShowMessage(String.format(Locale.US, "নেক আমল রিমাইন্ডার %02d:%02d-এ সেট হয়েছে", h, m))
+                                val timeText = String.format(Locale.US, "%02d:%02d", h, m)
+                                onShowMessage(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "نیک اعمال کی یاد دہانی $timeText پر سیٹ ہو گئی"
+                                        AppLanguage.ENGLISH -> "Nayk Aamal reminder set for $timeText"
+                                        AppLanguage.BANGLA -> "নেক আমল রিমাইন্ডার $timeText-এ সেট হয়েছে"
+                                    }
+                                )
                             },
                             settings.naykAamalReminderHour,
                             settings.naykAamalReminderMinute,
@@ -369,7 +398,7 @@ fun NaykAamalScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = tab.titleBn,
+                            text = tab.label(lang),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) Color.White else colors.titleText,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -404,7 +433,11 @@ fun NaykAamalScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "আজকের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "آج کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
+                                            AppLanguage.ENGLISH -> "Today's Progress ($answeredCount/${dailyItems.size} filled)"
+                                            AppLanguage.BANGLA -> "আজকের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.Bold
@@ -433,8 +466,16 @@ fun NaykAamalScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                todayKey to "আজ ($todayKey)",
-                                yesterdayKey to if (yesterdayPendingCount > 0) "গতকাল (${formatDigits(yesterdayPendingCount, lang)} বাকি)" else "গতকাল"
+                                todayKey to when (lang) {
+                                    AppLanguage.URDU -> "آج ($todayKey)"
+                                    AppLanguage.ENGLISH -> "Today ($todayKey)"
+                                    AppLanguage.BANGLA -> "আজ ($todayKey)"
+                                },
+                                yesterdayKey to when (lang) {
+                                    AppLanguage.URDU -> if (yesterdayPendingCount > 0) "کل (${formatDigits(yesterdayPendingCount, lang)} باقی)" else "کل"
+                                    AppLanguage.ENGLISH -> if (yesterdayPendingCount > 0) "Yesterday ($yesterdayPendingCount left)" else "Yesterday"
+                                    AppLanguage.BANGLA -> if (yesterdayPendingCount > 0) "গতকাল (${formatDigits(yesterdayPendingCount, lang)} বাকি)" else "গতকাল"
+                                }
                             ).forEach { (dKey, label) ->
                                 val selected = activeDateKey == dKey
                                 Surface(
@@ -481,7 +522,39 @@ fun NaykAamalScreen(
                         ) {
                             chipOptions.forEach { wOpt ->
                                 val sel = selectedWaqtFilter == wOpt
-                                val chipLabel = wOpt?.shortBn ?: "সব আমল"
+                                val chipLabel = wOpt?.let {
+                                    when (lang) {
+                                        AppLanguage.URDU -> when (it) {
+                                            NaykAamalWaqt.FAJR -> "فجر"
+                                            NaykAamalWaqt.ZUHR -> "ظہر"
+                                            NaykAamalWaqt.ASR -> "عصر"
+                                            NaykAamalWaqt.MAGHRIB -> "مغرب"
+                                            NaykAamalWaqt.ISHA -> "عشاء"
+                                            NaykAamalWaqt.ALL_WAQT -> "5 اوقات"
+                                            NaykAamalWaqt.MONDAY -> "پیر"
+                                            NaykAamalWaqt.WEEKLY -> "ہفتہ وار"
+                                            NaykAamalWaqt.MONTHLY -> "ماہانہ"
+                                            NaykAamalWaqt.ANYTIME -> "ہر وقت"
+                                        }
+                                        AppLanguage.ENGLISH -> when (it) {
+                                            NaykAamalWaqt.FAJR -> "Fajr"
+                                            NaykAamalWaqt.ZUHR -> "Zuhr"
+                                            NaykAamalWaqt.ASR -> "Asr"
+                                            NaykAamalWaqt.MAGHRIB -> "Maghrib"
+                                            NaykAamalWaqt.ISHA -> "Isha"
+                                            NaykAamalWaqt.ALL_WAQT -> "5 Waqts"
+                                            NaykAamalWaqt.MONDAY -> "Monday"
+                                            NaykAamalWaqt.WEEKLY -> "Weekly"
+                                            NaykAamalWaqt.MONTHLY -> "Monthly"
+                                            NaykAamalWaqt.ANYTIME -> "Anytime"
+                                        }
+                                        AppLanguage.BANGLA -> it.shortBn
+                                    }
+                                } ?: when (lang) {
+                                    AppLanguage.URDU -> "تمام اعمال"
+                                    AppLanguage.ENGLISH -> "All Amals"
+                                    AppLanguage.BANGLA -> "সব আমল"
+                                }
                                 Surface(
                                     onClick = { selectedWaqtFilter = wOpt },
                                     shape = CircleShape,
@@ -515,7 +588,11 @@ fun NaykAamalScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "আজ জুমুআর দিন — সাপ্তাহিক প্রশ্নগুলোও নিচে যুক্ত করা হয়েছে",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "آج جمعہ ہے — ہفتہ وار سوالات بھی نیچے شامل کر دیے گئے ہیں"
+                                        AppLanguage.ENGLISH -> "Today is Friday — weekly questions are also included below"
+                                        AppLanguage.BANGLA -> "আজ জুমুআর দিন — সাপ্তাহিক প্রশ্নগুলোও নিচে যুক্ত করা হয়েছে"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.secondaryAccent,
                                     fontWeight = FontWeight.Bold,
@@ -547,7 +624,11 @@ fun NaykAamalScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "ইংরেজি মাসের শেষ দিন (${formatDigits(todayCal.get(Calendar.DAY_OF_MONTH), lang)} তারিখ) — মাসিক প্রশ্নগুলো পূরণ করলে স্বয়ংক্রিয়ভাবে এখান থেকে লুকিয়ে যাবে",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "مہینے کا آخری دن (${formatDigits(todayCal.get(Calendar.DAY_OF_MONTH), lang)} تاریخ) — ماہانہ سوالات مکمل ہوتے ہی خودبخود چھپ جائیں گے"
+                                        AppLanguage.ENGLISH -> "Month-end (Day ${todayCal.get(Calendar.DAY_OF_MONTH)}) — monthly questions hide automatically once completed"
+                                        AppLanguage.BANGLA -> "ইংরেজি মাসের শেষ দিন (${formatDigits(todayCal.get(Calendar.DAY_OF_MONTH), lang)} তারিখ) — মাসিক প্রশ্নগুলো পূরণ করলে স্বয়ংক্রিয়ভাবে এখান থেকে লুকিয়ে যাবে"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold,
@@ -570,7 +651,12 @@ fun NaykAamalScreen(
                     }
 
                     // Group daily questions by stage
-                    val grouped = filteredDailyItems.groupBy { it.stage.ifBlank { "দৈনিক নেক আমল" } }
+                    val defaultStageLabel = when (lang) {
+                        AppLanguage.URDU -> "روزانہ نیک اعمال"
+                        AppLanguage.ENGLISH -> "Daily Nayk Aamal"
+                        AppLanguage.BANGLA -> "দৈনিক নেক আমল"
+                    }
+                    val grouped = filteredDailyItems.groupBy { it.stage.ifBlank { defaultStageLabel } }
                     grouped.forEach { (stage, stageItems) ->
                         item(key = "stage_header_$stage") {
                             Text(
@@ -609,7 +695,11 @@ fun NaykAamalScreen(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "দিনের সারাংশ ও দোয়া",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "دن کا خلاصہ اور دعا"
+                                        AppLanguage.ENGLISH -> "Daily Summary & Dua"
+                                        AppLanguage.BANGLA -> "দিনের সারাংশ ও দোয়া"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.titleText,
                                     fontWeight = FontWeight.Bold
@@ -618,24 +708,56 @@ fun NaykAamalScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    SummaryStatPill("করেছি", formatDigits(doneCount, lang), colors.doneAccent, Modifier.weight(1f))
-                                    SummaryStatPill("ছুটেছে", formatDigits(missedItems.size, lang), Color(0xFFD97706), Modifier.weight(1f))
+                                    SummaryStatPill(
+                                        label = when (lang) {
+                                            AppLanguage.URDU -> "ادا کیا"
+                                            AppLanguage.ENGLISH -> "Done"
+                                            AppLanguage.BANGLA -> "করেছি"
+                                        },
+                                        value = formatDigits(doneCount, lang),
+                                        accent = colors.doneAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    SummaryStatPill(
+                                        label = when (lang) {
+                                            AppLanguage.URDU -> "رہ گیا"
+                                            AppLanguage.ENGLISH -> "Missed"
+                                            AppLanguage.BANGLA -> "ছুটেছে"
+                                        },
+                                        value = formatDigits(missedItems.size, lang),
+                                        accent = Color(0xFFD97706),
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                                 Text(
                                     text = when {
-                                        doneCount >= dailyItems.size - 3 && dailyItems.isNotEmpty() ->
-                                            "مَا شَاءَ اللّٰهُ — আজকের মুহাসাবা অত্যন্ত চমৎকার হয়েছে। আল্লাহ আপনার ইস্তিকামাত আরও বাড়িয়ে দিন।"
-                                        doneCount >= dailyItems.size / 2 ->
-                                            "الْحَمْدُ لِلّٰهِ، দারুণ চেষ্টা! আগামীকাল বাকি আমলগুলোও পূর্ণ হবে، إِنْ شَاءَ اللّٰهُ।"
-                                        else ->
-                                            "নিরাশ হবেন না—প্রতিটি ছোট্ট চেষ্টাই আল্লাহর কাছে মূল্যবান। আগামীকাল আবার নতুনভাবে শুরু করুন।"
+                                        doneCount >= dailyItems.size - 3 && dailyItems.isNotEmpty() -> when (lang) {
+                                            AppLanguage.URDU -> "مَا شَاءَ اللّٰهُ — آج کا محاسبہ بہت عمدہ رہا۔ اللہ آپ کی استقامت میں اضافہ فرمائے۔"
+                                            AppLanguage.ENGLISH -> "Ma Sha Allah — wonderful Muhasaba today. May Allah increase your steadfastness."
+                                            AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — আজকের মুহাসাবা অত্যন্ত চমৎকার হয়েছে। আল্লাহ আপনার ইস্তিকামাত আরও বাড়িয়ে দিন।"
+                                        }
+                                        doneCount >= dailyItems.size / 2 -> when (lang) {
+                                            AppLanguage.URDU -> "الْحَمْدُ لِلّٰهِ، عمدہ کوشش! کل باقی اعمال بھی پورے ہوں گے، إِنْ شَاءَ اللّٰهُ۔"
+                                            AppLanguage.ENGLISH -> "Alhamdulillah, great effort! The rest will follow tomorrow, In Sha Allah."
+                                            AppLanguage.BANGLA -> "الْحَمْدُ لِلّٰهِ، দারুণ চেষ্টা! আগামীকাল বাকি আমলগুলোও পূর্ণ হবে، إِنْ شَاءَ اللّٰهُ।"
+                                        }
+                                        else -> when (lang) {
+                                            AppLanguage.URDU -> "مایوس نہ ہوں — ہر چھوٹی کوشش اللہ کے نزدیک قیمتی ہے۔ کل پھر نئے عزم سے شروع کریں۔"
+                                            AppLanguage.ENGLISH -> "Do not lose hope — every small effort is precious to Allah. Begin anew tomorrow."
+                                            AppLanguage.BANGLA -> "নিরাশ হবেন না—প্রতিটি ছোট্ট চেষ্টাই আল্লাহর কাছে মূল্যবান। আগামীকাল আবার নতুনভাবে শুরু করুন।"
+                                        }
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.bodyText
                                 )
                                 if (missedItems.isNotEmpty()) {
+                                    val prefix = when (lang) {
+                                        AppLanguage.URDU -> "کل کا ہدف (${formatDigits(missedItems.size, lang)}): "
+                                        AppLanguage.ENGLISH -> "Tomorrow's goal (${missedItems.size}): "
+                                        AppLanguage.BANGLA -> "আগামীকালের লক্ষ্য (${formatDigits(missedItems.size, lang)}টি): "
+                                    }
                                     Text(
-                                        text = "আগামীকালের লক্ষ্য (${formatDigits(missedItems.size, lang)}টি): " +
+                                        text = prefix +
                                             missedItems.take(5).joinToString(", ") { "#${formatDigits(it.number, lang)}" } +
                                             if (missedItems.size > 5) " ..." else "",
                                         style = MaterialTheme.typography.labelMedium,
@@ -662,7 +784,7 @@ fun NaykAamalScreen(
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                         Text(
-                                            text = nightDuaBangla,
+                                            text = nightDuaTranslation,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.bodyText,
                                             textAlign = TextAlign.Center
@@ -673,8 +795,14 @@ fun NaykAamalScreen(
                                         ) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    clipboard.setText(AnnotatedString("$nightDuaArabic\n\n$nightDuaBangla"))
-                                                    onShowMessage("দোয়াটি কপি করা হয়েছে")
+                                                    clipboard.setText(AnnotatedString("$nightDuaArabic\n\n$nightDuaTranslation"))
+                                                    onShowMessage(
+                                                        when (lang) {
+                                                            AppLanguage.URDU -> "دعا کاپی ہو گئی"
+                                                            AppLanguage.ENGLISH -> "Dua copied"
+                                                            AppLanguage.BANGLA -> "দোয়াটি কপি করা হয়েছে"
+                                                        }
+                                                    )
                                                 },
                                                 shape = CircleShape,
                                                 modifier = Modifier
@@ -684,16 +812,32 @@ fun NaykAamalScreen(
                                             ) {
                                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("কপি")
+                                                Text(
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "کاپی"
+                                                        AppLanguage.ENGLISH -> "Copy"
+                                                        AppLanguage.BANGLA -> "কপি"
+                                                    }
+                                                )
                                             }
                                             OutlinedButton(
                                                 onClick = {
-                                                    val shareText = "আজকের নেক আমল হিসাব: $doneCount/${dailyItems.size}\n\n$nightDuaArabic\n$nightDuaBangla"
+                                                    val summaryHdr = when (lang) {
+                                                        AppLanguage.URDU -> "آج کے نیک اعمال کا حساب"
+                                                        AppLanguage.ENGLISH -> "Today's Nayk Aamal"
+                                                        AppLanguage.BANGLA -> "আজকের নেক আমল হিসাব"
+                                                    }
+                                                    val shareText = "$summaryHdr: $doneCount/${dailyItems.size}\n\n$nightDuaArabic\n$nightDuaTranslation"
                                                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                         type = "text/plain"
                                                         putExtra(Intent.EXTRA_TEXT, shareText)
                                                     }
-                                                    context.startActivity(Intent.createChooser(sendIntent, "শেয়ার করুন"))
+                                                    val chooserTitle = when (lang) {
+                                                        AppLanguage.URDU -> "شیئر کریں"
+                                                        AppLanguage.ENGLISH -> "Share"
+                                                        AppLanguage.BANGLA -> "শেয়ার করুন"
+                                                    }
+                                                    context.startActivity(Intent.createChooser(sendIntent, chooserTitle))
                                                 },
                                                 shape = CircleShape,
                                                 modifier = Modifier
@@ -703,7 +847,13 @@ fun NaykAamalScreen(
                                             ) {
                                                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("শেয়ার")
+                                                Text(
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "شیئر"
+                                                        AppLanguage.ENGLISH -> "Share"
+                                                        AppLanguage.BANGLA -> "শেয়ার"
+                                                    }
+                                                )
                                             }
                                         }
                                     }
@@ -742,7 +892,11 @@ fun NaykAamalScreen(
                 NaykAamalTab.YEARLY_LIFE -> {
                     item(key = "yearly_header") {
                         Text(
-                            text = "বার্ষিক নেক আমল",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "سالانہ نیک اعمال"
+                                AppLanguage.ENGLISH -> "Yearly Nayk Aamal"
+                                AppLanguage.BANGLA -> "বার্ষিক নেক আমল"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.Bold
@@ -760,7 +914,11 @@ fun NaykAamalScreen(
                     }
                     item(key = "lifetime_header") {
                         Text(
-                            text = "সারাজীবনের নেক আমল",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "عمر بھر کے نیک اعمال"
+                                AppLanguage.ENGLISH -> "Lifetime Nayk Aamal"
+                                AppLanguage.BANGLA -> "সারাজীবনের নেক আমল"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.Bold,
@@ -794,7 +952,11 @@ fun NaykAamalScreen(
                                 ) {
                                     Icon(Icons.Filled.BarChart, contentDescription = null, tint = colors.primaryAccent)
                                     Text(
-                                        text = "মাসিক নেক আমল রিপোর্ট (${monthlyStats.monthKey})",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ماہانہ نیک اعمال رپورٹ (${monthlyStats.monthKey})"
+                                            AppLanguage.ENGLISH -> "Monthly Nayk Aamal Report (${monthlyStats.monthKey})"
+                                            AppLanguage.BANGLA -> "মাসিক নেক আমল রিপোর্ট (${monthlyStats.monthKey})"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.Bold
@@ -804,14 +966,45 @@ fun NaykAamalScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    SummaryStatPill("পূরণকৃত দিন", formatDigits(monthlyStats.daysRecorded, lang), colors.primaryAccent, Modifier.weight(1f))
-                                    SummaryStatPill("মোট করেছি", formatDigits(monthlyStats.totalDone, lang), colors.doneAccent, Modifier.weight(1f))
-                                    SummaryStatPill("মোট ছুটেছে", formatDigits(monthlyStats.totalMissed, lang), Color(0xFFD97706), Modifier.weight(1f))
+                                    SummaryStatPill(
+                                        label = when (lang) {
+                                            AppLanguage.URDU -> "مکمل دن"
+                                            AppLanguage.ENGLISH -> "Days Logged"
+                                            AppLanguage.BANGLA -> "পূরণকৃত দিন"
+                                        },
+                                        value = formatDigits(monthlyStats.daysRecorded, lang),
+                                        accent = colors.primaryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    SummaryStatPill(
+                                        label = when (lang) {
+                                            AppLanguage.URDU -> "کل ادا"
+                                            AppLanguage.ENGLISH -> "Total Done"
+                                            AppLanguage.BANGLA -> "মোট করেছি"
+                                        },
+                                        value = formatDigits(monthlyStats.totalDone, lang),
+                                        accent = colors.doneAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    SummaryStatPill(
+                                        label = when (lang) {
+                                            AppLanguage.URDU -> "کل رہ گئے"
+                                            AppLanguage.ENGLISH -> "Total Missed"
+                                            AppLanguage.BANGLA -> "মোট ছুটেছে"
+                                        },
+                                        value = formatDigits(monthlyStats.totalMissed, lang),
+                                        accent = Color(0xFFD97706),
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
 
                                 if (monthlyStats.topConsistentItems.isNotEmpty()) {
                                     Text(
-                                        text = "সবচেয়ে নিয়মিত আমলসমূহ",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "سب سے باقاعدہ اعمال"
+                                            AppLanguage.ENGLISH -> "Most Consistent Amals"
+                                            AppLanguage.BANGLA -> "সবচেয়ে নিয়মিত আমলসমূহ"
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.Bold
@@ -831,7 +1024,11 @@ fun NaykAamalScreen(
                                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                                             )
                                             Text(
-                                                text = "${formatDigits(count, lang)} দিন",
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "${formatDigits(count, lang)} دن"
+                                                    AppLanguage.ENGLISH -> "$count days"
+                                                    AppLanguage.BANGLA -> "${formatDigits(count, lang)} দিন"
+                                                },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = colors.doneAccent,
                                                 fontWeight = FontWeight.Bold
@@ -842,7 +1039,11 @@ fun NaykAamalScreen(
 
                                 if (monthlyStats.reasonBreakdown.isNotEmpty()) {
                                     Text(
-                                        text = "অনুপস্থিতির সংরক্ষিত কারণ (ব্যক্তিগত)",
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ناغے کی محفوظ وجہ (نجی)"
+                                            AppLanguage.ENGLISH -> "Saved Missed Reasons (Private)"
+                                            AppLanguage.BANGLA -> "অনুপস্থিতির সংরক্ষিত কারণ (ব্যক্তিগত)"
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.Bold
@@ -853,7 +1054,16 @@ fun NaykAamalScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(reason.label(lang), style = MaterialTheme.typography.bodySmall, color = colors.mutedText)
-                                            Text("${formatDigits(count, lang)} বার", style = MaterialTheme.typography.labelMedium, color = colors.titleText, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "${formatDigits(count, lang)} بار"
+                                                    AppLanguage.ENGLISH -> "$count×"
+                                                    AppLanguage.BANGLA -> "${formatDigits(count, lang)} বার"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
                                         }
                                     }
                                 }
@@ -926,7 +1136,16 @@ fun NaykAamalScreen(
         val pinnedForItem = pinnedMap[item.number].orEmpty()
         AlertDialog(
             onDismissRequest = { pinDialogItem = null },
-            title = { Text("ওয়াক্তে পিন করুন (#${formatDigits(item.number, lang)})", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "وقت میں پن کریں (#${formatDigits(item.number, lang)})"
+                        AppLanguage.ENGLISH -> "Pin to Waqt (#${item.number})"
+                        AppLanguage.BANGLA -> "ওয়াক্তে পিন করুন (#${formatDigits(item.number, lang)})"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -939,6 +1158,33 @@ fun NaykAamalScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     NaykAamalWaqt.PINNABLE_WAQTS.forEach { w ->
                         val checked = w in pinnedForItem
+                        val wLabel = when (lang) {
+                            AppLanguage.URDU -> when (w) {
+                                NaykAamalWaqt.FAJR -> "فجر و صبح"
+                                NaykAamalWaqt.ZUHR -> "ظہر"
+                                NaykAamalWaqt.ASR -> "عصر"
+                                NaykAamalWaqt.MAGHRIB -> "مغرب"
+                                NaykAamalWaqt.ISHA -> "عشاء و رات"
+                                NaykAamalWaqt.ALL_WAQT -> "ہر وقت"
+                                NaykAamalWaqt.MONDAY -> "پیر"
+                                NaykAamalWaqt.WEEKLY -> "ہفتہ وار"
+                                NaykAamalWaqt.MONTHLY -> "ماہانہ"
+                                NaykAamalWaqt.ANYTIME -> "کسی بھی وقت"
+                            }
+                            AppLanguage.ENGLISH -> when (w) {
+                                NaykAamalWaqt.FAJR -> "Fajr & Morning"
+                                NaykAamalWaqt.ZUHR -> "Zuhr"
+                                NaykAamalWaqt.ASR -> "Asr"
+                                NaykAamalWaqt.MAGHRIB -> "Maghrib"
+                                NaykAamalWaqt.ISHA -> "Isha & Night"
+                                NaykAamalWaqt.ALL_WAQT -> "Every Waqt"
+                                NaykAamalWaqt.MONDAY -> "Monday"
+                                NaykAamalWaqt.WEEKLY -> "Weekly"
+                                NaykAamalWaqt.MONTHLY -> "Monthly"
+                                NaykAamalWaqt.ANYTIME -> "Anytime"
+                            }
+                            AppLanguage.BANGLA -> w.labelBn
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -955,7 +1201,7 @@ fun NaykAamalScreen(
                                 }
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(w.labelBn, style = MaterialTheme.typography.bodyMedium, color = colors.titleText)
+                            Text(wLabel, style = MaterialTheme.typography.bodyMedium, color = colors.titleText)
                         }
                     }
                 }
@@ -963,8 +1209,22 @@ fun NaykAamalScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pinDialogItem = null
-                    onShowMessage("ওয়াক্ত পিন সংরক্ষিত হয়েছে")
-                }) { Text("সম্পন্ন") }
+                    onShowMessage(
+                        when (lang) {
+                            AppLanguage.URDU -> "وقت پن محفوظ ہو گیا"
+                            AppLanguage.ENGLISH -> "Waqt pin saved"
+                            AppLanguage.BANGLA -> "ওয়াক্ত পিন সংরক্ষিত হয়েছে"
+                        }
+                    )
+                }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "مکمل"
+                            AppLanguage.ENGLISH -> "Done"
+                            AppLanguage.BANGLA -> "সম্পন্ন"
+                        }
+                    )
+                }
             }
         )
     }
@@ -1018,7 +1278,11 @@ private fun NaykAamalQuestionCard(
                     )
                     if (softExempt) {
                         Text(
-                            text = "ওজরকালীন যিকির ও দরূদ",
+                            text = when (language) {
+                                AppLanguage.URDU -> "عذر کے دوران ذکر و درود"
+                                AppLanguage.ENGLISH -> "Dhikr & Durood during pause"
+                                AppLanguage.BANGLA -> "ওজরকালীন যিকির ও দরূদ"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryAccent,
                             fontWeight = FontWeight.Medium
@@ -1035,7 +1299,11 @@ private fun NaykAamalQuestionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PushPin,
-                            contentDescription = "ওয়াক্তে পিন করুন",
+                            contentDescription = when (language) {
+                                AppLanguage.URDU -> "وقت میں پن کریں"
+                                AppLanguage.ENGLISH -> "Pin to Waqt"
+                                AppLanguage.BANGLA -> "ওয়াক্তে পিন করুন"
+                            },
                             tint = if (isPinned) colors.primaryAccent else colors.mutedText.copy(alpha = 0.42f),
                             modifier = Modifier.size(17.dp)
                         )
@@ -1066,15 +1334,20 @@ private fun NaykAamalQuestionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(vertical = 10.dp)
                     ) {
+                        val doneLbl = when (language) {
+                            AppLanguage.URDU -> "کیا"
+                            AppLanguage.ENGLISH -> "Done"
+                            AppLanguage.BANGLA -> "করেছি"
+                        }
                         Icon(
                             imageVector = Icons.Filled.Check,
-                            contentDescription = "করেছি",
+                            contentDescription = doneLbl,
                             tint = if (doneSelected) Color.White else colors.doneAccent.copy(alpha = 0.85f),
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "করেছি",
+                            text = doneLbl,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (doneSelected) Color.White else colors.titleText,
                             fontWeight = if (doneSelected) FontWeight.Bold else FontWeight.Medium
@@ -1102,15 +1375,20 @@ private fun NaykAamalQuestionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(vertical = 10.dp)
                     ) {
+                        val missedLbl = when (language) {
+                            AppLanguage.URDU -> "نہیں کیا"
+                            AppLanguage.ENGLISH -> "Missed"
+                            AppLanguage.BANGLA -> "করিনি"
+                        }
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "করিনি",
+                            contentDescription = missedLbl,
                             tint = if (missedSelected) Color.White else missedTint.copy(alpha = 0.80f),
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "করিনি",
+                            text = missedLbl,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (missedSelected) Color.White else colors.titleText,
                             fontWeight = if (missedSelected) FontWeight.Bold else FontWeight.Medium

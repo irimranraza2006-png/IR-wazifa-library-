@@ -234,12 +234,36 @@ fun MissedAmalCheckInDialog(
 
                         Text(
                             text = when (reaction) {
-                                MissedReasonType.SICK -> "আল্লাহ আপনাকে দ্রুত পূর্ণ শিফা দান করুন"
-                                MissedReasonType.TRAVEL -> "নিরাপদ সফর ও কবুলিয়াত কামনা করছি"
-                                MissedReasonType.EXCUSE -> "আল্লাহ আপনার ইবাদতের নিয়ত কবুল করুন"
-                                MissedReasonType.BUSY -> "কাজের ব্যস্ততা নয় — নামাযই আমাদের দুনিয়া ও আখিরাতের সফলতার চাবিকাঠি"
-                                MissedReasonType.FORGOT -> "অবহেলা নয় — তওবা ও কাযা আদায় করে নতুন উদ্যমে শুরু করুন"
-                                MissedReasonType.OTHER -> "কোনো কারণই যেন আল্লাহর ইবাদত থেকে দূরে না রাখে"
+                                MissedReasonType.SICK -> when (language) {
+                                    AppLanguage.URDU -> "اللہ آپ کو جلد اور مکمل شفا عطا فرمائے"
+                                    AppLanguage.ENGLISH -> "May Allah grant you a swift and complete recovery"
+                                    AppLanguage.BANGLA -> "আল্লাহ আপনাকে দ্রুত পূর্ণ শিফা দান করুন"
+                                }
+                                MissedReasonType.TRAVEL -> when (language) {
+                                    AppLanguage.URDU -> "محفوظ سفر اور دعاؤں کی قبولیت کی تمنا ہے"
+                                    AppLanguage.ENGLISH -> "Wishing you a safe journey and accepted prayers"
+                                    AppLanguage.BANGLA -> "নিরাপদ সফর ও কবুলিয়াত কামনা করছি"
+                                }
+                                MissedReasonType.EXCUSE -> when (language) {
+                                    AppLanguage.URDU -> "اللہ آپ کی عبادت کی نیت قبول فرمائے"
+                                    AppLanguage.ENGLISH -> "May Allah accept your sincere intention"
+                                    AppLanguage.BANGLA -> "আল্লাহ আপনার ইবাদতের নিয়ত কবুল করুন"
+                                }
+                                MissedReasonType.BUSY -> when (language) {
+                                    AppLanguage.URDU -> "مصروفیت نہیں — نماز ہی دنیا و آخرت کی کامیابی کی کنجی ہے"
+                                    AppLanguage.ENGLISH -> "Salah comes before work — it is the key to success in both worlds"
+                                    AppLanguage.BANGLA -> "কাজের ব্যস্ততা নয় — নামাযই আমাদের দুনিয়া ও আখিরাতের সফলতার চাবিকাঠি"
+                                }
+                                MissedReasonType.FORGOT -> when (language) {
+                                    AppLanguage.URDU -> "غفلت نہیں — توبہ اور قضا ادا کر کے نئے عزم سے آغاز کریں"
+                                    AppLanguage.ENGLISH -> "Make tawbah, pray any missed Fard, and begin afresh"
+                                    AppLanguage.BANGLA -> "অবহেলা নয় — তওবা ও কাযা আদায় করে নতুন উদ্যমে শুরু করুন"
+                                }
+                                MissedReasonType.OTHER -> when (language) {
+                                    AppLanguage.URDU -> "کوئی بھی وجہ آپ کو اللہ کی عبادت سے دور نہ کرے"
+                                    AppLanguage.ENGLISH -> "Let nothing keep you away from remembering Allah"
+                                    AppLanguage.BANGLA -> "কোনো কারণই যেন আল্লাহর ইবাদত থেকে দূরে না রাখে"
+                                }
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.titleText,
@@ -269,7 +293,11 @@ fun MissedAmalCheckInDialog(
                                             lineHeight = 32.sp
                                         )
                                         Text(
-                                            text = "অর্থ: হে আল্লাহ! মানুষের রব, রোগ দূর করুন এবং আরোগ্য দান করুন; আপনিই আরোগ্যদাতা।",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "ترجمہ: اے اللہ! انسانوں کے رب، بیماری دور فرما دے اور شفا عطا فرما؛ تو ہی شفا دینے والا ہے۔"
+                                                AppLanguage.ENGLISH -> "Meaning: O Allah, Lord of mankind, remove the illness and grant healing; You are the Healer."
+                                                AppLanguage.BANGLA -> "অর্থ: হে আল্লাহ! মানুষের রব, রোগ দূর করুন এবং আরোগ্য দান করুন; আপনিই আরোগ্যদাতা।"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.mutedText,
                                             textAlign = TextAlign.Center
@@ -298,7 +326,11 @@ fun MissedAmalCheckInDialog(
                                             lineHeight = 32.sp
                                         )
                                         Text(
-                                            text = "অর্থ: পবিত্র সেই সত্তা যিনি এটিকে আমাদের অধীন করেছেন; আমরা নিজেরা একে বশীভূত করতে পারতাম না।",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "ترجمہ: پاک ہے وہ ذات جس نے اسے ہمارے تابع کر دیا، اور ہم اسے قابو میں لانے والے نہ تھے۔"
+                                                AppLanguage.ENGLISH -> "Meaning: Glory be to Him who subjected this to us, and we could not have subdued it ourselves."
+                                                AppLanguage.BANGLA -> "অর্থ: পবিত্র সেই সত্তা যিনি এটিকে আমাদের অধীন করেছেন; আমরা নিজেরা একে বশীভূত করতে পারতাম না।"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.mutedText,
                                             textAlign = TextAlign.Center
@@ -319,7 +351,11 @@ fun MissedAmalCheckInDialog(
                                             .testTag("checkin_enable_safar_btn")
                                     ) {
                                         Text(
-                                            text = "এক ট্যাপে সফর মোড চালু করুন",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "ایک ٹیپ میں سفر موڈ آن کریں"
+                                                AppLanguage.ENGLISH -> "Enable Travel (Safar) Mode"
+                                                AppLanguage.BANGLA -> "এক ট্যাপে সফর মোড চালু করুন"
+                                            },
                                             color = colors.primaryAccent,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -328,7 +364,11 @@ fun MissedAmalCheckInDialog(
                             }
                             MissedReasonType.EXCUSE -> {
                                 Text(
-                                    text = "আপনার ব্যক্তিগত বিরতি গোপনে সংরক্ষিত হয়েছে। এই দিনগুলোতে স্ট্রিক ভাঙবে না এবং চাইলে নামায ছাড়া সহজ যিকির ও দরূদ শরীফ পড়তে পারেন।",
+                                    text = when (language) {
+                                        AppLanguage.URDU -> "آپ کا ذاتی وقفہ رازداری سے محفوظ ہو گیا ہے۔ ان دنوں میں آپ کا تسلسل (اسٹریک) نہیں ٹوٹے گا اور آپ ذکر و درود جاری رکھ سکتی ہیں۔"
+                                        AppLanguage.ENGLISH -> "Your private pause has been saved securely. Your streak stays protected, and you may continue light dhikr and Durood."
+                                        AppLanguage.BANGLA -> "আপনার ব্যক্তিগত বিরতি গোপনে সংরক্ষিত হয়েছে। এই দিনগুলোতে স্ট্রিক ভাঙবে না এবং চাইলে নামায ছাড়া সহজ যিকির ও দরূদ শরীফ পড়তে পারেন।"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.bodyText,
                                     textAlign = TextAlign.Center
@@ -355,7 +395,11 @@ fun MissedAmalCheckInDialog(
                                             lineHeight = 30.sp
                                         )
                                         Text(
-                                            text = "“আমার স্মরণের উদ্দেশ্যে নামায কায়েম করো।” (সূরা ত্বা-হা: ১৪)\n\nকাজ, ব্যবসা বা চাকরির চেয়ে নামাযের গুরুত্ব অনেক বেশি। যে ব্যক্তি আযানের সাথে সাথে নামাযকে অগ্রাধিকার দেয়, আল্লাহ তা‘আলা তার দুনিয়ার কাজেও বরকত ও সময়ের প্রশস্ততা দান করেন। ছুটে যাওয়া ফরযের জন্য তওবা ও কাযা আদায় করুন এবং এখনই ছোট্ট যিকির দিয়ে নতুনভাবে শুরু করুন।",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "“میری یاد کے لیے نماز قائم کرو۔” (سورۃ طٰہٰ: 14)\n\nکام اور کاروبار سے بڑھ کر نماز اہم ہے۔ جو نماز کو ترجیح دیتا ہے، اللہ اس کے وقت اور کام میں برکت دیتا ہے۔ فوت شدہ فرض کی توبہ و قضا کریں۔"
+                                                AppLanguage.ENGLISH -> "“Establish prayer for My remembrance.” (Surah Ta-Ha: 14)\n\nPrioritizing Salah brings barakah to your work and time. Seek forgiveness and make up any missed Fard."
+                                                AppLanguage.BANGLA -> "“আমার স্মরণের উদ্দেশ্যে নামায কায়েম করো।” (সূরা ত্বা-হা: ১৪)\n\nকাজ, ব্যবসা বা চাকরির চেয়ে নামাযের গুরুত্ব অনেক বেশি। যে ব্যক্তি আযানের সাথে সাথে নামাযকে অগ্রাধিকার দেয়, আল্লাহ তা‘আলা তার দুনিয়ার কাজেও বরকত ও সময়ের প্রশস্ততা দান করেন। ছুটে যাওয়া ফরযের জন্য তওবা ও কাযা আদায় করুন এবং এখনই ছোট্ট যিকির দিয়ে নতুনভাবে শুরু করুন।"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.bodyText,
                                             textAlign = TextAlign.Center
@@ -384,7 +428,11 @@ fun MissedAmalCheckInDialog(
                                             lineHeight = 30.sp
                                         )
                                         Text(
-                                            text = "হাদীসে এসেছে: “কেউ নামায ভুলে গেলে স্মরণ হওয়ামাত্র তা আদায় করবে।” (সহীহ বুখারী ও মুসলিম)\n\nসেটিংস থেকে ৫ ওয়াক্ত নামায ও যিকিরের রিমাইন্ডার চালু রাখুন, ফরয বাদ পড়লে কাযা পড়ুন এবং আজ ৩ বার দরূদ ও সহজ তাসবীহ দিয়ে আবার সুন্দরভাবে শুরু করুন।",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "حدیث: “جو نماز بھول جائے، یاد آتے ہی اسے ادا کرے۔” (بخاری و مسلم)\n\nسیٹنگز سے 5 وقت نماز کا ریمائنڈر آن رکھیں اور چھوٹے ذکر سے نیا آغاز کریں۔"
+                                                AppLanguage.ENGLISH -> "Hadith: “Whoever forgets a prayer should pray it as soon as they remember.” (Bukhari & Muslim)\n\nKeep the 5-prayer reminders enabled in Settings and restart lightly."
+                                                AppLanguage.BANGLA -> "হাদীসে এসেছে: “কেউ নামায ভুলে গেলে স্মরণ হওয়ামাত্র তা আদায় করবে।” (সহীহ বুখারী ও মুসলিম)\n\nসেটিংস থেকে ৫ ওয়াক্ত নামায ও যিকিরের রিমাইন্ডার চালু রাখুন, ফরয বাদ পড়লে কাযা পড়ুন এবং আজ ৩ বার দরূদ ও সহজ তাসবীহ দিয়ে আবার সুন্দরভাবে শুরু করুন।"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.bodyText,
                                             textAlign = TextAlign.Center
@@ -413,7 +461,11 @@ fun MissedAmalCheckInDialog(
                                             lineHeight = 30.sp
                                         )
                                         Text(
-                                            text = "“আল্লাহর কাছে সবচেয়ে প্রিয় আমল হলো যা নিয়মিত করা হয়, তা পরিমাণে যত অল্পই হোক না কেন।” (সহীহ বুখারী)\n\nঅতীতের ছুটে যাওয়ার জন্য আন্তরিক তওবা ও ফরযের কাযা আদায় করে নিন, আর আজ থেকেই নামায ও হালকা নিয়মিত নেক আমল আঁকড়ে ধরুন।",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "“اللہ کے نزدیک سب سے پسندیدہ عمل وہ ہے جو پابندی سے کیا جائے، چاہے تھوڑا ہی ہو۔” (صحیح بخاری)\n\nتوبہ و قضا کے ساتھ آج ہی سے ہلکا مگر مستقل عمل شروع کریں۔"
+                                                AppLanguage.ENGLISH -> "“The most beloved deeds to Allah are the consistent ones, even if small.” (Sahih Bukhari)\n\nRepent sincerely, make up any missed Fard, and restart gently today."
+                                                AppLanguage.BANGLA -> "“আল্লাহর কাছে সবচেয়ে প্রিয় আমল হলো যা নিয়মিত করা হয়, তা পরিমাণে যত অল্পই হোক না কেন।” (সহীহ বুখারী)\n\nঅতীতের ছুটে যাওয়ার জন্য আন্তরিক তওবা ও ফরযের কাযা আদায় করে নিন, আর আজ থেকেই নামায ও হালকা নিয়মিত নেক আমল আঁকড়ে ধরুন।"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.bodyText,
                                             textAlign = TextAlign.Center
@@ -440,7 +492,15 @@ fun MissedAmalCheckInDialog(
                                         .heightIn(min = 48.dp)
                                         .testTag("checkin_quick_dhikr_btn")
                                 ) {
-                                    Text("২ মিনিটের যিকির", color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        when (language) {
+                                            AppLanguage.URDU -> "2 منٹ کا ذکر"
+                                            AppLanguage.ENGLISH -> "2-Min Dhikr"
+                                            AppLanguage.BANGLA -> "২ মিনিটের যিকির"
+                                        },
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                             Button(

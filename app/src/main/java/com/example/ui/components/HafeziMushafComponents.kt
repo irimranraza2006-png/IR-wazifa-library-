@@ -430,10 +430,9 @@ fun AuthenticHafeziPageView(
         buildHafeziPageSlots(pageNumber, verses, chapterMap, isParaStartPage)
     }
 
-    // Honor user's chosen Arabic font size * pinch zoom multiplier.
-    // Fit lines cleanly to a uniform 1-line Mushaf size at default scale (<= 22sp),
-    // and let the whole page genuinely enlarge (with wrapping) whenever the user increases size or zooms.
-    val targetFontSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(16f, 46f)
+    // Dedicated Quran Arabic font size (default 20sp) keeps 15-line Hafezi pages crisp
+    // and completely independent of Wazifa/Book Arabic sizing.
+    val targetFontSp = (settings.quranArabicFontSizeSp.coerceIn(16f, 34f) * fontScaleMultiplier).coerceIn(16f, 34f)
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
@@ -1224,7 +1223,7 @@ fun ContinuousQuranSurahCanvas(
     val fonts = LocalAppFonts.current
     val palette = rememberHafeziPalette(colors.isDark)
 
-    val fontSizeSp = (settings.arabicFontSizeSp * fontScaleMultiplier).coerceIn(18f, 46f)
+    val fontSizeSp = (settings.quranArabicFontSizeSp.coerceIn(16f, 34f) * fontScaleMultiplier).coerceIn(16f, 34f)
     val lineHeightSp = fontSizeSp * settings.arabicLineHeightMultiplier.coerceAtLeast(1.85f)
     val medallionSizeSp = (fontSizeSp * 1.06f).coerceIn(18f, 34f)
     val startsAtAyahOne = verses.firstOrNull()?.ayahNumber == 1

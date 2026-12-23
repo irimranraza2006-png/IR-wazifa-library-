@@ -247,8 +247,8 @@ fun SurahFocusOverlay(
                                     Text(
                                         text = bismillah,
                                         fontFamily = fonts.arabic,
-                                        fontSize = (settings.arabicFontSizeSp + 2f).sp,
-                                        lineHeight = ((settings.arabicFontSizeSp + 2f) * settings.arabicLineHeightMultiplier).sp,
+                                        fontSize = settings.quranArabicFontSizeSp.coerceIn(18f, 32f).sp,
+                                        lineHeight = (settings.quranArabicFontSizeSp.coerceIn(18f, 32f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
                                         color = colors.primaryAccent,
                                         textAlign = TextAlign.Center
                                     )
@@ -268,8 +268,8 @@ fun SurahFocusOverlay(
                         }
                     } else if (!showTranslations && amal.ayahs.isNotEmpty()) {
                         item(key = "${amal.id}_continuous_mushaf") {
-                            val arSizeSp = (settings.arabicFontSizeSp + 3f).coerceIn(20f, 44f)
-                            val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 1.98f)
+                            val arSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 34f)
+                            val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 2.02f)
                             val medallionSizeSp = (arSizeSp * 1.06f).coerceIn(20f, 36f)
                             val ringColor = colors.primaryAccent
                             val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)

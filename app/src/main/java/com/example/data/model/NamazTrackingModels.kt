@@ -4,11 +4,40 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-enum class PrayerFardStatus(val key: String, val labelBn: String, val labelUr: String) {
-    PENDING("pending", "এখনো বাকি", "باقی ہے"),
-    PRAYED("prayed", "আদায় হয়েছে", "ادا ہو گئی"),
-    MISSED("missed", "মিসড", "فوت شدہ"),
-    QAZA_CONFIRMED("qaza_confirmed", "কাজা আদায় নিশ্চিত", "قضا ادا تصدیق شدہ");
+enum class PrayerFardStatus(val key: String, val labelBn: String, val labelUr: String, val labelEn: String) {
+    PENDING("pending", "এখনো বাকি", "باقی ہے", "Pending"),
+    PRAYED("prayed", "আদায় হয়েছে", "ادا ہو گئی", "Prayed"),
+    MISSED("missed", "মিসড", "فوت شدہ", "Missed"),
+    QAZA_CONFIRMED("qaza_confirmed", "কাজা আদায় নিশ্চিত", "قضا ادا تصدیق شدہ", "Qaza Completed");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> labelUr
+        AppLanguage.ENGLISH -> labelEn
+        AppLanguage.BANGLA -> labelBn
+    }
+
+    fun shortBadgeLabel(lang: AppLanguage): String = when (this) {
+        PENDING -> when (lang) {
+            AppLanguage.URDU -> "باقی"
+            AppLanguage.ENGLISH -> "Pending"
+            AppLanguage.BANGLA -> "বাকি"
+        }
+        PRAYED -> when (lang) {
+            AppLanguage.URDU -> "ادا"
+            AppLanguage.ENGLISH -> "Done"
+            AppLanguage.BANGLA -> "আদায়"
+        }
+        MISSED -> when (lang) {
+            AppLanguage.URDU -> "فوت شدہ"
+            AppLanguage.ENGLISH -> "Missed"
+            AppLanguage.BANGLA -> "মিসড"
+        }
+        QAZA_CONFIRMED -> when (lang) {
+            AppLanguage.URDU -> "قضا"
+            AppLanguage.ENGLISH -> "Qaza"
+            AppLanguage.BANGLA -> "কাজা"
+        }
+    }
 
     companion object {
         fun fromKey(key: String?): PrayerFardStatus =
@@ -16,20 +45,48 @@ enum class PrayerFardStatus(val key: String, val labelBn: String, val labelUr: S
     }
 }
 
-enum class HadithTranslationLanguage(val code: String, val labelBn: String, val labelUr: String) {
-    BANGLA("bn", "বাংলা", "اردو / بنگلہ"),
-    URDU("ur", "উর্দু", "اردو");
+enum class HadithTranslationLanguage(val code: String, val labelBn: String, val labelUr: String, val labelEn: String = "English") {
+    BANGLA("bn", "বাংলা", "اردو / بنگلہ", "Bangla"),
+    URDU("ur", "উর্দু", "اردو", "Urdu"),
+    ENGLISH("en", "ইংরেজি", "انگریزی", "English");
 
     companion object {
-        fun fromCode(code: String?): HadithTranslationLanguage =
-            if (code == "ur") URDU else BANGLA
+        fun fromCode(code: String?): HadithTranslationLanguage = when (code) {
+            "ur" -> URDU
+            "en" -> ENGLISH
+            else -> BANGLA
+        }
     }
 }
 
-enum class NamazReportView(val key: String, val labelBn: String) {
-    DAILY("daily", "আজকের রিপোর্ট"),
-    WEEKLY("weekly", "সাপ্তাহিক রিপোর্ট"),
-    MONTHLY("monthly", "মাসিক রিপোর্ট");
+enum class NamazReportView(val key: String, val labelBn: String, val labelUr: String, val labelEn: String) {
+    DAILY("daily", "আজকের রিপোর্ট", "آج کی رپورٹ", "Daily"),
+    WEEKLY("weekly", "সাপ্তাহিক রিপোর্ট", "ہفتہ وار رپورٹ", "Weekly"),
+    MONTHLY("monthly", "মাসিক রিপোর্ট", "ماہانہ رپورٹ", "Monthly");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> labelUr
+        AppLanguage.ENGLISH -> labelEn
+        AppLanguage.BANGLA -> labelBn
+    }
+
+    fun tabLabel(lang: AppLanguage): String = when (this) {
+        DAILY -> when (lang) {
+            AppLanguage.URDU -> "روزانہ"
+            AppLanguage.ENGLISH -> "Daily"
+            AppLanguage.BANGLA -> "দৈনিক"
+        }
+        WEEKLY -> when (lang) {
+            AppLanguage.URDU -> "ہفتہ وار"
+            AppLanguage.ENGLISH -> "Weekly"
+            AppLanguage.BANGLA -> "সাপ্তাহিক"
+        }
+        MONTHLY -> when (lang) {
+            AppLanguage.URDU -> "ماہانہ"
+            AppLanguage.ENGLISH -> "Monthly"
+            AppLanguage.BANGLA -> "মাসিক"
+        }
+    }
 
     companion object {
         fun fromKey(key: String?): NamazReportView =
@@ -55,7 +112,43 @@ data class WaqtHanafiSpec(
     val witrRakats: Int = 0,
     val sunnahUnits: List<SunnahUnitSpec>,
     val noteBn: String = ""
-)
+) {
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> when (waqtId) {
+            "fajr" -> "فجر"
+            "zuhr" -> "ظہر"
+            "asr" -> "عصر"
+            "maghrib" -> "مغرب"
+            "isha" -> "عشاء"
+            "juma" -> "جمعہ"
+            else -> labelBn
+        }
+        AppLanguage.ENGLISH -> when (waqtId) {
+            "fajr" -> "Fajr"
+            "zuhr" -> "Zuhr"
+            "asr" -> "Asr"
+            "maghrib" -> "Maghrib"
+            "isha" -> "Isha"
+            "juma" -> "Jumu'ah"
+            else -> labelBn
+        }
+        AppLanguage.BANGLA -> labelBn
+    }
+
+    fun note(lang: AppLanguage): String = when (waqtId) {
+        "isha" -> when (lang) {
+            AppLanguage.URDU -> "حنفی فقہ کے مطابق 3 رکعت وتر واجب ہیں — فرض یا نفل سے الگ شمار ہوتا ہے۔"
+            AppLanguage.ENGLISH -> "Under Hanafi fiqh, 3 rakats of Witr are Wajib — tracked separately from Fard and Nafl."
+            AppLanguage.BANGLA -> noteBn
+        }
+        "juma" -> when (lang) {
+            AppLanguage.URDU -> "بعد کی اضافی 2 رکعت سنت/نفل کے متعلق فقہی تفصیل مستند عالمِ دین سے معلوم کریں۔"
+            AppLanguage.ENGLISH -> "For the additional 2 rakats after Jumu'ah, consult a qualified Hanafi scholar."
+            AppLanguage.BANGLA -> noteBn
+        }
+        else -> noteBn
+    }
+}
 
 object HanafiPrayerSpecs {
     val DAILY_WAQT_IDS = listOf("fajr", "zuhr", "asr", "maghrib", "isha")

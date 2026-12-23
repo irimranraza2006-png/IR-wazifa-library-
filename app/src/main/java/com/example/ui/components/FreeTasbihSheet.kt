@@ -138,15 +138,18 @@ val FREE_DHIKR_PRESETS: List<FreeDhikrPreset> = listOf(
 )
 
 private val FREE_TASBIH_TARGETS = listOf(33, 99, 100, 1000, 0)
-private val TASBIH_CATEGORIES = listOf(
-    "all" to "সব",
-    "fav" to "প্রিয়",
-    "zikr" to "যিকির",
-    "durood" to "দরূদ",
-    "istighfar" to "ইস্তিগফার",
-    "dua" to "দোয়া",
-    "custom" to "নিজের"
-)
+private val TASBIH_CATEGORY_KEYS = listOf("all", "fav", "zikr", "durood", "istighfar", "dua", "custom")
+
+private fun tasbihCategoryLabel(key: String, lang: AppLanguage): String = when (key) {
+    "all" -> when (lang) { AppLanguage.URDU -> "سب"; AppLanguage.ENGLISH -> "All"; AppLanguage.BANGLA -> "সব" }
+    "fav" -> when (lang) { AppLanguage.URDU -> "پسندیدہ"; AppLanguage.ENGLISH -> "Favorites"; AppLanguage.BANGLA -> "প্রিয়" }
+    "zikr" -> when (lang) { AppLanguage.URDU -> "ذکر"; AppLanguage.ENGLISH -> "Dhikr"; AppLanguage.BANGLA -> "যিকির" }
+    "durood" -> when (lang) { AppLanguage.URDU -> "درود"; AppLanguage.ENGLISH -> "Durood"; AppLanguage.BANGLA -> "দরূদ" }
+    "istighfar" -> when (lang) { AppLanguage.URDU -> "استغفار"; AppLanguage.ENGLISH -> "Istighfar"; AppLanguage.BANGLA -> "ইস্তিগফার" }
+    "dua" -> when (lang) { AppLanguage.URDU -> "دعا"; AppLanguage.ENGLISH -> "Dua"; AppLanguage.BANGLA -> "দোয়া" }
+    "custom" -> when (lang) { AppLanguage.URDU -> "اپنی"; AppLanguage.ENGLISH -> "Custom"; AppLanguage.BANGLA -> "নিজের" }
+    else -> key
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,7 +267,11 @@ fun FreeTasbihSheet(
                         color = colors.titleText
                     )
                     Text(
-                        text = "আজ: ${formatDigits(report.todayCount, lang)} • মোট: ${formatDigits(report.lifetimeCount.toInt(), lang)}",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "آج: ${formatDigits(report.todayCount, lang)} • کل: ${formatDigits(report.lifetimeCount.toInt(), lang)}"
+                            AppLanguage.ENGLISH -> "Today: ${formatDigits(report.todayCount, lang)} • Total: ${formatDigits(report.lifetimeCount.toInt(), lang)}"
+                            AppLanguage.BANGLA -> "আজ: ${formatDigits(report.todayCount, lang)} • মোট: ${formatDigits(report.lifetimeCount.toInt(), lang)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText
                     )
@@ -273,13 +280,29 @@ fun FreeTasbihSheet(
                     onClick = { showCreateDialog = true },
                     modifier = Modifier.testTag("tasbih_add_custom_btn")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "নতুন তাসবীহ যোগ করুন", tint = colors.primaryAccent)
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "نئی تسبیح شامل کریں"
+                            AppLanguage.ENGLISH -> "Add custom tasbih"
+                            AppLanguage.BANGLA -> "নতুন তাসবীহ যোগ করুন"
+                        },
+                        tint = colors.primaryAccent
+                    )
                 }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("tasbih_close_btn")
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "বন্ধ করুন", tint = colors.mutedText)
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = when (lang) {
+                            AppLanguage.URDU -> "بند کریں"
+                            AppLanguage.ENGLISH -> "Close"
+                            AppLanguage.BANGLA -> "বন্ধ করুন"
+                        },
+                        tint = colors.mutedText
+                    )
                 }
             }
 
@@ -291,9 +314,21 @@ fun FreeTasbihSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    0 to "কাউন্টার",
-                    1 to "তালিকা (${formatDigits(tasbihs.size, lang)})",
-                    2 to "রিপোর্ট"
+                    0 to when (lang) {
+                        AppLanguage.URDU -> "کاؤنٹر"
+                        AppLanguage.ENGLISH -> "Counter"
+                        AppLanguage.BANGLA -> "কাউন্টার"
+                    },
+                    1 to when (lang) {
+                        AppLanguage.URDU -> "فہرست (${formatDigits(tasbihs.size, lang)})"
+                        AppLanguage.ENGLISH -> "List (${formatDigits(tasbihs.size, lang)})"
+                        AppLanguage.BANGLA -> "তালিকা (${formatDigits(tasbihs.size, lang)})"
+                    },
+                    2 to when (lang) {
+                        AppLanguage.URDU -> "رپورٹ"
+                        AppLanguage.ENGLISH -> "Report"
+                        AppLanguage.BANGLA -> "রিপোর্ট"
+                    }
                 ).forEach { (idx, label) ->
                     val active = activeTab == idx
                     Surface(
@@ -375,7 +410,11 @@ fun FreeTasbihSheet(
                                     if (item.isFavorite) {
                                         Icon(
                                             Icons.Filled.Favorite,
-                                            contentDescription = "প্রিয়",
+                                            contentDescription = when (lang) {
+                                                AppLanguage.URDU -> "پسندیدہ"
+                                                AppLanguage.ENGLISH -> "Favorite"
+                                                AppLanguage.BANGLA -> "প্রিয়"
+                                            },
                                             tint = colors.primaryAccent,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -419,7 +458,11 @@ fun FreeTasbihSheet(
                                 ) {
                                     Icon(
                                         imageVector = if (activeTasbih.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        contentDescription = "প্রিয় তালিকায় রাখুন",
+                                        contentDescription = when (lang) {
+                                            AppLanguage.URDU -> "پسندیدہ میں محفوظ کریں"
+                                            AppLanguage.ENGLISH -> "Toggle favorite"
+                                            AppLanguage.BANGLA -> "প্রিয় তালিকায় রাখুন"
+                                        },
                                         tint = if (activeTasbih.isFavorite) colors.primaryAccent else colors.mutedText
                                     )
                                 }
@@ -440,7 +483,11 @@ fun FreeTasbihSheet(
                             if (activeTasbih.meaningBn.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "অর্থ: ${activeTasbih.meaningBn}",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "معنی: ${activeTasbih.meaningBn}"
+                                        AppLanguage.ENGLISH -> "Meaning: ${activeTasbih.meaningBn}"
+                                        AppLanguage.BANGLA -> "অর্থ: ${activeTasbih.meaningBn}"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.mutedText,
                                     textAlign = TextAlign.Center
@@ -471,7 +518,11 @@ fun FreeTasbihSheet(
                         ) {
                             Icon(Icons.Filled.AutoMode, contentDescription = null, tint = if (fatimiAutoMode) colors.doneAccent else colors.mutedText, modifier = Modifier.size(16.dp))
                             Text(
-                                text = if (fatimiAutoMode) "তাসবীহে ফাতেমী অটো চালু (৩৩-৩৩-৩৪)" else "তাসবীহে ফাতেমী অটো মোড",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> if (fatimiAutoMode) "تسبیحِ فاطمی آٹو آن (۳۳-۳۳-۳۴)" else "تسبیحِ فاطمی آٹو موڈ"
+                                    AppLanguage.ENGLISH -> if (fatimiAutoMode) "Tasbih Fatimi Auto ON (33-33-34)" else "Tasbih Fatimi Auto Mode"
+                                    AppLanguage.BANGLA -> if (fatimiAutoMode) "তাসবীহে ফাতেমী অটো চালু (৩৩-৩৩-৩৪)" else "তাসবীহে ফাতেমী অটো মোড"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (fatimiAutoMode) colors.doneAccent else colors.titleText,
                                 fontWeight = FontWeight.SemiBold
@@ -509,7 +560,11 @@ fun FreeTasbihSheet(
                                     onUpdateState(result.currentCount, result.targetCount, tasbihs.indexOf(activeTasbih).coerceAtLeast(0))
                                     if (result.reachedTarget) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        statusFeedback = "${activeTasbih.title}-এর লক্ষ্যমাত্রা পূর্ণ হয়েছে!"
+                                        statusFeedback = when (lang) {
+                                            AppLanguage.URDU -> "«${activeTasbih.title}» کا ہدف مکمل ہو گیا!"
+                                            AppLanguage.ENGLISH -> "Target reached for \"${activeTasbih.title}\"!"
+                                            AppLanguage.BANGLA -> "${activeTasbih.title}-এর লক্ষ্যমাত্রা পূর্ণ হয়েছে!"
+                                        }
                                         if (fatimiAutoMode) {
                                             val nextId = when (activeTasbih.id) {
                                                 "preset_subhanallah" -> "preset_alhamdulillah"
@@ -545,7 +600,16 @@ fun FreeTasbihSheet(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (targetReached) {
-                                Icon(Icons.Filled.CheckCircle, contentDescription = "সম্পন্ন", tint = colors.doneAccent, modifier = Modifier.size(22.dp))
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = when (lang) {
+                                        AppLanguage.URDU -> "مکمل"
+                                        AppLanguage.ENGLISH -> "Completed"
+                                        AppLanguage.BANGLA -> "সম্পন্ন"
+                                    },
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                             Text(
                                 text = formatDigits(currentCount, lang),
@@ -555,12 +619,20 @@ fun FreeTasbihSheet(
                                 modifier = Modifier.testTag("tasbih_count_value")
                             )
                             Text(
-                                text = if (currentTarget > 0) "/ ${formatDigits(currentTarget, lang)}" else "অসীম গণনা",
+                                text = if (currentTarget > 0) "/ ${formatDigits(currentTarget, lang)}" else when (lang) {
+                                    AppLanguage.URDU -> "لامحدود گنتی"
+                                    AppLanguage.ENGLISH -> "Unlimited"
+                                    AppLanguage.BANGLA -> "অসীম গণনা"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.mutedText
                             )
                             Text(
-                                text = "মোট: ${formatDigits(activeTasbih.totalLifetimeCount.toInt(), lang)}",
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "کل: ${formatDigits(activeTasbih.totalLifetimeCount.toInt(), lang)}"
+                                    AppLanguage.ENGLISH -> "Total: ${formatDigits(activeTasbih.totalLifetimeCount.toInt(), lang)}"
+                                    AppLanguage.BANGLA -> "মোট: ${formatDigits(activeTasbih.totalLifetimeCount.toInt(), lang)}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.secondaryAccent
                             )
@@ -591,9 +663,14 @@ fun FreeTasbihSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "১ কমান", tint = colors.titleText, modifier = Modifier.size(18.dp))
+                                val minusLabel = when (lang) {
+                                    AppLanguage.URDU -> "۱ کم کریں"
+                                    AppLanguage.ENGLISH -> "-1"
+                                    AppLanguage.BANGLA -> "১ কমান"
+                                }
+                                Icon(Icons.Filled.Remove, contentDescription = minusLabel, tint = colors.titleText, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("১ কমান", style = MaterialTheme.typography.labelMedium, color = colors.titleText)
+                                Text(minusLabel, style = MaterialTheme.typography.labelMedium, color = colors.titleText)
                             }
                         }
 
@@ -610,9 +687,14 @@ fun FreeTasbihSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "রিসেট", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                val resetLabel = when (lang) {
+                                    AppLanguage.URDU -> "ری سیٹ"
+                                    AppLanguage.ENGLISH -> "Reset"
+                                    AppLanguage.BANGLA -> "রিসেট"
+                                }
+                                Icon(Icons.Filled.Refresh, contentDescription = resetLabel, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("রিসেট", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                Text(resetLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -632,7 +714,11 @@ fun FreeTasbihSheet(
                                     .testTag("tasbih_target_$t")
                             ) {
                                 Text(
-                                    text = if (t == 0) "অসীম" else formatDigits(t, lang),
+                                    text = if (t == 0) when (lang) {
+                                        AppLanguage.URDU -> "لامحدود"
+                                        AppLanguage.ENGLISH -> "Infinite"
+                                        AppLanguage.BANGLA -> "অসীম"
+                                    } else formatDigits(t, lang),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = if (selected) colors.secondaryAccent else colors.titleText,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
@@ -646,7 +732,15 @@ fun FreeTasbihSheet(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("তাসবীহ খুঁজুন (নাম, আরবি বা অর্থ)") },
+                        placeholder = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "تسبیح تلاش کریں (نام، عربی یا معنی)"
+                                    AppLanguage.ENGLISH -> "Search tasbih (name, Arabic or meaning)"
+                                    AppLanguage.BANGLA -> "তাসবীহ খুঁজুন (নাম, আরবি বা অর্থ)"
+                                }
+                            )
+                        },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -656,7 +750,7 @@ fun FreeTasbihSheet(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(TASBIH_CATEGORIES) { (key, label) ->
+                        items(TASBIH_CATEGORY_KEYS) { key ->
                             val active = selectedCategory == key
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -668,7 +762,7 @@ fun FreeTasbihSheet(
                                     .testTag("tasbih_cat_$key")
                             ) {
                                 Text(
-                                    text = label,
+                                    text = tasbihCategoryLabel(key, lang),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (active) colors.primaryAccent else colors.titleText,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -718,8 +812,21 @@ fun FreeTasbihSheet(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
+                                        val targetLabel = if (item.targetCount > 0) {
+                                            formatDigits(item.targetCount, lang)
+                                        } else {
+                                            when (lang) {
+                                                AppLanguage.URDU -> "لامحدود"
+                                                AppLanguage.ENGLISH -> "Infinite"
+                                                AppLanguage.BANGLA -> "অসীম"
+                                            }
+                                        }
                                         Text(
-                                            text = "বর্তমান: ${formatDigits(item.currentCount, lang)} / ${if (item.targetCount > 0) formatDigits(item.targetCount, lang) else "অসীম"} • মোট: ${formatDigits(item.totalLifetimeCount.toInt(), lang)}",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "موجودہ: ${formatDigits(item.currentCount, lang)} / $targetLabel • کل: ${formatDigits(item.totalLifetimeCount.toInt(), lang)}"
+                                                AppLanguage.ENGLISH -> "Current: ${formatDigits(item.currentCount, lang)} / $targetLabel • Total: ${formatDigits(item.totalLifetimeCount.toInt(), lang)}"
+                                                AppLanguage.BANGLA -> "বর্তমান: ${formatDigits(item.currentCount, lang)} / $targetLabel • মোট: ${formatDigits(item.totalLifetimeCount.toInt(), lang)}"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText
                                         )
@@ -727,16 +834,36 @@ fun FreeTasbihSheet(
                                     IconButton(onClick = { scope.launch { repo.toggleFavorite(item.id) } }) {
                                         Icon(
                                             imageVector = if (item.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                            contentDescription = "প্রিয়",
+                                            contentDescription = when (lang) {
+                                                AppLanguage.URDU -> "پسندیدہ"
+                                                AppLanguage.ENGLISH -> "Favorite"
+                                                AppLanguage.BANGLA -> "প্রিয়"
+                                            },
                                             tint = if (item.isFavorite) colors.primaryAccent else colors.mutedText
                                         )
                                     }
                                     if (!item.isBuiltIn) {
                                         IconButton(onClick = { editingTasbih = item }) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "সম্পাদনা", tint = colors.secondaryAccent)
+                                            Icon(
+                                                Icons.Filled.Edit,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "ترمیم"
+                                                    AppLanguage.ENGLISH -> "Edit"
+                                                    AppLanguage.BANGLA -> "সম্পাদনা"
+                                                },
+                                                tint = colors.secondaryAccent
+                                            )
                                         }
                                         IconButton(onClick = { deletingTasbih = item }) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "মুছুন", tint = MaterialTheme.colorScheme.error)
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "حذف کریں"
+                                                    AppLanguage.ENGLISH -> "Delete"
+                                                    AppLanguage.BANGLA -> "মুছুন"
+                                                },
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
                                         }
                                     }
                                 }
@@ -750,24 +877,52 @@ fun FreeTasbihSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TasbihStatCard("আজ", formatDigits(report.todayCount, lang), Modifier.weight(1f))
-                        TasbihStatCard("৭ দিন", formatDigits(report.weekCount, lang), Modifier.weight(1f))
-                        TasbihStatCard("৩০ দিন", formatDigits(report.monthCount, lang), Modifier.weight(1f))
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "آج"; AppLanguage.ENGLISH -> "Today"; AppLanguage.BANGLA -> "আজ" },
+                            formatDigits(report.todayCount, lang),
+                            Modifier.weight(1f)
+                        )
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "۷ دن"; AppLanguage.ENGLISH -> "7 Days"; AppLanguage.BANGLA -> "৭ দিন" },
+                            formatDigits(report.weekCount, lang),
+                            Modifier.weight(1f)
+                        )
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "۳۰ دن"; AppLanguage.ENGLISH -> "30 Days"; AppLanguage.BANGLA -> "৩০ দিন" },
+                            formatDigits(report.monthCount, lang),
+                            Modifier.weight(1f)
+                        )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TasbihStatCard("মোট (সর্বকালীন)", formatDigits(report.lifetimeCount.toInt(), lang), Modifier.weight(1f))
-                        TasbihStatCard("আজ সম্পন্ন", formatDigits(report.completedSessionsToday, lang), Modifier.weight(1f))
-                        TasbihStatCard("সক্রিয় দিন", formatDigits(report.activeDaysThisMonth, lang), Modifier.weight(1f))
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "کل (مجموعی)"; AppLanguage.ENGLISH -> "Lifetime"; AppLanguage.BANGLA -> "মোট (সর্বকালীন)" },
+                            formatDigits(report.lifetimeCount.toInt(), lang),
+                            Modifier.weight(1f)
+                        )
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "آج مکمل"; AppLanguage.ENGLISH -> "Done Today"; AppLanguage.BANGLA -> "আজ সম্পন্ন" },
+                            formatDigits(report.completedSessionsToday, lang),
+                            Modifier.weight(1f)
+                        )
+                        TasbihStatCard(
+                            when (lang) { AppLanguage.URDU -> "فعال دن"; AppLanguage.ENGLISH -> "Active Days"; AppLanguage.BANGLA -> "সক্রিয় দিন" },
+                            formatDigits(report.activeDaysThisMonth, lang),
+                            Modifier.weight(1f)
+                        )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Filled.BarChart, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "ইতিহাস (সম্পাদনা ও মুছুন)",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "تاریخ (ترمیم و حذف)"
+                                AppLanguage.ENGLISH -> "History (Edit & Delete)"
+                                AppLanguage.BANGLA -> "ইতিহাস (সম্পাদনা ও মুছুন)"
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = colors.titleText
                         )
@@ -775,7 +930,11 @@ fun FreeTasbihSheet(
                     Spacer(modifier = Modifier.height(6.dp))
                     if (history.isEmpty()) {
                         Text(
-                            text = "এখনো কোনো সম্পন্ন বা রিসেট করা তাসবীহের ইতিহাস নেই।",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "ابھی تک کسی مکمل یا ری سیٹ شدہ تسبیح کا ریکارڈ نہیں ہے۔"
+                                AppLanguage.ENGLISH -> "No completed or reset tasbih history yet."
+                                AppLanguage.BANGLA -> "এখনো কোনো সম্পন্ন বা রিসেট করা তাসবীহের ইতিহাস নেই।"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedText,
                             modifier = Modifier.padding(vertical = 12.dp)
@@ -803,7 +962,11 @@ fun FreeTasbihSheet(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "${h.tasbihTitle} — ${formatDigits(h.countDelta, lang)} বার",
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "${h.tasbihTitle} — ${formatDigits(h.countDelta, lang)} بار"
+                                                    AppLanguage.ENGLISH -> "${h.tasbihTitle} — ${formatDigits(h.countDelta, lang)}x"
+                                                    AppLanguage.BANGLA -> "${h.tasbihTitle} — ${formatDigits(h.countDelta, lang)} বার"
+                                                },
                                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                                 color = colors.titleText
                                             )
@@ -814,10 +977,26 @@ fun FreeTasbihSheet(
                                             )
                                         }
                                         IconButton(onClick = { editingHistory = h }) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "ইতিহাস সম্পাদনা", tint = colors.secondaryAccent)
+                                            Icon(
+                                                Icons.Filled.Edit,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "ریکارڈ میں ترمیم"
+                                                    AppLanguage.ENGLISH -> "Edit history"
+                                                    AppLanguage.BANGLA -> "ইতিহাস সম্পাদনা"
+                                                },
+                                                tint = colors.secondaryAccent
+                                            )
                                         }
                                         IconButton(onClick = { scope.launch { repo.deleteHistoryEntry(h.id) } }) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "ইতিহাস মুছুন", tint = MaterialTheme.colorScheme.error)
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.URDU -> "ریکارڈ حذف کریں"
+                                                    AppLanguage.ENGLISH -> "Delete history"
+                                                    AppLanguage.BANGLA -> "ইতিহাস মুছুন"
+                                                },
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
                                         }
                                     }
                                 }
@@ -832,22 +1011,58 @@ fun FreeTasbihSheet(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("কাউন্টার রিসেট নিশ্চিত করুন") },
-            text = { Text("«${activeTasbih.title}»-এর বর্তমান গণনা (${formatDigits(currentCount, lang)}) ০-এ রিসেট করতে চান? আপনার সর্বকালীন মোট গণনা অক্ষত থাকবে।") },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "کاؤنٹر ری سیٹ کی تصدیق"
+                        AppLanguage.ENGLISH -> "Confirm Counter Reset"
+                        AppLanguage.BANGLA -> "কাউন্টার রিসেট নিশ্চিত করুন"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "کیا آپ «${activeTasbih.title}» کی موجودہ گنتی (${formatDigits(currentCount, lang)}) صفر کرنا چاہتے ہیں؟ آپ کی کل مجموعی گنتی محفوظ رہے گی۔"
+                        AppLanguage.ENGLISH -> "Reset current count (${formatDigits(currentCount, lang)}) for \"${activeTasbih.title}\" to 0? Your lifetime total will remain saved."
+                        AppLanguage.BANGLA -> "«${activeTasbih.title}»-এর বর্তমান গণনা (${formatDigits(currentCount, lang)}) ০-এ রিসেট করতে চান? আপনার সর্বকালীন মোট গণনা অক্ষত থাকবে।"
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
                         showResetConfirm = false
                         scope.launch {
                             repo.resetCurrentCount(activeTasbih.id)
-                            statusFeedback = "কাউন্টার রিসেট করা হয়েছে (মোট গণনা সংরক্ষিত আছে)।"
+                            statusFeedback = when (lang) {
+                                AppLanguage.URDU -> "کاؤنٹر ری سیٹ ہو گیا (کل گنتی محفوظ ہے)۔"
+                                AppLanguage.ENGLISH -> "Counter reset (lifetime total preserved)."
+                                AppLanguage.BANGLA -> "কাউন্টার রিসেট করা হয়েছে (মোট গণনা সংরক্ষিত আছে)।"
+                            }
                         }
                     },
                     modifier = Modifier.testTag("tasbih_reset_confirm_btn")
-                ) { Text("রিসেট করুন") }
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "ری سیٹ کریں"
+                            AppLanguage.ENGLISH -> "Reset"
+                            AppLanguage.BANGLA -> "রিসেট করুন"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("বাতিল") }
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
             }
         )
     }
@@ -855,6 +1070,7 @@ fun FreeTasbihSheet(
     if (showCreateDialog || editingTasbih != null) {
         CustomTasbihEditorDialog(
             initial = editingTasbih,
+            lang = lang,
             onDismiss = {
                 showCreateDialog = false
                 editingTasbih = null
@@ -870,7 +1086,11 @@ fun FreeTasbihSheet(
                         selectedTasbihId = saved.id
                         showCreateDialog = false
                         editingTasbih = null
-                        statusFeedback = "তাসবীহটি সফলভাবে সংরক্ষিত হয়েছে।"
+                        statusFeedback = when (lang) {
+                            AppLanguage.URDU -> "تسبیح کامیابی سے محفوظ ہو گئی۔"
+                            AppLanguage.ENGLISH -> "Tasbih saved successfully."
+                            AppLanguage.BANGLA -> "তাসবীহটি সফলভাবে সংরক্ষিত হয়েছে।"
+                        }
                         activeTab = 0
                     }.onFailure { err ->
                         statusFeedback = err.message
@@ -883,8 +1103,24 @@ fun FreeTasbihSheet(
     deletingTasbih?.let { targetDel ->
         AlertDialog(
             onDismissRequest = { deletingTasbih = null },
-            title = { Text("কাস্টম তাসবীহ মুছবেন?") },
-            text = { Text("«${targetDel.title}» এবং এর গণনার ইতিহাস স্থায়ীভাবে মুছে যাবে।") },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "اپنی تسبیح حذف کریں؟"
+                        AppLanguage.ENGLISH -> "Delete custom tasbih?"
+                        AppLanguage.BANGLA -> "কাস্টম তাসবীহ মুছবেন?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "«${targetDel.title}» اور اس کا ریکارڈ مستقل طور پر حذف ہو جائے گا۔"
+                        AppLanguage.ENGLISH -> "\"${targetDel.title}\" and its count history will be permanently deleted."
+                        AppLanguage.BANGLA -> "«${targetDel.title}» এবং এর গণনার ইতিহাস স্থায়ীভাবে মুছে যাবে।"
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -893,13 +1129,33 @@ fun FreeTasbihSheet(
                         scope.launch {
                             repo.deleteCustomTasbih(id)
                             if (selectedTasbihId == id) selectedTasbihId = null
-                            statusFeedback = "কাস্টম তাসবীহ মুছে ফেলা হয়েছে।"
+                            statusFeedback = when (lang) {
+                                AppLanguage.URDU -> "تسبیح حذف کر دی گئی۔"
+                                AppLanguage.ENGLISH -> "Custom tasbih deleted."
+                                AppLanguage.BANGLA -> "কাস্টম তাসবীহ মুছে ফেলা হয়েছে।"
+                            }
                         }
                     }
-                ) { Text("মুছে ফেলুন") }
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "حذف کریں"
+                            AppLanguage.ENGLISH -> "Delete"
+                            AppLanguage.BANGLA -> "মুছে ফেলুন"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { deletingTasbih = null }) { Text("বাতিল") }
+                TextButton(onClick = { deletingTasbih = null }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
             }
         )
     }
@@ -909,20 +1165,44 @@ fun FreeTasbihSheet(
         var newNote by remember(hist) { mutableStateOf(hist.note) }
         AlertDialog(
             onDismissRequest = { editingHistory = null },
-            title = { Text("ইতিহাস সম্পাদনা") },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "ریکارڈ میں ترمیم"
+                        AppLanguage.ENGLISH -> "Edit History"
+                        AppLanguage.BANGLA -> "ইতিহাস সম্পাদনা"
+                    }
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = newCountStr,
                         onValueChange = { newCountStr = it.filter(Char::isDigit) },
-                        label = { Text("গণনা সংখ্যা") },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "گنتی"
+                                    AppLanguage.ENGLISH -> "Count"
+                                    AppLanguage.BANGLA -> "গণনা সংখ্যা"
+                                }
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = newNote,
                         onValueChange = { newNote = it },
-                        label = { Text("নোট") },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "نوٹ"
+                                    AppLanguage.ENGLISH -> "Note"
+                                    AppLanguage.BANGLA -> "নোট"
+                                }
+                            )
+                        },
                         singleLine = true
                     )
                 }
@@ -932,10 +1212,26 @@ fun FreeTasbihSheet(
                     val cnt = newCountStr.toIntOrNull() ?: hist.countDelta
                     editingHistory = null
                     scope.launch { repo.updateHistoryEntry(hist.id, cnt, newNote) }
-                }) { Text("সংরক্ষণ করুন") }
+                }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save"
+                            AppLanguage.BANGLA -> "সংরক্ষণ করুন"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { editingHistory = null }) { Text("বাতিল") }
+                TextButton(onClick = { editingHistory = null }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
             }
         )
     }
@@ -972,6 +1268,7 @@ private fun TasbihStatCard(label: String, value: String, modifier: Modifier = Mo
 @Composable
 private fun CustomTasbihEditorDialog(
     initial: CustomTasbihEntity?,
+    lang: AppLanguage,
     onDismiss: () -> Unit,
     onSave: (title: String, arabic: String, meaning: String, category: String, target: Int) -> Unit
 ) {
@@ -986,7 +1283,15 @@ private fun CustomTasbihEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "নতুন তাসবীহ যোগ করুন" else "তাসবীহ সম্পাদনা") },
+        title = {
+            Text(
+                when (lang) {
+                    AppLanguage.URDU -> if (initial == null) "نئی تسبیح شامل کریں" else "تسبیح میں ترمیم"
+                    AppLanguage.ENGLISH -> if (initial == null) "Add Custom Tasbih" else "Edit Tasbih"
+                    AppLanguage.BANGLA -> if (initial == null) "নতুন তাসবীহ যোগ করুন" else "তাসবীহ সম্পাদনা"
+                }
+            )
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -995,20 +1300,42 @@ private fun CustomTasbihEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("শিরোনাম (যেমন: দরূদ ও সালাম)") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "عنوان (مثلاً: درود و سلام)"
+                                AppLanguage.ENGLISH -> "Title (e.g., Durood & Salam)"
+                                AppLanguage.BANGLA -> "শিরোনাম (যেমন: দরূদ ও সালাম)"
+                            }
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("custom_tasbih_title_input")
                 )
                 OutlinedTextField(
                     value = arabic,
                     onValueChange = { arabic = it },
-                    label = { Text("বিশুদ্ধ আরবি লেখা (হরকতসহ)") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "خالص عربی متن (اعراب کے ساتھ)"
+                                AppLanguage.ENGLISH -> "Pure Arabic text (with diacritics)"
+                                AppLanguage.BANGLA -> "বিশুদ্ধ আরবি লেখা (হরকতসহ)"
+                            }
+                        )
+                    },
                     isError = validation != null && !validation.isValid,
                     supportingText = {
                         if (validation != null && !validation.isValid) {
                             Text(validation.errorMessageBn.orEmpty(), color = MaterialTheme.colorScheme.error)
                         } else {
-                            Text("আরবি ঘরে বাংলা উচ্চারণ বা সংক্ষিপ্ত চিহ্ন লেখা নিষিদ্ধ।")
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "عربی خانے میں تلفظ یا مخفف علامات لکھنا ممنوع ہے۔"
+                                    AppLanguage.ENGLISH -> "Transliteration or abbreviated symbols are not allowed in the Arabic field."
+                                    AppLanguage.BANGLA -> "আরবি ঘরে বাংলা উচ্চারণ বা সংক্ষিপ্ত চিহ্ন লেখা নিষিদ্ধ।"
+                                }
+                            )
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("custom_tasbih_arabic_input")
@@ -1016,19 +1343,35 @@ private fun CustomTasbihEditorDialog(
                 OutlinedTextField(
                     value = meaning,
                     onValueChange = { meaning = it },
-                    label = { Text("বাংলা অর্থ (ঐচ্ছিক)") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "معنی (اختیاری)"
+                                AppLanguage.ENGLISH -> "Meaning (optional)"
+                                AppLanguage.BANGLA -> "বাংলা অর্থ (ঐচ্ছিক)"
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("custom_tasbih_meaning_input")
                 )
                 OutlinedTextField(
                     value = targetStr,
                     onValueChange = { targetStr = it.filter(Char::isDigit) },
-                    label = { Text("দৈনিক লক্ষ্যমাত্রা (০ = অসীম)") },
+                    label = {
+                        Text(
+                            when (lang) {
+                                AppLanguage.URDU -> "روزانہ ہدف (۰ = لامحدود)"
+                                AppLanguage.ENGLISH -> "Daily target (0 = Infinite)"
+                                AppLanguage.BANGLA -> "দৈনিক লক্ষ্যমাত্রা (০ = অসীম)"
+                            }
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf("zikr" to "যিকির", "durood" to "দরূদ", "istighfar" to "ইস্তিগফার", "dua" to "দোয়া", "custom" to "নিজের")) { (k, lbl) ->
+                    items(listOf("zikr", "durood", "istighfar", "dua", "custom")) { k ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (category == k) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
@@ -1036,7 +1379,11 @@ private fun CustomTasbihEditorDialog(
                                 .minimumInteractiveComponentSize()
                                 .clickable { category = k }
                         ) {
-                            Text(lbl, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
+                            Text(
+                                tasbihCategoryLabel(k, lang),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
@@ -1050,11 +1397,25 @@ private fun CustomTasbihEditorDialog(
                 },
                 modifier = Modifier.testTag("custom_tasbih_save_btn")
             ) {
-                Text("সংরক্ষণ করুন")
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "محفوظ کریں"
+                        AppLanguage.ENGLISH -> "Save"
+                        AppLanguage.BANGLA -> "সংরক্ষণ করুন"
+                    }
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("বাতিল") }
+            TextButton(onClick = onDismiss) {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "منسوخ"
+                        AppLanguage.ENGLISH -> "Cancel"
+                        AppLanguage.BANGLA -> "বাতিল"
+                    }
+                )
+            }
         }
     )
 }

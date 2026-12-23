@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.data.local.HadithEntryEntity
 import com.example.data.local.HadithLibraryDao
+import com.example.data.model.AppLanguage
 import com.example.util.ArabicTextValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -222,21 +223,48 @@ class HadithPackDownloadManager(
         dao.deleteEntriesForCollection(collectionId)
     }
 
+    private fun tr(lang: AppLanguage, bn: String, ur: String, en: String): String = when (lang) {
+        AppLanguage.BANGLA -> bn
+        AppLanguage.URDU -> ur
+        AppLanguage.ENGLISH -> en
+    }
+
+    private fun localizedColTitle(meta: HadithCollectionMeta, lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> meta.titleUr.ifBlank { meta.titleBn }
+        AppLanguage.ENGLISH -> meta.collectionId.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        AppLanguage.BANGLA -> meta.titleBn
+    }
+
     suspend fun downloadAndImportPack(
         collectionMeta: HadithCollectionMeta,
         pack: RemoteHadithPack,
+        lang: AppLanguage = AppLanguage.BANGLA,
         onProgress: (HadithDownloadProgress) -> Unit = {}
     ): PackDownloadResult = withContext(Dispatchers.IO) {
         if (!isSafeUrl(pack.downloadUrl)) {
-            return@withContext PackDownloadResult.Failed("অসুরক্ষিত বা অননুমোদিত ডাউনলোড লিংক।")
+            return@withContext PackDownloadResult.Failed(
+                tr(
+                    lang,
+                    "অসুরক্ষিত বা অননুমোদিত ডাউনলোড লিংক।",
+                    "غیر محفوظ یا غیر مجاز ڈاؤن لوڈ لنک۔",
+                    "Unsafe or unauthorized download link."
+                )
+            )
         }
         if (pack.isMultiLangCdnPack) {
-            return@withContext downloadAndImportMultiLangCdnPack(collectionMeta, pack, onProgress)
+            return@withContext downloadAndImportMultiLangCdnPack(collectionMeta, pack, lang, onProgress)
         }
         val cacheDir = File(context.cacheDir, "hadith_packs").apply { mkdirs() }
         val tmpFile = File(cacheDir, "${collectionMeta.collectionId}.download.tmp")
         try {
-            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 2, 98, "সংযোগ স্থাপন হচ্ছে..."))
+            onProgress(
+                HadithDownloadProgress(
+                    collectionMeta.collectionId,
+                    2,
+                    98,
+                    tr(lang, "সংযোগ স্থাপন হচ্ছে...", "رابطہ قائم ہو رہا ہے...", "Connecting...")
+                )
+            )
             val expectedBytes = (pack.approxSizeKb.coerceAtLeast(1500) * 1024L)
             val jsonText = downloadStringSafe(pack.downloadUrl, tmpFile, expectedBytes) { frac ->
                 val pct = (frac * 88f).toInt().coerceIn(2, 88)
@@ -245,27 +273,70 @@ class HadithPackDownloadManager(
                         collectionId = collectionMeta.collectionId,
                         downloadedPercent = pct,
                         remainingPercent = 100 - pct,
-                        stageBn = "মূল কিতাব ডাউনলোড হচ্ছে..."
+                        stageBn = tr(
+                            lang,
+                            "মূল কিতাব ডাউনলোড হচ্ছে...",
+                            "اصل کتاب ڈاؤن لوڈ ہو رہی ہے...",
+                            "Downloading book..."
+                        )
                     )
                 )
             }
                 ?: return@withContext PackDownloadResult.NotAvailable(
-                    "${collectionMeta.titleBn}-এর অনলাইন প্যাক এখনো পাওয়া যায়নি।"
+                    tr(
+                        lang,
+                        "${collectionMeta.titleBn}-এর অনলাইন প্যাক এখনো পাওয়া যায়নি।",
+                        "${localizedColTitle(collectionMeta, lang)} کا آن لائن پیک فی الحال دستیاب نہیں۔",
+                        "Online pack for ${localizedColTitle(collectionMeta, lang)} is not available yet."
+                    )
                 )
-            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 92, 8, "অফলাইন ডাটাবেসে সংরক্ষণ হচ্ছে..."))
+            onProgress(
+                HadithDownloadProgress(
+                    collectionMeta.collectionId,
+                    92,
+                    8,
+                    tr(
+                        lang,
+                        "অফলাইন ডাটাবেসে সংরক্ষণ হচ্ছে...",
+                        "آف لائن ڈیٹا بیس میں محفوظ ہو رہا ہے...",
+                        "Saving to offline database..."
+                    )
+                )
+            )
             val imported = if (pack.isAhmedBasetFormat) {
                 importAhmedBasetBook(collectionMeta, jsonText)
             } else {
                 importPackJson(collectionMeta, jsonText)
             }
             if (imported <= 0) {
-                return@withContext PackDownloadResult.Failed("ডাউনলোড করা প্যাকে কোনো বৈধ হাদিস পাওয়া যায়নি।")
+                return@withContext PackDownloadResult.Failed(
+                    tr(
+                        lang,
+                        "ডাউনলোড করা প্যাকে কোনো বৈধ হাদিস পাওয়া যায়নি।",
+                        "ڈاؤن لوڈ کردہ پیک میں کوئی درست حدیث نہیں ملی۔",
+                        "No valid hadith found in the downloaded pack."
+                    )
+                )
             }
-            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 100, 0, "সম্পন্ন!"))
+            onProgress(
+                HadithDownloadProgress(
+                    collectionMeta.collectionId,
+                    100,
+                    0,
+                    tr(lang, "সম্পন্ন!", "مکمل!", "Done!")
+                )
+            )
             PackDownloadResult.Success(collectionMeta.collectionId, imported, pack.version)
         } catch (e: Exception) {
             Log.e(TAG, "Failed downloading hadith pack ${collectionMeta.collectionId}", e)
-            PackDownloadResult.Failed("ইন্টারনেট সংযোগ বা ডাউনলোড সমস্যা। পরে আবার চেষ্টা করুন।")
+            PackDownloadResult.Failed(
+                tr(
+                    lang,
+                    "ইন্টারনেট সংযোগ বা ডাউনলোড সমস্যা। পরে আবার চেষ্টা করুন।",
+                    "انٹرنیٹ کنکشن یا ڈاؤن لوڈ کا مسئلہ۔ بعد میں دوبارہ کوشش کریں۔",
+                    "Network or download error. Please try again later."
+                )
+            )
         } finally {
             runCatching { if (tmpFile.exists()) tmpFile.delete() }
         }
@@ -274,6 +345,7 @@ class HadithPackDownloadManager(
     private suspend fun downloadAndImportMultiLangCdnPack(
         collectionMeta: HadithCollectionMeta,
         pack: RemoteHadithPack,
+        lang: AppLanguage = AppLanguage.BANGLA,
         onProgress: (HadithDownloadProgress) -> Unit = {}
     ): PackDownloadResult {
         val cacheDir = File(context.cacheDir, "hadith_packs").apply { mkdirs() }
@@ -294,38 +366,54 @@ class HadithPackDownloadManager(
         }
         return try {
             val approxPerEdition = ((pack.approxSizeKb.coerceAtLeast(3000) / 4L) * 1024L).coerceAtLeast(500_000L)
-            emitStage(1, 29, 0f, "আরবি মূল কিতাব ডাউনলোড হচ্ছে...")
+            val arStage = tr(lang, "আরবি মূল কিতাব ডাউনলোড হচ্ছে...", "عربی اصل کتاب ڈاؤن لوڈ ہو رہی ہے...", "Downloading Arabic text...")
+            emitStage(1, 29, 0f, arStage)
             val araRaw = downloadStringSafe(pack.downloadUrl, tmpAr, approxPerEdition) { f ->
-                emitStage(1, 29, f, "আরবি মূল কিতাব ডাউনলোড হচ্ছে...")
+                emitStage(1, 29, f, arStage)
             }
-                ?: return PackDownloadResult.Failed("আরবি মূল কিতাব ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ যাচাই করুন।")
+                ?: return PackDownloadResult.Failed(
+                    tr(
+                        lang,
+                        "আরবি মূল কিতাব ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ যাচাই করুন।",
+                        "عربی اصل کتاب ڈاؤن لوڈ نہیں ہو سکی۔ انٹرنیٹ کنکشن چیک کریں۔",
+                        "Could not download Arabic text. Please check your connection."
+                    )
+                )
 
             // Translation editions are best-effort so partial availability never breaks canonical Arabic
+            val bnStage = tr(lang, "বাংলা অনুবাদ ডাউনলোড হচ্ছে...", "بنگلہ ترجمہ ڈاؤن لوڈ ہو رہا ہے...", "Downloading Bangla translation...")
             val bnRaw = if (pack.banglaUrl.isNotBlank()) {
                 runCatching {
                     downloadStringSafe(pack.banglaUrl, tmpBn, approxPerEdition) { f ->
-                        emitStage(30, 26, f, "বাংলা অনুবাদ ডাউনলোড হচ্ছে...")
+                        emitStage(30, 26, f, bnStage)
                     }
                 }.getOrNull()
             } else null
 
+            val urStage = tr(lang, "উর্দু অনুবাদ ডাউনলোড হচ্ছে...", "اردو ترجمہ ڈاؤن لوڈ ہو رہا ہے...", "Downloading Urdu translation...")
             val urRaw = if (pack.urduUrl.isNotBlank()) {
                 runCatching {
                     downloadStringSafe(pack.urduUrl, tmpUr, approxPerEdition) { f ->
-                        emitStage(56, 20, f, "উর্দু অনুবাদ ডাউনলোড হচ্ছে...")
+                        emitStage(56, 20, f, urStage)
                     }
                 }.getOrNull()
             } else null
 
+            val enStage = tr(lang, "ইংরেজি অনুবাদ ডাউনলোড হচ্ছে...", "انگریزی ترجمہ ڈاؤن لوڈ ہو رہا ہے...", "Downloading English translation...")
             val enRaw = if (pack.englishUrl.isNotBlank()) {
                 runCatching {
                     downloadStringSafe(pack.englishUrl, tmpEn, approxPerEdition) { f ->
-                        emitStage(76, 16, f, "ইংরেজি অনুবাদ ডাউনলোড হচ্ছে...")
+                        emitStage(76, 16, f, enStage)
                     }
                 }.getOrNull()
             } else null
 
-            emitStage(92, 6, 0.3f, "হাদিসগুলো সাজিয়ে সংরক্ষণ হচ্ছে...")
+            emitStage(
+                92,
+                6,
+                0.3f,
+                tr(lang, "হাদিসগুলো সাজিয়ে সংরক্ষণ হচ্ছে...", "احادیث ترتیب دے کر محفوظ کی جا رہی ہیں...", "Organizing and saving hadiths...")
+            )
             val imported = importFawazApiEditions(
                 collectionMeta = collectionMeta,
                 araJson = araRaw,
@@ -334,14 +422,35 @@ class HadithPackDownloadManager(
                 engJson = enRaw
             )
             if (imported <= 0) {
-                PackDownloadResult.Failed("প্যাক থেকে কোনো বৈধ হাদিস পার্স করা যায়নি।")
+                PackDownloadResult.Failed(
+                    tr(
+                        lang,
+                        "প্যাক থেকে কোনো বৈধ হাদিস পার্স করা যায়নি।",
+                        "پیک سے کوئی درست حدیث حاصل نہیں ہو سکی۔",
+                        "No valid hadith could be parsed from the pack."
+                    )
+                )
             } else {
-                onProgress(HadithDownloadProgress(collectionMeta.collectionId, 100, 0, "সম্পন্ন!"))
+                onProgress(
+                    HadithDownloadProgress(
+                        collectionMeta.collectionId,
+                        100,
+                        0,
+                        tr(lang, "সম্পন্ন!", "مکمل!", "Done!")
+                    )
+                )
                 PackDownloadResult.Success(collectionMeta.collectionId, imported, pack.version)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed downloading multi-lang CDN pack ${collectionMeta.collectionId}", e)
-            PackDownloadResult.Failed("ডাউনলোড ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।")
+            PackDownloadResult.Failed(
+                tr(
+                    lang,
+                    "ডাউনলোড ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
+                    "ڈاؤن لوڈ ناکام ہو گیا۔ انٹرنیٹ کنکشن چیک کر کے دوبارہ کوشش کریں۔",
+                    "Download failed. Please check your connection and try again."
+                )
+            )
         } finally {
             listOf(tmpAr, tmpBn, tmpUr, tmpEn).forEach { f -> runCatching { if (f.exists()) f.delete() } }
         }

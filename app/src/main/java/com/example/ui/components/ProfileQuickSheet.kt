@@ -294,7 +294,11 @@ fun ProfileQuickSheet(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Google ব্যাকআপ যুক্ত আছে",
+                                    text = when (language) {
+                                        AppLanguage.URDU -> "Google بیک اپ منسلک ہے"
+                                        AppLanguage.ENGLISH -> "Google backup connected"
+                                        AppLanguage.BANGLA -> "Google ব্যাকআপ যুক্ত আছে"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.doneAccent
                                 )

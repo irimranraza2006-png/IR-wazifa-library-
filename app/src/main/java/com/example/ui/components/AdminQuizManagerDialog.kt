@@ -101,7 +101,12 @@ fun AdminQuizManagerDialog(
     var optD by remember { mutableStateOf("") }
     var correctIndex by remember { mutableIntStateOf(0) }
     var explanationText by remember { mutableStateOf("") }
-    var topicText by remember { mutableStateOf("দৈনিক কুইজ") }
+    val defaultTopic = when (lang) {
+        AppLanguage.URDU -> "روزانہ کوئز"
+        AppLanguage.ENGLISH -> "Daily Quiz"
+        AppLanguage.BANGLA -> "দৈনিক কুইজ"
+    }
+    var topicText by remember(lang) { mutableStateOf(defaultTopic) }
     var dateKey by remember { mutableStateOf(DailyQuizEngine.todayDateKey()) }
 
     fun reloadAll() {
@@ -161,7 +166,11 @@ fun AdminQuizManagerDialog(
                             ) {
                                 Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
                                 Text(
-                                    text = "অ্যাডমিন কুইজ ম্যানেজার",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "ایڈمن کوئز مینیجر"
+                                        AppLanguage.ENGLISH -> "Admin Quiz Manager"
+                                        AppLanguage.BANGLA -> "অ্যাডমিন কুইজ ম্যানেজার"
+                                    },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = colors.titleText,
                                     maxLines = 1,
@@ -195,8 +204,24 @@ fun AdminQuizManagerDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        Triple(0, "কুইজ দিন ও তালিকা", Icons.Filled.Quiz),
-                        Triple(1, "উত্তর ও র‍্যাংক (${submissions.size})", Icons.Filled.Leaderboard)
+                        Triple(
+                            0,
+                            when (lang) {
+                                AppLanguage.URDU -> "کوئز شائع کریں"
+                                AppLanguage.ENGLISH -> "Publish & List"
+                                AppLanguage.BANGLA -> "কুইজ দিন ও তালিকা"
+                            },
+                            Icons.Filled.Quiz
+                        ),
+                        Triple(
+                            1,
+                            when (lang) {
+                                AppLanguage.URDU -> "جوابات و رینک (${formatDigits(submissions.size, lang)})"
+                                AppLanguage.ENGLISH -> "Answers & Ranks (${submissions.size})"
+                                AppLanguage.BANGLA -> "উত্তর ও র‍্যাংক (${formatDigits(submissions.size, lang)})"
+                            },
+                            Icons.Filled.Leaderboard
+                        )
                     ).forEach { (idx, label, icon) ->
                         val active = activeTab == idx
                         Surface(
@@ -249,7 +274,11 @@ fun AdminQuizManagerDialog(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "নতুন দৈনিক কুইজ প্রকাশ করুন",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "نیا روزانہ کوئز شائع کریں"
+                                        AppLanguage.ENGLISH -> "Publish New Daily Quiz"
+                                        AppLanguage.BANGLA -> "নতুন দৈনিক কুইজ প্রকাশ করুন"
+                                    },
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                     color = colors.primaryAccent
                                 )
@@ -257,14 +286,30 @@ fun AdminQuizManagerDialog(
                                     OutlinedTextField(
                                         value = dateKey,
                                         onValueChange = { dateKey = it.take(10) },
-                                        label = { Text("তারিখ (yyyy-MM-dd)") },
+                                        label = {
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "تاریخ (yyyy-MM-dd)"
+                                                    AppLanguage.ENGLISH -> "Date (yyyy-MM-dd)"
+                                                    AppLanguage.BANGLA -> "তারিখ (yyyy-MM-dd)"
+                                                }
+                                            )
+                                        },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     OutlinedTextField(
                                         value = topicText,
                                         onValueChange = { topicText = it.take(28) },
-                                        label = { Text("বিষয়") },
+                                        label = {
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "موضوع"
+                                                    AppLanguage.ENGLISH -> "Topic"
+                                                    AppLanguage.BANGLA -> "বিষয়"
+                                                }
+                                            )
+                                        },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -272,18 +317,35 @@ fun AdminQuizManagerDialog(
                                 OutlinedTextField(
                                     value = questionText,
                                     onValueChange = { questionText = it.take(260) },
-                                    label = { Text("প্রশ্ন লিখুন") },
+                                    label = {
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "سوال لکھیں"
+                                                AppLanguage.ENGLISH -> "Enter question"
+                                                AppLanguage.BANGLA -> "প্রশ্ন লিখুন"
+                                            }
+                                        )
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("admin_quiz_question_input")
                                 )
-                                OutlinedTextField(value = optA, onValueChange = { optA = it }, label = { Text("অপশন ১") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = optB, onValueChange = { optB = it }, label = { Text("অপশন ২") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = optC, onValueChange = { optC = it }, label = { Text("অপশন ৩ (ঐচ্ছিক)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = optD, onValueChange = { optD = it }, label = { Text("অপশন ৪ (ঐচ্ছিক)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                val optionLabels = when (lang) {
+                                    AppLanguage.URDU -> listOf("آپشن 1", "آپشن 2", "آپشن 3 (اختیاری)", "آپشن 4 (اختیاری)")
+                                    AppLanguage.ENGLISH -> listOf("Option 1", "Option 2", "Option 3 (Optional)", "Option 4 (Optional)")
+                                    AppLanguage.BANGLA -> listOf("অপশন ১", "অপশন ২", "অপশন ৩ (ঐচ্ছিক)", "অপশন ৪ (ঐচ্ছিক)")
+                                }
+                                OutlinedTextField(value = optA, onValueChange = { optA = it }, label = { Text(optionLabels[0]) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = optB, onValueChange = { optB = it }, label = { Text(optionLabels[1]) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = optC, onValueChange = { optC = it }, label = { Text(optionLabels[2]) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = optD, onValueChange = { optD = it }, label = { Text(optionLabels[3]) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                                 Text(
-                                    text = "সঠিক উত্তর নির্বাচন করুন:",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "درست جواب منتخب کریں:"
+                                        AppLanguage.ENGLISH -> "Select the correct answer:"
+                                        AppLanguage.BANGLA -> "সঠিক উত্তর নির্বাচন করুন:"
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = colors.titleText
                                 )
@@ -293,7 +355,12 @@ fun AdminQuizManagerDialog(
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    listOf("অপশন ১", "অপশন ২", "অপশন ৩", "অপশন ৪").forEachIndexed { idx, lbl ->
+                                    val choiceChips = when (lang) {
+                                        AppLanguage.URDU -> listOf("آپشن 1", "آپشن 2", "آپشن 3", "آپشن 4")
+                                        AppLanguage.ENGLISH -> listOf("Option 1", "Option 2", "Option 3", "Option 4")
+                                        AppLanguage.BANGLA -> listOf("অপশন ১", "অপশন ২", "অপশন ৩", "অপশন ৪")
+                                    }
+                                    choiceChips.forEachIndexed { idx, lbl ->
                                         val selected = correctIndex == idx
                                         Surface(
                                             onClick = { correctIndex = idx },
@@ -316,7 +383,15 @@ fun AdminQuizManagerDialog(
                                 OutlinedTextField(
                                     value = explanationText,
                                     onValueChange = { explanationText = it.take(400) },
-                                    label = { Text("ব্যাখ্যা ও দলীল (উত্তরের পর দেখাবে)") },
+                                    label = {
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "وضاحت اور دلیل (جواب کے بعد نظر آئے گی)"
+                                                AppLanguage.ENGLISH -> "Explanation & source (shown after answering)"
+                                                AppLanguage.BANGLA -> "ব্যাখ্যা ও দলীল (উত্তরের পর দেখাবে)"
+                                            }
+                                        )
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
@@ -326,18 +401,30 @@ fun AdminQuizManagerDialog(
                                             .map { it.trim() }
                                             .filter { it.isNotEmpty() }
                                         if (questionText.isBlank() || options.size < 2) {
-                                            onShowMessage("অন্তত প্রশ্ন ও ২টি অপশন দিন")
+                                            onShowMessage(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "کم از کم سوال اور 2 آپشن درج کریں"
+                                                    AppLanguage.ENGLISH -> "Enter a question and at least 2 options"
+                                                    AppLanguage.BANGLA -> "অন্তত প্রশ্ন ও ২টি অপশন দিন"
+                                                }
+                                            )
                                             return@Button
                                         }
                                         isPublishing = true
                                         val newItem = AdminQuizItem(
                                             id = "adm_${UUID.randomUUID().toString().take(8)}",
                                             dateKey = dateKey.trim().ifBlank { DailyQuizEngine.todayDateKey() },
-                                            topic = topicText.trim().ifBlank { "দৈনিক কুইজ" },
+                                            topic = topicText.trim().ifBlank { defaultTopic },
                                             question = questionText.trim(),
                                             options = options,
                                             correctIndex = correctIndex.coerceIn(0, options.lastIndex),
-                                            explanation = explanationText.trim().ifBlank { "মাশাআল্লাহ! সঠিক উত্তর যাচাই করে শিখে নিন।" },
+                                            explanation = explanationText.trim().ifBlank {
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "مَا شَاءَ اللّٰهُ! درست جواب کی تصدیق کر کے سیکھیں۔"
+                                                    AppLanguage.ENGLISH -> "Ma Sha Allah! Review the verified answer to learn."
+                                                    AppLanguage.BANGLA -> "মাশাআল্লাহ! সঠিক উত্তর যাচাই করে শিখে নিন।"
+                                                }
+                                            },
                                             createdBy = adminEmail
                                         )
                                         scope.launch {
@@ -351,10 +438,22 @@ fun AdminQuizManagerDialog(
                                                 optD = ""
                                                 explanationText = ""
                                                 correctIndex = 0
-                                                onShowMessage("কুইজ সফলভাবে প্রকাশিত হয়েছে! সব ইউজার এখন দেখতে পারবেন।")
+                                                onShowMessage(
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "کوئز کامیابی سے شائع ہو گیا! سب صارفین دیکھ سکتے ہیں۔"
+                                                        AppLanguage.ENGLISH -> "Quiz published! All users can see it now."
+                                                        AppLanguage.BANGLA -> "কুইজ সফলভাবে প্রকাশিত হয়েছে! সব ইউজার এখন দেখতে পারবেন।"
+                                                    }
+                                                )
                                                 reloadAll()
                                             } else {
-                                                onShowMessage("কুইজ প্রকাশ করা যায়নি — docs/google_apps_script_upgrade.gs আপডেট করে Deploy করুন।")
+                                                onShowMessage(
+                                                    when (lang) {
+                                                        AppLanguage.URDU -> "کوئز شائع نہ ہو سکا — Apps Script اپڈیٹ کر کے Deploy کریں۔"
+                                                        AppLanguage.ENGLISH -> "Could not publish quiz — update and redeploy Apps Script."
+                                                        AppLanguage.BANGLA -> "কুইজ প্রকাশ করা যায়নি — docs/google_apps_script_upgrade.gs আপডেট করে Deploy করুন।"
+                                                    }
+                                                )
                                             }
                                         }
                                     },
@@ -371,14 +470,26 @@ fun AdminQuizManagerDialog(
                                     } else {
                                         Icon(Icons.Filled.AddCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("লাইভ কুইজ প্রকাশ করুন", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "لائیو کوئز شائع کریں"
+                                                AppLanguage.ENGLISH -> "Publish Live Quiz"
+                                                AppLanguage.BANGLA -> "লাইভ কুইজ প্রকাশ করুন"
+                                            },
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
                         }
 
                         Text(
-                            text = "প্রকাশিত কুইজসমূহ (${formatDigits(publishedQuizzes.size, lang)})",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "شائع شدہ کوئزز (${formatDigits(publishedQuizzes.size, lang)})"
+                                AppLanguage.ENGLISH -> "Published Quizzes (${publishedQuizzes.size})"
+                                AppLanguage.BANGLA -> "প্রকাশিত কুইজসমূহ (${formatDigits(publishedQuizzes.size, lang)})"
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = colors.titleText
                         )
@@ -394,7 +505,11 @@ fun AdminQuizManagerDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "এখনো কোনো কাস্টম কুইজ প্রকাশিত হয়নি। উপরের ফর্ম থেকে আজকের কুইজ প্রকাশ করুন।",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "ابھی کوئی کسٹم کوئز شائع نہیں ہوا۔ اوپر والے فارم سے آج کا کوئز شائع کریں۔"
+                                        AppLanguage.ENGLISH -> "No custom quiz published yet. Publish today's quiz using the form above."
+                                        AppLanguage.BANGLA -> "এখনো কোনো কাস্টম কুইজ প্রকাশিত হয়নি। উপরের ফর্ম থেকে আজকের কুইজ প্রকাশ করুন।"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.mutedText,
                                     modifier = Modifier.padding(14.dp)
@@ -428,7 +543,15 @@ fun AdminQuizManagerDialog(
                                             if (ans.isNotBlank()) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.doneAccent, modifier = Modifier.size(14.dp))
-                                                    Text("সঠিক: $ans", style = MaterialTheme.typography.labelSmall, color = colors.doneAccent)
+                                                    Text(
+                                                        when (lang) {
+                                                            AppLanguage.URDU -> "درست: $ans"
+                                                            AppLanguage.ENGLISH -> "Correct: $ans"
+                                                            AppLanguage.BANGLA -> "সঠিক: $ans"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.doneAccent
+                                                    )
                                                 }
                                             }
                                         }
@@ -437,7 +560,13 @@ fun AdminQuizManagerDialog(
                                                 scope.launch {
                                                     val deleted = analyticsRepository.deleteAdminQuiz(adminEmail, item.id)
                                                     if (deleted) {
-                                                        onShowMessage("কুইজ মুছে ফেলা হয়েছে")
+                                                        onShowMessage(
+                                                            when (lang) {
+                                                                AppLanguage.URDU -> "کوئز حذف کر دیا گیا"
+                                                                AppLanguage.ENGLISH -> "Quiz deleted"
+                                                                AppLanguage.BANGLA -> "কুইজ মুছে ফেলা হয়েছে"
+                                                            }
+                                                        )
                                                         reloadAll()
                                                     }
                                                 }
@@ -467,12 +596,23 @@ fun AdminQuizManagerDialog(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "এখনো কোনো ইউজার কুইজ জমা দেননি।",
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "ابھی کسی صارف نے کوئز جمع نہیں کرایا۔"
+                                        AppLanguage.ENGLISH -> "No user has submitted a quiz yet."
+                                        AppLanguage.BANGLA -> "এখনো কোনো ইউজার কুইজ জমা দেননি।"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedText
                                 )
                                 OutlinedButton(onClick = { reloadAll() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text("রিফ্রেশ করুন", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "ریفریش کریں"
+                                            AppLanguage.ENGLISH -> "Refresh"
+                                            AppLanguage.BANGLA -> "রিফ্রেশ করুন"
+                                        },
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -518,7 +658,12 @@ fun AdminQuizManagerDialog(
                                         }
                                         Text(
                                             text = buildString {
-                                                if (row.quizDate.isNotBlank()) append("তারিখ: ${row.quizDate}")
+                                                val dateLbl = when (lang) {
+                                                    AppLanguage.URDU -> "تاریخ"
+                                                    AppLanguage.ENGLISH -> "Date"
+                                                    AppLanguage.BANGLA -> "তারিখ"
+                                                }
+                                                if (row.quizDate.isNotBlank()) append("$dateLbl: ${row.quizDate}")
                                                 if (row.districtThana.isNotBlank()) append(" • ${row.districtThana}")
                                                 if (row.email.isNotBlank()) append("\n${row.email}")
                                             },
@@ -532,7 +677,11 @@ fun AdminQuizManagerDialog(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
-                                                    text = "উত্তর: ${row.answersSummary}",
+                                                    text = when (lang) {
+                                                        AppLanguage.URDU -> "جوابات: ${row.answersSummary}"
+                                                        AppLanguage.ENGLISH -> "Answers: ${row.answersSummary}"
+                                                        AppLanguage.BANGLA -> "উত্তর: ${row.answersSummary}"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.bodyText,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

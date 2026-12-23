@@ -157,7 +157,6 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
-import com.example.util.ArabicAudioPlayer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -247,18 +246,9 @@ fun RuhaniAiChatPane(
     val context = LocalContext.current
 
     var draftInput by rememberSaveable { mutableStateOf("") }
-    var autoSpeakReplies by rememberSaveable { mutableStateOf(false) }
-    var liveConversationMode by rememberSaveable { mutableStateOf(false) }
-    var lastAutoSpokenMsgId by rememberSaveable { mutableStateOf<String?>(null) }
-    var previousPlayingAudioId by remember { mutableStateOf<String?>(null) }
     var showDrawer by remember { mutableStateOf(false) }
     var showMemorySheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val playingAudioId by ArabicAudioPlayer.playingId.collectAsStateWithLifecycle()
-
-    DisposableEffect(Unit) {
-        onDispose { ArabicAudioPlayer.stop() }
-    }
 
     BackHandler(enabled = showDrawer) {
         showDrawer = false
@@ -323,43 +313,6 @@ fun RuhaniAiChatPane(
     LaunchedEffect(chatState.messages.size, lastMsgLength) {
         if (chatState.messages.isNotEmpty()) {
             listState.animateScrollToItem(chatState.messages.lastIndex)
-        }
-    }
-
-    val latestCompletedAssistant = chatState.messages.lastOrNull {
-        it.role == RuhaniChatRole.ASSISTANT && !it.isStreaming && it.text.isNotBlank()
-    }
-    LaunchedEffect(latestCompletedAssistant?.id, chatState.isGenerating, autoSpeakReplies) {
-        val target = latestCompletedAssistant
-        if (autoSpeakReplies &&
-            !chatState.isGenerating &&
-            target != null &&
-            target.id != lastAutoSpokenMsgId
-        ) {
-            lastAutoSpokenMsgId = target.id
-            ArabicAudioPlayer.toggleSpeakMultilingual(
-                context = context,
-                id = "chat_${target.id}",
-                rawText = target.text,
-                appLanguage = lang,
-                onError = onShowMessage
-            )
-        }
-    }
-
-    LaunchedEffect(playingAudioId, liveConversationMode, chatState.isGenerating) {
-        val expectedId = lastAutoSpokenMsgId?.let { "chat_$it" }
-        val finishedAutoReply = liveConversationMode &&
-            !chatState.isGenerating &&
-            expectedId != null &&
-            previousPlayingAudioId == expectedId &&
-            playingAudioId == null
-        previousPlayingAudioId = playingAudioId
-        if (finishedAutoReply) {
-            delay(380L)
-            if (liveConversationMode && !chatState.isGenerating) {
-                launchVoiceQuestion()
-            }
         }
     }
 
@@ -536,7 +489,9 @@ fun RuhaniAiChatPane(
                         )
                     }
                 } else {
-                    val lastCompletedAssistantId = latestCompletedAssistant?.id
+                    val lastCompletedAssistantId = chatState.messages.lastOrNull {
+                        it.role == RuhaniChatRole.ASSISTANT && !it.isStreaming && it.text.isNotBlank()
+                    }?.id
 
                     items(chatState.messages, key = { it.id }) { msg ->
                         if (msg.role == RuhaniChatRole.USER) {
@@ -545,23 +500,12 @@ fun RuhaniAiChatPane(
                             val recommendedItems = remember(msg.recommendedItemIds, itemById) {
                                 msg.recommendedItemIds.mapNotNull { itemById[it] }
                             }
-                            val audioKey = "chat_${msg.id}"
                             AssistantChatBubble(
                                 message = msg,
                                 recommendedItems = recommendedItems,
                                 assignedCountByItemId = assignedCountByItemId,
-                                isPlayingAudio = playingAudioId == audioKey,
                                 showQuickFollowUps = !chatState.isGenerating && msg.id == lastCompletedAssistantId,
                                 onSendFollowUp = onSendMessage,
-                                onToggleSpeak = {
-                                    ArabicAudioPlayer.toggleSpeakMultilingual(
-                                        context = context,
-                                        id = audioKey,
-                                        rawText = msg.text,
-                                        appLanguage = lang,
-                                        onError = onShowMessage
-                                    )
-                                },
                                 onCopyText = { copied ->
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText(strings.ruhaniModeAiChat, copied))
@@ -775,8 +719,6 @@ fun RuhaniAiChatPane(
                 memoriesCount = chatState.userMemories.size,
                 totalBooksCount = totalBooksCount,
                 showLibrarySwitch = showLibrarySwitch,
-                autoSpeakReplies = autoSpeakReplies,
-                liveConversationMode = liveConversationMode,
                 lang = lang,
                 onDismiss = { showDrawer = false },
                 onOpenLibrary = {
@@ -788,27 +730,6 @@ fun RuhaniAiChatPane(
                     photoPickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
-                },
-                onToggleAutoSpeak = {
-                    val next = !autoSpeakReplies
-                    autoSpeakReplies = next
-                    if (!next) {
-                        liveConversationMode = false
-                        ArabicAudioPlayer.stop()
-                    }
-                },
-                onToggleLiveConversation = {
-                    val next = !liveConversationMode
-                    liveConversationMode = next
-                    if (next) {
-                        autoSpeakReplies = true
-                        showDrawer = false
-                        if (!chatState.isGenerating && playingAudioId == null) {
-                            launchVoiceQuestion()
-                        }
-                    } else {
-                        ArabicAudioPlayer.stop()
-                    }
                 },
                 onSelectStyle = onSelectResponseStyle,
                 onOpenMemory = {
@@ -849,14 +770,10 @@ private fun AiNavigationDrawerPanel(
     memoriesCount: Int,
     totalBooksCount: Int,
     showLibrarySwitch: Boolean,
-    autoSpeakReplies: Boolean,
-    liveConversationMode: Boolean,
     lang: AppLanguage,
     onDismiss: () -> Unit,
     onOpenLibrary: () -> Unit,
     onPickPhoto: () -> Unit,
-    onToggleAutoSpeak: () -> Unit,
-    onToggleLiveConversation: () -> Unit,
     onSelectStyle: (RuhaniAiResponseStyle) -> Unit,
     onOpenMemory: () -> Unit,
     onNewChat: () -> Unit,
@@ -956,78 +873,6 @@ private fun AiNavigationDrawerPanel(
                     onClick = onOpenMemory,
                     testTag = "ai_memory_pill"
                 )
-
-                // Voice Reply Toggle
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onToggleAutoSpeak() }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RecordVoiceOver,
-                        contentDescription = null,
-                        tint = if (autoSpeakReplies) colors.primaryAccent else colors.mutedText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.BANGLA -> "ভয়েস উত্তর"
-                            AppLanguage.URDU -> "وائس جواب"
-                            AppLanguage.ENGLISH -> "Voice Reply"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = autoSpeakReplies,
-                        onCheckedChange = { onToggleAutoSpeak() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.primaryAccent),
-                        modifier = Modifier.testTag("ai_voice_mode_pill")
-                    )
-                }
-
-                // Live Conversation Toggle
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onToggleLiveConversation() }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.GraphicEq,
-                        contentDescription = null,
-                        tint = if (liveConversationMode) colors.secondaryAccent else colors.mutedText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.BANGLA -> "কথোপকথন মোড"
-                            AppLanguage.URDU -> "گفتگو موڈ"
-                            AppLanguage.ENGLISH -> "Talk Mode"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = liveConversationMode,
-                        onCheckedChange = { onToggleLiveConversation() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.secondaryAccent),
-                        modifier = Modifier.testTag("ai_live_voice_mode_pill")
-                    )
-                }
 
                 // Response Style Selector inside drawer
                 Row(
@@ -1134,7 +979,11 @@ private fun AiNavigationDrawerPanel(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${formatDigits(session.messageCount, lang)} মেসেজ, ${dateFmt.format(Date(session.updatedAtMs))}",
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "${formatDigits(session.messageCount, lang)} پیغامات، ${dateFmt.format(Date(session.updatedAtMs))}"
+                                                AppLanguage.ENGLISH -> "${session.messageCount} messages, ${dateFmt.format(Date(session.updatedAtMs))}"
+                                                AppLanguage.BANGLA -> "${formatDigits(session.messageCount, lang)} মেসেজ, ${dateFmt.format(Date(session.updatedAtMs))}"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText,
                                             maxLines = 1,
@@ -1727,18 +1576,18 @@ private val ARABIC_CHAR_REGEX = Regex("[\\u0600-\\u06FF]")
 private val NON_ARABIC_WORD_REGEX = Regex("[\\u0980-\\u09FFa-zA-Z]")
 private val NUMBERED_STEP_REGEX = Regex("^([০-৯0-9]{1,2}[\\.)]|\\([০-৯0-9]{1,2}\\))\\s+(.*)$")
 private val STRUCTURED_SECTION_PREFIXES = listOf(
-    "মূল উত্তর:", "মূল বিষয়:", "আরবি দোয়া:", "আরবি দোয়া / আয়াত:", "উচ্চারণ:", "বাংলা উচ্চারণ:",
+    "মূল উত্তর:", "মূল বিষয়:", "আরবি দোয়া:", "আরবি দোয়া / আয়াত:",
     "অর্থ:", "অনুবাদ:", "আমলের নিয়ম:", "মাসআলা:", "বিস্তারিত নিয়ম ও মাসআলা:",
-    "বুজুর্গদের উদাহরণ ও ঘটনা:", "সতর্কতা:"
+    "বুজুর্গদের উদাহরণ ও ঘটনা:", "সতর্কতা:",
+    "اصل جواب:", "بنیادی بات:", "عربی دعا:", "عربی دعا / آیت:",
+    "معنی:", "ترجمہ:", "عمل کا طریقہ:", "طریقہ:", "مسئلہ:",
+    "وضاحت:", "خلاصہ:", "اہم نوٹ:", "تنبیہ:", "حوالہ:",
+    "Summary:", "Answer:", "Arabic Dua:", "Meaning:", "Translation:",
+    "Method:", "Ruling:", "Note:", "Warning:", "Source:"
 )
 
-private fun isStandaloneArabicLine(line: String): Boolean {
-    val trimmed = line.trim()
-    if (trimmed.length < 8) return false
-    val arabicCount = ARABIC_CHAR_REGEX.findAll(trimmed).count()
-    if (arabicCount < 6) return false
-    // Ensure it isn't mostly Bangla/English with a short Arabic phrase inside parentheses
-    return NON_ARABIC_WORD_REGEX.findAll(trimmed).count() <= 2
+private fun isStandaloneArabicLine(line: String, activeLanguage: AppLanguage = AppLanguage.BANGLA): Boolean {
+    return com.example.util.MixedScriptBidiHelper.isPureStandaloneArabicBlock(line, activeLanguage)
 }
 
 private fun isSourceCitationLine(line: String): Boolean {
@@ -1853,7 +1702,7 @@ private fun StructuredAiReplyBody(
     ) {
         rawLines.forEach { line ->
             when {
-                isStandaloneArabicLine(line) -> {
+                isStandaloneArabicLine(line, settings.language) -> {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = colors.arabicSurface,
@@ -2103,10 +1952,8 @@ private fun AssistantChatBubble(
     message: RuhaniChatMessage,
     recommendedItems: List<RuhaniIlajItem>,
     assignedCountByItemId: Map<String, Int>,
-    isPlayingAudio: Boolean,
     showQuickFollowUps: Boolean,
     onSendFollowUp: (String) -> Unit,
-    onToggleSpeak: () -> Unit,
     onCopyText: (String) -> Unit,
     onShareText: (String) -> Unit,
     onRetry: () -> Unit,
@@ -2193,65 +2040,6 @@ private fun AssistantChatBubble(
                     Spacer(modifier = Modifier.weight(1f))
 
                     if (!message.isStreaming && message.text.isNotBlank()) {
-                        Surface(
-                            onClick = onToggleSpeak,
-                            shape = CircleShape,
-                            color = if (isPlayingAudio) {
-                                colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.15f)
-                            } else {
-                                colors.glassSurface
-                            },
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (isPlayingAudio) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("chat_tts_${message.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlayingAudio) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = if (isPlayingAudio) {
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "অডিও থামান"
-                                            AppLanguage.URDU -> "آڈیو روکیں"
-                                            AppLanguage.ENGLISH -> "Stop audio"
-                                        }
-                                    } else {
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "উত্তরটি শুনুন"
-                                            AppLanguage.URDU -> "جواب سنیں"
-                                            AppLanguage.ENGLISH -> "Listen to reply"
-                                        }
-                                    },
-                                    tint = if (isPlayingAudio) colors.primaryAccent else colors.secondaryAccent,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (isPlayingAudio) {
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "থামান"
-                                            AppLanguage.URDU -> "روکیں"
-                                            AppLanguage.ENGLISH -> "Stop"
-                                        }
-                                    } else {
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "শুনুন"
-                                            AppLanguage.URDU -> "سنیں"
-                                            AppLanguage.ENGLISH -> "Listen"
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isPlayingAudio) colors.primaryAccent else colors.titleText,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
                         IconButton(
                             onClick = { onCopyText(message.text) },
                             modifier = Modifier.testTag("chat_copy_${message.id}")
@@ -2658,7 +2446,11 @@ private fun ChatRecommendedRemedyCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${item.source}, নং ${formatDigits(item.serial, lang)}",
+                        text = when (lang) {
+                            AppLanguage.URDU -> "${item.source}، نمبر ${formatDigits(item.serial, lang)}"
+                            AppLanguage.ENGLISH -> "${item.source}, No. ${formatDigits(item.serial, lang)}"
+                            AppLanguage.BANGLA -> "${item.source}, নং ${formatDigits(item.serial, lang)}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText,
                         maxLines = 1,
@@ -2671,7 +2463,11 @@ private fun ChatRecommendedRemedyCard(
                         color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.10f)
                     ) {
                         Text(
-                            text = "${formatDigits(item.countTarget, lang)} বার",
+                            text = when (lang) {
+                                AppLanguage.URDU -> "${formatDigits(item.countTarget, lang)} بار"
+                                AppLanguage.ENGLISH -> "${formatDigits(item.countTarget, lang)}x"
+                                AppLanguage.BANGLA -> "${formatDigits(item.countTarget, lang)} বার"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.Bold,
@@ -2688,25 +2484,63 @@ private fun ChatRecommendedRemedyCard(
             }
 
             if (item.arabic.isNotBlank()) {
+                val cardScriptKind = remember(item.arabic, lang) {
+                    com.example.util.MixedScriptBidiHelper.detectScriptKind(item.arabic, lang)
+                }
+                val bodySp = (settings.bodyFontSizeSp + 0.5f).coerceIn(14.5f, 22f)
+                val arabicSp = (settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.arabicSurface,
                     border = BorderStroke(0.7.dp, colors.glassBorder.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = item.arabic,
-                            fontFamily = fonts.arabic,
-                            fontSize = (settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f).sp,
-                            lineHeight = ((settings.arabicFontSizeSp - 3f).coerceIn(19f, 28f) * 1.80f).sp,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        )
+                    when (cardScriptKind) {
+                        com.example.util.MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(item.arabic, primaryIsRtl = true),
+                                    fontFamily = fonts.arabic,
+                                    fontSize = arabicSp.sp,
+                                    lineHeight = (arabicSp * 2.05f).sp,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                        com.example.util.MixedScriptBidiHelper.ScriptKind.URDU_PROSE -> {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(item.arabic, primaryIsRtl = true),
+                                    fontFamily = fonts.urdu,
+                                    fontSize = bodySp.sp,
+                                    lineHeight = (bodySp * 2.25f).sp,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Normal,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                        else -> {
+                            IslamicRichText(
+                                text = item.arabic,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = bodySp.sp,
+                                    lineHeight = (bodySp * 1.92f).sp
+                                ),
+                                color = colors.titleText,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2727,7 +2561,7 @@ private fun ChatRecommendedRemedyCard(
             }
 
             if (!expanded) {
-                Text(
+                IslamicRichText(
                     text = item.body,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText,
@@ -2972,6 +2806,7 @@ private fun SourceVerificationPanel(
                             citation = citation,
                             lang = lang,
                             arabicFont = fonts.arabic,
+                            urduFont = fonts.urdu,
                             onOpen = { onOpenBookBySource(citation.collectionId, citation.serial) }
                         )
                     }
@@ -2986,6 +2821,7 @@ private fun VerifiedQuoteCard(
     citation: VerifiedCitation,
     lang: AppLanguage,
     arabicFont: androidx.compose.ui.text.font.FontFamily,
+    urduFont: androidx.compose.ui.text.font.FontFamily = arabicFont,
     onOpen: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -3053,21 +2889,61 @@ private fun VerifiedQuoteCard(
                 )
             }
             if (citation.originalArabicOrUrduSnippet.isNotBlank()) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = citation.originalArabicOrUrduSnippet,
-                        fontFamily = arabicFont,
-                        fontSize = 15.sp,
-                        lineHeight = 24.sp,
-                        color = colors.titleText,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                val snippetKind = remember(citation.originalArabicOrUrduSnippet, lang) {
+                    com.example.util.MixedScriptBidiHelper.detectScriptKind(citation.originalArabicOrUrduSnippet, lang)
+                }
+                when (snippetKind) {
+                    com.example.util.MixedScriptBidiHelper.ScriptKind.ARABIC_VERSE -> {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(
+                                    citation.originalArabicOrUrduSnippet,
+                                    primaryIsRtl = true
+                                ),
+                                fontFamily = arabicFont,
+                                fontSize = 15.sp,
+                                lineHeight = 31.sp,
+                                color = colors.titleText,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    com.example.util.MixedScriptBidiHelper.ScriptKind.URDU_PROSE -> {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = com.example.util.MixedScriptBidiHelper.isolateMixedScriptForBidi(
+                                    citation.originalArabicOrUrduSnippet,
+                                    primaryIsRtl = true
+                                ),
+                                fontFamily = urduFont,
+                                fontSize = 14.sp,
+                                lineHeight = 32.sp,
+                                color = colors.titleText,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    else -> {
+                        com.example.ui.components.IslamicRichText(
+                            text = citation.originalArabicOrUrduSnippet,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.5.sp,
+                                lineHeight = 25.sp
+                            ),
+                            color = colors.titleText,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
             if (citation.originalTextSnippet.isNotBlank()) {
-                Text(
+                com.example.ui.components.IslamicRichText(
                     text = citation.originalTextSnippet,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.mutedText,
