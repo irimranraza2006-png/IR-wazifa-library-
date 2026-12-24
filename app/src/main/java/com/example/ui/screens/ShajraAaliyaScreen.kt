@@ -58,6 +58,7 @@ import com.example.ui.theme.LocalStrings
 fun ShajraAaliyaScreen(
     document: ShajraDocument?,
     onClose: () -> Unit,
+    onOpenBookById: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -243,6 +244,66 @@ fun ShajraAaliyaScreen(
                                             color = colors.bodyText,
                                             arabicColor = paperTextColor,
                                             modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Linked biographies & virtues books of the noble elders mentioned in the Shajrah
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(
+                            color = colors.primaryAccent.copy(alpha = 0.28f),
+                            thickness = 1.dp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shajra_related_books_section"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when (settings.language) {
+                                    AppLanguage.URDU -> "سلسلہ و اولیاء کی متعلقہ کتابیں"
+                                    AppLanguage.ENGLISH -> "Related Books of the Lineage"
+                                    AppLanguage.BANGLA -> "সংশ্লিষ্ট বুযুর্গানে দ্বীনের কিতাবসমূহ"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            com.example.util.HijriDateAmalEngine.shajraLinkedBooks.forEach { ref ->
+                                Surface(
+                                    onClick = { onOpenBookById(ref.collectionId) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(1.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("shajra_book_${ref.collectionId}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = ref.labelFor(settings.language),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = when (settings.language) {
+                                                AppLanguage.URDU -> "پڑھیں →"
+                                                AppLanguage.ENGLISH -> "Read →"
+                                                AppLanguage.BANGLA -> "পড়ুন →"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }

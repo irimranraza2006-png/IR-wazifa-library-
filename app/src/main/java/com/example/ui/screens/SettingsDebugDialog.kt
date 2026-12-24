@@ -18,22 +18,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppLanguage
 import com.example.data.model.IslamicContentBank
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.util.ClipboardHelper
 import com.example.util.CrashLogStore
 
 @Composable
 internal fun SettingsDebugLogDialog(
     context: Context,
     lang: AppLanguage,
-    clipboard: ClipboardManager,
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -74,7 +72,7 @@ internal fun SettingsDebugLogDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    clipboard.setText(AnnotatedString(diagnosticText))
+                    ClipboardHelper.copyText(context, diagnosticText)
                     val waIntent = Intent(
                         Intent.ACTION_VIEW,
                         Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=${Uri.encode(diagnosticText.take(1800))}")
@@ -115,7 +113,7 @@ internal fun SettingsDebugLogDialog(
                 }
                 TextButton(
                     onClick = {
-                        clipboard.setText(AnnotatedString(diagnosticText))
+                        ClipboardHelper.copyText(context, diagnosticText)
                         onDismiss()
                     }
                 ) {

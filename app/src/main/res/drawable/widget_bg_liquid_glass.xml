@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Deep translucent obsidian-emerald frosted glass base -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:startColor="#E80C3D31"
+                android:centerColor="#E0072920"
+                android:endColor="#EB051C16" />
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="1.2dp"
+                android:color="#99D8F3E8" />
+        </shape>
+    </item>
+    <!-- Subtle top specular liquid-glass sheen highlight -->
+    <item
+        android:top="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:bottom="42dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#3DFFFFFF"
+                android:centerColor="#14D9F7EA"
+                android:endColor="#00FFFFFF" />
+            <corners
+                android:topLeftRadius="23dp"
+                android:topRightRadius="23dp"
+                android:bottomLeftRadius="12dp"
+                android:bottomRightRadius="12dp" />
+        </shape>
+    </item>
+    <!-- Warm golden inner hairline accent -->
+    <item
+        android:top="1.5dp"
+        android:left="1.5dp"
+        android:right="1.5dp"
+        android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <corners android:radius="22.5dp" />
+            <stroke
+                android:width="0.7dp"
+                android:color="#4DE5B95C" />
+        </shape>
+    </item>
+</layer-list>

@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 object AvatarStorageHelper {
+    private const val TAG = "AvatarStorageHelper"
     private const val AVATAR_FILE_NAME = "profile_avatar.jpg"
     private const val TARGET_SIZE_PX = 512
     private const val MAX_DECODE_DIM = 1280
@@ -106,7 +108,7 @@ object AvatarStorageHelper {
                 if (transformed !== decoded) decoded.recycle()
                 transformed
             }
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to decode oriented avatar bitmap", it) }.getOrNull()
     }
 
     private fun readExifOrientation(context: Context, uri: Uri): Int {
@@ -117,7 +119,7 @@ object AvatarStorageHelper {
                     ExifInterface.ORIENTATION_NORMAL
                 )
             } ?: ExifInterface.ORIENTATION_NORMAL
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        }.onFailure { Log.w(TAG, "Failed to read EXIF orientation", it) }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
     }
 
     fun rotateBitmap90(source: Bitmap, degrees: Float): Bitmap {
@@ -167,7 +169,7 @@ object AvatarStorageHelper {
             }
             out.recycle()
             dest.absolutePath
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to save cropped avatar", it) }.getOrNull()
     }
 
     fun saveAvatarFromUri(context: Context, uri: Uri): String? {
@@ -191,14 +193,14 @@ object AvatarStorageHelper {
             if (cropped !== upright) cropped.recycle()
             upright.recycle()
             dest.absolutePath
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to save avatar from URI", it) }.getOrNull()
     }
 
     fun clearAvatar(context: Context) {
         runCatching {
             val dest = File(context.filesDir, AVATAR_FILE_NAME)
             if (dest.exists()) dest.delete()
-        }
+        }.onFailure { Log.w(TAG, "Failed to delete avatar file", it) }
     }
 
     fun loadBitmap(path: String): Bitmap? {
@@ -206,7 +208,7 @@ object AvatarStorageHelper {
         return runCatching {
             val f = File(path)
             if (f.exists() && f.isFile) BitmapFactory.decodeFile(f.absolutePath) else null
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to load avatar bitmap", it) }.getOrNull()
     }
 
     fun saveAvatarFromUrl(context: Context, urlString: String): String? {
@@ -250,7 +252,7 @@ object AvatarStorageHelper {
             if (square !== bmp) square.recycle()
             bmp.recycle()
             dest.absolutePath
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to download/save avatar from URL", it) }.getOrNull()
     }
 }
 
@@ -267,7 +269,9 @@ fun UserAvatarCircle(
     val effectiveGender = genderMode ?: LocalAppSettings.current.userGenderMode
     val resolvedBorder = borderColor ?: colors.primaryAccent.copy(alpha = 0.42f)
     val lastModified = remember(avatarPath) {
-        if (avatarPath.isBlank()) 0L else runCatching { File(avatarPath).lastModified() }.getOrDefault(0L)
+        if (avatarPath.isBlank()) 0L else runCatching { File(avatarPath).lastModified() }
+            .onFailure { Log.w("AvatarStorageHelper", "Failed to read avatar lastModified", it) }
+            .getOrDefault(0L)
     }
     val bitmap = remember(avatarPath, lastModified) {
         AvatarStorageHelper.loadBitmap(avatarPath)

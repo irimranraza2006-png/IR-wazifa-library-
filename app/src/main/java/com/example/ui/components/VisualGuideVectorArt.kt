@@ -138,43 +138,143 @@ private fun viewAngleBadge(
     lang: AppLanguage
 ): String = when (topic) {
     VisualGuideTopic.NAMAZ_MALE -> when (stepIndex) {
-        0 -> if (lang == AppLanguage.ENGLISH) "Front View • Ears" else "সামনের দৃশ্য • হাত কান পর্যন্ত"
-        1 -> if (lang == AppLanguage.ENGLISH) "Front View • Below Navel" else "সামনের দৃশ্য • নাভির নিচে"
-        2 -> if (lang == AppLanguage.ENGLISH) "Side View • 90° Level Back" else "পার্শ্বদৃশ্য • পিঠ ৯০° সোজা"
-        3 -> if (lang == AppLanguage.ENGLISH) "Side View • Elbows Raised" else "পার্শ্বদৃশ্য • কনুই ও পেট পৃথক"
-        else -> if (lang == AppLanguage.ENGLISH) "Rear-Side • Right Foot Erect" else "বৈঠক • ডান পা খাড়া, বাম পা বিছানো"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "سامنے سے • ہاتھ کانوں تک"
+            AppLanguage.ENGLISH -> "Front View • Ears"
+            AppLanguage.BANGLA -> "সামনের দৃশ্য • হাত কান পর্যন্ত"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "سامنے سے • ناف کے نیچے"
+            AppLanguage.ENGLISH -> "Front View • Below Navel"
+            AppLanguage.BANGLA -> "সামনের দৃশ্য • নাভির নিচে"
+        }
+        2 -> when (lang) {
+            AppLanguage.URDU -> "پہلو سے • کمر ۹۰° سیدھی"
+            AppLanguage.ENGLISH -> "Side View • 90° Level Back"
+            AppLanguage.BANGLA -> "পার্শ্বদৃশ্য • পিঠ ৯০° সোজা"
+        }
+        3 -> when (lang) {
+            AppLanguage.URDU -> "پہلو سے • کہنیاں بلند"
+            AppLanguage.ENGLISH -> "Side View • Elbows Raised"
+            AppLanguage.BANGLA -> "পার্শ্বদৃশ্য • কনুই ও পেট পৃথক"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "قعدہ • دایاں پاؤں کھڑا"
+            AppLanguage.ENGLISH -> "Rear-Side • Right Foot Erect"
+            AppLanguage.BANGLA -> "বৈঠক • ডান পা খাড়া, বাম পা বিছানো"
+        }
     }
     VisualGuideTopic.NAMAZ_FEMALE -> when (stepIndex) {
-        0 -> if (lang == AppLanguage.ENGLISH) "Front View • Shoulders" else "সামনের দৃশ্য • হাত কাঁধ পর্যন্ত"
-        1 -> if (lang == AppLanguage.ENGLISH) "Front View • Over Chest" else "সামনের দৃশ্য • বুকের ওপর হাত"
-        2 -> if (lang == AppLanguage.ENGLISH) "Side View • Modest Bow" else "পার্শ্বদৃশ্য • সামান্য ঝুঁকে হাঁটু স্পর্শ"
-        3 -> if (lang == AppLanguage.ENGLISH) "Side View • Compact Sajdah" else "পার্শ্বদৃশ্য • জড়োসড়ো সিজদা"
-        else -> if (lang == AppLanguage.ENGLISH) "Sitting • Both Feet Right" else "বৈঠক • উভয় পা ডান দিকে"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "سامنے سے • ہاتھ کندھوں تک"
+            AppLanguage.ENGLISH -> "Front View • Shoulders"
+            AppLanguage.BANGLA -> "সামনের দৃশ্য • হাত কাঁধ পর্যন্ত"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "سامنے سے • سینے پر ہاتھ"
+            AppLanguage.ENGLISH -> "Front View • Over Chest"
+            AppLanguage.BANGLA -> "সামনের দৃশ্য • বুকের ওপর হাত"
+        }
+        2 -> when (lang) {
+            AppLanguage.URDU -> "پہلو سے • ہلکا جھک کر رکوع"
+            AppLanguage.ENGLISH -> "Side View • Modest Bow"
+            AppLanguage.BANGLA -> "পার্শ্বদৃশ্য • সামান্য ঝুঁকে হাঁটু স্পর্শ"
+        }
+        3 -> when (lang) {
+            AppLanguage.URDU -> "پہلو سے • سمٹ کر سجدہ"
+            AppLanguage.ENGLISH -> "Side View • Compact Sajdah"
+            AppLanguage.BANGLA -> "পার্শ্বদৃশ্য • জড়োসড়ো সিজদা"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "قعدہ • دونوں پاؤں دائیں جانب"
+            AppLanguage.ENGLISH -> "Sitting • Both Feet Right"
+            AppLanguage.BANGLA -> "বৈঠক • উভয় পা ডান দিকে"
+        }
     }
     VisualGuideTopic.WUDU -> when (stepIndex) {
-        0 -> "১ম ফরয • মুখমণ্ডল"
-        1 -> "২য় ফরয • কনুইসহ হাত"
-        2 -> "৩য় ফরয • ১/৪ মাথা মাসাহ"
-        else -> "৪র্থ ফরয • টাখনুসহ পা"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "پہلا فرض • چہرہ دھونا"
+            AppLanguage.ENGLISH -> "1st Fard • Face"
+            AppLanguage.BANGLA -> "১ম ফরয • মুখমণ্ডল"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "دوسرا فرض • کہنیوں سمیت ہاتھ"
+            AppLanguage.ENGLISH -> "2nd Fard • Arms to Elbows"
+            AppLanguage.BANGLA -> "২য় ফরয • কনুইসহ হাত"
+        }
+        2 -> when (lang) {
+            AppLanguage.URDU -> "تیسرا فرض • چوتھائی سر کا مسح"
+            AppLanguage.ENGLISH -> "3rd Fard • 1/4 Head Masah"
+            AppLanguage.BANGLA -> "৩য় ফরয • ১/৪ মাথা মাসাহ"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "چوتھا فرض • ٹخنوں سمیت پاؤں"
+            AppLanguage.ENGLISH -> "4th Fard • Feet to Ankles"
+            AppLanguage.BANGLA -> "৪র্থ ফরয • টাখনুসহ পা"
+        }
     }
     VisualGuideTopic.GHUSL -> when (stepIndex) {
-        0 -> "১ম ফরয • গড়গড়াসহ কুলি"
-        1 -> "২য় ফরয • নাকের নরম হাড়"
-        else -> if (gender == UserGenderMode.FEMALE) "৩য় ফরয • চুলের গোড়া ও সারা দেহ" else "৩য় ফরয • সমস্ত শরীর"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "پہلا فرض • غرغرہ کے ساتھ کلی"
+            AppLanguage.ENGLISH -> "1st Fard • Rinse Mouth"
+            AppLanguage.BANGLA -> "১ম ফরয • গড়গড়াসহ কুলি"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "دوسرا فرض • ناک کی نرم ہڈی"
+            AppLanguage.ENGLISH -> "2nd Fard • Rinse Nose"
+            AppLanguage.BANGLA -> "২য় ফরয • নাকের নরম হাড়"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> if (gender == UserGenderMode.FEMALE) "تیسرا فرض • بالوں کی جڑیں اور پورا جسم" else "تیسرا فرض • پورا جسم"
+            AppLanguage.ENGLISH -> if (gender == UserGenderMode.FEMALE) "3rd Fard • Hair Roots & Full Body" else "3rd Fard • Entire Body"
+            AppLanguage.BANGLA -> if (gender == UserGenderMode.FEMALE) "৩য় ফরয • চুলের গোড়া ও সারা দেহ" else "৩য় ফরয • সমস্ত শরীর"
+        }
     }
     VisualGuideTopic.TAYAMMUM -> when (stepIndex) {
-        0 -> "১ম • নিয়ত ও মাটিতে হাত"
-        1 -> "২য় • সমস্ত মুখমণ্ডল"
-        else -> "৩য় • কনুইসহ উভয় হাত"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "۱ • نیت اور مٹی پر ہاتھ"
+            AppLanguage.ENGLISH -> "1 • Intention & Strike Earth"
+            AppLanguage.BANGLA -> "১ম • নিয়ত ও মাটিতে হাত"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "۲ • پورا چہرہ"
+            AppLanguage.ENGLISH -> "2 • Entire Face"
+            AppLanguage.BANGLA -> "২য় • সমস্ত মুখমণ্ডল"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "۳ • کہنیوں سمیت دونوں ہاتھ"
+            AppLanguage.ENGLISH -> "3 • Both Arms to Elbows"
+            AppLanguage.BANGLA -> "৩য় • কনুইসহ উভয় হাত"
+        }
     }
     VisualGuideTopic.MASAH -> when (stepIndex) {
-        0 -> "খুফফাইন • ওপরের পিঠে মাসাহ"
-        else -> "ব্যান্ডেজ • ওপর দিয়ে একবার মাসাহ"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "خفین • اوپری حصہ پر مسح"
+            AppLanguage.ENGLISH -> "Khuffayn • Top Surface"
+            AppLanguage.BANGLA -> "খুফফাইন • ওপরের পিঠে মাসাহ"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "پٹی • اوپر سے ایک بار مسح"
+            AppLanguage.ENGLISH -> "Bandage • Wipe Once Over"
+            AppLanguage.BANGLA -> "ব্যান্ডেজ • ওপর দিয়ে একবার মাসাহ"
+        }
     }
     VisualGuideTopic.SAJDAH_SAHW_WITR -> when (stepIndex) {
-        0 -> "বিতর • ৩য় রাকাতে কুনুত"
-        1 -> "সাহু • ডান দিকে এক সালাম"
-        else -> "সাহু • ২ সিজদা ও উভয় দিকে সালাম"
+        0 -> when (lang) {
+            AppLanguage.URDU -> "وتر • تیسری رکعت میں قنوت"
+            AppLanguage.ENGLISH -> "Witr • Qunut in 3rd Rakat"
+            AppLanguage.BANGLA -> "বিতর • ৩য় রাকাতে কুনুত"
+        }
+        1 -> when (lang) {
+            AppLanguage.URDU -> "سہو • دائیں جانب ایک سلام"
+            AppLanguage.ENGLISH -> "Sahw • One Salam Right"
+            AppLanguage.BANGLA -> "সাহু • ডান দিকে এক সালাম"
+        }
+        else -> when (lang) {
+            AppLanguage.URDU -> "سہو • ۲ سجدے اور دونوں سلام"
+            AppLanguage.ENGLISH -> "Sahw • 2 Sajdah & Both Salams"
+            AppLanguage.BANGLA -> "সাহু • ২ সিজদা ও উভয় দিকে সালাম"
+        }
     }
 }
 

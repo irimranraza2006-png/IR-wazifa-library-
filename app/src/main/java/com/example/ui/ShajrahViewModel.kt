@@ -2396,7 +2396,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             todayCompleted = completed,
             todayTotal = total,
             streak = streak,
-            cityId = settings.prayerCityId
+            cityId = settings.prayerCityId,
+            language = settings.language
         )
         if (pushToSheet && settings.termsConsentAccepted) {
             val periodStats = com.example.util.DailyQuizEngine.computePeriodAmalScores(settings.dailyAmalHistory, todayKey)
@@ -2582,7 +2583,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     // Settings Actions
     fun setLanguage(language: AppLanguage) {
-        viewModelScope.launch { repository.settingsStore.updateLanguage(language) }
+        viewModelScope.launch {
+            repository.settingsStore.updateLanguage(language)
+            syncTodayStreakAndWidget()
+        }
     }
 
     fun setShajraLanguage(language: AppLanguage) {
@@ -2602,7 +2606,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun syncAllLanguages(language: AppLanguage) {
-        viewModelScope.launch { repository.settingsStore.syncAllLanguages(language) }
+        viewModelScope.launch {
+            repository.settingsStore.syncAllLanguages(language)
+            syncTodayStreakAndWidget()
+        }
     }
 
     fun setThemeMode(mode: AppThemeMode) {

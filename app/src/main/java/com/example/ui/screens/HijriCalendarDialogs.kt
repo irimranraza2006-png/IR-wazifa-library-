@@ -279,14 +279,172 @@ internal fun HijriDateAmalPopupDialog(
 internal fun AnnualUrsCalendarDialog(
     currentHijri: HijriDate,
     language: AppLanguage,
-    onOpenBookQuery: (String) -> Unit,
+    collections: List<com.example.data.model.RuhaniCollectionMeta> = emptyList(),
+    onOpenBookById: (String) -> Unit = {},
+    onAskOnline: (String) -> Unit = {},
+    onOpenBookQuery: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val allOccasions = remember { HijriDateAmalEngine.allYearOccasions() }
+    val collectionMap = remember(collections) { collections.associateBy { it.id } }
     var selectedMonth by remember { mutableStateOf(0) } // 0 = All 12 months
+    var pickerOccasion by remember { mutableStateOf<HijriDateAmalEngine.HijriOccasionRecord?>(null) }
     val filtered = remember(allOccasions, selectedMonth) {
         if (selectedMonth == 0) allOccasions else allOccasions.filter { it.month == selectedMonth }
+    }
+
+    val activePicker = pickerOccasion
+    if (activePicker != null) {
+        val matchedBooks = remember(activePicker, collectionMap) {
+            activePicker.linkedBookIds.mapNotNull { collectionMap[it] }
+        }
+        val onlinePrompt = remember(activePicker, language) {
+            when (language) {
+                AppLanguage.BANGLA -> "${activePicker.dateLabel(language)}: ${activePicker.headlineFor(language)} সম্পর্কে আহলে সুন্নাত ওয়াল জামায়াতের নির্ভরযোগ্য রেফারেন্সসহ সংক্ষিপ্ত জীবনী, ফযীলত ও করণীয় আমল জানান।"
+                AppLanguage.URDU -> "${activePicker.dateLabel(language)}: ${activePicker.headlineFor(language)} کے بارے میں اہلِ سنت و جماعت کے مستند حوالوں کے ساتھ فضائل، حالات اور مسنون اعمال بیان کریں۔"
+                AppLanguage.ENGLISH -> "Provide a concise, Ahl-e-Sunnat referenced summary of virtues, biography, and recommended deeds for ${activePicker.dateLabel(language)}: ${activePicker.headlineFor(language)}."
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { pickerOccasion = null },
+            containerColor = colors.glassSurfaceStrong,
+            titleContentColor = colors.titleText,
+            textContentColor = colors.bodyText,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = activePicker.dateLabel(language),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primaryAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = activePicker.headlineFor(language),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(matchedBooks, key = { it.id }) { book ->
+                        Surface(
+                            onClick = {
+                                pickerOccasion = null
+                                onOpenBookById(book.id)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.glassSurface,
+                            border = BorderStroke(1.dp, colors.glassBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = book.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val countLabel = com.example.i18n.formatDigits(book.count, language)
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "$countLabel টি অংশ"
+                                            AppLanguage.URDU -> "$countLabel ابواب"
+                                            AppLanguage.ENGLISH -> "$countLabel sections"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "পড়ুন →"
+                                        AppLanguage.URDU -> "پڑھیں →"
+                                        AppLanguage.ENGLISH -> "Read →"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    item(key = "occasion_online_ai") {
+                        Surface(
+                            onClick = {
+                                pickerOccasion = null
+                                onAskOnline(onlinePrompt)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.12f),
+                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.secondaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "অনলাইন / রূহানী এআই থেকে বিস্তারিত জানুন"
+                                        AppLanguage.URDU -> "آن لائن / روحانی AI سے تفصیل جانیں"
+                                        AppLanguage.ENGLISH -> "Explore details online with Ruhani AI"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { pickerOccasion = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        when (language) {
+                            AppLanguage.BANGLA -> "ফিরে যান"
+                            AppLanguage.URDU -> "واپس"
+                            AppLanguage.ENGLISH -> "Back"
+                        }
+                    )
+                }
+            }
+        )
+        return
     }
 
     AlertDialog(
@@ -358,8 +516,25 @@ internal fun AnnualUrsCalendarDialog(
                 ) {
                     items(filtered, key = { "${it.month}_${it.day}" }) { occ ->
                         val isToday = occ.month == currentHijri.month && occ.day == currentHijri.day
+                        val linkedBooks = remember(occ, collectionMap) {
+                            occ.linkedBookIds.mapNotNull { collectionMap[it] }
+                        }
+                        val onlinePrompt = remember(occ, language) {
+                            when (language) {
+                                AppLanguage.BANGLA -> "${occ.dateLabel(language)}: ${occ.headlineFor(language)} সম্পর্কে আহলে সুন্নাত ওয়াল জামায়াতের নির্ভরযোগ্য রেফারেন্সসহ সংক্ষিপ্ত জীবনী, ফযীলত ও করণীয় আমল জানান।"
+                                AppLanguage.URDU -> "${occ.dateLabel(language)}: ${occ.headlineFor(language)} کے بارے میں اہلِ سنت و جماعت کے مستند حوالوں کے ساتھ فضائل، حالات اور مسنون اعمال بیان کریں۔"
+                                AppLanguage.ENGLISH -> "Provide a concise, Ahl-e-Sunnat referenced summary of virtues, biography, and recommended deeds for ${occ.dateLabel(language)}: ${occ.headlineFor(language)}."
+                            }
+                        }
                         Surface(
-                            onClick = { if (occ.bookQuery.isNotBlank()) onOpenBookQuery(occ.bookQuery) },
+                            onClick = {
+                                when {
+                                    linkedBooks.size == 1 -> onOpenBookById(linkedBooks.first().id)
+                                    linkedBooks.size > 1 -> pickerOccasion = occ
+                                    collections.isNotEmpty() -> onAskOnline(onlinePrompt)
+                                    occ.bookQuery.isNotBlank() -> onOpenBookQuery(occ.bookQuery)
+                                }
+                            },
                             shape = RoundedCornerShape(14.dp),
                             color = if (isToday) {
                                 colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
@@ -406,18 +581,34 @@ internal fun AnnualUrsCalendarDialog(
                                     color = colors.titleText,
                                     fontWeight = FontWeight.Medium
                                 )
-                                if (occ.bookQuery.isNotBlank()) {
-                                    Text(
-                                        text = when (language) {
-                                            AppLanguage.BANGLA -> "বইয়ে খুঁজুন →"
-                                            AppLanguage.URDU -> "کتابوں میں پڑھیں →"
-                                            AppLanguage.ENGLISH -> "Read in Books →"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primaryAccent,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                val actionLabel = when {
+                                    linkedBooks.size == 1 -> when (language) {
+                                        AppLanguage.BANGLA -> "বই খুলুন: ${linkedBooks.first().title} →"
+                                        AppLanguage.URDU -> "کتاب کھولیں: ${linkedBooks.first().title} →"
+                                        AppLanguage.ENGLISH -> "Open Book: ${linkedBooks.first().title} →"
+                                    }
+                                    linkedBooks.size > 1 -> {
+                                        val countTxt = com.example.i18n.formatDigits(linkedBooks.size, language)
+                                        when (language) {
+                                            AppLanguage.BANGLA -> "সংশ্লিষ্ট $countTxt টি বই দেখুন →"
+                                            AppLanguage.URDU -> "متعلقہ $countTxt کتابیں دیکھیں →"
+                                            AppLanguage.ENGLISH -> "View $countTxt Related Books →"
+                                        }
+                                    }
+                                    else -> when (language) {
+                                        AppLanguage.BANGLA -> "অনলাইনে / রূহানী এআই থেকে জানুন →"
+                                        AppLanguage.URDU -> "آن لائن / روحانی AI سے جانیں →"
+                                        AppLanguage.ENGLISH -> "Explore Online with Ruhani AI →"
+                                    }
                                 }
+                                Text(
+                                    text = actionLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (linkedBooks.isNotEmpty()) colors.primaryAccent else colors.secondaryAccent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -425,7 +616,10 @@ internal fun AnnualUrsCalendarDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(
                     when (language) {
                         AppLanguage.BANGLA -> "বন্ধ করুন"

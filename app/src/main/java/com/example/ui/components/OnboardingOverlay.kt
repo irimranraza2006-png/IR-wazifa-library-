@@ -418,6 +418,23 @@ fun OnboardingOverlay(
                             )
                         }
                     }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                        border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.25f))
+                    ) {
+                        val stepText = when (currentLanguage) {
+                            AppLanguage.BANGLA -> "${com.example.i18n.formatDigits(activeStep + 1, currentLanguage)}/${com.example.i18n.formatDigits(3, currentLanguage)}"
+                            AppLanguage.URDU -> "${com.example.i18n.formatDigits(activeStep + 1, currentLanguage)}/${com.example.i18n.formatDigits(3, currentLanguage)}"
+                            AppLanguage.ENGLISH -> "${activeStep + 1}/3"
+                        }
+                        Text(
+                            text = stepText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.primaryAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
                 AnimatedContent(

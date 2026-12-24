@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -70,8 +71,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import com.example.util.ClipboardHelper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -293,6 +293,7 @@ fun SettingsScreen(
     onSetHadithTranslationFontSize: (Float) -> Unit = {},
     onSetHadithShowBothTranslations: (Boolean) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -369,7 +370,6 @@ fun SettingsScreen(
     var settingsSearchQuery by remember { mutableStateOf("") }
     val settingsListState = rememberLazyListState()
     val settingsScope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
     val isDeveloperAdmin = cloudSyncState.user?.email?.equals(IslamicContentBank.DEVELOPER_EMAIL, ignoreCase = true) == true
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
@@ -490,8 +490,26 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (onBack != null) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("settings_back_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = when (lang) {
+                                        AppLanguage.BANGLA -> "পিছনে যান"
+                                        AppLanguage.URDU -> "واپس جائیں"
+                                        AppLanguage.ENGLISH -> "Go back"
+                                    },
+                                    tint = colors.titleText
+                                )
+                            }
+                        }
                         Surface(
                             shape = CircleShape,
                             color = colors.primaryAccent.copy(alpha = 0.16f),
@@ -548,93 +566,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            // Live Appearance & Reading Preview Card
-            item(key = "settings_live_preview_card") {
-                val previewFonts = com.example.ui.theme.LocalAppFonts.current
-                val sampleMeaning = when (settings.wazifaLanguage) {
-                    AppLanguage.BANGLA -> "পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে"
-                    AppLanguage.URDU -> "اللہ کے نام سے جو بڑا مہربان نہایت رحم والا ہے"
-                    AppLanguage.ENGLISH -> "In the name of Allah, the Most Gracious, the Most Merciful"
-                }
-                val activePaletteLabel = when (settings.accentPalette) {
-                    com.example.data.model.AppAccentPalette.SAPPHIRE -> when (lang) {
-                        AppLanguage.ENGLISH -> "Sapphire"
-                        AppLanguage.URDU -> "نیلم"
-                        AppLanguage.BANGLA -> "নীল"
-                    }
-                    com.example.data.model.AppAccentPalette.EMERALD -> when (lang) {
-                        AppLanguage.ENGLISH -> "Emerald"
-                        AppLanguage.URDU -> "زمرد"
-                        AppLanguage.BANGLA -> "সবুজ"
-                    }
-                    com.example.data.model.AppAccentPalette.TEAL -> when (lang) {
-                        AppLanguage.ENGLISH -> "Teal"
-                        AppLanguage.URDU -> "ٹیل"
-                        AppLanguage.BANGLA -> "টিল"
-                    }
-                    com.example.data.model.AppAccentPalette.GOLD -> when (lang) {
-                        AppLanguage.ENGLISH -> "Gold"
-                        AppLanguage.URDU -> "سنہرا"
-                        AppLanguage.BANGLA -> "সোনালি"
-                    }
-                    com.example.data.model.AppAccentPalette.ROSE -> when (lang) {
-                        AppLanguage.ENGLISH -> "Rose"
-                        AppLanguage.URDU -> "گلابی"
-                        AppLanguage.BANGLA -> "গোলাপি"
-                    }
-                }
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_live_preview_card"),
-                    cornerRadius = 18.dp,
-                    borderColor = colors.primaryAccent.copy(alpha = 0.35f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "লাইভ প্রিভিউ"
-                                    AppLanguage.URDU -> "لائیو پری ویو"
-                                    AppLanguage.ENGLISH -> "Live Preview"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "$activePaletteLabel • ${settings.arabicFontSizeSp.toInt()}sp",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText
-                            )
-                        }
-                        Text(
-                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                            fontFamily = previewFonts.arabic,
-                            fontSize = settings.arabicFontSizeSp.coerceIn(18f, 32f).sp,
-                            lineHeight = (settings.arabicFontSizeSp.coerceIn(18f, 32f) * 1.5f).sp,
-                            color = colors.titleText,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = sampleMeaning,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = settings.bodyFontSizeSp.coerceIn(12f, 18f).sp
-                            ),
-                            color = colors.bodyText,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
@@ -840,12 +771,100 @@ fun SettingsScreen(
                     },
                     subtitle = "$themeSubtitle, ${settings.language.nativeLabel}, $activeFontName",
                     icon = Icons.Filled.Palette,
-                    expanded = expandedSection == "appearance",
+                    expanded = q.isNotBlank() || expandedSection == "appearance",
                     onToggle = {
                         expandedSection = if (expandedSection == "appearance") null else "appearance"
                     },
                     testTag = "settings_appearance_accordion"
                 ) {
+                    // Inline Live Appearance & Reading Preview Card
+                    val previewFonts = com.example.ui.theme.LocalAppFonts.current
+                    val sampleMeaning = when (settings.wazifaLanguage) {
+                        AppLanguage.BANGLA -> "পরম করুণাময় ও অসীম দয়ালু আল্লাহর নামে"
+                        AppLanguage.URDU -> "اللہ کے نام سے جو بڑا مہربان نہایت رحم والا ہے"
+                        AppLanguage.ENGLISH -> "In the name of Allah, the Most Gracious, the Most Merciful"
+                    }
+                    val activePaletteLabel = when (settings.accentPalette) {
+                        com.example.data.model.AppAccentPalette.SAPPHIRE -> when (lang) {
+                            AppLanguage.ENGLISH -> "Sapphire"
+                            AppLanguage.URDU -> "نیلم"
+                            AppLanguage.BANGLA -> "নীল"
+                        }
+                        com.example.data.model.AppAccentPalette.EMERALD -> when (lang) {
+                            AppLanguage.ENGLISH -> "Emerald"
+                            AppLanguage.URDU -> "زمرد"
+                            AppLanguage.BANGLA -> "সবুজ"
+                        }
+                        com.example.data.model.AppAccentPalette.TEAL -> when (lang) {
+                            AppLanguage.ENGLISH -> "Teal"
+                            AppLanguage.URDU -> "ٹیل"
+                            AppLanguage.BANGLA -> "টিল"
+                        }
+                        com.example.data.model.AppAccentPalette.GOLD -> when (lang) {
+                            AppLanguage.ENGLISH -> "Gold"
+                            AppLanguage.URDU -> "سنہرا"
+                            AppLanguage.BANGLA -> "সোনালি"
+                        }
+                        com.example.data.model.AppAccentPalette.ROSE -> when (lang) {
+                            AppLanguage.ENGLISH -> "Rose"
+                            AppLanguage.URDU -> "گلابی"
+                            AppLanguage.BANGLA -> "গোলাপি"
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_live_preview_card"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "লাইভ প্রিভিউ"
+                                        AppLanguage.URDU -> "لائیو پری ویو"
+                                        AppLanguage.ENGLISH -> "Live Preview"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "$activePaletteLabel • ${settings.arabicFontSizeSp.toInt()}sp",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                            Text(
+                                text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                fontFamily = previewFonts.arabic,
+                                fontSize = settings.arabicFontSizeSp.coerceIn(18f, 32f).sp,
+                                lineHeight = (settings.arabicFontSizeSp.coerceIn(18f, 32f) * 1.5f).sp,
+                                color = colors.titleText,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = sampleMeaning,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = settings.bodyFontSizeSp.coerceIn(12f, 18f).sp
+                                ),
+                                color = colors.bodyText,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
                     // 1-Tap Quick Theme Chips: Light, Dark, Sepia, AMOLED
                     Text(
                         text = strings.themeModeLabel,
@@ -1609,15 +1628,23 @@ fun SettingsScreen(
                     title = strings.settingsReadingQuranTitle,
                     subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp, $quranModeSummary",
                     icon = Icons.AutoMirrored.Filled.MenuBook,
-                    expanded = expandedSection == "reading",
+                    expanded = q.isNotBlank() || expandedSection == "reading",
                     onToggle = {
                         expandedSection = if (expandedSection == "reading") null else "reading"
                     },
                     testTag = "settings_reading_accordion"
                 ) {
                     CompactSwitchRow(
-                        title = if (lang == AppLanguage.ENGLISH) "Elder-Friendly Mode (Large Text)" else "মুরব্বী মোড (বড় ও স্পষ্ট লেখা)",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Increases Arabic & Bangla text size for easy reading" else "এক ক্লিকে আরবি ও বাংলা ফন্ট বড় এবং চোখের আরামদায়ক করে",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "بزرگ دوستانہ موڈ (بڑا متن)"
+                            AppLanguage.ENGLISH -> "Elder-Friendly Mode (Large Text)"
+                            AppLanguage.BANGLA -> "মুরব্বী মোড (বড় ও স্পষ্ট লেখা)"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "آسانی سے پڑھنے کے لیے عربی اور اردو فونٹ بڑا کرتا ہے"
+                            AppLanguage.ENGLISH -> "Increases Arabic & translation text size for easy reading"
+                            AppLanguage.BANGLA -> "এক ক্লিকে আরবি ও বাংলা ফন্ট বড় এবং চোখের আরামদায়ক করে"
+                        },
                         checked = settings.elderFriendlyMode,
                         onCheckedChange = onSetElderFriendlyMode,
                         switchTag = "settings_elder_mode_switch"
@@ -1909,7 +1936,7 @@ fun SettingsScreen(
                     },
                     subtitle = "$currentLocationText, ${liveHijri.formatted(lang)}",
                     icon = Icons.Filled.CalendarMonth,
-                    expanded = expandedSection == "prayer_hijri",
+                    expanded = q.isNotBlank() || expandedSection == "prayer_hijri",
                     onToggle = {
                         expandedSection = if (expandedSection == "prayer_hijri") null else "prayer_hijri"
                     },
@@ -2279,7 +2306,7 @@ fun SettingsScreen(
                     },
                     subtitle = "${formatDigits(activeCount, lang)} ${strings.reminderSectionSub}, ${formatDigits(customAmals.size, lang)} ${strings.amalsCountSuffix}",
                     icon = Icons.Filled.NotificationsActive,
-                    expanded = expandedSection == "amal_reminders",
+                    expanded = q.isNotBlank() || expandedSection == "amal_reminders",
                     onToggle = {
                         expandedSection = if (expandedSection == "amal_reminders") null else "amal_reminders"
                     },
@@ -3094,7 +3121,7 @@ fun SettingsScreen(
                         }
                     },
                     icon = Icons.Filled.SettingsBackupRestore,
-                    expanded = expandedSection == "data",
+                    expanded = q.isNotBlank() || expandedSection == "data",
                     onToggle = {
                         expandedSection = if (expandedSection == "data") null else "data"
                     },
@@ -3347,7 +3374,7 @@ fun SettingsScreen(
                         AppLanguage.ENGLISH -> "Cache: $cacheMb, Offline Hadith: ${downloadedPacks.size} packs"
                     },
                     icon = Icons.Filled.Folder,
-                    expanded = expandedSection == "storage_manager",
+                    expanded = q.isNotBlank() || expandedSection == "storage_manager",
                     onToggle = {
                         expandedSection = if (expandedSection == "storage_manager") null else "storage_manager"
                     },
@@ -3549,31 +3576,21 @@ fun SettingsScreen(
             // Developer Admin Control Card (visible ONLY when signed in with irimranraza2006@gmail.com)
             if (isDeveloperAdmin) {
                 item(key = "section_admin_controls") {
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_admin_card"),
-                        cornerRadius = 20.dp,
-                        borderColor = colors.primaryAccent.copy(alpha = 0.55f),
-                        contentPadding = PaddingValues(14.dp)
+                    CompactAccordionCard(
+                        title = when (lang) {
+                            AppLanguage.URDU -> "ایڈمن / ڈیولپر پینل"
+                            AppLanguage.ENGLISH -> "Admin / Developer Panel"
+                            AppLanguage.BANGLA -> "অ্যাডমিন / ডেভেলপার প্যানেল"
+                        },
+                        subtitle = "v${BuildConfig.VERSION_NAME} • Catalog v$catalogVersion ($catalogBookCount)",
+                        icon = Icons.Filled.AdminPanelSettings,
+                        expanded = q.isNotBlank() || expandedSection == "admin",
+                        onToggle = {
+                            expandedSection = if (expandedSection == "admin") null else "admin"
+                        },
+                        testTag = "settings_admin_card"
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = colors.primaryAccent)
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.URDU -> "ایڈمن / ڈیولپر پینل"
-                                        AppLanguage.ENGLISH -> "Admin / Developer Panel"
-                                        AppLanguage.BANGLA -> "অ্যাডমিন / ডেভেলপার প্যানেল"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
                             Text(
                                 text = when (lang) {
                                     AppLanguage.URDU -> "ایڈمن: ${IslamicContentBank.DEVELOPER_EMAIL}\nکیٹلاگ: v$catalogVersion ($catalogBookCount کتب، $catalogItemCount موضوعات) • ایپ: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
@@ -3702,14 +3719,19 @@ fun SettingsScreen(
                         .onFailure { err -> Log.w("SettingsScreen", "Failed to open WhatsApp", err) }
                 }
 
-                LiquidGlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_developer_card"),
-                    cornerRadius = 22.dp,
-                    strongSurface = true,
-                    borderColor = colors.secondaryAccent.copy(alpha = 0.45f),
-                    contentPadding = PaddingValues(16.dp)
+                CompactAccordionCard(
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "ডেভেলপার, সাপোর্ট ও প্রাইভেসি"
+                        AppLanguage.URDU -> "ڈیولپر، سپورٹ اور پرائیویسی"
+                        AppLanguage.ENGLISH -> "Developer, Support & Privacy"
+                    },
+                    subtitle = "${IslamicContentBank.DEVELOPER_NAME} • v${BuildConfig.VERSION_NAME}",
+                    icon = Icons.Filled.Person,
+                    expanded = q.isNotBlank() || expandedSection == "support",
+                    onToggle = {
+                        expandedSection = if (expandedSection == "support") null else "support"
+                    },
+                    testTag = "settings_developer_card"
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -4189,14 +4211,15 @@ fun SettingsScreen(
                             }
                             IconButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(IslamicContentBank.DEVELOPER_SUPPORT_NUMBER))
-                                    onShowMessage(
-                                        when (lang) {
-                                            AppLanguage.URDU -> "نمبر کاپی ہو گیا: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
-                                            AppLanguage.ENGLISH -> "Number copied: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
-                                            AppLanguage.BANGLA -> "নম্বরটি কপি হয়েছে: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
-                                        }
-                                    )
+                                    if (ClipboardHelper.copyText(context, IslamicContentBank.DEVELOPER_SUPPORT_NUMBER)) {
+                                        onShowMessage(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "نمبر کاپی ہو گیا: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                                AppLanguage.ENGLISH -> "Number copied: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                                AppLanguage.BANGLA -> "নম্বরটি কপি হয়েছে: ${IslamicContentBank.DEVELOPER_SUPPORT_NUMBER}"
+                                            }
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -4379,7 +4402,6 @@ fun SettingsScreen(
         SettingsDebugLogDialog(
             context = context,
             lang = lang,
-            clipboard = clipboard,
             onDismiss = { showDebugLogDialog = false }
         )
     }

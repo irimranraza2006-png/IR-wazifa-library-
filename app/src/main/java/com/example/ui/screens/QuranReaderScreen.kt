@@ -62,6 +62,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1176,7 +1177,7 @@ fun QuranReaderScreen(
                                 text = res.translationText.orEmpty(),
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontSize = settings.bodyFontSizeSp.sp,
-                                    lineHeight = (settings.bodyFontSizeSp * 1.54f).sp
+                                    lineHeight = (settings.bodyFontSizeSp * 1.62f).sp
                                 ),
                                 color = colors.bodyText,
                                 modifier = Modifier.fillMaxWidth()
@@ -1190,6 +1191,11 @@ fun QuranReaderScreen(
                                 isRtl = isRtlLang
                             )
                         }
+
+                        HorizontalDivider(
+                            color = colors.glassBorder.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
 
                         // Strict language-matched Tafsir affordance + Copy/Share buttons:
                         // Bangla -> Para 1..26 opens Bangla Tafsir; Para 27..30 shows Coming Soon

@@ -1,13 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Exclude large cached DBs/catalogs, App Check token stores, and private DataStore prefs on API < 31 -->
+    <exclude domain="file" path="ruhani_ilaj_synced.json" />
+    <exclude domain="file" path="ruhani_ilaj_synced_v34.json.gz" />
+    <exclude domain="file" path="ruhani_ilaj_synced_v35.json.gz" />
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="sharedpref" path="ir_wazifa_appcheck_meta.xml" />
+    <exclude domain="database" path="ruhani_library.db" />
+    <exclude domain="database" path="ruhani_library.db-wal" />
+    <exclude domain="database" path="ruhani_library.db-shm" />
 </full-backup-content>

@@ -14,6 +14,7 @@ import com.example.data.model.AppLanguage
 import com.example.i18n.formatDigits
 import com.example.ui.screens.waqtDisplayName
 import com.example.util.HijriDateHelper
+import com.example.util.MultiCalendarHelper
 import com.example.util.PrayerTimeCalculator
 import java.util.Calendar
 
@@ -35,22 +36,64 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
         private const val KEY_TOTAL = "today_total"
         private const val KEY_STREAK = "current_streak"
         private const val KEY_CITY_ID = "city_id"
+        private const val KEY_LANGUAGE = "app_language"
 
-        private val DAILY_DUAS: List<Pair<String, String>> = listOf(
-            "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ" to
-                "হে আমাদের রব! আমাদের দুনিয়া ও আখিরাতে কল্যাণ দিন এবং জাহান্নামের আযাব থেকে রক্ষা করুন। (সূরা বাকারা ২০১)",
-            "رَبِّ زِدْنِي عِلْمًا" to
-                "হে আমার রব! আমার জ্ঞান বৃদ্ধি করে দিন। (সূরা ত্বহা ১১৪)",
-            "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ" to
-                "আপনি ব্যতীত কোনো উপাস্য নেই, আপনি পবিত্র; নিশ্চয় আমি অপরাধীদের অন্তর্ভুক্ত। (সূরা আম্বিয়া ৮৭)",
-            "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ" to
-                "আল্লাহই আমাদের জন্য যথেষ্ট এবং তিনি কত উত্তম কর্মবিধায়ক। (সূরা আলে ইমরান ১৭৩)",
-            "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ" to
-                "হে অন্তরসমূহের পরিবর্তনকারী! আমার অন্তরকে আপনার দ্বীনের ওপর অবিচল রাখুন। (তিরমিযী)",
-            "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ" to
-                "হে আল্লাহ! আমি আপনার নিকট দুনিয়া ও আখিরাতের ক্ষমা ও নিরাপদ সুস্থতা কামনা করছি। (ইবনে মাজাহ)",
-            "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي" to
-                "হে আমার রব! আমার বক্ষ প্রশস্ত করে দিন এবং আমার কাজ সহজ করে দিন। (সূরা ত্বহা ২৫-২৬)"
+        private data class DailyDuaEntry(
+            val arabic: String,
+            val bn: String,
+            val ur: String,
+            val en: String
+        ) {
+            fun meaningFor(lang: AppLanguage): String = when (lang) {
+                AppLanguage.URDU -> ur
+                AppLanguage.ENGLISH -> en
+                AppLanguage.BANGLA -> bn
+            }
+        }
+
+        private val DAILY_DUAS: List<DailyDuaEntry> = listOf(
+            DailyDuaEntry(
+                arabic = "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+                bn = "হে আমাদের রব! আমাদের দুনিয়া ও আখিরাতে কল্যাণ দিন। (বাকারা ২০১)",
+                ur = "اے ہمارے رب! ہمیں دنیا و آخرت میں بھلائی عطا فرما۔ (البقرہ ۲۰۱)",
+                en = "Our Lord, grant us good in this world and the Hereafter. (2:201)"
+            ),
+            DailyDuaEntry(
+                arabic = "رَبِّ زِدْنِي عِلْمًا",
+                bn = "হে আমার রব! আমার জ্ঞান বৃদ্ধি করে দিন। (সূরা ত্বহা ১১৪)",
+                ur = "اے میرے رب! میرے علم میں اضافہ فرما۔ (طہٰ ۱۱۴)",
+                en = "My Lord, increase me in knowledge. (20:114)"
+            ),
+            DailyDuaEntry(
+                arabic = "لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+                bn = "আপনি ছাড়া কোনো উপাস্য নেই, আপনি পবিত্র। (আম্বিয়া ৮৭)",
+                ur = "تیرے سوا کوئی معبود نہیں، تو پاک ہے۔ (الانبیاء ۸۷)",
+                en = "There is no deity except You; exalted are You. (21:87)"
+            ),
+            DailyDuaEntry(
+                arabic = "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
+                bn = "আল্লাহই আমাদের জন্য যথেষ্ট, উত্তম কর্মবিধায়ক। (আলে ইমরান ১৭৩)",
+                ur = "اللہ ہمیں کافی ہے اور بہترین کارساز ہے۔ (آل عمران ۱۷۳)",
+                en = "Sufficient for us is Allah, the best Disposer of affairs. (3:173)"
+            ),
+            DailyDuaEntry(
+                arabic = "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَىٰ دِينِكَ",
+                bn = "হে অন্তরসমূহের পরিবর্তনকারী! আমাকে দ্বীনে অবিচল রাখুন। (তিরমিযী)",
+                ur = "اے دلوں کے پھیرنے والے! میرے دل کو دین پر ثابت رکھ۔ (ترمذی)",
+                en = "O Turner of hearts, keep my heart firm upon Your religion."
+            ),
+            DailyDuaEntry(
+                arabic = "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ",
+                bn = "হে আল্লাহ! দুনিয়া ও আখিরাতে ক্ষমা ও নিরাপত্তা চাই। (ইবনে মাজাহ)",
+                ur = "اے اللہ! میں دنیا و آخرت میں معافی اور عافیت مانگتا ہوں۔ (ابن ماجہ)",
+                en = "O Allah, I ask You for pardon and well-being."
+            ),
+            DailyDuaEntry(
+                arabic = "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي",
+                bn = "হে আমার রব! আমার বক্ষ প্রশস্ত ও কাজ সহজ করুন। (ত্বহা ২৫-২৬)",
+                ur = "اے میرے رب! میرا سینہ کھول دے اور میرا کام آسان فرما۔ (طہٰ ۲۵)",
+                en = "My Lord, expand my chest and ease my task for me. (20:25-26)"
+            )
         )
 
         fun saveSnapshotAndRefresh(
@@ -58,16 +101,20 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             todayCompleted: Int,
             todayTotal: Int,
             streak: Int,
-            cityId: String
+            cityId: String,
+            language: AppLanguage? = null
         ) {
             runCatching {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putInt(KEY_COMPLETED, todayCompleted)
                     .putInt(KEY_TOTAL, todayTotal)
                     .putInt(KEY_STREAK, streak)
                     .putString(KEY_CITY_ID, cityId)
-                    .apply()
+                if (language != null) {
+                    editor.putString(KEY_LANGUAGE, language.name)
+                }
+                editor.apply()
 
                 val mgr = AppWidgetManager.getInstance(context)
                 val ids = mgr.getAppWidgetIds(ComponentName(context, WazifaHomeWidgetProvider::class.java))
@@ -89,6 +136,8 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             val total = prefs.getInt(KEY_TOTAL, 0)
             val streak = prefs.getInt(KEY_STREAK, 0)
             val cityId = prefs.getString(KEY_CITY_ID, "dhaka") ?: "dhaka"
+            val langName = prefs.getString(KEY_LANGUAGE, null)
+            val lang = AppLanguage.entries.firstOrNull { it.name == langName } ?: AppLanguage.BANGLA
 
             val now = Calendar.getInstance()
             val bdStatus = HijriDateHelper.ensureLoaded(context)
@@ -96,25 +145,63 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             val hijri = HijriDateHelper.fromGregorian(
                 calendar = now,
                 dayOffset = if (isBd) bdStatus.dayOffset else 0
-            ).formatted(AppLanguage.BANGLA)
+            ).formatted(lang)
+            val bangla = MultiCalendarHelper.toBanglaSolar(now).formattedShort(lang)
+            val greg = MultiCalendarHelper.formatGregorianShort(now, lang)
+            val secondaryDates = "$bangla  •  $greg"
+
             val city = PrayerTimeCalculator.cityById(cityId)
             val times = PrayerTimeCalculator.calculate(city.latitude, city.longitude, now)
             val next = times.nextWaqtInfo(now)
-            val nextLabel = waqtDisplayName(next.waqtId, AppLanguage.BANGLA)
-            val nextTime = PrayerTimeCalculator.formatMinutes12Hour(next.targetMinutes, AppLanguage.BANGLA)
+            val nextLabel = waqtDisplayName(next.waqtId, lang)
+            val nextTime = PrayerTimeCalculator.formatMinutes12Hour(next.targetMinutes, lang)
+            val nextPrayerLine = when (lang) {
+                AppLanguage.BANGLA -> "পরবর্তী: $nextLabel $nextTime"
+                AppLanguage.URDU -> "اگلی نماز: $nextLabel $nextTime"
+                AppLanguage.ENGLISH -> "Next: $nextLabel $nextTime"
+            }
 
+            val progressPct = if (total > 0) ((completed * 100f) / total).toInt().coerceIn(0, 100) else 0
             val progressSummary = buildString {
-                append("$nextLabel: $nextTime")
                 if (total > 0) {
-                    append(", আমল ${formatDigits(completed, AppLanguage.BANGLA)}/${formatDigits(total, AppLanguage.BANGLA)}")
+                    val cStr = formatDigits(completed, lang)
+                    val tStr = formatDigits(total, lang)
+                    append(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "আমল $cStr/$tStr"
+                            AppLanguage.URDU -> "اعمال $cStr/$tStr"
+                            AppLanguage.ENGLISH -> "Amal $cStr/$tStr"
+                        }
+                    )
                 }
                 if (streak > 0) {
-                    append(", ${formatDigits(streak, AppLanguage.BANGLA)} দিন")
+                    if (isNotEmpty()) append(" • ")
+                    val sStr = formatDigits(streak, lang)
+                    append(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "$sStr দিন"
+                            AppLanguage.URDU -> "$sStr دن"
+                            AppLanguage.ENGLISH -> "${sStr}d"
+                        }
+                    )
+                }
+            }
+
+            val prayerStrip = buildString {
+                val f = PrayerTimeCalculator.formatMinutes12Hour(times.fajrMinutes, lang).substringBefore(" ")
+                val z = PrayerTimeCalculator.formatMinutes12Hour(times.zuhrMinutes, lang).substringBefore(" ")
+                val a = PrayerTimeCalculator.formatMinutes12Hour(times.asrMinutes, lang).substringBefore(" ")
+                val m = PrayerTimeCalculator.formatMinutes12Hour(times.maghribMinutes, lang).substringBefore(" ")
+                val i = PrayerTimeCalculator.formatMinutes12Hour(times.ishaMinutes, lang).substringBefore(" ")
+                when (lang) {
+                    AppLanguage.BANGLA -> append("ফজর $f  •  যুহর $z  •  আসর $a  •  মাগরিব $m  •  ইশা $i")
+                    AppLanguage.URDU -> append("فجر $f  •  ظہر $z  •  عصر $a  •  مغرب $m  •  عشاء $i")
+                    AppLanguage.ENGLISH -> append("F $f • Z $z • A $a • M $m • I $i")
                 }
             }
 
             val dayIdx = (now.get(Calendar.DAY_OF_YEAR) - 1).coerceAtLeast(0) % DAILY_DUAS.size
-            val (duaArabic, duaMeaning) = DAILY_DUAS[dayIdx]
+            val dua = DAILY_DUAS[dayIdx]
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -128,9 +215,13 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.widget_wazifa_today).apply {
                 setTextViewText(R.id.widget_hijri, hijri)
+                setTextViewText(R.id.widget_secondary_dates, secondaryDates)
+                setTextViewText(R.id.widget_next_prayer, nextPrayerLine)
                 setTextViewText(R.id.widget_progress_line, progressSummary)
-                setTextViewText(R.id.widget_dua_arabic, duaArabic)
-                setTextViewText(R.id.widget_dua_meaning, duaMeaning)
+                setProgressBar(R.id.widget_amal_progress_bar, 100, progressPct, false)
+                setTextViewText(R.id.widget_prayer_strip, prayerStrip)
+                setTextViewText(R.id.widget_dua_arabic, dua.arabic)
+                setTextViewText(R.id.widget_dua_meaning, dua.meaningFor(lang))
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             }
 

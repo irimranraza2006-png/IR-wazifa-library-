@@ -1160,9 +1160,21 @@ fun QiblaAndPrayerScreen(
                                     AppLanguage.ENGLISH -> "Accuracy"
                                 },
                                 value = when {
-                                    !sensorAvailable -> if (lang == AppLanguage.ENGLISH) "Manual" else "ম্যানুয়াল"
-                                    needsCalibration -> if (lang == AppLanguage.ENGLISH) "Calibrate ∞" else "∞ ঘোরান"
-                                    else -> if (lang == AppLanguage.ENGLISH) "High" else "উচ্চ"
+                                    !sensorAvailable -> when (lang) {
+                                        AppLanguage.URDU -> "دستی"
+                                        AppLanguage.ENGLISH -> "Manual"
+                                        AppLanguage.BANGLA -> "ম্যানুয়াল"
+                                    }
+                                    needsCalibration -> when (lang) {
+                                        AppLanguage.URDU -> "∞ گھمائیں"
+                                        AppLanguage.ENGLISH -> "Calibrate ∞"
+                                        AppLanguage.BANGLA -> "∞ ঘোরান"
+                                    }
+                                    else -> when (lang) {
+                                        AppLanguage.URDU -> "اعلیٰ"
+                                        AppLanguage.ENGLISH -> "High"
+                                        AppLanguage.BANGLA -> "উচ্চ"
+                                    }
                                 },
                                 accent = if (needsCalibration || !sensorAvailable) Color(0xFFF59E0B) else emeraldAlign,
                                 modifier = Modifier.weight(1f)

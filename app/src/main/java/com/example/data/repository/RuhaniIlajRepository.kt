@@ -37,10 +37,10 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
         private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
-        private const val BUNDLED_CATALOG_VERSION = 34
+        private const val BUNDLED_CATALOG_VERSION = 36
         private const val BUNDLED_COLLECTION_COUNT = 324
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v34.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v36.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =
@@ -148,11 +148,15 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v30.json.gz",
                     "ruhani_ilaj_synced_v31.json.gz",
                     "ruhani_ilaj_synced_v32.json.gz",
-                    "ruhani_ilaj_synced_v33.json.gz"
+                    "ruhani_ilaj_synced_v33.json.gz",
+                    "ruhani_ilaj_synced_v34.json.gz",
+                    "ruhani_ilaj_synced_v35.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
                 }
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to remove legacy synced catalog cache", err)
             }
 
             val bundledHeader = runCatching {

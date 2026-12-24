@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.example.BuildConfig
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppUpdateInfo
@@ -28,6 +29,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 class QuranRepository(private val context: Context) {
 
@@ -38,7 +40,8 @@ class QuranRepository(private val context: Context) {
             "https://api.github.com/repos/irimranraza2006-png/IR-wazifa-library-/releases/latest"
         private const val FALLBACK_RELEASES_PAGE =
             "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/latest"
-        private val PARA_FILE_REGEX = Regex("""para_(\d{2})\.json""")
+        private const val TAG = "QuranRepository"
+        private val PARA_FILE_REGEX = Regex("""para_(\d{2})\.json(?:\.gz)?""")
         private val VERSION_CODE_REGEX = Regex("""versionCode\s*=\s*(\d+)""", RegexOption.IGNORE_CASE)
         private val BUILD_NUMBER_REGEX = Regex("""build\s*#(\d+)""", RegexOption.IGNORE_CASE)
         private val TAG_PATCH_REGEX = Regex("""v?1\.5\.(\d+)""", RegexOption.IGNORE_CASE)
@@ -814,11 +817,11 @@ class QuranRepository(private val context: Context) {
             "en_jild_%02d_para_%02d_%02d.json".format(safeJild, p1, p2)
         )
         for (fileName in candidateFiles) {
+            val raw = openAssetText("quran/tafsir/$fileName") ?: continue
             runCatching {
-                val raw = context.assets.open("quran/tafsir/$fileName")
-                    .bufferedReader(Charsets.UTF_8)
-                    .use { it.readText() }
                 mergeTafsirJson(JSONObject(raw), byKey, surahIntros)
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to parse tafsir asset $fileName", err)
             }
         }
         val result = TafsirJildData(byKey = byKey, surahIntros = surahIntros)
@@ -936,13 +939,22 @@ class QuranRepository(private val context: Context) {
         }
     }
 
+    private fun openAssetText(assetPath: String): String? {
+        runCatching {
+            context.assets.open("$assetPath.gz").use { raw ->
+                GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { return it.readText() }
+            }
+        }
+        return runCatching {
+            context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to read asset $assetPath(.gz)", err)
+        }.getOrNull()
+    }
+
     private fun readTranslationParaJson(para: Int): String? {
         val fileName = "para_%02d.json".format(para)
-        return runCatching {
-            context.assets.open("quran/translations/$fileName")
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
-        }.getOrNull()
+        return openAssetText("quran/translations/$fileName")
     }
 
     private fun parseTranslationBundle(

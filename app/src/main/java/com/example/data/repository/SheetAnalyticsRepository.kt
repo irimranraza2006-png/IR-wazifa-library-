@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.example.BuildConfig
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
@@ -51,6 +52,7 @@ data class AdminNoticeItem(
 class SheetAnalyticsRepository(private val context: Context) {
 
     companion object {
+        private const val TAG = "SheetAnalyticsRepo"
         const val GOOGLE_SHEET_WEB_APP_URL =
             "https://script.google.com/macros/s/AKfycbxMNzF09R98XpwExD6ICeh2Qu9iF40zGuTq8BvFgwMjM700S60day3KyPGqauuNKw4/exec"
         private const val PREFS_NAME = "ir_wazifa_sheet_analytics_prefs"
@@ -310,7 +312,7 @@ class SheetAnalyticsRepository(private val context: Context) {
                     }
                 }
             }
-        }.getOrDefault(emptyList())
+        }.onFailure { Log.w(TAG, "Failed to fetch admin quizzes", it) }.getOrDefault(emptyList())
     }
 
     suspend fun publishAdminQuiz(
@@ -380,7 +382,7 @@ class SheetAnalyticsRepository(private val context: Context) {
                         )
                     }
                 }
-            }.getOrDefault(emptyList())
+            }.onFailure { Log.w(TAG, "Failed to fetch quiz submissions", it) }.getOrDefault(emptyList())
         }
 
     suspend fun fetchLeaderboard(): LeaderboardResult = withContext(Dispatchers.IO) {
@@ -415,7 +417,7 @@ class SheetAnalyticsRepository(private val context: Context) {
                 amalMonthlyTop = parseRows(obj.optJSONArray("amalMonthlyTop")),
                 isError = false
             )
-        }.getOrElse {
+        }.onFailure { Log.w(TAG, "Failed to fetch leaderboard", it) }.getOrElse {
             LeaderboardResult(isError = true)
         }
     }
@@ -449,7 +451,7 @@ class SheetAnalyticsRepository(private val context: Context) {
                 category = n.optString("category").trim().ifBlank { "সাধারণ নোটিশ" },
                 createdAt = n.optString("createdAt").trim()
             )
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Failed to fetch active notice", it) }.getOrNull()
     }
 
     suspend fun publishAdminNotice(
@@ -519,6 +521,6 @@ class SheetAnalyticsRepository(private val context: Context) {
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
             code in 200..299 && (body.isBlank() || body.contains("\"ok\""))
-        }.getOrDefault(false)
+        }.onFailure { Log.w(TAG, "POST to Google Apps Script failed for ${payload.optString("eventType")}", it) }.getOrDefault(false)
     }
 }

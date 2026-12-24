@@ -161,6 +161,7 @@ fun ShajrahApp(
     var splashHoldActive by remember { mutableStateOf(true) }
     var appUnlockedThisSession by remember { mutableStateOf(false) }
     var isLibraryBookReaderOpen by remember { mutableStateOf(false) }
+    var isLibraryAtRoot by remember { mutableStateOf(true) }
     var showExitRatingDialog by remember { mutableStateOf(false) }
     var promptedExitRatingThisSession by remember { mutableStateOf(false) }
     var showMissedCheckInDialog by remember { mutableStateOf(false) }
@@ -291,9 +292,10 @@ fun ShajrahApp(
                 val isWideScreen = maxWidth >= 600.dp
                 val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 val hideNavForBookReader = uiState.activeTab == MainTab.LIBRARY && isLibraryBookReaderOpen
-                val showMainNav = destination is ScreenDestination.MainTabs && !isImeVisible && !hideNavForBookReader
+                val showNavRail = destination is ScreenDestination.MainTabs && !isImeVisible && !hideNavForBookReader
+                val showMainNav = showNavRail && uiState.activeTab != MainTab.SETTINGS
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isWideScreen && showMainNav) {
+                    if (isWideScreen && showNavRail) {
                         FloatingGlassNavRail(
                             activeTab = uiState.activeTab,
                             onSelectTab = viewModel::selectTab
@@ -451,7 +453,8 @@ fun ShajrahApp(
                         ScreenDestination.ShajraAaliya -> {
                             ShajraAaliyaScreen(
                                 document = uiState.shajraDocument,
-                                onClose = viewModel::closeShajra
+                                onClose = viewModel::closeShajra,
+                                onOpenBookById = { colId -> viewModel.openRuhaniBookAt(colId, null) }
                             )
                         }
 
@@ -719,7 +722,7 @@ fun ShajrahApp(
                         }
 
                         is ScreenDestination.MainTabs -> {
-                            val handleLibraryBack = target.tab == MainTab.LIBRARY && isLibraryBookReaderOpen
+                            val handleLibraryBack = target.tab == MainTab.LIBRARY && (isLibraryBookReaderOpen || !isLibraryAtRoot)
                             val anyOverlayOpen = showExitRatingDialog || showMissedCheckInDialog || showNotifPermissionDialog ||
                                 uiState.showFreeTasbih || uiState.activeCounterAmalId != null || uiState.focusSurahAmalId != null ||
                                 duplicateAmalAlert != null
@@ -761,6 +764,7 @@ fun ShajrahApp(
                                             viewModel.openLibrarySector(key)
                                         },
                                         onOpenUserProfileSheet = viewModel::openUserProfile,
+                                        onOpenSettings = { viewModel.selectTab(MainTab.SETTINGS) },
                                         naykAamalDoneCount = remember(uiState.settings.userGenderMode, uiState.showNaykAamalScreen) {
                                             viewModel.naykAamalTodayProgress(uiState.settings.userGenderMode).first
                                         },
@@ -771,6 +775,7 @@ fun ShajrahApp(
                                         onToggleAmalCompleted = viewModel::toggleAmalCompleted,
                                         onResumeQuran = viewModel::openQuranLastRead,
                                         onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
+                                        onOpenRuhaniBookAt = { colId, serial -> viewModel.openRuhaniBookAt(colId, serial) },
                                         onAddRuhaniItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
                                         onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                         onMarkHijriPopupShown = viewModel::markHijriPopupShown,
@@ -790,7 +795,8 @@ fun ShajrahApp(
                                     LibraryTabRoute(
                                         viewModel = viewModel,
                                         uiState = uiState,
-                                        onFullScreenReaderChanged = { isLibraryBookReaderOpen = it }
+                                        onFullScreenReaderChanged = { isLibraryBookReaderOpen = it },
+                                        onEmbeddedRootChanged = { isLibraryAtRoot = it }
                                     )
                                 }
 
@@ -1171,7 +1177,7 @@ fun ShajrahApp(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = if (destination is ScreenDestination.MainTabs) 86.dp else 16.dp)
+                        .padding(bottom = if (showMainNav && !isWideScreen) 86.dp else 16.dp)
                 )
             }
         }
@@ -1365,7 +1371,8 @@ private fun HadithLibraryRoute(
 private fun LibraryTabRoute(
     viewModel: ShajrahViewModel,
     uiState: ShajrahUiState,
-    onFullScreenReaderChanged: (Boolean) -> Unit
+    onFullScreenReaderChanged: (Boolean) -> Unit,
+    onEmbeddedRootChanged: (Boolean) -> Unit
 ) {
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
@@ -1421,6 +1428,7 @@ private fun LibraryTabRoute(
         onSaveSocialHandle = viewModel::setSocialMediaHandle,
         onShowMessage = viewModel::showMessage,
         onFullScreenReaderChanged = onFullScreenReaderChanged,
+        onEmbeddedRootChanged = onEmbeddedRootChanged,
         initialSectorKey = uiState.ruhaniInitialSectorKey,
         onInitialSectorConsumed = viewModel::consumeInitialLibrarySector,
         initialBookId = uiState.ruhaniInitialBookId,
@@ -1428,7 +1436,11 @@ private fun LibraryTabRoute(
         onInitialBookTargetConsumed = viewModel::consumeInitialRuhaniBookTarget,
         onOpenNamazAhkam = viewModel::openNamazAhkam,
         onOpenUserProfile = viewModel::openUserProfile,
-        onClose = { viewModel.selectTab(MainTab.HOME) }
+        onClose = {
+            if (!viewModel.navigateBackFromTab()) {
+                viewModel.selectTab(MainTab.HOME)
+            }
+        }
     )
 }
 
@@ -1597,7 +1609,12 @@ private fun SettingsTabRoute(
         onSetHadithArabicFontSize = viewModel::setHadithArabicFontSize,
         onSetHadithTranslationFontSize = viewModel::setHadithTranslationFontSize,
         onSetHadithShowBothTranslations = viewModel::setHadithShowBothTranslations,
-        onShowMessage = viewModel::showMessage
+        onShowMessage = viewModel::showMessage,
+        onBack = {
+            if (!viewModel.navigateBackFromTab()) {
+                viewModel.selectTab(MainTab.HOME)
+            }
+        }
     )
 }
 

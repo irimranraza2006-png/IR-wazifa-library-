@@ -60,11 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.example.util.ClipboardHelper
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,7 +94,6 @@ fun NamazAhkamScreen(
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val lang = settings.language
 
     var selectedGender by remember(settings.userGenderMode) { mutableStateOf(settings.userGenderMode) }
@@ -288,14 +286,15 @@ fun NamazAhkamScreen(
                                             AppLanguage.BANGLA -> "সূত্র"
                                         }
                                         val copyTxt = "${openChapter.title} — ${section.heading}\n\n${section.content}\n\n$sourceLabel: ${activeBook.title}"
-                                        clipboard.setText(AnnotatedString(copyTxt))
-                                        onShowMessage(
-                                            when (lang) {
-                                                AppLanguage.URDU -> "حصہ کاپی ہو گیا"
-                                                AppLanguage.ENGLISH -> "Section copied"
-                                                AppLanguage.BANGLA -> "অংশটি কপি করা হয়েছে"
-                                            }
-                                        )
+                                        if (ClipboardHelper.copyText(context, copyTxt)) {
+                                            onShowMessage(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "حصہ کاپی ہو گیا"
+                                                    AppLanguage.ENGLISH -> "Section copied"
+                                                    AppLanguage.BANGLA -> "অংশটি কপি করা হয়েছে"
+                                                }
+                                            )
+                                        }
                                     },
                                     modifier = Modifier
                                         .size(48.dp)

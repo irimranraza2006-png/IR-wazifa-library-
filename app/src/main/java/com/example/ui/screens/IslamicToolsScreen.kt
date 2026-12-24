@@ -563,7 +563,7 @@ fun IslamicToolsScreen(
 
             // Ramadan & Fasting Tracker Card
             item(key = "tools_ramadan_tracker_card") {
-                val ramadanAccent = Color(0xFF0F766E)
+                val ramadanAccent = colors.doneAccent
                 val fastsDone = settings.ramadanFastsDone.size
                 val juzDone = settings.ramadanQuranJuzDone.size
                 LiquidGlassCard(
@@ -626,7 +626,16 @@ fun IslamicToolsScreen(
                 }
             }
 
-            // Unique 2-Column Tool Grid
+            // Group 1: Daily Worship
+            item(key = "tools_group_worship") {
+                ToolsSectionHeader(
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "দৈনন্দিন ইবাদত"
+                        AppLanguage.URDU -> "روزانہ عبادات"
+                        AppLanguage.ENGLISH -> "Daily Worship"
+                    }
+                )
+            }
             item(key = "tools_grid_row_1") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -635,8 +644,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Explore,
                         accent = colors.primaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Qibla & Prayer" else "কিবলা ও নামায",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Forbidden times & Tahajjud" else "নিষিদ্ধ সময় ও তাহাজ্জুদ",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "قبلہ اور نماز"
+                            AppLanguage.ENGLISH -> "Qibla & Prayer"
+                            AppLanguage.BANGLA -> "কিবলা ও নামায"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "ممنوعہ اوقات و تہجد"
+                            AppLanguage.ENGLISH -> "Forbidden times & Tahajjud"
+                            AppLanguage.BANGLA -> "নিষিদ্ধ সময় ও তাহাজ্জুদ"
+                        },
                         onClick = onOpenQiblaAndPrayer,
                         modifier = Modifier
                             .weight(1f)
@@ -645,8 +662,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Insights,
                         accent = colors.doneAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Salah & Amal Stats" else "নামাজ ও আমল রিপোর্ট",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Daily, weekly & monthly stats" else "দৈনিক, সাপ্তাহিক ও মাসিক হিসাব",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "نماز اور اعمال رپورٹ"
+                            AppLanguage.ENGLISH -> "Salah & Amal Stats"
+                            AppLanguage.BANGLA -> "নামাজ ও আমল রিপোর্ট"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "روزانہ، ہفتہ وار اور ماہانہ حساب"
+                            AppLanguage.ENGLISH -> "Daily, weekly & monthly stats"
+                            AppLanguage.BANGLA -> "দৈনিক, সাপ্তাহিক ও মাসিক হিসাব"
+                        },
                         onClick = onOpenAmalStats,
                         modifier = Modifier
                             .weight(1f)
@@ -663,8 +688,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Flag,
                         accent = colors.doneAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Chilla Tracker" else "চিল্লা ও খতম ট্র্যাকার",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "${chillaItems.size} active trackers" else "${formatDigits(chillaItems.size, lang)}টি চালু চিল্লা (৭/২১/৪০ দিন)",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "چلہ اور ختم ٹریکر"
+                            AppLanguage.ENGLISH -> "Chilla Tracker"
+                            AppLanguage.BANGLA -> "চিল্লা ও খতম ট্র্যাকার"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "${formatDigits(chillaItems.size, lang)} جاری چلہ (۷/۲۱/۴۰ دن)"
+                            AppLanguage.ENGLISH -> "${chillaItems.size} active trackers"
+                            AppLanguage.BANGLA -> "${formatDigits(chillaItems.size, lang)}টি চালু চিল্লা (৭/২১/৪০ দিন)"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.CHILLA },
                         modifier = Modifier
                             .weight(1f)
@@ -673,8 +706,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.Favorite,
                         accent = colors.secondaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "Personal Dua Board" else "ব্যক্তিগত দোয়া বোর্ড",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "${personalDuas.size} saved duas" else "মা-বাবা ও হাজতের ${formatDigits(personalDuas.size, lang)}টি দোয়া",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "ذاتی دعا بورڈ"
+                            AppLanguage.ENGLISH -> "Personal Dua Board"
+                            AppLanguage.BANGLA -> "ব্যক্তিগত দোয়া বোর্ড"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "والدین اور حاجت کی ${formatDigits(personalDuas.size, lang)} دعائیں"
+                            AppLanguage.ENGLISH -> "${personalDuas.size} saved duas"
+                            AppLanguage.BANGLA -> "মা-বাবা ও হাজতের ${formatDigits(personalDuas.size, lang)}টি দোয়া"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.PERSONAL_DUA },
                         modifier = Modifier
                             .weight(1f)
@@ -683,6 +724,16 @@ fun IslamicToolsScreen(
                 }
             }
 
+            // Group 2: Calculators & Learning
+            item(key = "tools_group_learning") {
+                ToolsSectionHeader(
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "গণনা ও শিক্ষা"
+                        AppLanguage.URDU -> "حساب و تعلیم"
+                        AppLanguage.ENGLISH -> "Calculators & Learning"
+                    }
+                )
+            }
             item(key = "tools_grid_row_3") {
                 val isRose = settings.accentPalette == com.example.data.model.AppAccentPalette.ROSE
                 Row(
@@ -692,8 +743,16 @@ fun IslamicToolsScreen(
                     ToolGridCard(
                         icon = Icons.Filled.AutoAwesome,
                         accent = if (isRose) Color(0xFF9333EA) else colors.primaryAccent,
-                        title = if (lang == AppLanguage.ENGLISH) "99 Names of Allah" else "আল্লাহর ৯৯ নাম",
-                        subtitle = if (lang == AppLanguage.ENGLISH) "Meaning, virtue & audio" else "আসমাউল হুসনা অর্থ ও অডিও",
+                        title = when (lang) {
+                            AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
+                            AppLanguage.ENGLISH -> "99 Names of Allah"
+                            AppLanguage.BANGLA -> "আল্লাহর ৯৯ নাম"
+                        },
+                        subtitle = when (lang) {
+                            AppLanguage.URDU -> "معانی اور فضائل"
+                            AppLanguage.ENGLISH -> "Meaning & virtues"
+                            AppLanguage.BANGLA -> "আসমাউল হুসনা অর্থ ও ফযীলত"
+                        },
                         onClick = { activeSubView = IslamicToolSubView.ASMAUL_HUSNA },
                         modifier = Modifier
                             .weight(1f)
@@ -767,6 +826,16 @@ fun IslamicToolsScreen(
                 }
             }
 
+            // Group 3: Purification & Export
+            item(key = "tools_group_collection") {
+                ToolsSectionHeader(
+                    title = when (lang) {
+                        AppLanguage.BANGLA -> "পবিত্রতা ও রপ্তানি"
+                        AppLanguage.URDU -> "طہارت اور برآمد"
+                        AppLanguage.ENGLISH -> "Purification & Export"
+                    }
+                )
+            }
             item(key = "tools_grid_row_5") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -888,6 +957,17 @@ fun IslamicToolsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ToolsSectionHeader(title: String) {
+    val colors = LocalLiquidGlassColors.current
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = colors.primaryAccent,
+        modifier = Modifier.padding(top = 6.dp, start = 2.dp, bottom = 2.dp)
+    )
 }
 
 @Composable

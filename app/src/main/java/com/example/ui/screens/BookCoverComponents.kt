@@ -2635,6 +2635,28 @@ internal fun FullScreenBookReader(
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (rawTocQuery.isEmpty() && collection.intro.isNotBlank()) {
+                            item(key = "toc_book_intro_card") {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = readerTheme.accent.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.8.dp, readerTheme.accent.copy(alpha = 0.24f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp)
+                                ) {
+                                    Text(
+                                        text = collection.intro.trim(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = readerTheme.text,
+                                        lineHeight = 16.sp,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
                         itemsIndexed(filteredToc, key = { _, pair -> "rtoc_${pair.second.id}" }) { _, (origIdx, ch) ->
                             val isCurrent = origIdx == currentChapterIdx
                             val targetPageIdx = remember(pages, chapterStartPages, origIdx, normQuery) {
@@ -2652,6 +2674,58 @@ internal fun FullScreenBookReader(
                             }
                             val snippet = remember(ch.body, normQuery) {
                                 if (normQuery.isEmpty()) "" else extractSearchSnippet(ch.body, normQuery)
+                            }
+                            val sectionTag = remember(collection.category, ch.category, ch.arabic, ch.countTarget, lang) {
+                                val colCat = collection.category.lowercase()
+                                when {
+                                    colCat == "quran" -> when (lang) {
+                                        AppLanguage.URDU -> "قرآن"
+                                        AppLanguage.ENGLISH -> "Quran"
+                                        AppLanguage.BANGLA -> "কুরআন"
+                                    }
+                                    colCat == "hadith" -> when (lang) {
+                                        AppLanguage.URDU -> "حدیث"
+                                        AppLanguage.ENGLISH -> "Hadith"
+                                        AppLanguage.BANGLA -> "হাদিস"
+                                    }
+                                    colCat == "fiqh" -> when (lang) {
+                                        AppLanguage.URDU -> "فقہ"
+                                        AppLanguage.ENGLISH -> "Fiqh"
+                                        AppLanguage.BANGLA -> "ফিকহ"
+                                    }
+                                    ch.category == com.example.data.model.RuhaniCategory.HEALTH ||
+                                        ch.category == com.example.data.model.RuhaniCategory.HERBAL -> when (lang) {
+                                        AppLanguage.URDU -> "طب و صحت"
+                                        AppLanguage.ENGLISH -> "Health"
+                                        AppLanguage.BANGLA -> "স্বাস্থ্য"
+                                    }
+                                    ch.category == com.example.data.model.RuhaniCategory.PROTECTION -> when (lang) {
+                                        AppLanguage.URDU -> "حفاظت"
+                                        AppLanguage.ENGLISH -> "Protection"
+                                        AppLanguage.BANGLA -> "হেফাজত"
+                                    }
+                                    ch.category == com.example.data.model.RuhaniCategory.RIZQ -> when (lang) {
+                                        AppLanguage.URDU -> "رزق"
+                                        AppLanguage.ENGLISH -> "Rizq"
+                                        AppLanguage.BANGLA -> "রিযিক"
+                                    }
+                                    ch.category == com.example.data.model.RuhaniCategory.FAMILY -> when (lang) {
+                                        AppLanguage.URDU -> "خاندان"
+                                        AppLanguage.ENGLISH -> "Family"
+                                        AppLanguage.BANGLA -> "পরিবার"
+                                    }
+                                    ch.arabic.isNotBlank() || ch.countTarget > 1 -> when (lang) {
+                                        AppLanguage.URDU -> "دعا و وظیفہ"
+                                        AppLanguage.ENGLISH -> "Dua & Wazifa"
+                                        AppLanguage.BANGLA -> "দোয়া ও ওযীফা"
+                                    }
+                                    colCat == "seerah_occasions" -> when (lang) {
+                                        AppLanguage.URDU -> "سیرت"
+                                        AppLanguage.ENGLISH -> "Seerah"
+                                        AppLanguage.BANGLA -> "সীরাত"
+                                    }
+                                    else -> ""
+                                }
                             }
                             Surface(
                                 onClick = {
@@ -2692,6 +2766,15 @@ internal fun FullScreenBookReader(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (sectionTag.isNotBlank() && snippet.isBlank()) {
+                                            Text(
+                                                text = sectionTag,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                color = readerTheme.accent.copy(alpha = 0.85f),
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
                                         if (snippet.isNotBlank()) {
                                             Text(
                                                 text = snippet,

@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
@@ -155,9 +156,8 @@ import com.example.util.HijriDateAmalPlan
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerTimeCalculator
 import android.content.Intent
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import com.example.util.ClipboardHelper
 import com.example.ui.components.DailyHadithCard
 import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.util.PrayerQazaMotivationHelper
@@ -179,12 +179,14 @@ fun HomeScreen(
     onOpenDailyQuiz: () -> Unit = {},
     onOpenGenderLibrary: () -> Unit = {},
     onOpenUserProfileSheet: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     naykAamalDoneCount: Int = 0,
     naykAamalDailyTotal: Int = 0,
     onToggleJummahChecklistItem: (String) -> Unit = {},
     onToggleAmalCompleted: (AmalItem) -> Unit = {},
     onResumeQuran: (QuranLastRead) -> Unit = {},
     onOpenRuhaniSearch: (String) -> Unit = {},
+    onOpenRuhaniBookAt: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
     onAddRuhaniItemToWaqt: (RuhaniIlajItem, String) -> Unit = { _, _ -> },
     onSaveSocialHandle: (String) -> Unit = {},
     onMarkHijriPopupShown: (String) -> Unit = {},
@@ -274,6 +276,11 @@ fun HomeScreen(
     }
     val hijriText = remember(hijriDate, language) {
         hijriDate.formatted(language)
+    }
+    val secondaryDatesText = remember(nowCalendar, language) {
+        val bangla = com.example.util.MultiCalendarHelper.toBanglaSolar(nowCalendar).formattedShort(language)
+        val greg = com.example.util.MultiCalendarHelper.formatGregorianShort(nowCalendar, language)
+        "$bangla  •  $greg"
     }
     val bdSyncBadge = remember(uiState.settings, language, uiState.hijriSyncRevision) {
         HijriDateHelper.bangladeshSyncBadge(uiState.settings, language)
@@ -423,12 +430,16 @@ fun HomeScreen(
     }
 
     val goldAccent = Color(0xFFF5C451)
+    val heroSuccess = colors.doneAccent
+    val heroWarning = Color(0xFFF5C451)
+    val heroDanger = MaterialTheme.colorScheme.error
+    val heroTextSoft = Color.White.copy(alpha = 0.92f)
     val paletteGlow = when (uiState.settings.accentPalette) {
-        com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFF6EE7B7)
-        com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF5EEAD4)
-        com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFDE68A)
-        com.example.data.model.AppAccentPalette.ROSE -> Color(0xFFF9A8D4)
-        com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFF7DD3FC)
+        com.example.data.model.AppAccentPalette.EMERALD -> colors.doneAccent
+        com.example.data.model.AppAccentPalette.TEAL -> colors.primaryAccent
+        com.example.data.model.AppAccentPalette.GOLD -> heroWarning
+        com.example.data.model.AppAccentPalette.ROSE -> colors.secondaryAccent
+        com.example.data.model.AppAccentPalette.SAPPHIRE -> colors.primaryAccent
     }
     val heroGradientColors = remember(
         currentWaqt,
@@ -603,36 +614,69 @@ fun HomeScreen(
                                             }
                                         }
                                     }
+                                    Text(
+                                        text = secondaryDatesText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = colors.mutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .padding(start = 2.dp)
+                                            .testTag("home_secondary_dates_line")
+                                    )
                                 }
                             }
                         }
 
-                        Surface(
-                            onClick = onOpenQiblaAndPrayer,
-                            shape = CircleShape,
-                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Surface(
+                                onClick = onOpenQiblaAndPrayer,
+                                shape = CircleShape,
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.doneAccent)
-                                )
-                                Text(
-                                    text = activeWaqtText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.doneAccent)
+                                    )
+                                    Text(
+                                        text = activeWaqtText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenSettings,
+                                shape = CircleShape,
+                                color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.85f else 0.92f),
+                                border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.72f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_open_settings_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = strings.navSettings,
+                                        tint = colors.titleText,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -788,7 +832,7 @@ fun HomeScreen(
                                         Text(
                                             text = homeLocationLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFF0F9FF),
+                                            color = heroTextSoft,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -801,8 +845,8 @@ fun HomeScreen(
                                     Surface(
                                         onClick = onOpenQiblaAndPrayer,
                                         shape = CircleShape,
-                                        color = Color(0xFF10B981).copy(alpha = 0.28f),
-                                        border = BorderStroke(1.dp, Color(0xFF6EE7B7).copy(alpha = 0.65f)),
+                                        color = heroSuccess.copy(alpha = 0.28f),
+                                        border = BorderStroke(1.dp, heroSuccess.copy(alpha = 0.65f)),
                                         modifier = Modifier.testTag("home_musafir_pill")
                                     ) {
                                         Text(
@@ -824,8 +868,8 @@ fun HomeScreen(
                                     Surface(
                                         onClick = onOpenStats,
                                         shape = CircleShape,
-                                        color = Color(0xFFE67E22).copy(alpha = 0.24f),
-                                        border = BorderStroke(1.dp, Color(0xFFF5B041).copy(alpha = 0.55f)),
+                                        color = heroWarning.copy(alpha = 0.22f),
+                                        border = BorderStroke(1.dp, heroWarning.copy(alpha = 0.55f)),
                                         modifier = Modifier.testTag("home_streak_pill")
                                     ) {
                                         Row(
@@ -836,7 +880,7 @@ fun HomeScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.LocalFireDepartment,
                                                 contentDescription = "Streak",
-                                                tint = Color(0xFFFBBF24),
+                                                tint = heroWarning,
                                                 modifier = Modifier.size(15.dp)
                                             )
                                             Text(
@@ -846,7 +890,7 @@ fun HomeScreen(
                                                     AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFFEF3C7),
+                                                color = heroTextSoft,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -932,7 +976,7 @@ fun HomeScreen(
                                                     AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFFDE68A),
+                                                color = heroWarning,
                                                 maxLines = 1
                                             )
                                         }
@@ -960,8 +1004,8 @@ fun HomeScreen(
                                     Surface(
                                         onClick = onOpenQiblaAndPrayer,
                                         shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFFDC2626).copy(alpha = 0.26f),
-                                        border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.72f)),
+                                        color = heroDanger.copy(alpha = 0.28f),
+                                        border = BorderStroke(1.dp, heroDanger.copy(alpha = 0.72f)),
                                         modifier = Modifier
                                             .padding(top = 4.dp)
                                             .testTag("home_makruh_warning_banner")
@@ -974,7 +1018,7 @@ fun HomeScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Warning,
                                                 contentDescription = null,
-                                                tint = Color(0xFFFECACA),
+                                                tint = Color.White,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
@@ -1092,7 +1136,7 @@ fun HomeScreen(
                                                 AppLanguage.URDU -> "تسبیح"
                                                 AppLanguage.ENGLISH -> "Tasbih"
                                             },
-                                            iconTint = Color(0xFF6EE7B7),
+                                            iconTint = heroSuccess,
                                             onClick = onOpenFreeTasbih,
                                             testTag = "home_quick_tasbih_btn",
                                             modifier = Modifier.weight(1f)
@@ -1104,7 +1148,7 @@ fun HomeScreen(
                                                 AppLanguage.URDU -> "رپورٹ"
                                                 AppLanguage.ENGLISH -> "Report"
                                             },
-                                            iconTint = Color(0xFFFBBF24),
+                                            iconTint = heroWarning,
                                             onClick = onOpenStats,
                                             testTag = "home_quick_stats_btn",
                                             modifier = Modifier.weight(1f)
@@ -1656,7 +1700,7 @@ fun HomeScreen(
             // Daily Rotating Quiz Challenge Card
             item(key = "home_daily_quiz_card") {
                 val todayDateKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
-                val quizAccent = Color(0xFFD97706)
+                val quizAccent = colors.secondaryAccent
                 val bestScoreLabel = formatDigits(uiState.settings.quizBestScore, language)
                 val quizTitle = when (language) {
                     AppLanguage.URDU -> "آج کا کوئز کھیلیں اور جیتیں"
@@ -1680,7 +1724,7 @@ fun HomeScreen(
                         .testTag("home_daily_quiz_card"),
                     cornerRadius = 20.dp,
                     strongSurface = true,
-                    borderColor = quizAccent.copy(alpha = if (colors.isDark) 0.48f else 0.34f),
+                    borderColor = quizAccent.copy(alpha = if (colors.isDark) 0.42f else 0.30f),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Row(
@@ -1691,15 +1735,15 @@ fun HomeScreen(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = quizAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
-                            border = BorderStroke(1.dp, quizAccent.copy(alpha = 0.40f)),
+                            border = BorderStroke(1.dp, quizAccent.copy(alpha = 0.38f)),
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEvents,
                                     contentDescription = quizTitle,
-                                    tint = if (colors.isDark) Color(0xFFFBBF24) else quizAccent,
-                                    modifier = Modifier.size(25.dp)
+                                    tint = quizAccent,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -1721,12 +1765,12 @@ fun HomeScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = quizAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                                    color = quizAccent.copy(alpha = if (colors.isDark) 0.26f else 0.15f)
                                 ) {
                                     Text(
                                         text = quizBadge,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (colors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+                                        color = quizAccent,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -1742,7 +1786,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = if (colors.isDark) Color(0xFFFBBF24) else quizAccent,
+                            tint = quizAccent,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1790,13 +1834,21 @@ fun HomeScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (language == AppLanguage.ENGLISH) "Jummah Mubarak Special" else "জুমআ মোবারক স্পেশাল",
+                                        text = when (language) {
+                                            AppLanguage.URDU -> "جمعہ مبارک خصوصی"
+                                            AppLanguage.ENGLISH -> "Jummah Mubarak Special"
+                                            AppLanguage.BANGLA -> "জুমআ মোবারক স্পেশাল"
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.doneAccent,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = if (language == AppLanguage.ENGLISH) "Read Surah Al-Kahf & send abundant Durood" else "সূরা কাহাফ তিলাওয়াত ও বেশি বেশি দুরূদ শরীফ পাঠ করুন",
+                                        text = when (language) {
+                                            AppLanguage.URDU -> "سورۃ الکہف کی تلاوت اور کثرت سے درود شریف پڑھیں"
+                                            AppLanguage.ENGLISH -> "Read Surah Al-Kahf & send abundant Durood"
+                                            AppLanguage.BANGLA -> "সূরা কাহাফ তিলাওয়াত ও বেশি বেশি দুরূদ শরীফ পাঠ করুন"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.mutedText
                                     )
@@ -1814,7 +1866,11 @@ fun HomeScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = if (language == AppLanguage.ENGLISH) "Surah Kahf" else "সূরা কাহাফ",
+                                            text = when (language) {
+                                                AppLanguage.URDU -> "سورۃ الکہف"
+                                                AppLanguage.ENGLISH -> "Surah Kahf"
+                                                AppLanguage.BANGLA -> "সূরা কাহাফ"
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold
@@ -1931,14 +1987,14 @@ fun HomeScreen(
                             val isNext = id == nextWaqt.waqtId
                             val isSunriseMakruhRow = id == "sunrise" && activeMakruh?.type == ForbiddenTimeType.SUNRISE
                             val rowAccent = when {
-                                isSunriseMakruhRow -> Color(0xFFDC2626)
+                                isSunriseMakruhRow -> heroDanger
                                 isNow -> colors.doneAccent
                                 else -> colors.primaryAccent
                             }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = when {
-                                    isSunriseMakruhRow -> Color(0xFFDC2626).copy(alpha = if (colors.isDark) 0.20f else 0.10f)
+                                    isSunriseMakruhRow -> heroDanger.copy(alpha = if (colors.isDark) 0.20f else 0.10f)
                                     isNow -> colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.12f)
                                     isNext -> colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
                                     else -> colors.glassSurface.copy(alpha = 0.55f)
@@ -1988,7 +2044,6 @@ fun HomeScreen(
             // Verified Daily Hadith Card with real Copy & Share intents
             item(key = "home_daily_hadith_card") {
                 val context = LocalContext.current
-                val clipboard = LocalClipboardManager.current
                 val dailyHadith = remember(hijriDate.month, nowCalendar.get(Calendar.DAY_OF_YEAR)) {
                     PrayerQazaMotivationHelper.dailyHadithForDate(
                         hijriMonth = hijriDate.month,
@@ -1998,14 +2053,15 @@ fun HomeScreen(
                 DailyHadithCard(
                     hadith = dailyHadith,
                     onCopy = { text ->
-                        clipboard.setText(AnnotatedString(text))
-                        onShowMessage(
-                            when (language) {
-                                AppLanguage.URDU -> "حدیث کاپی ہو گئی"
-                                AppLanguage.ENGLISH -> "Hadith copied"
-                                else -> "হাদিস কপি হয়েছে"
-                            }
-                        )
+                        if (ClipboardHelper.copyText(context, text)) {
+                            onShowMessage(
+                                when (language) {
+                                    AppLanguage.URDU -> "حدیث کاپی ہو گئی"
+                                    AppLanguage.ENGLISH -> "Hadith copied"
+                                    else -> "হাদিস কপি হয়েছে"
+                                }
+                            )
+                        }
                     },
                     onShareCard = { h ->
                         moodSharePayload = ShareCardPayload(
@@ -2168,7 +2224,7 @@ fun HomeScreen(
             onSelectDay = { showHijriTomorrowTab = it },
             onOpenItem = { item ->
                 dismissPopup()
-                onOpenRuhaniSearch(item.title)
+                onOpenRuhaniBookAt(item.collectionId, item.serial)
             },
             onSharePlan = { plan ->
                 val firstItem = plan.recommendedItems.firstOrNull()
@@ -2188,8 +2244,15 @@ fun HomeScreen(
             },
             onOpenInBooks = {
                 dismissPopup()
-                val query = popupPlan.suggestedBookQuery.ifBlank { popupPlan.hijriDate.monthName(AppLanguage.BANGLA) }
-                onOpenRuhaniSearch(query)
+                val firstLinked = popupPlan.linkedBookIds.firstOrNull { id ->
+                    uiState.ruhaniCatalog.collections.any { it.id == id }
+                }
+                if (firstLinked != null) {
+                    onOpenRuhaniBookAt(firstLinked, null)
+                } else {
+                    val query = popupPlan.suggestedBookQuery.ifBlank { popupPlan.hijriDate.monthName(AppLanguage.BANGLA) }
+                    onOpenRuhaniSearch(query)
+                }
             },
             onOpenFullCalendar = {
                 dismissPopup()
@@ -2203,6 +2266,15 @@ fun HomeScreen(
         AnnualUrsCalendarDialog(
             currentHijri = hijriDate,
             language = language,
+            collections = uiState.ruhaniCatalog.collections,
+            onOpenBookById = { colId ->
+                showFullYearUrsDialog = false
+                onOpenRuhaniBookAt(colId, null)
+            },
+            onAskOnline = { prompt ->
+                showFullYearUrsDialog = false
+                onOpenRuhaniAiChat(prompt)
+            },
             onOpenBookQuery = { q ->
                 showFullYearUrsDialog = false
                 onOpenRuhaniSearch(q)

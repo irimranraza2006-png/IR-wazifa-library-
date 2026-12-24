@@ -37,6 +37,12 @@
 -keep class com.google.firebase.auth.** { *; }
 -keep class com.google.firebase.appcheck.** { *; }
 
+# Keep manifest-registered receivers, widget provider, and tile service
+-keep class com.example.notifications.WazifaReminderReceiver { *; }
+-keep class com.example.widget.WazifaHomeWidgetProvider { *; }
+-keep class com.example.widget.TasbihQuickTileService { *; }
+-keep class com.example.AppCheckDebugResolver { *; }
+
 # Keep org.json & Kotlin coroutines metadata
 -keep class org.json.** { *; }
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}

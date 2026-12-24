@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,14 +36,14 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import com.example.util.ClipboardHelper
 import com.example.ui.components.DailyHadithCard
 import com.example.ui.components.IslamicShareCardDialog
 import com.example.ui.components.ShareCardPayload
@@ -53,6 +54,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -1700,7 +1703,6 @@ private fun HadithEntryCard(
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var isTranslating by remember(entry.hadithId) { mutableStateOf(false) }
     var translateError by remember(entry.hadithId) { mutableStateOf(false) }
@@ -1750,8 +1752,9 @@ private fun HadithEntryCard(
         }
         if (entry.reference.isNotBlank()) append(entry.reference)
     }
+    var showMoreMenu by remember(entry.hadithId) { mutableStateOf(false) }
     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, strongSurface = true, contentPadding = PaddingValues(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "${entry.collectionNameBn} • #$displayNumber",
@@ -1759,85 +1762,6 @@ private fun HadithEntryCard(
                     color = colors.primaryAccent,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { clipboard.setText(AnnotatedString(shareText)) }) {
-                    Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = when (appLang) {
-                            AppLanguage.URDU -> "حدیث کاپی کریں"
-                            AppLanguage.ENGLISH -> "Copy hadith"
-                            AppLanguage.BANGLA -> "হাদিস কপি করুন"
-                        },
-                        tint = colors.mutedText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        onShareCard(
-                            ShareCardPayload(
-                                title = "${entry.collectionNameBn} • #$displayNumber",
-                                arabic = entry.arabicText,
-                                body = primaryTranslation,
-                                source = entry.reference.ifBlank { entry.grading }
-                            )
-                        )
-                    },
-                    modifier = Modifier.testTag("hadith_card_image_share_${entry.hadithId}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Image,
-                        contentDescription = when (appLang) {
-                            AppLanguage.URDU -> "حدیث تصویری کارڈ بنائیں"
-                            AppLanguage.ENGLISH -> "Create hadith image card"
-                            AppLanguage.BANGLA -> "হাদিস ছবি কার্ড তৈরি করুন"
-                        },
-                        tint = colors.secondaryAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                },
-                                null
-                            )
-                        )
-                    }.onFailure { err ->
-                        Log.w("HadithLibraryScreen", "Failed to share hadith", err)
-                    }
-                }) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = when (appLang) {
-                            AppLanguage.URDU -> "حدیث شیئر کریں"
-                            AppLanguage.ENGLISH -> "Share hadith"
-                            AppLanguage.BANGLA -> "হাদিস শেয়ার করুন"
-                        },
-                        tint = colors.primaryAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                if (onEditNote != null) {
-                    IconButton(
-                        onClick = onEditNote,
-                        modifier = Modifier.testTag("hadith_note_btn_${entry.hadithId}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EditNote,
-                            contentDescription = when (appLang) {
-                                AppLanguage.URDU -> "ذاتی نوٹ"
-                                AppLanguage.ENGLISH -> "Study note"
-                                AppLanguage.BANGLA -> "ব্যক্তিগত নোট"
-                            },
-                            tint = if (personalNote.isNotBlank()) colors.primaryAccent else colors.mutedText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
                 IconButton(onClick = onToggleBookmark) {
                     Icon(
                         imageVector = if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -1848,6 +1772,120 @@ private fun HadithEntryCard(
                         },
                         tint = if (bookmarked) colors.secondaryAccent else colors.mutedText
                     )
+                }
+                Box {
+                    IconButton(
+                        onClick = { showMoreMenu = true },
+                        modifier = Modifier.testTag("hadith_more_menu_btn_${entry.hadithId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = when (appLang) {
+                                AppLanguage.URDU -> "مزید اختیارات"
+                                AppLanguage.ENGLISH -> "More options"
+                                AppLanguage.BANGLA -> "আরও অপশন"
+                            },
+                            tint = colors.mutedText
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    when (appLang) {
+                                        AppLanguage.URDU -> "حدیث کاپی کریں"
+                                        AppLanguage.ENGLISH -> "Copy hadith"
+                                        AppLanguage.BANGLA -> "হাদিস কপি করুন"
+                                    }
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                ClipboardHelper.copyText(context, shareText)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    when (appLang) {
+                                        AppLanguage.URDU -> "تصویری کارڈ بنائیں"
+                                        AppLanguage.ENGLISH -> "Share as image card"
+                                        AppLanguage.BANGLA -> "ছবি কার্ড তৈরি করুন"
+                                    }
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onShareCard(
+                                    ShareCardPayload(
+                                        title = "${entry.collectionNameBn} • #$displayNumber",
+                                        arabic = entry.arabicText,
+                                        body = primaryTranslation,
+                                        source = entry.reference.ifBlank { entry.grading }
+                                    )
+                                )
+                            },
+                            modifier = Modifier.testTag("hadith_card_image_share_${entry.hadithId}")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    when (appLang) {
+                                        AppLanguage.URDU -> "متن شیئر کریں"
+                                        AppLanguage.ENGLISH -> "Share text"
+                                        AppLanguage.BANGLA -> "শেয়ার করুন"
+                                    }
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            },
+                                            null
+                                        )
+                                    )
+                                }.onFailure { err ->
+                                    Log.w("HadithLibraryScreen", "Failed to share hadith", err)
+                                }
+                            }
+                        )
+                        if (onEditNote != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (appLang) {
+                                            AppLanguage.URDU -> "ذاتی نوٹ"
+                                            AppLanguage.ENGLISH -> "Study note"
+                                            AppLanguage.BANGLA -> "ব্যক্তিগত নোট"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.EditNote,
+                                        contentDescription = null,
+                                        tint = if (personalNote.isNotBlank()) colors.primaryAccent else colors.mutedText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onEditNote()
+                                },
+                                modifier = Modifier.testTag("hadith_note_btn_${entry.hadithId}")
+                            )
+                        }
+                    }
                 }
             }
             if (entry.arabicText.isNotBlank()) {

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -95,14 +96,13 @@ private fun rememberNavTabSpecs(): List<NavTabSpec> {
         AppLanguage.ENGLISH -> "Tools"
     }
 
-    return remember(lang, strings.navHome, strings.navQuran, strings.navSettings) {
+    return remember(lang, strings.navHome, strings.navQuran) {
         listOf(
             NavTabSpec(MainTab.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
             NavTabSpec(MainTab.LIBRARY, libraryLabel, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_library"),
             NavTabSpec(MainTab.QURAN, strings.navQuran, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, "nav_quran"),
             NavTabSpec(MainTab.HADITH, hadithLabel, Icons.Filled.ImportContacts, Icons.Outlined.ImportContacts, "nav_hadith"),
-            NavTabSpec(MainTab.TOOLS, toolsLabel, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_tools"),
-            NavTabSpec(MainTab.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+            NavTabSpec(MainTab.TOOLS, toolsLabel, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_tools")
         )
     }
 }
@@ -128,16 +128,16 @@ fun FloatingGlassNavBar(
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (colors.isDark) 12.dp else 8.dp,
-                    shape = RoundedCornerShape(28.dp),
+                    elevation = if (colors.isDark) 10.dp else 7.dp,
+                    shape = RoundedCornerShape(30.dp),
                     ambientColor = colors.shadowColor,
                     spotColor = colors.shadowColor
                 )
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.95f else 0.97f))
-                .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), RoundedCornerShape(28.dp))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .clip(RoundedCornerShape(30.dp))
+                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.94f else 0.97f))
+                .border(BorderStroke(1.dp, colors.glassBorder.copy(alpha = if (colors.isDark) 0.80f else 0.88f)), RoundedCornerShape(30.dp))
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { spec ->
@@ -162,6 +162,7 @@ fun FloatingGlassNavRail(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
+    val strings = LocalStrings.current
     val tabs = rememberNavTabSpecs()
 
     Box(
@@ -175,16 +176,16 @@ fun FloatingGlassNavRail(
     ) {
         Column(
             modifier = Modifier
-                .width(82.dp)
+                .width(84.dp)
                 .shadow(
-                    elevation = if (colors.isDark) 12.dp else 8.dp,
-                    shape = RoundedCornerShape(28.dp),
+                    elevation = if (colors.isDark) 10.dp else 7.dp,
+                    shape = RoundedCornerShape(30.dp),
                     ambientColor = colors.shadowColor,
                     spotColor = colors.shadowColor
                 )
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.95f else 0.97f))
-                .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(30.dp))
+                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.94f else 0.97f))
+                .border(BorderStroke(1.dp, colors.glassBorder.copy(alpha = if (colors.isDark) 0.80f else 0.88f)), RoundedCornerShape(30.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 6.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -201,6 +202,19 @@ fun FloatingGlassNavRail(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            HorizontalDivider(
+                color = colors.glassBorder.copy(alpha = 0.5f),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+            NavPillItem(
+                label = strings.navSettings,
+                selectedIcon = Icons.Filled.Settings,
+                unselectedIcon = Icons.Outlined.Settings,
+                selected = activeTab == MainTab.SETTINGS,
+                testTag = "nav_settings",
+                onClick = { onSelectTab(MainTab.SETTINGS) },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -218,16 +232,25 @@ private fun NavPillItem(
     val colors = LocalLiquidGlassColors.current
     val bgColor by animateColorAsState(
         targetValue = if (selected) colors.navBarActivePill else Color.Transparent,
-        animationSpec = tween(200),
+        animationSpec = tween(220),
         label = "nav_pill_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.30f else 0.18f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(220),
+        label = "nav_pill_border"
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) colors.primaryAccent else colors.mutedText,
-        animationSpec = tween(200),
+        animationSpec = tween(220),
         label = "nav_pill_fg"
     )
     val pillScale by animateFloatAsState(
-        targetValue = if (selected) 1.0f else 0.97f,
+        targetValue = if (selected) 1.0f else 0.96f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
@@ -237,33 +260,34 @@ private fun NavPillItem(
 
     Column(
         modifier = modifier
-            .heightIn(min = 50.dp)
+            .heightIn(min = 54.dp)
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale
             }
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(bgColor)
+            .border(BorderStroke(0.8.dp, borderColor), RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(color = colors.primaryAccent),
                 onClick = onClick
             )
             .testTag(testTag)
-            .padding(horizontal = 2.dp, vertical = 6.dp),
+            .padding(horizontal = 3.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(22.dp)
         )
         Text(
             text = label,
             color = contentColor,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 12.sp),
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

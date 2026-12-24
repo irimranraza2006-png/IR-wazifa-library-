@@ -1,19 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude large downloaded catalogs, App Check token stores, and private local logs from cloud auto-backup -->
+        <exclude domain="file" path="ruhani_ilaj_synced.json" />
+        <exclude domain="file" path="ruhani_ilaj_synced_v34.json.gz" />
+        <exclude domain="file" path="ruhani_ilaj_synced_v35.json.gz" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="ir_wazifa_appcheck_meta.xml" />
+        <exclude domain="sharedpref" path="firebase_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="com.google.firebase.appcheck.store." />
+        <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store." />
+        <exclude domain="database" path="ruhani_library.db" />
+        <exclude domain="database" path="ruhani_library.db-wal" />
+        <exclude domain="database" path="ruhani_library.db-shm" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="ruhani_ilaj_synced_v34.json.gz" />
+        <exclude domain="sharedpref" path="ir_wazifa_appcheck_meta.xml" />
+        <exclude domain="database" path="ruhani_library.db" />
+        <exclude domain="database" path="ruhani_library.db-wal" />
+        <exclude domain="database" path="ruhani_library.db-shm" />
     </device-transfer>
-    -->
 </data-extraction-rules>

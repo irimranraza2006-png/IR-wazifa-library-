@@ -473,42 +473,66 @@ fun IslamicShareCardDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "WhatsApp" else "হোয়াটসঅ্যাপ",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "واٹس ایپ"
+                            AppLanguage.ENGLISH -> "WhatsApp"
+                            AppLanguage.BANGLA -> "হোয়াটসঅ্যাপ"
+                        },
                         icon = Icons.AutoMirrored.Filled.Send,
                         accent = Color(0xFF16A34A),
                         onClick = { triggerPlatformShare(SocialShareTarget.WHATSAPP) },
                         testTag = "share_btn_whatsapp"
                     )
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "Facebook" else "ফেসবুক",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "فیس بُک"
+                            AppLanguage.ENGLISH -> "Facebook"
+                            AppLanguage.BANGLA -> "ফেসবুক"
+                        },
                         icon = Icons.Filled.Public,
                         accent = Color(0xFF1877F2),
                         onClick = { triggerPlatformShare(SocialShareTarget.FACEBOOK) },
                         testTag = "share_btn_facebook"
                     )
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "Messenger" else "মেসেঞ্জার",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "میسنجر"
+                            AppLanguage.ENGLISH -> "Messenger"
+                            AppLanguage.BANGLA -> "মেসেঞ্জার"
+                        },
                         icon = Icons.Filled.Share,
                         accent = Color(0xFF0084FF),
                         onClick = { triggerPlatformShare(SocialShareTarget.MESSENGER) },
                         testTag = "share_btn_messenger"
                     )
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "Instagram" else "ইনস্টাগ্রাম",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "انسٹاگرام"
+                            AppLanguage.ENGLISH -> "Instagram"
+                            AppLanguage.BANGLA -> "ইনস্টাগ্রাম"
+                        },
                         icon = Icons.Filled.CameraAlt,
                         accent = Color(0xFFE1306C),
                         onClick = { triggerPlatformShare(SocialShareTarget.INSTAGRAM) },
                         testTag = "share_btn_instagram"
                     )
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "TikTok" else "টিকটক",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "ٹک ٹاک"
+                            AppLanguage.ENGLISH -> "TikTok"
+                            AppLanguage.BANGLA -> "টিকটক"
+                        },
                         icon = Icons.Filled.MusicNote,
                         accent = Color(0xFF111827),
                         onClick = { triggerPlatformShare(SocialShareTarget.TIKTOK) },
                         testTag = "share_btn_tiktok"
                     )
                     SocialPlatformChip(
-                        label = if (lang == AppLanguage.ENGLISH) "YouTube" else "ইউটিউব",
+                        label = when (lang) {
+                            AppLanguage.URDU -> "یوٹیوب"
+                            AppLanguage.ENGLISH -> "YouTube"
+                            AppLanguage.BANGLA -> "ইউটিউব"
+                        },
                         icon = Icons.Filled.SmartDisplay,
                         accent = Color(0xFFDC2626),
                         onClick = { triggerPlatformShare(SocialShareTarget.YOUTUBE) },

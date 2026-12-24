@@ -7,7 +7,6 @@ import android.os.Build
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -222,23 +221,23 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putBoolean(KEY_HARNESS_TOKEN_VERIFIED, true)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured from launch Intent.")
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                AppCheckDiagnostics.activeProvider = "debug_harness"
-                AppCheckDiagnostics.configuredInProcess = true
-                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+                AppCheckDebugResolver.debugFactoryOrNull()?.let { factory ->
+                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
+                    AppCheckDiagnostics.activeProvider = "debug_harness"
+                    AppCheckDiagnostics.configuredInProcess = true
+                    Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+                }
             } else if (
                 metaPrefs.getBoolean(KEY_HARNESS_TOKEN_VERIFIED, false) &&
                 !debugPrefs.getString(DEBUG_SECRET_KEY, null).isNullOrEmpty()
             ) {
                 // Same AI Studio emulator relaunched without repeating the Intent extra
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                AppCheckDiagnostics.activeProvider = "debug_harness"
-                AppCheckDiagnostics.configuredInProcess = true
-                Log.d(TAG, "DebugAppCheckProviderFactory installed with verified harness token.")
+                AppCheckDebugResolver.debugFactoryOrNull()?.let { factory ->
+                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
+                    AppCheckDiagnostics.activeProvider = "debug_harness"
+                    AppCheckDiagnostics.configuredInProcess = true
+                    Log.d(TAG, "DebugAppCheckProviderFactory installed with verified harness token.")
+                }
             } else {
                 // Real Android phone running standalone APK: clear any stale debug secret and reset
                 // cached App Check token/backoff store whenever the app upgrades to a new versionCode.
@@ -251,11 +250,11 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     metaPrefs.edit().putInt(KEY_MIGRATED_VERSION_CODE, BuildConfig.VERSION_CODE).commit()
                 }
                 if (!installRecaptchaProvider(context)) {
-                    Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                        DebugAppCheckProviderFactory.getInstance()
-                    )
-                    AppCheckDiagnostics.activeProvider = "debug_fallback"
+                    AppCheckDebugResolver.debugFactoryOrNull()?.let { factory ->
+                        Log.w(TAG, "No debug token or recaptcha_site_key found; falling back to DebugAppCheckProviderFactory.")
+                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
+                        AppCheckDiagnostics.activeProvider = "debug_fallback"
+                    }
                 }
                 AppCheckDiagnostics.configuredInProcess = true
             }

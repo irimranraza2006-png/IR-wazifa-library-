@@ -43,11 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.example.util.ClipboardHelper
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +73,6 @@ fun TaharahKitabView(
     val fonts = LocalAppFonts.current
     val lang = LocalAppSettings.current.language
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
 
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(TaharahCategory.ALL) }
@@ -449,14 +447,15 @@ fun TaharahKitabView(
                     rule = rule,
                     arabicFont = fonts.arabic,
                     onCopy = { text ->
-                        clipboard.setText(AnnotatedString(text))
-                        onShowMessage(
-                            when (lang) {
-                                AppLanguage.URDU -> "مسئلہ کاپی ہو گیا"
-                                AppLanguage.ENGLISH -> "Ruling copied"
-                                AppLanguage.BANGLA -> "মাসআলা কপি হয়েছে"
-                            }
-                        )
+                        if (ClipboardHelper.copyText(context, text)) {
+                            onShowMessage(
+                                when (lang) {
+                                    AppLanguage.URDU -> "مسئلہ کاپی ہو گیا"
+                                    AppLanguage.ENGLISH -> "Ruling copied"
+                                    AppLanguage.BANGLA -> "মাসআলা কপি হয়েছে"
+                                }
+                            )
+                        }
                     },
                     onShare = { text ->
                         val intent = Intent(Intent.ACTION_SEND).apply {

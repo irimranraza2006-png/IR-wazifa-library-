@@ -215,6 +215,7 @@ object QuranAudioPlayer {
                     val nextFile = File(cacheDir, "$nSss$nAaa.mp3")
                     scope.launch {
                         runCatching { ensureMp3Cached(nextUrl, nextFile) }
+                            .onFailure { Log.w(TAG, "Audio prefetch failed for $nextUrl", it) }
                     }
                 }
 
@@ -238,7 +239,10 @@ object QuranAudioPlayer {
                         runCatching {
                             player.seekTo(0)
                             player.start()
-                        }.onFailure { stop() }
+                        }.onFailure {
+                            Log.w(TAG, "Repeat playback failed for $key", it)
+                            stop()
+                        }
                     } else if (isQueue && queueTag != null && activeQueueIndex + 1 in activeQueue.indices) {
                         activeQueueIndex++
                         playAtQueueIndex(appCtx, queueTag, qariId, useStandardHafsNumbering)
@@ -250,6 +254,7 @@ object QuranAudioPlayer {
                     Log.e(TAG, "MediaPlayer error what=$what extra=$extra file=${cached.name}")
                     // Delete potentially corrupt cached file so next tap re-fetches cleanly
                     runCatching { cached.delete() }
+                        .onFailure { Log.w(TAG, "Failed to delete corrupt cached audio ${cached.name}", it) }
                     if (generation.get() == gen) {
                         releasePlayer()
                         abandonFocus()
@@ -266,6 +271,7 @@ object QuranAudioPlayer {
                 mp.prepare()
                 if (generation.get() != gen) {
                     runCatching { mp.release() }
+                        .onFailure { Log.w(TAG, "Failed to release cancelled MediaPlayer", it) }
                     return@launch
                 }
                 mediaPlayer = mp
@@ -362,8 +368,9 @@ object QuranAudioPlayer {
         if (player != null) {
             runCatching {
                 if (player.isPlaying) player.stop()
-            }
+            }.onFailure { Log.w(TAG, "Failed to stop MediaPlayer during release", it) }
             runCatching { player.release() }
+                .onFailure { Log.w(TAG, "Failed to release MediaPlayer", it) }
         }
     }
 
@@ -382,22 +389,27 @@ object QuranAudioPlayer {
                 .build()
             focusRequest = req
             runCatching { am.requestAudioFocus(req) }
+                .onFailure { Log.w(TAG, "Failed to request audio focus (API 26+)", it) }
         } else {
             @Suppress("DEPRECATION")
             runCatching {
                 am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            }
+            }.onFailure { Log.w(TAG, "Failed to request legacy audio focus", it) }
         }
     }
 
     private fun abandonFocus() {
         val am = audioManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { req -> runCatching { am.abandonAudioFocusRequest(req) } }
+            focusRequest?.let { req ->
+                runCatching { am.abandonAudioFocusRequest(req) }
+                    .onFailure { Log.w(TAG, "Failed to abandon audio focus (API 26+)", it) }
+            }
             focusRequest = null
         } else {
             @Suppress("DEPRECATION")
             runCatching { am.abandonAudioFocus(null) }
+                .onFailure { Log.w(TAG, "Failed to abandon legacy audio focus", it) }
         }
     }
 }

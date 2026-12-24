@@ -61,6 +61,7 @@ internal enum class LibrarySector(val key: String) {
     WAZAIF_DUA("wazaif_dua"),
     REMEDIES("remedies"),
     MONTHLY_12("monthly_12"),
+    MAGAZINES("magazines"),
     BAHAR_E_SHARIAT("bahar_e_shariat"),
     HADITH_NOTES("hadith_notes");
 
@@ -193,6 +194,13 @@ internal fun isBaharEShariatCollection(col: RuhaniCollectionMeta): Boolean =
 internal fun isHadithNotesCollection(col: RuhaniCollectionMeta): Boolean =
     col.id.startsWith("hadith_note_")
 
+internal fun isMagazineCollection(col: RuhaniCollectionMeta): Boolean {
+    if (col.category.equals("magazine", ignoreCase = true)) return true
+    val id = col.id.lowercase()
+    val title = col.title.lowercase()
+    return "mahnama" in id || "mahanama" in id || "মাহনামা" in title
+}
+
 internal fun booksForSector(
     sector: LibrarySector,
     collections: List<RuhaniCollectionMeta>
@@ -221,6 +229,7 @@ internal fun booksForSector(
     LibrarySector.MONTHLY_12 -> collections.filter { col ->
         ALL_MONTHLY_PREFIXES.any { col.id.startsWith(it) }
     }
+    LibrarySector.MAGAZINES -> collections.filter { isMagazineCollection(it) }
     LibrarySector.BAHAR_E_SHARIAT -> collections.filter { isBaharEShariatCollection(it) }
     LibrarySector.HADITH_NOTES -> collections.filter { isHadithNotesCollection(it) }
 }
@@ -270,6 +279,11 @@ internal fun sectorTitleFor(sector: LibrarySector, lang: AppLanguage): String = 
         AppLanguage.BANGLA -> "১২ হিজরি মাস"
         AppLanguage.URDU -> "۱۲ ہجری مہینے"
         AppLanguage.ENGLISH -> "12 Hijri Months"
+    }
+    LibrarySector.MAGAZINES -> when (lang) {
+        AppLanguage.BANGLA -> "মাহনামা ম্যাগাজিন"
+        AppLanguage.URDU -> "ماہنامہ میگزین"
+        AppLanguage.ENGLISH -> "Monthly Magazines"
     }
     LibrarySector.BAHAR_E_SHARIAT -> when (lang) {
         AppLanguage.BANGLA -> "বাহারে শরীয়ত"
@@ -372,6 +386,14 @@ private fun visualForSector(
             subtitleBn = "সারা বছরের বিশেষ কিতাব",
             subtitleUr = "۱۲ مہینوں کی کتب",
             subtitleEn = "Books by Hijri month"
+        )
+        LibrarySector.MAGAZINES -> SectorVisual(
+            startColor = Color(0xFF0E7490),
+            endColor = Color(0xFF164E63),
+            icon = Icons.Filled.AutoStories,
+            subtitleBn = "ফয়যানে মদীনা ও খাওয়াতীন",
+            subtitleUr = "فیضانِ مدینہ اور خواتین شمارے",
+            subtitleEn = "Faizan-e-Madina & Khawateen"
         )
         LibrarySector.BAHAR_E_SHARIAT -> SectorVisual(
             startColor = if (isRose) Color(0xFF7E22CE) else Color(0xFF4338CA),
@@ -584,6 +606,102 @@ internal fun WomenNamazGuideBanner(
                 )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = rose)
+        }
+    }
+}
+
+@Composable
+internal fun MonthlyMagazinesShelfBanner(
+    magazineCount: Int,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val accent = if (colors.isDark) Color(0xFF38BDF8) else Color(0xFF0E7490)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+        border = BorderStroke(1.1.dp, accent.copy(alpha = 0.42f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .testTag("library_magazines_shelf_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoStories,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "মাহনামা ম্যাগাজিন শেল্ফ"
+                            AppLanguage.URDU -> "ماہنامہ میگزین شیلف"
+                            AppLanguage.ENGLISH -> "Monthly Magazines Shelf"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = accent.copy(alpha = if (colors.isDark) 0.28f else 0.16f)
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "${formatDigits(magazineCount, lang)}টি সংখ্যা"
+                                AppLanguage.URDU -> "${formatDigits(magazineCount, lang)} شمارے"
+                                AppLanguage.ENGLISH -> "$magazineCount issues"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = accent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "মাহনামা ফয়যানে মদীনা ও খাওয়াতীন-এর সব সংখ্যা এক জায়গায়"
+                        AppLanguage.URDU -> "ماہنامہ فیضانِ مدینہ اور خواتین کے تمام شمارے ایک جگہ"
+                        AppLanguage.ENGLISH -> "All Faizan-e-Madina & Khawateen issues in one place"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = accent
+            )
         }
     }
 }

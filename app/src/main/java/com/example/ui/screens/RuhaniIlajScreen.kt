@@ -294,6 +294,7 @@ fun RuhaniIlajScreen(
     onSaveSocialHandle: (String) -> Unit = {},
     onShowMessage: (String) -> Unit,
     onFullScreenReaderChanged: (Boolean) -> Unit = {},
+    onEmbeddedRootChanged: (Boolean) -> Unit = {},
     initialSectorKey: String? = null,
     onInitialSectorConsumed: () -> Unit = {},
     initialBookId: String? = null,
@@ -330,14 +331,8 @@ fun RuhaniIlajScreen(
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
     var shelfQuery by remember { mutableStateOf("") }
-    var shelfLanguageFilter by remember { mutableStateOf("all") } // "all", "bn", "ur"
     var shelfCategoryFilter by remember { mutableStateOf("all") } // "all", "fiqh", "hadith", "quran", "seerah_occasions", "wazifa_dua", "ruhani_ilaj", "magazine"
     val shelfListState = rememberLazyListState()
-    val isShelfScrolled by remember {
-        derivedStateOf {
-            shelfListState.firstVisibleItemIndex > 0 || shelfListState.firstVisibleItemScrollOffset > 70
-        }
-    }
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
@@ -522,8 +517,16 @@ fun RuhaniIlajScreen(
         !isInBaharIndex &&
         !isInMonthDetail &&
         selectedSector == null &&
+        shelfCategoryFilter == "all" &&
         !isInExternalSearch &&
         !isShelfSearchExpanded
+
+    LaunchedEffect(isAtEmbeddedRoot) {
+        onEmbeddedRootChanged(isAtEmbeddedRoot)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onEmbeddedRootChanged(true) }
+    }
 
     BackHandler(enabled = !isAtEmbeddedRoot) {
         when {
@@ -541,6 +544,7 @@ fun RuhaniIlajScreen(
             }
             isInMonthDetail -> selectedMonthNumber = null
             selectedSector != null -> selectedSector = null
+            shelfCategoryFilter != "all" -> shelfCategoryFilter = "all"
             isInExternalSearch -> externalSearchQuery = ""
             isShelfSearchExpanded -> {
                 isShelfSearchExpanded = false
@@ -2090,7 +2094,7 @@ fun RuhaniIlajScreen(
                 // 5. CLEAN LIBRARY HOME: Gender-Ordered Sectors + Women's Namaz Banner + 12-Month Grid + Core Books
                 else -> {
                     val trimmedSearch = shelfQuery.trim()
-                    val hasMetadataFilter = shelfLanguageFilter != "all" || shelfCategoryFilter != "all"
+                    val hasMetadataFilter = shelfCategoryFilter != "all"
                     val isFilteringBooks = trimmedSearch.isNotEmpty() || hasMetadataFilter
                     val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
                     val genderAllowedCollections = remember(languageVisibleCollections, settings.userGenderMode) {
@@ -2100,18 +2104,21 @@ fun RuhaniIlajScreen(
                     val coreBooks = remember(genderAllowedCollections) {
                         coreNonMonthlyBooks(genderAllowedCollections)
                     }
-                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, shelfLanguageFilter, shelfCategoryFilter, activeSector, genderAllowedCollections, coreBooks) {
+                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, shelfCategoryFilter, activeSector, genderAllowedCollections, coreBooks) {
                         when {
                             isFilteringBooks -> genderAllowedCollections.filter { col ->
-                                val matchLang = shelfLanguageFilter == "all" || col.language.equals(shelfLanguageFilter, ignoreCase = true)
-                                val matchCat = shelfCategoryFilter == "all" || col.category.equals(shelfCategoryFilter, ignoreCase = true)
+                                val matchCat = when (shelfCategoryFilter) {
+                                    "all" -> true
+                                    "magazine" -> isMagazineCollection(col)
+                                    else -> col.category.equals(shelfCategoryFilter, ignoreCase = true)
+                                }
                                 val matchText = trimmedSearch.isEmpty() ||
                                     col.title.contains(trimmedSearch, ignoreCase = true) ||
                                     cleanBookDisplayTitle(col).contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.author.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
-                                matchLang && matchCat && matchText
+                                matchCat && matchText
                             }
                             activeSector != null -> booksForSector(activeSector, genderAllowedCollections)
                             else -> coreBooks
@@ -2120,6 +2127,9 @@ fun RuhaniIlajScreen(
                     val bookRows = remember(displayedBooks) { displayedBooks.chunked(2) }
                     val currentMonthBookCount = remember(currentHijriMonth, genderAllowedCollections) {
                         dedicatedBooksForMonth(currentHijriMonth, genderAllowedCollections).size
+                    }
+                    val magazineCount = remember(genderAllowedCollections) {
+                        genderAllowedCollections.count { isMagazineCollection(it) }
                     }
 
                     if (showBaharComingSoon) {
@@ -2272,67 +2282,6 @@ fun RuhaniIlajScreen(
                                     )
                                 }
                             }
-                            if (activeSector == LibrarySector.NAMAZ_MASALA) {
-                                item(key = "sector_namaz_quick_guides") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        LibraryQuickGuidePillCard(
-                                            title = when (lang) {
-                                                AppLanguage.BANGLA -> "পাক ও নাপাকের কিতাব"
-                                                AppLanguage.URDU -> "کتاب الطہارت و نجاست"
-                                                AppLanguage.ENGLISH -> "Book of Purity"
-                                            },
-                                            subtitle = when (lang) {
-                                                AppLanguage.URDU -> "کپڑے اور جسم کی پاکی"
-                                                AppLanguage.ENGLISH -> "Clothes & body purity"
-                                                AppLanguage.BANGLA -> "কাপড় ও শরীর পাক"
-                                            },
-                                            accent = colors.primaryAccent,
-                                            tag = "library_open_taharah_kitab_btn",
-                                            onClick = { activeLibraryGuide = LibraryQuickGuide.TAHARAH_KITAB },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        LibraryQuickGuidePillCard(
-                                            title = when (lang) {
-                                                AppLanguage.BANGLA -> "জরুরি দ্বীনি গাইড"
-                                                AppLanguage.URDU -> "ضروری دینی گائیڈ"
-                                                AppLanguage.ENGLISH -> "Essential Guides"
-                                            },
-                                            subtitle = when (lang) {
-                                                AppLanguage.URDU -> "کلمے، نماز، جنازہ"
-                                                AppLanguage.ENGLISH -> "Kalimas, Salah, Janazah"
-                                                AppLanguage.BANGLA -> "কলেমা, নামায, জানাযা"
-                                            },
-                                            accent = colors.secondaryAccent,
-                                            tag = "library_open_essential_guides_btn",
-                                            onClick = { activeLibraryGuide = LibraryQuickGuide.ESSENTIAL_GUIDES },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                            if (activeSector == LibrarySector.WAZAIF_DUA) {
-                                item(key = "sector_wazaif_asma_card") {
-                                    LibraryQuickGuidePillCard(
-                                        title = when (lang) {
-                                            AppLanguage.BANGLA -> "আল্লাহর ৯৯টি নাম (আসমাউল হুসনা)"
-                                            AppLanguage.URDU -> "اسماء الحسنیٰ (۹۹ نام)"
-                                            AppLanguage.ENGLISH -> "99 Names of Allah (Asmaul Husna)"
-                                        },
-                                        subtitle = when (lang) {
-                                            AppLanguage.URDU -> "معنی، خاص عمل اور فضیلت"
-                                            AppLanguage.ENGLISH -> "Meanings, amal & virtues"
-                                            AppLanguage.BANGLA -> "অর্থ ও বিশেষ আমল ও ফযীলত"
-                                        },
-                                        accent = colors.primaryAccent,
-                                        tag = "library_open_asmaul_husna_btn",
-                                        onClick = { activeLibraryGuide = LibraryQuickGuide.ASMAUL_HUSNA },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
                         } else if (!isFilteringBooks) {
                             if (isFemaleMode) {
                                 item(key = "female_top_namaz_banner") {
@@ -2349,6 +2298,121 @@ fun RuhaniIlajScreen(
                                     bookCount = currentMonthBookCount,
                                     lang = lang,
                                     onClick = { selectedMonthNumber = currentHijriMonth }
+                                )
+                            }
+
+                            if (magazineCount > 0) {
+                                item(key = "home_magazines_shelf_banner") {
+                                    MonthlyMagazinesShelfBanner(
+                                        magazineCount = magazineCount,
+                                        lang = lang,
+                                        onClick = { selectedSector = LibrarySector.MAGAZINES }
+                                    )
+                                }
+                            }
+
+                            item(key = "library_metadata_filter_chips") {
+                                val catChips = listOf(
+                                    "all" to when (lang) {
+                                        AppLanguage.BANGLA -> "সব বিষয়"
+                                        AppLanguage.URDU -> "تمام"
+                                        AppLanguage.ENGLISH -> "All Topics"
+                                    },
+                                    "fiqh" to when (lang) {
+                                        AppLanguage.BANGLA -> "ফিকহ"
+                                        AppLanguage.URDU -> "فقہ"
+                                        AppLanguage.ENGLISH -> "Fiqh"
+                                    },
+                                    "hadith" to when (lang) {
+                                        AppLanguage.BANGLA -> "হাদীস"
+                                        AppLanguage.URDU -> "حدیث"
+                                        AppLanguage.ENGLISH -> "Hadith"
+                                    },
+                                    "quran" to when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআন"
+                                        AppLanguage.URDU -> "قرآن"
+                                        AppLanguage.ENGLISH -> "Quran"
+                                    },
+                                    "seerah_occasions" to when (lang) {
+                                        AppLanguage.BANGLA -> "সীরাত ও উরস"
+                                        AppLanguage.URDU -> "سیرت و عرس"
+                                        AppLanguage.ENGLISH -> "Seerah & Urs"
+                                    },
+                                    "wazifa_dua" to when (lang) {
+                                        AppLanguage.BANGLA -> "ওযীফা ও দোয়া"
+                                        AppLanguage.URDU -> "وظائف و دعا"
+                                        AppLanguage.ENGLISH -> "Wazifa & Dua"
+                                    },
+                                    "ruhani_ilaj" to when (lang) {
+                                        AppLanguage.BANGLA -> "রূহানী ইলাজ"
+                                        AppLanguage.URDU -> "روحانی علاج"
+                                        AppLanguage.ENGLISH -> "Ruhani Ilaj"
+                                    },
+                                    "magazine" to when (lang) {
+                                        AppLanguage.BANGLA -> "মাহনামা"
+                                        AppLanguage.URDU -> "ماہنامہ"
+                                        AppLanguage.ENGLISH -> "Magazine"
+                                    }
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    catChips.forEach { (key, lbl) ->
+                                        val active = shelfCategoryFilter == key
+                                        Surface(
+                                            onClick = { shelfCategoryFilter = key },
+                                            shape = CircleShape,
+                                            color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                            border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("library_filter_cat_$key")
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = lbl,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (active) Color.White else colors.titleText,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            item(key = "home_library_sectors_header") {
+                                LibrarySectionHeader(
+                                    title = when (lang) {
+                                        AppLanguage.BANGLA -> if (isFemaleMode) "মহিলাদের কিতাব ও সব সেক্টর" else "লাইব্রেরি সেক্টরসমূহ"
+                                        AppLanguage.URDU -> "لائبریری سیکشنز"
+                                        AppLanguage.ENGLISH -> "Library Sectors"
+                                    }
+                                )
+                            }
+
+                            item(key = "home_library_sector_grid") {
+                                LibrarySectorGrid(
+                                    genderMode = settings.userGenderMode,
+                                    accentPalette = settings.accentPalette,
+                                    collections = genderAllowedCollections,
+                                    lang = lang,
+                                    onSelectSector = { sector ->
+                                        if (sector == LibrarySector.BAHAR_E_SHARIAT &&
+                                            booksForSector(sector, genderAllowedCollections).isEmpty()
+                                        ) {
+                                            showBaharComingSoon = true
+                                        } else {
+                                            selectedSector = sector
+                                        }
+                                    }
                                 )
                             }
 
@@ -2408,154 +2472,6 @@ fun RuhaniIlajScreen(
                                         modifier = Modifier.width(154.dp)
                                     )
                                 }
-                            }
-
-                            item(key = "library_metadata_filter_chips") {
-                                val langChips = listOf(
-                                    "all" to when (lang) {
-                                        AppLanguage.BANGLA -> "সব ভাষা"
-                                        AppLanguage.URDU -> "تمام زبانیں"
-                                        AppLanguage.ENGLISH -> "All Lang"
-                                    },
-                                    "bn" to "বাংলা",
-                                    "ur" to "اردو"
-                                )
-                                val catChips = listOf(
-                                    "all" to when (lang) {
-                                        AppLanguage.BANGLA -> "সব বিষয়"
-                                        AppLanguage.URDU -> "تمام"
-                                        AppLanguage.ENGLISH -> "All Topics"
-                                    },
-                                    "fiqh" to when (lang) {
-                                        AppLanguage.BANGLA -> "ফিকহ"
-                                        AppLanguage.URDU -> "فقہ"
-                                        AppLanguage.ENGLISH -> "Fiqh"
-                                    },
-                                    "hadith" to when (lang) {
-                                        AppLanguage.BANGLA -> "হাদীস"
-                                        AppLanguage.URDU -> "حدیث"
-                                        AppLanguage.ENGLISH -> "Hadith"
-                                    },
-                                    "quran" to when (lang) {
-                                        AppLanguage.BANGLA -> "কুরআন"
-                                        AppLanguage.URDU -> "قرآن"
-                                        AppLanguage.ENGLISH -> "Quran"
-                                    },
-                                    "seerah_occasions" to when (lang) {
-                                        AppLanguage.BANGLA -> "সীরাত ও উরস"
-                                        AppLanguage.URDU -> "سیرت و عرس"
-                                        AppLanguage.ENGLISH -> "Seerah & Urs"
-                                    },
-                                    "wazifa_dua" to when (lang) {
-                                        AppLanguage.BANGLA -> "ওযীফা ও দোয়া"
-                                        AppLanguage.URDU -> "وظائف و دعا"
-                                        AppLanguage.ENGLISH -> "Wazifa & Dua"
-                                    },
-                                    "ruhani_ilaj" to when (lang) {
-                                        AppLanguage.BANGLA -> "রূহানী ইলাজ"
-                                        AppLanguage.URDU -> "روحانی علاج"
-                                        AppLanguage.ENGLISH -> "Ruhani Ilaj"
-                                    },
-                                    "magazine" to when (lang) {
-                                        AppLanguage.BANGLA -> "মাহনামা"
-                                        AppLanguage.URDU -> "ماہنامہ"
-                                        AppLanguage.ENGLISH -> "Magazine"
-                                    }
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        langChips.forEach { (key, lbl) ->
-                                            val active = shelfLanguageFilter == key
-                                            Surface(
-                                                onClick = { shelfLanguageFilter = key },
-                                                shape = CircleShape,
-                                                color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
-                                                border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("library_filter_lang_$key")
-                                            ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                                ) {
-                                                    Text(
-                                                        text = lbl,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (active) Color.White else colors.titleText,
-                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        catChips.forEach { (key, lbl) ->
-                                            val active = shelfCategoryFilter == key
-                                            Surface(
-                                                onClick = { shelfCategoryFilter = key },
-                                                shape = CircleShape,
-                                                color = if (active) colors.secondaryAccent else colors.glassSurface,
-                                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("library_filter_cat_$key")
-                                            ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                ) {
-                                                    Text(
-                                                        text = lbl,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (active) Color.White else colors.titleText,
-                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            item(key = "home_library_sectors_header") {
-                                LibrarySectionHeader(
-                                    title = when (lang) {
-                                        AppLanguage.BANGLA -> if (isFemaleMode) "মহিলাদের কিতাব ও সব সেক্টর" else "লাইব্রেরি সেক্টরসমূহ"
-                                        AppLanguage.URDU -> "لائبریری سیکشنز"
-                                        AppLanguage.ENGLISH -> "Library Sectors"
-                                    }
-                                )
-                            }
-
-                            item(key = "home_library_sector_grid") {
-                                LibrarySectorGrid(
-                                    genderMode = settings.userGenderMode,
-                                    accentPalette = settings.accentPalette,
-                                    collections = genderAllowedCollections,
-                                    lang = lang,
-                                    onSelectSector = { sector ->
-                                        if (sector == LibrarySector.BAHAR_E_SHARIAT &&
-                                            booksForSector(sector, genderAllowedCollections).isEmpty()
-                                        ) {
-                                            showBaharComingSoon = true
-                                        } else {
-                                            selectedSector = sector
-                                        }
-                                    }
-                                )
                             }
 
                             if (!isFilteringBooks && catalog.isLoading && catalog.collections.isEmpty()) {
@@ -2713,33 +2629,20 @@ fun RuhaniIlajScreen(
                 shadowElevation = 6.dp,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
+                    .size(52.dp)
                     .testTag("global_ai_fab")
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = if (isShelfScrolled) 14.dp else 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isShelfScrolled) 0.dp else 8.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = strings.ruhaniModeAiChat,
+                        contentDescription = when (lang) {
+                            AppLanguage.BANGLA -> "রূহানী এআই"
+                            AppLanguage.URDU -> "روحانی AI"
+                            AppLanguage.ENGLISH -> "Ruhani AI"
+                        },
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    AnimatedVisibility(visible = !isShelfScrolled) {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "রূহানী এআই"
-                                AppLanguage.URDU -> "روحانی AI"
-                                AppLanguage.ENGLISH -> "Ruhani AI"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 2.dp)
-                        )
-                    }
                 }
             }
         }
@@ -3285,13 +3188,29 @@ private fun RuhaniIlajCard(
                             val srcLower = item.source.lowercase()
                             when {
                                 item.collectionId == "panj_surah" || srcLower.contains("সূরা") || srcLower.contains("কুরআন") || srcLower.contains("quran") ->
-                                    (if (lang == AppLanguage.ENGLISH) "Quran" else "কুরআন") to colors.doneAccent
+                                    when (lang) {
+                                        AppLanguage.URDU -> "قرآن"
+                                        AppLanguage.ENGLISH -> "Quran"
+                                        AppLanguage.BANGLA -> "কুরআন"
+                                    } to colors.doneAccent
                                 item.collectionId == "quran_hadith_duas" || srcLower.contains("হাদিস") || srcLower.contains("হাদীস") || srcLower.contains("বুখারি") || srcLower.contains("মুসলিম") ->
-                                    (if (lang == AppLanguage.ENGLISH) "Hadith" else "সহীহ হাদীস") to colors.primaryAccent
+                                    when (lang) {
+                                        AppLanguage.URDU -> "صحیح حدیث"
+                                        AppLanguage.ENGLISH -> "Hadith"
+                                        AppLanguage.BANGLA -> "সহীহ হাদীস"
+                                    } to colors.primaryAccent
                                 item.collectionId == "namaz_ahkam" ->
-                                    (if (lang == AppLanguage.ENGLISH) "Hanafi Fiqh" else "হানাফী ফিকহ") to colors.secondaryAccent
+                                    when (lang) {
+                                        AppLanguage.URDU -> "فقہ حنفی"
+                                        AppLanguage.ENGLISH -> "Hanafi Fiqh"
+                                        AppLanguage.BANGLA -> "হানাফী ফিকহ"
+                                    } to colors.secondaryAccent
                                 else ->
-                                    (if (lang == AppLanguage.ENGLISH) "Verified" else "রূহানী আমল") to colors.primaryAccent
+                                    when (lang) {
+                                        AppLanguage.URDU -> "روحانی عمل"
+                                        AppLanguage.ENGLISH -> "Verified"
+                                        AppLanguage.BANGLA -> "রূহানী আমল"
+                                    } to colors.primaryAccent
                             }
                         }
                         Surface(

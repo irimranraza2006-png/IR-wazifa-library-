@@ -54,10 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.example.util.ClipboardHelper
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,7 +114,6 @@ fun NaykAamalScreen(
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val lang = settings.language
 
     val genderMode = settings.userGenderMode
@@ -795,14 +793,15 @@ fun NaykAamalScreen(
                                         ) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    clipboard.setText(AnnotatedString("$nightDuaArabic\n\n$nightDuaTranslation"))
-                                                    onShowMessage(
-                                                        when (lang) {
-                                                            AppLanguage.URDU -> "دعا کاپی ہو گئی"
-                                                            AppLanguage.ENGLISH -> "Dua copied"
-                                                            AppLanguage.BANGLA -> "দোয়াটি কপি করা হয়েছে"
-                                                        }
-                                                    )
+                                                    if (ClipboardHelper.copyText(context, "$nightDuaArabic\n\n$nightDuaTranslation")) {
+                                                        onShowMessage(
+                                                            when (lang) {
+                                                                AppLanguage.URDU -> "دعا کاپی ہو گئی"
+                                                                AppLanguage.ENGLISH -> "Dua copied"
+                                                                AppLanguage.BANGLA -> "দোয়াটি কপি করা হয়েছে"
+                                                            }
+                                                        )
+                                                    }
                                                 },
                                                 shape = CircleShape,
                                                 modifier = Modifier
