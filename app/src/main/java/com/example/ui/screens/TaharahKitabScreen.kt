@@ -79,11 +79,12 @@ fun TaharahKitabView(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(TaharahCategory.ALL) }
     var showFullBookReader by remember { mutableStateOf(false) }
-    var bookLangUrdu by remember { mutableStateOf(false) }
+    var bookLang by remember(lang) { mutableStateOf(lang) }
     var showVisualGuide2D by remember { mutableStateOf(false) }
     val settings = LocalAppSettings.current
 
     if (showFullBookReader) {
+        val isUrduReader = bookLang == AppLanguage.URDU
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -96,7 +97,11 @@ fun TaharahKitabView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (bookLangUrdu) "نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ" else "নাপাকির বর্ণনা ও কাপড় পাক করার পদ্ধতি (মূল কিতাব)",
+                    text = when (bookLang) {
+                        AppLanguage.URDU -> "نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ"
+                        AppLanguage.ENGLISH -> "Impurity & Purifying Clothes (Summary)"
+                        AppLanguage.BANGLA -> "নাপাকির বর্ণনা ও কাপড় পাক করার পদ্ধতি (মূল কিতাব)"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold,
@@ -104,12 +109,22 @@ fun TaharahKitabView(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
-                        onClick = { bookLangUrdu = !bookLangUrdu },
+                        onClick = {
+                            bookLang = when (bookLang) {
+                                AppLanguage.BANGLA -> AppLanguage.URDU
+                                AppLanguage.URDU -> AppLanguage.ENGLISH
+                                AppLanguage.ENGLISH -> AppLanguage.BANGLA
+                            }
+                        },
                         shape = CircleShape,
                         color = colors.primaryAccent.copy(alpha = 0.2f)
                     ) {
                         Text(
-                            text = if (bookLangUrdu) "বাংলা" else "اردو",
+                            text = when (bookLang) {
+                                AppLanguage.BANGLA -> "اردو"
+                                AppLanguage.URDU -> "EN"
+                                AppLanguage.ENGLISH -> "বাংলা"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.primaryAccent,
                             fontWeight = FontWeight.Bold,
@@ -122,23 +137,34 @@ fun TaharahKitabView(
                 }
             }
 
-            // Load full text from assets or local string resources representing Kapray Pak Bangla & Urdu
-            val fullTextContent = if (bookLangUrdu) {
-                // Urdu Kapray Pak text from attached file
-                "اَلْحَمْدُ لِلّٰہِ رَبِّ الْعَالَمِیْنَ... (نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ)\n\n" +
-                    "نجاست کی دو قسمیں ہیں: نجاستِ غلیظہ، نجاستِ خفیفہ۔\n\n" +
-                    "نجاستِ غلیظہ: انسان کے بدن سے جو ایسی چیز نکلے کہ اس سے غُسل یا وُضو واجب ہو نجاستِ غلیظہ ہے جیسے پاخانہ، پیشاب، بہتا خون، پیپ، منہ بھر قے، حیض و نفاس و استحاضہ کا خون، منی، مذی، ودی۔\n\n" +
-                    "نجاستِ خفیفہ: جن جانوروں کا گوشت حلال ہے ان کا پیشاب، اور گھوڑے کا پیشاب، اور جس پرند کا گوشت حرام ہے اس کی بیٹ نجاستِ خفیفہ ہے۔\n\n" +
-                    "دیوار، زمین، درخت کیسے پاک ہوں؟ ناپاک زمین اگر سوکھ جائے اور نجاست کا اثر یعنی رنگ و بو جاتے رہیں تو وہ زمین پاک ہو گئی...\n\n" +
-                    "(نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ — مختصر خلاصہ)"
-            } else {
-                "নাপাকির বর্ণনা ও কাপড় পাক করার পদ্ধতি (পৃথক রিসালা — সংক্ষিপ্ত সারসংক্ষেপ)\n\n" +
-                    "নাপাকি দুই প্রকার: নাজাসাতে গালীযা (ভারী নাপাকি) এবং নাজাসাতে খাফীফা (হালকা নাপাকি)।\n\n" +
-                    "নাজাসাতে গালীযা (ভারী নাপাকি):\nমানুষের শরীর থেকে এমন কোনো জিনিস বের হলে, যার কারণে গোসল বা ওযু ওয়াজিব হয়, তা নাজাসাতে গালীযা; যেমন—পায়খানা, প্রস্রাব, প্রবাহিত রক্ত, পুঁজ, মুখ ভরে বমি, হায়েয-নিফাস ও ইস্তিহাযার রক্ত, মনী, মযী ও ওদী।\n\n" +
-                    "নাজাসাতে খাফীফা (হালকা নাপাকি):\nযে সকল প্রাণীর গোশত হালাল (যেমন গরু, ষাঁড়, মহিষ, ছাগল, উট ইত্যাদি) তাদের প্রস্রাব, ঘোড়ার প্রস্রাব এবং যে পাখির গোশত হারাম—তা শিকারি হোক বা না হোক—তার বিষ্ঠা নাজাসাতে খাফীফা।\n\n" +
-                    "দেওয়াল, মাটি, গাছ ইত্যাদি কীভাবে পাক হবে?:\nনাপাক মাটি (জমি) যদি শুকিয়ে যায় এবং নাপাকির চিহ্ন অর্থাৎ রঙ ও গন্ধ দূর হয়ে যায়, তবে ওই জমি পাক হয়ে গেল—সে নাপাকি বাতাসে শুকাক, রোদে শুকাক বা আগুনে শুকাক।\n\n" +
-                    "ওয়াশিং মেশিন বা বালতিতে কাপড় পাক করার নিয়ম:\nবালতিতে নাপাক কাপড় রেখে ওপর থেকে কল ছেড়ে দিন এবং হাত বা লাঠি দিয়ে কাপড়গুলো ডুবিয়ে রাখুন। বালতির ওপর দিয়ে উপচে এত পানি প্রবাহিত হবে যে প্রবল ধারণা জন্মাবে নাপাকি ধুয়ে গেছে—তখন কাপড় পাক হয়ে যাবে।\n\n" +
-                    "কাফেরদের দেশ থেকে আমদানিকৃত সোয়েটার বা পুরোনো কাপড়:\nবিদেশ থেকে আমদানি করা বা ফাসিক-বেনামাযীর ব্যবহৃত পুরোনো কাপড় বা সোয়েটার—যতক্ষণ না তাতে নাপাকির চিহ্ন দেখা যায়—তা পাক; না ধুয়ে নামাযে ব্যবহার করলে কোনো অসুবিধা নেই।"
+            // Load full text summary matching selected reader language
+            val fullTextContent = when (bookLang) {
+                AppLanguage.URDU -> {
+                    "اَلْحَمْدُ لِلّٰہِ رَبِّ الْعَالَمِیْنَ... (نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ)\n\n" +
+                        "نجاست کی دو قسمیں ہیں: نجاستِ غلیظہ، نجاستِ خفیفہ۔\n\n" +
+                        "نجاستِ غلیظہ: انسان کے بدن سے جو ایسی چیز نکلے کہ اس سے غُسل یا وُضو واجب ہو نجاستِ غلیظہ ہے جیسے پاخانہ، پیشاب، بہتا خون، پیپ، منہ بھر قے، حیض و نفاس و استحاضہ کا خون، منی، مذی، ودی۔\n\n" +
+                        "نجاستِ خفیفہ: جن جانوروں کا گوشت حلال ہے ان کا پیشاب، اور گھوڑے کا پیشاب، اور جس پرند کا گوشت حرام ہے اس کی بیٹ نجاستِ خفیفہ ہے۔\n\n" +
+                        "دیوار، زمین، درخت کیسے پاک ہوں؟ ناپاک زمین اگر سوکھ جائے اور نجاست کا اثر یعنی رنگ و بو جاتے رہیں تو وہ زمین پاک ہو گئی...\n\n" +
+                        "(نجاستوں کا بیان مع کپڑے پاک کرنے کا طریقہ — مختصر خلاصہ)"
+                }
+                AppLanguage.ENGLISH -> {
+                    "Explanation of Impurities & How to Purify Clothes (Concise Summary)\n\n" +
+                        "There are two categories of physical impurity (Najasa): Heavy Impurity (Najasat-e-Ghaliza) and Light Impurity (Najasat-e-Khafifa).\n\n" +
+                        "Heavy Impurity (Najasat-e-Ghaliza):\nAnything leaving the human body that necessitates Ghusl or Wudu, such as feces, urine, flowing blood, pus, mouthful vomit, menstrual/postpartum blood, semen, madhy, and wadi.\n\n" +
+                        "Light Impurity (Najasat-e-Khafifa):\nThe urine of halal-meat animals (such as cattle, goats, sheep, camels) and horses, and the droppings of non-halal birds (predatory or otherwise).\n\n" +
+                        "How walls, ground, and trees become pure:\nIf impure earth dries and the traces of impurity (color and odor) vanish—whether by wind, sun, or fire—it becomes pure.\n\n" +
+                        "Purifying clothes in a bucket or washing machine:\nPlace the impure clothes in a bucket and run water continuously over them, holding them down until water overflows enough that you strongly believe the impurity has washed away.\n\n" +
+                        "Imported or second-hand clothing:\nAs long as no trace of impurity is visible on imported or previously worn garments, they are considered pure and permissible to wear in prayer."
+                }
+                AppLanguage.BANGLA -> {
+                    "নাপাকির বর্ণনা ও কাপড় পাক করার পদ্ধতি (পৃথক রিসালা — সংক্ষিপ্ত সারসংক্ষেপ)\n\n" +
+                        "নাপাকি দুই প্রকার: নাজাসাতে গালীযা (ভারী নাপাকি) এবং নাজাসাতে খাফীফা (হালকা নাপাকি)।\n\n" +
+                        "নাজাসাতে গালীযা (ভারী নাপাকি):\nমানুষের শরীর থেকে এমন কোনো জিনিস বের হলে, যার কারণে গোসল বা ওযু ওয়াজিব হয়, তা নাজাসাতে গালীযা; যেমন—পায়খানা, প্রস্রাব, প্রবাহিত রক্ত, পুঁজ, মুখ ভরে বমি, হায়েয-নিফাস ও ইস্তিহাযার রক্ত, মনী, মযী ও ওদী।\n\n" +
+                        "নাজাসাতে খাফীফা (হালকা নাপাকি):\nযে সকল প্রাণীর গোশত হালাল (যেমন গরু, ষাঁড়, মহিষ, ছাগল, উট ইত্যাদি) তাদের প্রস্রাব, ঘোড়ার প্রস্রাব এবং যে পাখির গোশত হারাম—তা শিকারি হোক বা না হোক—তার বিষ্ঠা নাজাসাতে খাফীফা।\n\n" +
+                        "দেওয়াল, মাটি, গাছ ইত্যাদি কীভাবে পাক হবে?:\nনাপাক মাটি (জমি) যদি শুকিয়ে যায় এবং নাপাকির চিহ্ন অর্থাৎ রঙ ও গন্ধ দূর হয়ে যায়, তবে ওই জমি পাক হয়ে গেল—সে নাপাকি বাতাসে শুকাক, রোদে শুকাক বা আগুনে শুকাক।\n\n" +
+                        "ওয়াশিং মেশিন বা বালতিতে কাপড় পাক করার নিয়ম:\nবালতিতে নাপাক কাপড় রেখে ওপর থেকে কল ছেড়ে দিন এবং হাত বা লাঠি দিয়ে কাপড়গুলো ডুবিয়ে রাখুন। বালতির ওপর দিয়ে উপচে এত পানি প্রবাহিত হবে যে প্রবল ধারণা জন্মাবে নাপাকি ধুয়ে গেছে—তখন কাপড় পাক হয়ে যাবে।\n\n" +
+                        "কাফেরদের দেশ থেকে আমদানিকৃত সোয়েটার বা পুরোনো কাপড়:\nবিদেশ থেকে আমদানি করা বা ফাসিক-বেনামাযীর ব্যবহৃত পুরোনো কাপড় বা সোয়েটার—যতক্ষণ না তাতে নাপাকির চিহ্ন দেখা যায়—তা পাক; না ধুয়ে নামাযে ব্যবহার করলে কোনো অসুবিধা নেই।"
+                }
             }
 
             LazyColumn(
@@ -150,7 +176,7 @@ fun TaharahKitabView(
                 item(key = "full_book_card") {
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(16.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (bookLangUrdu) {
+                            if (isUrduReader) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                     Text(
                                         text = fullTextContent,

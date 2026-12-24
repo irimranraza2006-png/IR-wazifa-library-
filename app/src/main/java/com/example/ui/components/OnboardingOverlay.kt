@@ -188,6 +188,12 @@ fun OnboardingOverlay(
     var gpsDetecting by remember { mutableStateOf(false) }
     var hasUserCustomizedAvatar by remember { mutableStateOf(false) }
     var wasSignedInAtOpen by remember { mutableStateOf(cloudSyncState.user != null) }
+    var hasConfirmedLocation by remember { mutableStateOf(customLat != null && customLng != null) }
+    LaunchedEffect(customLat, customLng) {
+        if (customLat != null && customLng != null) {
+            hasConfirmedLocation = true
+        }
+    }
 
     // Auto-fill Google name, email & profile photo cleanly once signed in, and smoothly advance from Welcome -> Profile
     LaunchedEffect(
@@ -465,7 +471,11 @@ fun OnboardingOverlay(
                             gpsStatusMessage = gpsStatusMessage,
                             gpsStatusError = gpsStatusError,
                             onRequestAutoLocation = { requestAutoLocation() },
-                            onUpdateGpsLocation = onUpdateGpsLocation,
+                            onUpdateGpsLocation = { lat, lng, label ->
+                                hasConfirmedLocation = true
+                                onUpdateGpsLocation(lat, lng, label)
+                            },
+                            hasConfirmedLocation = hasConfirmedLocation,
                             enablePrayerReminders = enablePrayerReminders,
                             onTogglePrayerReminders = { enablePrayerReminders = it },
                             enableNaykReminder = enableNaykReminder,
@@ -477,6 +487,15 @@ fun OnboardingOverlay(
                             onOpenTermsDialog = { showTermsDialog = true },
                             onBack = { activeStep = 1 },
                             onFinish = {
+                                if (!hasConfirmedLocation) {
+                                    gpsStatusError = true
+                                    gpsStatusMessage = when (currentLanguage) {
+                                        AppLanguage.BANGLA -> "আগে GPS অথবা ম্যানুয়ালি আপনার লোকেশন নির্বাচন করুন।"
+                                        AppLanguage.URDU -> "پہلے GPS یا دستی طور پر اپنی لوکیشن منتخب کریں۔"
+                                        AppLanguage.ENGLISH -> "Please select your location via GPS or manually first."
+                                    }
+                                    return@LocationAndPreferencesStep
+                                }
                                 termsAccepted = true
                                 onFinishWithProfile(
                                     displayName.trim(),
@@ -1474,6 +1493,7 @@ private fun LocationAndPreferencesStep(
     gpsStatusError: Boolean,
     onRequestAutoLocation: () -> Unit,
     onUpdateGpsLocation: (Double, Double, String) -> Unit,
+    hasConfirmedLocation: Boolean = (customLat != null && customLng != null),
     enablePrayerReminders: Boolean,
     onTogglePrayerReminders: (Boolean) -> Unit,
     enableNaykReminder: Boolean,
@@ -1546,17 +1566,26 @@ private fun LocationAndPreferencesStep(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (currentLanguage) {
-                                AppLanguage.BANGLA -> "নির্বাচিত লোকেশন"
-                                AppLanguage.URDU -> "منتخب کردہ لوکیشن"
-                                AppLanguage.ENGLISH -> "Selected Location"
+                                AppLanguage.BANGLA -> if (hasConfirmedLocation) "নির্বাচিত লোকেশন ✓" else "লোকেশন নির্বাচন করুন (আবশ্যক)"
+                                AppLanguage.URDU -> if (hasConfirmedLocation) "منتخب کردہ لوکیشن ✓" else "لوکیشن منتخب کریں (لازمی)"
+                                AppLanguage.ENGLISH -> if (hasConfirmedLocation) "Selected Location ✓" else "Select Location (Required)"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.mutedText
+                            color = if (hasConfirmedLocation) colors.doneAccent else Color(0xFFD97706),
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = activeLocationLabel,
+                            text = if (hasConfirmedLocation) {
+                                activeLocationLabel
+                            } else {
+                                when (currentLanguage) {
+                                    AppLanguage.BANGLA -> "এখনো লোকেশন বাছাই করা হয়নি"
+                                    AppLanguage.URDU -> "ابھی تک لوکیشن منتخب نہیں کی گئی"
+                                    AppLanguage.ENGLISH -> "No location selected yet"
+                                }
+                            },
                             style = MaterialTheme.typography.titleSmall,
-                            color = colors.titleText,
+                            color = if (hasConfirmedLocation) colors.titleText else colors.mutedText,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1899,9 +1928,9 @@ private fun LocationAndPreferencesStep(
                 )
             }
             Button(
-                enabled = termsAccepted,
+                enabled = hasConfirmedLocation && termsAccepted,
                 onClick = {
-                    if (termsAccepted) {
+                    if (hasConfirmedLocation && termsAccepted) {
                         onFinish()
                     }
                 },
@@ -1928,6 +1957,22 @@ private fun LocationAndPreferencesStep(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+        if (!hasConfirmedLocation) {
+            Text(
+                text = when (currentLanguage) {
+                    AppLanguage.BANGLA -> "প্রবেশের আগে অনুগ্রহ করে অটো GPS অথবা ম্যানুয়াল থেকে আপনার লোকেশন নির্বাচন করুন।"
+                    AppLanguage.URDU -> "آگے بڑھنے کے لیے پہلے GPS یا دستی طور پر اپنی لوکیشن منتخب کریں۔"
+                    AppLanguage.ENGLISH -> "Please select your location (GPS or manual) before continuing."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFD97706),
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboard_location_required_hint")
+            )
         }
     }
 }

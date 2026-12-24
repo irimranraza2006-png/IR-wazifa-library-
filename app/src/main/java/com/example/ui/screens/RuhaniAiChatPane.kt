@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -518,9 +519,12 @@ fun RuhaniAiChatPane(
                                     }
                                     runCatching {
                                         context.startActivity(Intent.createChooser(sendIntent, strings.shareBtnLabel))
+                                    }.onFailure { err ->
+                                        Log.w("RuhaniAiChatPane", "Failed to share AI response", err)
                                     }
                                 },
                                 onRetry = onRetryLast,
+                                onOpenLibrary = if (showLibrarySwitch) onOpenLibrary else null,
                                 onApplyBatchRoutine = {
                                     onApplyBatchRoutine(recommendedItems, msg.recommendedWaqts)
                                 },
@@ -1957,6 +1961,7 @@ private fun AssistantChatBubble(
     onCopyText: (String) -> Unit,
     onShareText: (String) -> Unit,
     onRetry: () -> Unit,
+    onOpenLibrary: (() -> Unit)? = null,
     onApplyBatchRoutine: () -> Unit,
     onAddToWaqt: (RuhaniIlajItem) -> Unit,
     onOpenCounter: (RuhaniIlajItem) -> Unit,
@@ -2065,7 +2070,7 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Error notice banner (honest diagnostic + Retry when online AI fails)
+                // Error notice banner (honest diagnostic + Retry + offline Library shortcut when online AI fails)
                 if (message.errorDetail != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -2073,35 +2078,66 @@ private fun AssistantChatBubble(
                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "${strings.ruhaniAiErrorPrefix}: ${message.errorDetail}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.titleText,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = onRetry,
-                                modifier = Modifier.testTag("chat_retry_btn")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Retry",
-                                    tint = colors.primaryAccent,
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
+                                Text(
+                                    text = "${strings.ruhaniAiErrorPrefix}: ${message.errorDetail}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.titleText,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = onRetry,
+                                    modifier = Modifier.testTag("chat_retry_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "Retry",
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (onOpenLibrary != null) {
+                                TextButton(
+                                    onClick = onOpenLibrary,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("chat_error_search_library_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "অফলাইন লাইব্রেরিতে খুঁজুন"
+                                            AppLanguage.URDU -> "آف لائن لائبریری میں تلاش کریں"
+                                            AppLanguage.ENGLISH -> "Search offline library"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

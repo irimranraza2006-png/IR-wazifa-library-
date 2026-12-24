@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import android.util.Log
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
@@ -178,8 +179,10 @@ object WazifaPdfExporter {
             }
             context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
             true
-        }.getOrElse {
+        }.getOrElse { err ->
+            Log.w("WazifaPdfExporter", "Failed to export or share routine PDF", err)
             runCatching { doc.close() }
+                .onFailure { closeErr -> Log.w("WazifaPdfExporter", "Failed to close PDF document", closeErr) }
             false
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.notifications.WazifaReminderScheduler
 import com.example.ui.ShajrahApp
+import com.example.util.CrashLogStore
 import com.example.widget.TasbihQuickTileService
 
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Capture unexpected crashes locally so users can share a debug report from Settings
+        CrashLogStore.install(applicationContext)
 
         // Configure Firebase App Check with launch intent before any UI or Firebase operations
         configureAppCheck(this, intent)

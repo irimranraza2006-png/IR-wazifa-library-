@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,6 +71,7 @@ import com.example.data.model.PrayerFardStatus
 import com.example.data.model.QuranReaderRequest
 import com.example.ui.components.BrandLogoSquircle
 import com.example.ui.components.FloatingGlassNavBar
+import com.example.ui.components.FloatingGlassNavRail
 import com.example.ui.components.FloatingThumbTasbihCounter
 import com.example.ui.components.FreeTasbihSheet
 import com.example.ui.components.LiquidGlassBackground
@@ -285,7 +287,19 @@ fun ShajrahApp(
         }
 
         LiquidGlassBackground {
-            Box(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isWideScreen = maxWidth >= 600.dp
+                val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val hideNavForBookReader = uiState.activeTab == MainTab.LIBRARY && isLibraryBookReaderOpen
+                val showMainNav = destination is ScreenDestination.MainTabs && !isImeVisible && !hideNavForBookReader
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (isWideScreen && showMainNav) {
+                        FloatingGlassNavRail(
+                            activeTab = uiState.activeTab,
+                            onSelectTab = viewModel::selectTab
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 AnimatedContent(
                     targetState = destination,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -821,11 +835,11 @@ fun ShajrahApp(
                         }
                     }
                 }
+                    }
+                }
 
-                // Floating Liquid Glass Bottom Navigation Bar on top-level tabs (auto-hides when keyboard opens)
-                val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                val hideNavForBookReader = uiState.activeTab == MainTab.LIBRARY && isLibraryBookReaderOpen
-                if (destination is ScreenDestination.MainTabs && !isImeVisible && !hideNavForBookReader) {
+                // Floating Liquid Glass Bottom Navigation Bar on compact top-level tabs (auto-hides when keyboard opens)
+                if (!isWideScreen && showMainNav) {
                     FloatingGlassNavBar(
                         activeTab = uiState.activeTab,
                         onSelectTab = viewModel::selectTab,
@@ -1535,6 +1549,7 @@ private fun SettingsTabRoute(
         cloudSyncState = cloudSyncState,
         onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
         onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+        onDeleteGoogleCloudAccount = viewModel::deleteGoogleCloudAccount,
         onSyncNowToCloud = viewModel::syncNowToCloud,
         onRestoreFromCloud = viewModel::restoreFromCloud,
         onCheckUpdates = viewModel::checkForUpdatesManually,

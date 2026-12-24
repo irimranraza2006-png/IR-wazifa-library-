@@ -10,6 +10,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.BuildConfig
 import com.example.MainActivity
@@ -104,6 +105,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                     val appContext = context.applicationContext
                     val settings = runCatching {
                         SettingsStore(appContext).settingsFlow.first()
+                    }.onFailure { err ->
+                        Log.w("WazifaReminder", "Failed to read settings in receiver", err)
                     }.getOrDefault(AppSettings())
 
                     val isExcusedPause = settings.userGenderMode == UserGenderMode.FEMALE &&
@@ -201,6 +204,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         HijriDateHelper.ensureLoaded(context)
         val ruhaniRepo = RuhaniIlajRepository(context)
         runCatching { ruhaniRepo.loadCatalog() }
+            .onFailure { err -> Log.w("WazifaReminder", "Failed to load Ruhani catalog for reminder", err) }
         val catalog = ruhaniRepo.catalogFlow.value
         val lang = settings.language
         val cal = Calendar.getInstance().apply {
@@ -276,6 +280,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                     waqt = naykWaqt,
                     onlyIncomplete = true
                 )
+            }.onFailure { err ->
+                Log.w("WazifaReminder", "Failed to read pending Nayk Aamal items", err)
             }.getOrDefault(emptyList())
         } else {
             emptyList()
@@ -414,6 +420,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                 waqt = naykWaqt,
                 onlyIncomplete = true
             )
+        }.onFailure { err ->
+            Log.w("WazifaReminder", "Failed to read pending items for waqt $waqtId", err)
         }.getOrDefault(emptyList())
 
         // Smart auto-silence: if Nayk Aamal reminders are enabled and already completed, skip only if there is nothing pending
@@ -485,6 +493,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val store = NaykAamalStore(context)
         val pendingCount = runCatching {
             store.getUnansweredYesterdayCount(settings.userGenderMode)
+        }.onFailure { err ->
+            Log.w("WazifaReminder", "Failed to read unanswered yesterday count", err)
         }.getOrDefault(0)
         if (pendingCount <= 0) return
 
@@ -984,7 +994,9 @@ object WazifaReminderScheduler {
 
             // Delete legacy synthetic-tone v1 channels so Android 8+ plays the real Makkah Azan MP3
             runCatching { nm.deleteNotificationChannel("wazifa_azan_full_call") }
+                .onFailure { err -> Log.w("WazifaReminder", "Failed to delete legacy channel wazifa_azan_full_call", err) }
             runCatching { nm.deleteNotificationChannel("wazifa_azan_hayya_falah") }
+                .onFailure { err -> Log.w("WazifaReminder", "Failed to delete legacy channel wazifa_azan_hayya_falah", err) }
 
             // 1. Real Makkah Azan Full Call Channel
             val fullSound = soundUriForMode(context, AzanSoundMode.FULL_AZAN)

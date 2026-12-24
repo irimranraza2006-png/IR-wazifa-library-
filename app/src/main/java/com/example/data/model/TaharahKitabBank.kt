@@ -21,12 +21,18 @@ data class TaharahRuleEntry(
     val fullTextBangla: String = ""
 )
 
-enum class QuizTopic(val labelBn: String) {
-    ALL("সব বিষয়"),
-    TAHARAH("পাক-নাপাকি"),
-    NAMAZ_WUDU("নামায ও অযু"),
-    WOMEN_FIQH("মহিলা ও ফিকহ"),
-    GENERAL_FIQH("জুমুআহ, যাকাত ও হজ")
+enum class QuizTopic(val labelBn: String, val labelUr: String, val labelEn: String) {
+    ALL("সব বিষয়", "تمام موضوعات", "All Topics"),
+    TAHARAH("পাক-নাপাকি", "طہارت و نجاست", "Purification"),
+    NAMAZ_WUDU("নামায ও অযু", "نماز اور وضو", "Salah & Wudu"),
+    WOMEN_FIQH("মহিলা ও ফিকহ", "خواتین کے مسائل", "Sisters' Fiqh"),
+    GENERAL_FIQH("জুমুআহ, যাকাত ও হজ", "جمعہ، زکوٰۃ اور حج", "Jumu'ah, Zakat & Hajj");
+
+    fun labelFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> labelUr
+        AppLanguage.ENGLISH -> labelEn
+        AppLanguage.BANGLA -> labelBn
+    }
 }
 
 data class TaggedQuizQuestion(
@@ -309,7 +315,13 @@ object TaharahKitabBank {
                         "কাপড়ে প্রস্রাবের মতো অদৃশ্য নাপাকি লাগলে বালতির পানিতে কতবার ধুয়ে প্রতিবার ভালোভাবে নিংড়াতে হয়?",
                         listOf("১ বার", "২ বার", "৩ বার", "৭ বার"),
                         2,
-                        "হানাফী ফিকহ ও বাহারে শরীয়ত অনুযায়ী অদৃশ্য নাপাকি ৩ বার নতুন পানিতে ধুয়ে প্রতিবার সর্বশক্তি দিয়ে নিংড়ালে কাপড় পাক হয়।"
+                        "হানাফী ফিকহ ও বাহারে শরীয়ত অনুযায়ী অদৃশ্য নাপাকি ৩ বার নতুন পানিতে ধুয়ে প্রতিবার সর্বশক্তি দিয়ে নিংড়ালে কাপড় পাক হয়।",
+                        questionUr = "کپڑے پر پیشاب جیسی نظر نہ آنے والی نجاست لگے تو بالٹی کے پانی میں کتنی بار دھو کر نچوڑنا چاہیے؟",
+                        optionsUr = listOf("۱ بار", "۲ بار", "۳ بار", "۷ بار"),
+                        explanationUr = "فقہِ حنفی اور بہارِ شریعت کے مطابق غیر مرئی نجاست ۳ بار نئے پانی سے دھو کر ہر بار پوری قوت سے نچوڑنے سے کپڑا پاک ہو جاتا ہے۔",
+                        questionEn = "How many times must a garment with invisible impurity (like urine) be washed and wrung out in a bucket?",
+                        optionsEn = listOf("1 time", "2 times", "3 times", "7 times"),
+                        explanationEn = "Per Hanafi fiqh and Bahar-e-Shariat, washing in fresh water 3 times and wringing thoroughly each time purifies the garment."
                     )
                 ),
                 TaggedQuizQuestion(
@@ -319,7 +331,13 @@ object TaharahKitabBank {
                         "কাফেরদের দেশ থেকে আমদানিকৃত (IMPORTED) ব্যবহৃত সোয়েটার বা পুরোনো কাপড়ের হুকুম কী?",
                         listOf("নাপাক, অবশ্যই ধুতে হবে", "নাপাকের চিহ্ন না থাকলে পাক ধরা হবে, তবে ধুয়ে নেওয়াই সমীচীন", "ব্যবহার করা হারাম", "শুধু তায়াম্মুম করতে হবে"),
                         1,
-                        "বাহারে শরীয়তের মাসআলা অনুযায়ী ফাসিক বা কাফেরদের ব্যবহৃত কাপড়, যার নাপাক হওয়া জানা নেই, তা পাক ধরা হবে—তবে ধুয়ে নেওয়াই উত্তম।"
+                        "বাহারে শরীয়তের মাসআলা অনুযায়ী ফাসিক বা কাফেরদের ব্যবহৃত কাপড়, যার নাপাক হওয়া জানা নেই, তা পাক ধরা হবে—তবে ধুয়ে নেওয়াই উত্তম।",
+                        questionUr = "غیر مسلم ممالک سے درآمد شدہ پرانے کپڑوں یا سویٹر کا کیا حکم ہے؟",
+                        optionsUr = listOf("ناپاک ہے، دھونا فرض ہے", "نجاست کا نشان نہ ہو تو پاک ہے، البتہ دھو لینا بہتر ہے", "استعمال حرام ہے", "صرف تیمم کرنا ہوگا"),
+                        explanationUr = "بہارِ شریعت کے مطابق ایسے استعمال شدہ کپڑے جن کے ناپاک ہونے کا علم نہ ہو پاک شمار ہوں گے، تاہم احتیاطاً دھو لینا بہتر ہے۔",
+                        questionEn = "What is the ruling on imported second-hand clothes if no impurity is visible?",
+                        optionsEn = listOf("Impure, must be washed", "Considered pure if no sign of impurity, though washing is recommended", "Haram to wear", "Requires tayammum"),
+                        explanationEn = "According to Bahar-e-Shariat, used garments without known or visible impurity are considered pure, though washing them is better."
                     )
                 ),
                 TaggedQuizQuestion(
@@ -329,7 +347,13 @@ object TaharahKitabBank {
                         "নেইলপলিশ লাগানো অবস্থায় অযু বা ফরয গোসল করলে হুকুম কী?",
                         listOf("অযু হয়ে যাবে", "শুধু গোসল হবে, অযু নয়", "অযু ও গোসল কোনোটিই সহীহ হবে না", "৩ বার ধুলে সহীহ হবে"),
                         2,
-                        "নেইলপলিশ নখের ওপর পানি-অভেদ্য আবরণ তৈরি করে; নখে পানি না পৌঁছায় অযু ও ফরয গোসল সহীহ হয় না—তবে মেহেদীর রঙ পানি পৌঁছাতে বাধা দেয় না।"
+                        "নেইলপলিশ নখের ওপর পানি-অভেদ্য আবরণ তৈরি করে; নখে পানি না পৌঁছায় অযু ও ফরয গোসল সহীহ হয় না—তবে মেহেদীর রঙ পানি পৌঁছাতে বাধা দেয় না।",
+                        questionUr = "نیل پالش لگی ہوئی حالت میں وضو یا غسل کرنے کا کیا حکم ہے؟",
+                        optionsUr = listOf("وضو ہو جائے گا", "صرف غسل ہوگا", "وضو اور غسل دونوں صحیح نہیں ہوں گے", "۳ بار دھونے سے ہو جائے گا"),
+                        explanationUr = "نیل پالش ناخن پر پانی روکنے والی تہہ بنا دیتی ہے، اس لیے وضو اور غسل نہیں ہوتا؛ البتہ مہندی کا رنگ پانی پہنچنے سے نہیں روکتا۔",
+                        questionEn = "What is the ruling on performing Wudu or Ghusl while wearing nail polish?",
+                        optionsEn = listOf("Wudu is valid", "Only Ghusl is valid", "Neither Wudu nor Ghusl is valid", "Valid if washed 3 times"),
+                        explanationEn = "Nail polish forms a waterproof barrier preventing water from reaching the nail, so neither Wudu nor Ghusl is valid. Henna stain does not block water."
                     )
                 ),
                 TaggedQuizQuestion(
@@ -339,7 +363,13 @@ object TaharahKitabBank {
                         "ওয়াশিং মেশিন বা বালতিতে নাপাক কাপড় ধোয়ার সঠিক পদ্ধতি কী?",
                         listOf("শুধু ভিজিয়ে রাখলেই পাক হয়", "প্রবল ধারণা হওয়া পর্যন্ত পানি প্রবাহিত বা উপচে পড়তে দেওয়া", "সাবান ছাড়া পাক হয় না", "সূর্যের আলোতে শুকানো"),
                         1,
-                        "বাহারে শরীয়ত অনুযায়ী বালতি বা মেশিনে কল ছেড়ে বা উপচে এত পানি প্রবাহিত করা যাতে প্রবল ধারণা হয় নাপাকি ধুয়ে গেছে—তবেই পাক হয়।"
+                        "বাহারে শরীয়ত অনুযায়ী বালতি বা মেশিনে কল ছেড়ে বা উপচে এত পানি প্রবাহিত করা যাতে প্রবল ধারণা হয় নাপাকি ধুয়ে গেছে—তবেই পাক হয়।",
+                        questionUr = "واشنگ مشین یا بالٹی میں ناپاک کپڑے پاک کرنے کا صحیح طریقہ کیا ہے؟",
+                        optionsUr = listOf("صرف بھگو دینا کافی ہے", "نجاست زائل ہونے کے غالب گمان تک پانی بہایا جائے", "صابن کے بغیر پاک نہیں ہوتا", "دھوپ میں سکھانا"),
+                        explanationUr = "بہارِ شریعت کے مطابق بالٹی یا مشین میں اتنا پانی بہایا جائے کہ غالب گمان ہو جائے کہ نجاست دور ہو گئی ہے، تب کپڑے پاک ہوں گے۔",
+                        questionEn = "What is the proper way to purify impure clothes in a washing machine or tub?",
+                        optionsEn = listOf("Soaking alone suffices", "Let water flow/rinse until impurity is overwhelmingly removed", "Impossible without soap", "Drying in sunlight"),
+                        explanationEn = "According to Bahar-e-Shariat, water must flow through until one reasonably concludes the impurity has been washed away."
                     )
                 ),
                 TaggedQuizQuestion(
@@ -349,7 +379,13 @@ object TaharahKitabBank {
                         "মহিলাদের চুল বেণী বাঁধা থাকলে এবং বেণী না খুলেই মাথার চুলের গোড়ায় পানি পৌঁছানো সম্ভব হলে ফরয গোসলে কী হুকুম?",
                         listOf("বেণী খোলা ফরয", "বেণী খোলা আবশ্যক নয়, গোড়ায় পানি পৌঁছালেই গোসল হয়ে যাবে", "শুধু মাসাহ করলেই হবে", "তায়াম্মুম করতে হবে"),
                         1,
-                        "সহীহ মুসলিম ও ফিকহে হানাফী অনুযায়ী চুলের গোড়ায় পানি পৌঁছে গেলে বোনা চুল (বেণী) খোলা জরুরি নয়।"
+                        "সহীহ মুসলিম ও ফিকহে হানাফী অনুযায়ী চুলের গোড়ায় পানি পৌঁছে গেলে বোনা চুল (বেণী) খোলা জরুরি নয়।",
+                        questionUr = "عورت کے بال گندھے ہوئے ہوں اور کھولے بغیر جڑوں تک پانی پہنچ جائے تو غسلِ فرض کا کیا حکم ہے؟",
+                        optionsUr = listOf("چوٹی کھولنا فرض ہے", "چوٹی کھولنا ضروری نہیں، جڑوں تک پانی پہنچنے سے غسل ہو جائے گا", "صرف مسح کافی ہے", "تیمم کرنا ہوگا"),
+                        explanationUr = "صحیح مسلم اور فقہِ حنفی کے مطابق بالوں کی جڑوں تک پانی پہنچ جانے سے گندھی ہوئی چوٹی کھولنا ضروری نہیں ہے۔",
+                        questionEn = "In obligatory Ghusl, if a woman's hair is braided and water reaches the roots, must she unbraid it?",
+                        optionsEn = listOf("Unbraiding is Fard", "Unbraiding is not required if water reaches the roots", "Wiping alone is enough", "Must perform tayammum"),
+                        explanationEn = "According to Sahih Muslim and Hanafi fiqh, unbraiding hair is not necessary as long as water thoroughly reaches the roots."
                     )
                 )
             )

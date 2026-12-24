@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -575,6 +576,7 @@ class SettingsStore(private val context: Context) {
         val target = current.uploadedFonts.firstOrNull { it.id == fontId }
         if (target != null) {
             runCatching { File(target.path).delete() }
+                .onFailure { err -> Log.w("SettingsStore", "Failed to delete uploaded font ${target.path}", err) }
         }
         val remaining = current.uploadedFonts.filterNot { it.id == fontId }
         val uploadedKey = "$UPLOADED_PREFIX$fontId"
@@ -1504,6 +1506,8 @@ class SettingsStore(private val context: Context) {
                 isha = o.optInt("isha", 0),
                 witr = o.optInt("witr", 0)
             )
+        }.onFailure { err ->
+            Log.w("SettingsStore", "Failed to parse qaza counts", err)
         }.getOrDefault(QazaNamazCounts())
     }
 
@@ -1514,6 +1518,8 @@ class SettingsStore(private val context: Context) {
             buildMap {
                 obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) }
             }
+        }.onFailure { err ->
+            Log.w("SettingsStore", "Failed to parse string->int map", err)
         }.getOrDefault(emptyMap())
     }
 
@@ -1530,6 +1536,8 @@ class SettingsStore(private val context: Context) {
                     if (v.isNotBlank()) add(v)
                 }
             }
+        }.onFailure { err ->
+            Log.w("SettingsStore", "Failed to parse string set", err)
         }.getOrDefault(emptySet())
     }
 
@@ -1546,6 +1554,8 @@ class SettingsStore(private val context: Context) {
                     if (v.isNotBlank()) put(k, v)
                 }
             }
+        }.onFailure { err ->
+            Log.w("SettingsStore", "Failed to parse string->string map", err)
         }.getOrDefault(emptyMap())
     }
 

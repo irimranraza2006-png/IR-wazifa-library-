@@ -37,10 +37,10 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
         private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
-        private const val BUNDLED_CATALOG_VERSION = 29
+        private const val BUNDLED_CATALOG_VERSION = 34
         private const val BUNDLED_COLLECTION_COUNT = 324
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v29.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v34.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =
@@ -143,7 +143,12 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v25.json.gz",
                     "ruhani_ilaj_synced_v26.json.gz",
                     "ruhani_ilaj_synced_v27.json.gz",
-                    "ruhani_ilaj_synced_v28.json.gz"
+                    "ruhani_ilaj_synced_v28.json.gz",
+                    "ruhani_ilaj_synced_v29.json.gz",
+                    "ruhani_ilaj_synced_v30.json.gz",
+                    "ruhani_ilaj_synced_v31.json.gz",
+                    "ruhani_ilaj_synced_v32.json.gz",
+                    "ruhani_ilaj_synced_v33.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
@@ -177,6 +182,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 }.onFailure { err ->
                     Log.w(TAG, "Ignoring unreadable synced catalog cache", err)
                     runCatching { syncedFile.delete() }
+                        .onFailure { delErr -> Log.w(TAG, "Failed to delete corrupted synced cache", delErr) }
                 }.getOrNull()
             } else {
                 null
@@ -190,8 +196,12 @@ class RuhaniIlajRepository(private val context: Context) {
             val targetVersion = if (useSyncedSource) syncedHeader.version else bundledHeader.version
             val targetCollectionCount = if (useSyncedSource) syncedHeader.collectionCount else bundledHeader.collectionCount
 
-            val existingMeta = runCatching { dao.getMeta() }.getOrNull()
-            val existingCols = runCatching { dao.getAllCollections() }.getOrDefault(emptyList())
+            val existingMeta = runCatching { dao.getMeta() }
+                .onFailure { err -> Log.w(TAG, "Failed reading cached catalog meta", err) }
+                .getOrNull()
+            val existingCols = runCatching { dao.getAllCollections() }
+                .onFailure { err -> Log.w(TAG, "Failed reading cached collections", err) }
+                .getOrDefault(emptyList())
 
             // Immediately show cached collections while verifying/re-indexing items so UI never flashes 0 books
             if (existingCols.isNotEmpty() && _catalogFlow.value.collections.isEmpty()) {
@@ -968,6 +978,9 @@ class RuhaniIlajRepository(private val context: Context) {
         var subtitle = ""
         var count = 0
         var intro = ""
+        var language = ""
+        var author = ""
+        var category = ""
         val hadithsArr = JSONArray()
 
         reader.beginObject()
@@ -978,6 +991,9 @@ class RuhaniIlajRepository(private val context: Context) {
                 "subtitle" -> subtitle = reader.nextStringSafely()
                 "count" -> count = reader.nextIntSafely(0)
                 "intro" -> intro = reader.nextStringSafely()
+                "language" -> language = reader.nextStringSafely()
+                "author" -> author = reader.nextStringSafely()
+                "category" -> category = reader.nextStringSafely()
                 "hadiths" -> {
                     if (reader.peek() == JsonToken.BEGIN_ARRAY) {
                         reader.beginArray()
@@ -1001,7 +1017,10 @@ class RuhaniIlajRepository(private val context: Context) {
             subtitle = subtitle,
             count = count,
             intro = intro,
-            hadithsJson = if (hadithsArr.length() > 0) hadithsArr.toString() else ""
+            hadithsJson = if (hadithsArr.length() > 0) hadithsArr.toString() else "",
+            language = language,
+            author = author,
+            category = category
         )
     }
 

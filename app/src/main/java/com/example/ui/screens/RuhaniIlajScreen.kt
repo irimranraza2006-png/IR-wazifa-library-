@@ -101,6 +101,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -151,22 +152,78 @@ import com.example.ui.theme.LocalStrings
 import com.example.util.HijriDateAmalEngine
 import com.example.util.HijriDateHelper
 
-private fun quickChipsForBook(collectionId: String?): List<String> = when (collectionId) {
+private fun quickChipsForBook(collectionId: String?, lang: AppLanguage): List<Pair<String, String>> = when (collectionId) {
     "namaz_ahkam" -> listOf(
-        "অযু", "গোসল", "তায়াম্মুম", "আযান", "কলেমা", "নামায", "মুসাফির", "কাযা", "জানাযা", "জুমা", "ঈদ", "ইছালে সাওয়াব"
+        Triple("অযু", "وضو", "Wudu") to "অযু",
+        Triple("গোসল", "غسل", "Ghusl") to "গোসল",
+        Triple("তায়াম্মুম", "تیمم", "Tayammum") to "তায়াম্মুম",
+        Triple("আযান", "اذان", "Adhan") to "আযান",
+        Triple("কলেমা", "کلمہ", "Kalima") to "কলেমা",
+        Triple("নামায", "نماز", "Salah") to "নামায",
+        Triple("মুসাফির", "مسافر", "Traveler") to "মুসাফির",
+        Triple("কাযা", "قضا", "Qaza") to "কাযা",
+        Triple("জানাযা", "جنازہ", "Janazah") to "জানাযা",
+        Triple("জুমা", "جمعہ", "Jumu'ah") to "জুমা",
+        Triple("ঈদ", "عید", "Eid") to "ঈদ",
+        Triple("ইছালে সাওয়াব", "ایصالِ ثواب", "Isal-e-Sawab") to "ইছালে সাওয়াব"
     )
     "quran_hadith_duas" -> listOf(
-        "কুরআনের দোয়া", "হাদীসের দোয়া", "ক্ষমা", "রিজিক", "দুশ্চিন্তা", "সুস্থতা", "জ্ঞান", "পিতা-মাতা", "ঈমান", "জান্নাত"
+        Triple("কুরআনের দোয়া", "قرآنی دعا", "Quranic Dua") to "কুরআনের দোয়া",
+        Triple("হাদীসের দোয়া", "حدیث کی دعا", "Hadith Dua") to "হাদীসের দোয়া",
+        Triple("ক্ষমা", "مغفرت", "Forgiveness") to "ক্ষমা",
+        Triple("রিজিক", "رزق", "Rizq") to "রিজিক",
+        Triple("দুশ্চিন্তা", "پریشانی", "Anxiety") to "দুশ্চিন্তা",
+        Triple("সুস্থতা", "شفا", "Healing") to "সুস্থতা",
+        Triple("জ্ঞান", "علم", "Knowledge") to "জ্ঞান",
+        Triple("পিতা-মাতা", "والدین", "Parents") to "পিতা-মাতা",
+        Triple("ঈমান", "ایمان", "Iman") to "ঈমান",
+        Triple("জান্নাত", "جنت", "Jannah") to "জান্নাত"
     )
     "asma_wazaif" -> listOf(
-        "রিজিক", "দুশ্চিন্তা", "সুস্থতা", "শত্রু", "স্মরণশক্তি", "সন্তান", "ঘুম", "ঋণ"
+        Triple("রিজিক", "رزق", "Rizq") to "রিজিক",
+        Triple("দুশ্চিন্তা", "پریشانی", "Worry") to "দুশ্চিন্তা",
+        Triple("সুস্থতা", "شفا", "Healing") to "সুস্থতা",
+        Triple("শত্রু", "دشمن", "Enemies") to "শত্রু",
+        Triple("স্মরণশক্তি", "حافظہ", "Memory") to "স্মরণশক্তি",
+        Triple("সন্তান", "اولاد", "Children") to "সন্তান",
+        Triple("ঘুম", "نیند", "Sleep") to "ঘুম",
+        Triple("ঋণ", "قرض", "Debt") to "ঋণ"
     )
     "panj_surah" -> listOf(
-        "বিসমিল্লাহ", "দরূদ", "মাথা ব্যথা", "জ্বর", "রিজিক", "বদনযর", "যাদু", "নফল", "রোযা", "ইছালে সাওয়াব"
+        Triple("বিসমিল্লাহ", "بسم اللہ", "Bismillah") to "বিসমিল্লাহ",
+        Triple("দরূদ", "درود", "Durood") to "দরূদ",
+        Triple("মাথা ব্যথা", "سر درد", "Headache") to "মাথা ব্যথা",
+        Triple("জ্বর", "بخار", "Fever") to "জ্বর",
+        Triple("রিজিক", "رزق", "Rizq") to "রিজিক",
+        Triple("বদনযর", "نظرِ بد", "Evil Eye") to "বদনযর",
+        Triple("যাদু", "جادو", "Magic") to "যাদু",
+        Triple("নফল", "نفل", "Nafl") to "নফল",
+        Triple("রোযা", "روزہ", "Fasting") to "রোযা",
+        Triple("ইছালে সাওয়াব", "ایصالِ ثواب", "Isal-e-Sawab") to "ইছালে সাওয়াব"
     )
     else -> listOf(
-        "মাথা ব্যথা", "জ্বর", "ঘুম", "বদনযর", "যাদু", "ঋণ", "রিজিক", "স্মরণশক্তি", "দাঁত", "কিডনী", "ব্লাড প্রেসার", "সর্দি", "পেটে ব্যথা", "চুল"
+        Triple("মাথা ব্যথা", "سر درد", "Headache") to "মাথা ব্যথা",
+        Triple("জ্বর", "بخار", "Fever") to "জ্বর",
+        Triple("ঘুম", "نیند", "Sleep") to "ঘুম",
+        Triple("বদনযর", "نظرِ بد", "Evil Eye") to "বদনযর",
+        Triple("যাদু", "جادو", "Magic") to "যাদু",
+        Triple("ঋণ", "قرض", "Debt") to "ঋণ",
+        Triple("রিজিক", "رزق", "Rizq") to "রিজিক",
+        Triple("স্মরণশক্তি", "حافظہ", "Memory") to "স্মরণশক্তি",
+        Triple("দাঁত", "دانت", "Tooth") to "দাঁত",
+        Triple("কিডনী", "گردہ", "Kidney") to "কিডনী",
+        Triple("ব্লাড প্রেসার", "بلڈ پریشر", "Blood Pressure") to "ব্লাড প্রেসার",
+        Triple("সর্দি", "زکام", "Cold") to "সর্দি",
+        Triple("পেটে ব্যথা", "پیٹ درد", "Stomach") to "পেটে ব্যথা",
+        Triple("চুল", "بال", "Hair") to "চুল"
     )
+}.map { (labels, query) ->
+    val display = when (lang) {
+        AppLanguage.BANGLA -> labels.first
+        AppLanguage.URDU -> labels.second
+        AppLanguage.ENGLISH -> labels.third
+    }
+    display to query
 }
 
 private fun bookIconFor(collectionId: String): ImageVector = when (collectionId) {
@@ -273,6 +330,14 @@ fun RuhaniIlajScreen(
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
     var shelfQuery by remember { mutableStateOf("") }
+    var shelfLanguageFilter by remember { mutableStateOf("all") } // "all", "bn", "ur"
+    var shelfCategoryFilter by remember { mutableStateOf("all") } // "all", "fiqh", "hadith", "quran", "seerah_occasions", "wazifa_dua", "ruhani_ilaj", "magazine"
+    val shelfListState = rememberLazyListState()
+    val isShelfScrolled by remember {
+        derivedStateOf {
+            shelfListState.firstVisibleItemIndex > 0 || shelfListState.firstVisibleItemScrollOffset > 70
+        }
+    }
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
@@ -787,6 +852,24 @@ fun RuhaniIlajScreen(
                                     },
                                     modifier = Modifier.size(22.dp)
                                 )
+                                val savedTotal = ruhaniBookmarks.size + ruhaniNotes.size
+                                if (savedTotal > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.secondaryAccent,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(start = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = if (savedTotal > 99) "99+" else formatDigits(savedTotal, lang),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1027,7 +1110,7 @@ fun RuhaniIlajScreen(
                 // 2B. ISOLATED AMAL/WAZAIF COLLECTION VIEW (for dua/wazifa books with Waqt + Counter tools)
                 selectedBookId != null && selectedBookMeta != null -> {
                     val activeBookId = selectedBookId!!
-                    val activeBookChips = remember(activeBookId) { quickChipsForBook(activeBookId) }
+                    val activeBookChips = remember(activeBookId, lang) { quickChipsForBook(activeBookId, lang) }
                     val bookListState = rememberLazyListState()
                     val coroutineScope = rememberCoroutineScope()
                     LaunchedEffect(activeBookId) {
@@ -1303,10 +1386,10 @@ fun RuhaniIlajScreen(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                activeBookChips.forEach { chip ->
-                                    val isSelected = bookQuery.trim().equals(chip, ignoreCase = true)
+                                activeBookChips.forEach { (chipLabel, chipQuery) ->
+                                    val isSelected = bookQuery.trim().equals(chipQuery, ignoreCase = true)
                                     Surface(
-                                        onClick = { bookQuery = if (isSelected) "" else chip },
+                                        onClick = { bookQuery = if (isSelected) "" else chipQuery },
                                         shape = CircleShape,
                                         color = if (isSelected) {
                                             colors.primaryAccent
@@ -1319,7 +1402,7 @@ fun RuhaniIlajScreen(
                                         )
                                     ) {
                                         Text(
-                                            text = chip,
+                                            text = chipLabel,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isSelected) Color.White else colors.primaryAccent,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -2007,7 +2090,8 @@ fun RuhaniIlajScreen(
                 // 5. CLEAN LIBRARY HOME: Gender-Ordered Sectors + Women's Namaz Banner + 12-Month Grid + Core Books
                 else -> {
                     val trimmedSearch = shelfQuery.trim()
-                    val isFilteringBooks = trimmedSearch.isNotEmpty()
+                    val hasMetadataFilter = shelfLanguageFilter != "all" || shelfCategoryFilter != "all"
+                    val isFilteringBooks = trimmedSearch.isNotEmpty() || hasMetadataFilter
                     val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
                     val genderAllowedCollections = remember(languageVisibleCollections, settings.userGenderMode) {
                         languageVisibleCollections.filter { isBookAllowedForGender(it, settings.userGenderMode) }
@@ -2016,13 +2100,18 @@ fun RuhaniIlajScreen(
                     val coreBooks = remember(genderAllowedCollections) {
                         coreNonMonthlyBooks(genderAllowedCollections)
                     }
-                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, activeSector, genderAllowedCollections, coreBooks) {
+                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, shelfLanguageFilter, shelfCategoryFilter, activeSector, genderAllowedCollections, coreBooks) {
                         when {
                             isFilteringBooks -> genderAllowedCollections.filter { col ->
-                                col.title.contains(trimmedSearch, ignoreCase = true) ||
+                                val matchLang = shelfLanguageFilter == "all" || col.language.equals(shelfLanguageFilter, ignoreCase = true)
+                                val matchCat = shelfCategoryFilter == "all" || col.category.equals(shelfCategoryFilter, ignoreCase = true)
+                                val matchText = trimmedSearch.isEmpty() ||
+                                    col.title.contains(trimmedSearch, ignoreCase = true) ||
                                     cleanBookDisplayTitle(col).contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
+                                    col.author.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
+                                matchLang && matchCat && matchText
                             }
                             activeSector != null -> booksForSector(activeSector, genderAllowedCollections)
                             else -> coreBooks
@@ -2045,10 +2134,11 @@ fun RuhaniIlajScreen(
                     }
 
                     LazyColumn(
+                        state = shelfListState,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("ruhani_bookshelf_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (activeSector != null && !isFilteringBooks) {
@@ -2320,6 +2410,126 @@ fun RuhaniIlajScreen(
                                 }
                             }
 
+                            item(key = "library_metadata_filter_chips") {
+                                val langChips = listOf(
+                                    "all" to when (lang) {
+                                        AppLanguage.BANGLA -> "সব ভাষা"
+                                        AppLanguage.URDU -> "تمام زبانیں"
+                                        AppLanguage.ENGLISH -> "All Lang"
+                                    },
+                                    "bn" to "বাংলা",
+                                    "ur" to "اردو"
+                                )
+                                val catChips = listOf(
+                                    "all" to when (lang) {
+                                        AppLanguage.BANGLA -> "সব বিষয়"
+                                        AppLanguage.URDU -> "تمام"
+                                        AppLanguage.ENGLISH -> "All Topics"
+                                    },
+                                    "fiqh" to when (lang) {
+                                        AppLanguage.BANGLA -> "ফিকহ"
+                                        AppLanguage.URDU -> "فقہ"
+                                        AppLanguage.ENGLISH -> "Fiqh"
+                                    },
+                                    "hadith" to when (lang) {
+                                        AppLanguage.BANGLA -> "হাদীস"
+                                        AppLanguage.URDU -> "حدیث"
+                                        AppLanguage.ENGLISH -> "Hadith"
+                                    },
+                                    "quran" to when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআন"
+                                        AppLanguage.URDU -> "قرآن"
+                                        AppLanguage.ENGLISH -> "Quran"
+                                    },
+                                    "seerah_occasions" to when (lang) {
+                                        AppLanguage.BANGLA -> "সীরাত ও উরস"
+                                        AppLanguage.URDU -> "سیرت و عرس"
+                                        AppLanguage.ENGLISH -> "Seerah & Urs"
+                                    },
+                                    "wazifa_dua" to when (lang) {
+                                        AppLanguage.BANGLA -> "ওযীফা ও দোয়া"
+                                        AppLanguage.URDU -> "وظائف و دعا"
+                                        AppLanguage.ENGLISH -> "Wazifa & Dua"
+                                    },
+                                    "ruhani_ilaj" to when (lang) {
+                                        AppLanguage.BANGLA -> "রূহানী ইলাজ"
+                                        AppLanguage.URDU -> "روحانی علاج"
+                                        AppLanguage.ENGLISH -> "Ruhani Ilaj"
+                                    },
+                                    "magazine" to when (lang) {
+                                        AppLanguage.BANGLA -> "মাহনামা"
+                                        AppLanguage.URDU -> "ماہنامہ"
+                                        AppLanguage.ENGLISH -> "Magazine"
+                                    }
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        langChips.forEach { (key, lbl) ->
+                                            val active = shelfLanguageFilter == key
+                                            Surface(
+                                                onClick = { shelfLanguageFilter = key },
+                                                shape = CircleShape,
+                                                color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
+                                                border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("library_filter_lang_$key")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = lbl,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (active) Color.White else colors.titleText,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        catChips.forEach { (key, lbl) ->
+                                            val active = shelfCategoryFilter == key
+                                            Surface(
+                                                onClick = { shelfCategoryFilter = key },
+                                                shape = CircleShape,
+                                                color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("library_filter_cat_$key")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = lbl,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (active) Color.White else colors.titleText,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item(key = "home_library_sectors_header") {
                                 LibrarySectionHeader(
                                     title = when (lang) {
@@ -2507,26 +2717,29 @@ fun RuhaniIlajScreen(
                     .testTag("global_ai_fab")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = if (isShelfScrolled) 14.dp else 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isShelfScrolled) 0.dp else 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
                         contentDescription = strings.ruhaniModeAiChat,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.BANGLA -> "রূহানী এআই"
-                            AppLanguage.URDU -> "روحانی AI"
-                            AppLanguage.ENGLISH -> "Ruhani AI"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    AnimatedVisibility(visible = !isShelfScrolled) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "রূহানী এআই"
+                                AppLanguage.URDU -> "روحانی AI"
+                                AppLanguage.ENGLISH -> "Ruhani AI"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2870,6 +3083,16 @@ private fun BookShelfCard(
                         color = colors.mutedText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (collection.author.isNotBlank()) {
+                    Text(
+                        text = collection.author,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

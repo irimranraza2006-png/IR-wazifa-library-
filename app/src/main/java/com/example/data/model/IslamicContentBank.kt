@@ -50,8 +50,32 @@ data class IslamicQuizQuestion(
     val questionBn: String,
     val optionsBn: List<String>,
     val correctIndex: Int,
-    val explanationBn: String
-)
+    val explanationBn: String,
+    val questionUr: String = "",
+    val optionsUr: List<String> = emptyList(),
+    val explanationUr: String = "",
+    val questionEn: String = "",
+    val optionsEn: List<String> = emptyList(),
+    val explanationEn: String = ""
+) {
+    fun questionFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> questionUr.ifBlank { questionBn }
+        AppLanguage.ENGLISH -> questionEn.ifBlank { questionBn }
+        AppLanguage.BANGLA -> questionBn
+    }
+
+    fun optionsFor(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.URDU -> if (optionsUr.size == optionsBn.size) optionsUr else optionsBn
+        AppLanguage.ENGLISH -> if (optionsEn.size == optionsBn.size) optionsEn else optionsBn
+        AppLanguage.BANGLA -> optionsBn
+    }
+
+    fun explanationFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> explanationUr.ifBlank { explanationBn }
+        AppLanguage.ENGLISH -> explanationEn.ifBlank { explanationBn }
+        AppLanguage.BANGLA -> explanationBn
+    }
+}
 
 data class DailyWisdomCard(
     val titleBn: String,
@@ -392,52 +416,112 @@ object IslamicContentBank {
         IslamicQuizQuestion(
             "q1", "অযুর ফরয কয়টি?",
             listOf("৩টি", "৪টি", "৫টি", "৭টি"), 1,
-            "অযুর ফরয ৪টি: মুখ ধোয়া, কনুইসহ হাত ধোয়া, মাথার এক-চতুর্থাংশ মাসাহ ও টাখনুসহ পা ধোয়া।"
+            "অযুর ফরয ৪টি: মুখ ধোয়া, কনুইসহ হাত ধোয়া, মাথার এক-চতুর্থাংশ মাসাহ ও টাখনুসহ পা ধোয়া।",
+            questionUr = "وضو کے کتنے فرائض ہیں؟",
+            optionsUr = listOf("۳", "۴", "۵", "۷"),
+            explanationUr = "وضو کے ۴ فرائض ہیں: چہرہ دھونا، کہنیوں سمیت ہاتھ دھونا، چوتھائی سر کا مسح اور ٹخنوں سمیت پاؤں دھونا۔",
+            questionEn = "How many Fard (obligatory) acts are there in Wudu?",
+            optionsEn = listOf("3", "4", "5", "7"),
+            explanationEn = "There are 4 Fard acts in Wudu: washing the face, washing the arms including elbows, wiping one-fourth of the head, and washing the feet including ankles."
         ),
         IslamicQuizQuestion(
             "q2", "গোসলের ফরয কয়টি?",
             listOf("৩টি", "৪টি", "৫টি", "২টি"), 0,
-            "গোসলের ফরয ৩টি: গড়গড়াসহ কুলি করা, নাকের নরম হাড় পর্যন্ত পানি পৌঁছানো এবং সমস্ত শরীর ভালোভাবে ধোয়া।"
+            "গোসলের ফরয ৩টি: গড়গড়াসহ কুলি করা, নাকের নরম হাড় পর্যন্ত পানি পৌঁছানো এবং সমস্ত শরীর ভালোভাবে ধোয়া।",
+            questionUr = "غسل کے کتنے فرائض ہیں؟",
+            optionsUr = listOf("۳", "۴", "۵", "۲"),
+            explanationUr = "غسل کے ۳ فرائض ہیں: کلی کرنا، ناک میں نرم ہڈی تک پانی پہنچانا اور پورے جسم پر پانی بہانا۔",
+            questionEn = "How many Fard (obligatory) acts are there in Ghusl?",
+            optionsEn = listOf("3", "4", "5", "2"),
+            explanationEn = "There are 3 Fard acts in Ghusl: rinsing the mouth thoroughly, rinsing inside the nose up to the soft bone, and washing the entire body."
         ),
         IslamicQuizQuestion(
             "q3", "হানাফী মাযহাব অনুযায়ী মুসাফির হলে ৪ রাকাত ফরয নামায কত রাকাত পড়তে হয়?",
             listOf("৪ রাকাত", "৩ রাকাত", "২ রাকাত (কসর)", "১ রাকাত"), 2,
-            "মুসাফির অবস্থায় যোহর, আসর ও এশার ৪ রাকাত ফরয ২ রাকাত (কসর) পড়া ওয়াজিব।"
+            "মুসাফির অবস্থায় যোহর, আসর ও এশার ৪ রাকাত ফরয ২ রাকাত (কসর) পড়া ওয়াজিব।",
+            questionUr = "حنفی فقہ کے مطابق مسافر ۴ رکعت فرض نماز کتنی پڑھے گا؟",
+            optionsUr = listOf("۴ رکعت", "۳ رکعت", "۲ رکعت (قصر)", "۱ رکعت"),
+            explanationUr = "سفر کی حالت میں ظہر، عصر اور عشاء کے ۴ فرض کی جگہ ۲ رکعت قصر پڑھنا واجب ہے۔",
+            questionEn = "According to Hanafi fiqh, how many rakats does a traveler pray for a 4-rakat Fard salah?",
+            optionsEn = listOf("4 rakats", "3 rakats", "2 rakats (Qasr)", "1 rakat"),
+            explanationEn = "A traveler (Musafir) must shorten Zuhr, Asr, and Isha 4-rakat Fard prayers to 2 rakats (Qasr)."
         ),
         IslamicQuizQuestion(
             "q4", "জুমার দিন কোন সূরা তিলাওয়াত করলে দুই জুমার মাঝে নূর আলোকিত হয়?",
             listOf("সূরা ইয়াসীন", "সূরা আল-কাহফ", "সূরা মুলক", "সূরা আর-রহমান"), 1,
-            "সহীহ হাদীসে জুমার দিন সূরা আল-কাহফ পাঠের বিশেষ ফযীলত বর্ণিত হয়েছে।"
+            "সহীহ হাদীসে জুমার দিন সূরা আল-কাহফ পাঠের বিশেষ ফযীলত বর্ণিত হয়েছে।",
+            questionUr = "جمعہ کے دن کون سی سورت پڑھنے سے دو جمعوں کے درمیان نور روشن ہوتا ہے؟",
+            optionsUr = listOf("سورہ یٰسین", "سورہ الکہف", "سورہ ملک", "سورہ رحمٰن"),
+            explanationUr = "صحیح حدیث میں جمعہ کے دن سورہ الکہف کی تلاوت کی بڑی فضیلت بیان کی گئی ہے۔",
+            questionEn = "Reciting which Surah on Friday illuminates a light between the two Fridays?",
+            optionsEn = listOf("Surah Yasin", "Surah Al-Kahf", "Surah Mulk", "Surah Ar-Rahman"),
+            explanationEn = "Authentic Hadith mentions special virtue for reciting Surah Al-Kahf on Friday."
         ),
         IslamicQuizQuestion(
             "q5", "পবিত্র কুরআনে মোট কয়টি তিলাওয়াতে সাজদাহর আয়াত রয়েছে (হানাফী মতে)?",
             listOf("১০টি", "১২টি", "১৪টি", "১৬টি"), 2,
-            "হানাফী মাযহাব অনুযায়ী পবিত্র কুরআনে ১৪টি তিলাওয়াতে সাজদাহ রয়েছে।"
+            "হানাফী মাযহাব অনুযায়ী পবিত্র কুরআনে ১৪টি তিলাওয়াতে সাজদাহ রয়েছে।",
+            questionUr = "قرآنِ پاک میں کل کتنے سجدہِ تلاوت ہیں (حنفی مسلک کے مطابق)؟",
+            optionsUr = listOf("۱۰", "۱۲", "۱۴", "۱۶"),
+            explanationUr = "فقہِ حنفی کے مطابق قرآنِ مجید میں ۱۴ سجدہِ تلاوت کی آیات ہیں۔",
+            questionEn = "How many verses of Sajdah Tilawat are in the Holy Quran (Hanafi view)?",
+            optionsEn = listOf("10", "12", "14", "16"),
+            explanationEn = "According to the Hanafi school, there are 14 verses of Sajdah Tilawat in the Holy Quran."
         ),
         IslamicQuizQuestion(
             "q6", "জানাযার নামাযে মোট কয়টি তাকবীর বলা হয়?",
             listOf("২টি", "৩টি", "৪টি", "৫টি"), 2,
-            "জানাযার নামায ৪ তাকবীরে আদায় করা হয় এবং এতে কোনো রুকূ-সিজদা নেই।"
+            "জানাযার নামায ৪ তাকবীরে আদায় করা হয় এবং এতে কোনো রুকূ-সিজদা নেই।",
+            questionUr = "نمازِ جنازہ میں کل کتنی تکبیریں کہی جاتی ہیں؟",
+            optionsUr = listOf("۲", "۳", "۴", "۵"),
+            explanationUr = "نمازِ جنازہ ۴ تکبیروں کے ساتھ ادا کی جاتی ہے اور اس میں رکوع و سجدہ نہیں ہوتا۔",
+            questionEn = "How many Takbirs are pronounced in Salatul Janazah?",
+            optionsEn = listOf("2", "3", "4", "5"),
+            explanationEn = "Salatul Janazah is performed with 4 Takbirs and has no ruku or sajdah."
         ),
         IslamicQuizQuestion(
             "q7", "যাকাতের বার্ষিক হার শতকরা কত শতাংশ?",
             listOf("১.৫%", "২.৫%", "৫%", "১০%"), 1,
-            "নিসাব পরিমাণ সম্পদ পূর্ণ এক চান্দ্রবছর মালিকানায় থাকলে তার ২.৫% (চল্লিশ ভাগের এক ভাগ) যাকাত ফরয।"
+            "নিসাব পরিমাণ সম্পদ পূর্ণ এক চান্দ্রবছর মালিকানায় থাকলে তার ২.৫% (চল্লিশ ভাগের এক ভাগ) যাকাত ফরয।",
+            questionUr = "زکوٰۃ کی سالانہ شرح کتنے فیصد ہے؟",
+            optionsUr = listOf("۱.۵٪", "۲.۵٪", "۵٪", "۱۰٪"),
+            explanationUr = "نصاب کے برابر مال پر ایک قمری سال گزرنے پر ۲.۵٪ (چالیسواں حصہ) زکوٰۃ فرض ہے۔",
+            questionEn = "What is the annual percentage rate of Zakat?",
+            optionsEn = listOf("1.5%", "2.5%", "5%", "10%"),
+            explanationEn = "When wealth meets or exceeds Nisab for one full lunar year, 2.5% (one-fortieth) is obligatory as Zakat."
         ),
         IslamicQuizQuestion(
             "q8", "তাসবীহে ফাতেমীতে সুবহানাল্লাহ, আলহামদুলিল্লাহ ও আল্লাহু আকবার যথাক্রমে কতবার পড়তে হয়?",
             listOf("৩৩, ৩৩, ৩৩", "৩৩, ৩৩, ৩৪", "৩৪, ৩৩, ৩৩", "২৫, ২৫, ৫০"), 1,
-            "৩৩ বার সুবহানাল্লাহ, ৩৩ বার আলহামদুলিল্লাহ এবং ৩৪ বার আল্লাহু আকবার, মোট ১০০ বার।"
+            "৩৩ বার সুবহানাল্লাহ, ৩৩ বার আলহামদুলিল্লাহ এবং ৩৪ বার আল্লাহু আকবার, মোট ১০০ বার।",
+            questionUr = "تسبیحِ فاطمی میں سبحان اللہ، الحمد للہ اور اللہ اکبر بالترتیب کتنی بار پڑھا جاتا ہے؟",
+            optionsUr = listOf("۳۳، ۳۳، ۳۳", "۳۳، ۳۳، ۳۴", "۳۴، ۳۳، ۳۳", "۲۵، ۲۵، ۵۰"),
+            explanationUr = "۳۳ بار سبحان اللہ، ۳۳ بار الحمد للہ اور ۳۴ بار اللہ اکبر—کل ۱۰۰ بار۔",
+            questionEn = "In Tasbih-e-Fatimi, how many times are SubhanAllah, Alhamdulillah, and Allahu Akbar recited?",
+            optionsEn = listOf("33, 33, 33", "33, 33, 34", "34, 33, 33", "25, 25, 50"),
+            explanationEn = "33 times SubhanAllah, 33 times Alhamdulillah, and 34 times Allahu Akbar (total 100)."
         ),
         IslamicQuizQuestion(
             "q9", "কোন সময়ে নামায পড়া নিষিদ্ধ (মাকরূহ তাহরীমী)?",
             listOf("তাহাজ্জুদের সময়", "সূর্যোদয়, দ্বিপ্রহর ও সূর্যাস্তের সময়", "ইশরাকের সময়", "চাশতের সময়"), 1,
-            "সূর্যোদয়, ঠিক দ্বিপ্রহর (যাওয়াল) এবং সূর্যাস্ত: এই ৩ সময়ে নামায পড়া নিষিদ্ধ।"
+            "সূর্যোদয়, ঠিক দ্বিপ্রহর (যাওয়াল) এবং সূর্যাস্ত: এই ৩ সময়ে নামায পড়া নিষিদ্ধ।",
+            questionUr = "کن اوقات میں نماز پڑھنا منع (مکروہِ تحریمی) ہے؟",
+            optionsUr = listOf("تہجد کے وقت", "طلوع، استواء (نصف النہار) اور غروبِ آفتاب", "اشراق کے وقت", "چاشت کے وقت"),
+            explanationUr = "طلوعِ آفتاب، عین دوپہر (نصف النہار) اور غروبِ آفتاب کے وقت نماز پڑھنا منع ہے۔",
+            questionEn = "During which times is praying Salah forbidden (Makruh Tahrimi)?",
+            optionsEn = listOf("Tahajjud time", "Sunrise, exact zenith (Zawal), and sunset", "Ishraq time", "Chasht time"),
+            explanationEn = "Offering Salah during sunrise, exact solar noon (Zawal), and sunset is prohibited."
         ),
         IslamicQuizQuestion(
             "q10", "বিতরের নামায (হানাফী মাযহাব মতে) আদায় করার হুকুম কী?",
             listOf("ফরয", "ওয়াজিব", "মুস্তাহাব", "নফল"), 1,
-            "হানাফী মাযহাবে এশার পর ৩ রাকাত বিতর নামায আদায় করা ওয়াজিব।"
+            "হানাফী মাযহাবে এশার পর ৩ রাকাত বিতর নামায আদায় করা ওয়াজিব।",
+            questionUr = "حنفی مسلک کے مطابق نمازِ وتر کا کیا حکم ہے؟",
+            optionsUr = listOf("فرض", "واجب", "مستحب", "نفل"),
+            explanationUr = "فقہِ حنفی کے مطابق عشاء کے بعد ۳ رکعت نمازِ وتر ادا کرنا واجب ہے۔",
+            questionEn = "What is the ruling on Witr prayer in the Hanafi school?",
+            optionsEn = listOf("Fard", "Wajib", "Mustahab", "Nafl"),
+            explanationEn = "In Hanafi fiqh, praying 3 rakats of Witr after Isha is Wajib (necessary)."
         )
     )
 

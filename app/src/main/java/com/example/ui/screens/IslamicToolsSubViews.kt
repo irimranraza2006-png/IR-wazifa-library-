@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,12 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
     ) {
         item(key = "adhkar_period_switch") {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("morning" to "সকালের আযকার", "evening" to "সন্ধ্যার আযকার").forEach { (key, label) ->
+                val adhkarTabs = when (lang) {
+                    AppLanguage.URDU -> listOf("morning" to "صبح کے اذکار", "evening" to "شام کے اذکار")
+                    AppLanguage.ENGLISH -> listOf("morning" to "Morning Adhkar", "evening" to "Evening Adhkar")
+                    AppLanguage.BANGLA -> listOf("morning" to "সকালের আযকার", "evening" to "সন্ধ্যার আযকার")
+                }
+                adhkarTabs.forEach { (key, label) ->
                     val selected = periodFilter == key
                     Surface(
                         onClick = { periodFilter = key },
@@ -1024,7 +1030,17 @@ fun CalculatorsHubSubView(
                             ) {
                                 Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.titleText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = { onAddQazaBalance(waqtId, -1, "ব্যালেন্স সংশোধন") }, enabled = count > 0) {
+                                    IconButton(
+                                        onClick = {
+                                            val note = when (lang) {
+                                                AppLanguage.URDU -> "بیلنس کی تصحیح"
+                                                AppLanguage.ENGLISH -> "Balance adjusted"
+                                                AppLanguage.BANGLA -> "ব্যালেন্স সংশোধন"
+                                            }
+                                            onAddQazaBalance(waqtId, -1, note)
+                                        },
+                                        enabled = count > 0
+                                    ) {
                                         Icon(Icons.Filled.Remove, contentDescription = if (lang == AppLanguage.ENGLISH) "Decrease" else if (lang == AppLanguage.URDU) "کم کریں" else "কমান", tint = if (count > 0) colors.doneAccent else colors.mutedText)
                                     }
                                     Text(
@@ -1033,14 +1049,30 @@ fun CalculatorsHubSubView(
                                         color = colors.primaryAccent,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    IconButton(onClick = { onAddQazaBalance(waqtId, 1, "কাজা যোগ") }) {
+                                    IconButton(
+                                        onClick = {
+                                            val note = when (lang) {
+                                                AppLanguage.URDU -> "قضا شامل"
+                                                AppLanguage.ENGLISH -> "Qaza added"
+                                                AppLanguage.BANGLA -> "কাজা যোগ"
+                                            }
+                                            onAddQazaBalance(waqtId, 1, note)
+                                        }
+                                    ) {
                                         Icon(Icons.Filled.Add, contentDescription = if (lang == AppLanguage.ENGLISH) "Add" else if (lang == AppLanguage.URDU) "شامل کریں" else "যোগ করুন", tint = colors.primaryAccent)
                                     }
                                 }
                             }
                             if (count > 0) {
                                 Button(
-                                    onClick = { onConfirmQazaPrayed(waqtId, "কাজা ম্যানেজার থেকে আদায় নিশ্চিত") },
+                                    onClick = {
+                                        val note = when (lang) {
+                                            AppLanguage.URDU -> "قضا مینیجر سے ادائیگی کی تصدیق"
+                                            AppLanguage.ENGLISH -> "Confirmed prayed from Qaza Manager"
+                                            AppLanguage.BANGLA -> "কাজা ম্যানেজার থেকে আদায় নিশ্চিত"
+                                        }
+                                        onConfirmQazaPrayed(waqtId, note)
+                                    },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = colors.doneAccent),
                                     modifier = Modifier.fillMaxWidth()
@@ -1401,7 +1433,9 @@ fun IslamicQuizSubView(
     var liveAdminQuizzes by remember { mutableStateOf<List<com.example.util.AdminQuizItem>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        liveAdminQuizzes = runCatching { onFetchAdminQuizzes() }.getOrDefault(emptyList())
+        liveAdminQuizzes = runCatching { onFetchAdminQuizzes() }
+            .onFailure { err -> Log.w("IslamicToolsSubViews", "Failed to fetch admin quizzes", err) }
+            .getOrDefault(emptyList())
     }
 
     val availableTopics = remember(genderMode) {
@@ -1530,7 +1564,7 @@ fun IslamicQuizSubView(
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(
-                                    text = topic.labelBn,
+                                    text = topic.labelFor(lang),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (sel) Color.White else colors.titleText,
                                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
@@ -1623,7 +1657,7 @@ fun IslamicQuizSubView(
                                     AppLanguage.ENGLISH -> "Today's Quiz"
                                     AppLanguage.BANGLA -> "আজকের কুইজ"
                                 }
-                            } else selectedTopic.labelBn
+                            } else selectedTopic.labelFor(lang)
                             Text(
                                 text = when (lang) {
                                     AppLanguage.URDU -> "$quizLbl • سوال ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
@@ -1663,8 +1697,8 @@ fun IslamicQuizSubView(
                                 )
                             }
                         }
-                        Text(q.questionBn, style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
-                        q.optionsBn.forEachIndexed { optIdx, optText ->
+                        Text(q.questionFor(lang), style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
+                        q.optionsFor(lang).forEachIndexed { optIdx, optText ->
                             val answered = selectedOpt != -1
                             val isCorrect = optIdx == q.correctIndex
                             val isChosen = optIdx == selectedOpt
@@ -1698,7 +1732,7 @@ fun IslamicQuizSubView(
                         }
                         if (selectedOpt != -1) {
                             Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryAccent.copy(alpha = 0.10f), modifier = Modifier.fillMaxWidth()) {
-                                Text(q.explanationBn, style = MaterialTheme.typography.bodySmall, color = colors.titleText, modifier = Modifier.padding(12.dp))
+                                Text(q.explanationFor(lang), style = MaterialTheme.typography.bodySmall, color = colors.titleText, modifier = Modifier.padding(12.dp))
                             }
                             Button(
                                 onClick = {

@@ -162,8 +162,36 @@ class CloudSyncRepository(private val context: Context) {
         runCatching {
             runCatching {
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            }.onFailure { err ->
+                Log.w(CLOUD_SYNC_TAG, "Failed to clear credential state on sign-out", err)
             }
             auth.signOut()
+        }
+    }
+
+    suspend fun deleteAccountAndCloudData(): Result<Unit> = withContext(NonCancellable + Dispatchers.IO) {
+        val user = auth.currentUser
+            ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
+        try {
+            val userRef = firestore.collection("users").document(uid)
+            val backupsSnap = userRef.collection("backups").get().await()
+            backupsSnap.documents.forEach { doc ->
+                doc.reference.delete().await()
+            }
+            userRef.delete().await()
+            user.delete().await()
+            runCatching {
+                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+            }.onFailure { err ->
+                Log.w(CLOUD_SYNC_TAG, "Failed to clear credential state after account deletion", err)
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(CLOUD_SYNC_TAG, "Failed to delete account and cloud data for $uid", e)
+            Result.failure(e)
         }
     }
 

@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -56,7 +57,9 @@ object GpsLocationDetector {
 
         val now = System.currentTimeMillis()
         val lastKnownList = providers.mapNotNull { provider ->
-            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+            runCatching { lm.getLastKnownLocation(provider) }
+                .onFailure { err -> Log.w("GpsLocationDetector", "Last known location failed for $provider", err) }
+                .getOrNull()
         }
         val freshAccurate = lastKnownList
             .filter { now - it.time <= 90_000L && it.accuracy <= 600f }
@@ -68,7 +71,9 @@ object GpsLocationDetector {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val activeProviders = providers.filter { provider ->
-                runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+                runCatching { lm.isProviderEnabled(provider) }
+                    .onFailure { err -> Log.w("GpsLocationDetector", "Provider enabled check failed for $provider", err) }
+                    .getOrDefault(false)
             }
             for (provider in activeProviders) {
                 val current = withTimeoutOrNull(3_000L) {
@@ -104,7 +109,8 @@ object GpsLocationDetector {
             ) { location ->
                 if (cont.isActive) cont.resume(location)
             }
-        }.onFailure {
+        }.onFailure { err ->
+            Log.w("GpsLocationDetector", "getCurrentLocation failed for $provider", err)
             if (cont.isActive) cont.resume(null)
         }
     }
@@ -142,6 +148,8 @@ object GpsLocationDetector {
                         .forEach { parts.add(it) }
                 }
                 parts.joinToString(", ").ifBlank { null }
+            }.onFailure { err ->
+                Log.w("GpsLocationDetector", "Reverse geocoding failed", err)
             }.getOrNull()
         }
     }

@@ -16,7 +16,8 @@ data class HijriDateAmalPlan(
     val recommendedItems: List<RuhaniIlajItem>,
     val suggestedWaqtId: String,
     val sourceBooksLabel: String,
-    val isSpecialOccasion: Boolean = false
+    val isSpecialOccasion: Boolean = false,
+    val suggestedBookQuery: String = ""
 ) {
     val stamp: String
         get() = "${hijriDate.year}-${hijriDate.month}-${hijriDate.day}"
@@ -47,24 +48,55 @@ data class HijriDateAmalPlan(
 
 object HijriDateAmalEngine {
 
+    private data class SpecialDayEntry(
+        val bn: String,
+        val ur: String,
+        val en: String,
+        val bookQuery: String = ""
+    ) {
+        fun forLang(language: AppLanguage): String = when (language) {
+            AppLanguage.BANGLA -> bn
+            AppLanguage.URDU -> ur
+            AppLanguage.ENGLISH -> en
+        }
+    }
+
     private data class MonthFocus(
         val collectionPrefixes: List<String>,
         val keywords: List<String>,
-        val specialDaysHeadlineBn: Map<Int, String>,
+        val specialDays: Map<Int, SpecialDayEntry>,
         val defaultMonthNoteBn: String,
         val defaultMonthNoteUr: String,
         val defaultMonthNoteEn: String,
         val defaultWaqtId: String
-    )
+    ) {
+        val specialDaysHeadlineBn: Map<Int, String>
+            get() = specialDays.mapValues { it.value.bn }
+    }
 
     private val monthFocusMap: Map<Int, MonthFocus> = mapOf(
         1 to MonthFocus(
             collectionPrefixes = listOf("muharram_", "islami_mahino_fazail"),
-            keywords = listOf("মুহাররম", "মহরম", "আশুরা", "হুসাইন", "কারবালা", "তাওবা", "আশুরা"),
-            specialDaysHeadlineBn = mapOf(
-                1 to "পবিত্র মুহাররম ও হিজরি নববর্ষের ১ম দিন: তাওবা, নফল নামায ও কল্যাণের দোয়ার আমল",
-                9 to "৯ই মুহাররম (তাসুআ): সুন্নাত রোযা ও ইবাদতের বিশেষ দিন",
-                10 to "১০ই মুহাররম (পবিত্র আশুরা): আশুরার রোযা, পরিবারের প্রশস্ত রিযিক, দোয়া ও দরূদের আমল"
+            keywords = listOf("মুহাররম", "মহরম", "আশুরা", "হুসাইন", "কারবালা", "উমর", "তাওবা"),
+            specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "পবিত্র মুহাররম, হিজরি নববর্ষ ও শাহাদাতে হযরত উমর ফারূক رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    ur = "یکم محرم: اسلامی نیا سال اور یومِ شہادت حضرت عمر فاروق رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    en = "1 Muharram: Hijri New Year & Martyrdom of Hazrat Umar Farooq رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    bookQuery = "মুহাররম"
+                ),
+                9 to SpecialDayEntry(
+                    bn = "৯ই মুহাররম (তাসুআ): সুন্নাত রোযা ও ইবাদতের বিশেষ দিন",
+                    ur = "9 محرم (تاسوعاء): نفلی روزہ اور عبادت کا خاص دن",
+                    en = "9 Muharram (Tasua): Recommended fast & worship",
+                    bookQuery = "আশুরা"
+                ),
+                10 to SpecialDayEntry(
+                    bn = "১০ই মুহাররম (আশুরা) ও শাহাদাতে ইমাম হুসাইন رَضِيَ اللّٰهُ تَعَالَى عَنْهُ: রোযা, রিযিকের প্রশস্ততা ও ঈসালে সওয়াব",
+                    ur = "10 محرم (عاشوراء) اور شہادتِ امام حسین رَضِيَ اللّٰهُ تَعَالَى عَنْهُ: روزہ، ایصالِ ثواب اور دعا",
+                    en = "10 Muharram (Ashura) & Martyrdom of Imam Husain رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    bookQuery = "হুসাইন"
+                )
             ),
             defaultMonthNoteBn = "মুহাররম হলো আল্লাহর সম্মানিত মাস। বেশি করে তাওবা-ইস্তিগফার, নফল রোযা, দরূদ শরীফ ও দান-সদকার আমল করুন।",
             defaultMonthNoteUr = "محرم الحرام حرمت والا مہینہ ہے، توبہ، استغفار، نفلی روزے اور درود شریف کی کثرت کریں۔",
@@ -73,10 +105,20 @@ object HijriDateAmalEngine {
         ),
         2 to MonthFocus(
             collectionPrefixes = listOf("safar_", "islami_mahino_fazail"),
-            keywords = listOf("সফর", "আ'লা হযরত", "হযরত", "বিপদ", "বালা", "সালাম", "ঈমান"),
-            specialDaysHeadlineBn = mapOf(
-                25 to "২৫শে সফর (ওরসে আ'লা হযরত রহ.): ঈসালে সওয়াব, কুরআন খতম ও ফাতিহা",
-                28 to "সফরের শেষ বুধবার: শুকরিয়া, দরূদ ও নিরাপত্তার দোয়ার আমল"
+            keywords = listOf("সফর", "আ'লা হযরত", "আহমদ রেযা", "বিপদ", "বালা", "সালাম", "ঈমান"),
+            specialDays = mapOf(
+                25 to SpecialDayEntry(
+                    bn = "২৫শে সফর (ওরসে আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ঈসালে সওয়াব ও কুরআন খতম",
+                    ur = "25 صفر (عرسِ اعلیٰ حضرت امام احمد رضا خان رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ایصالِ ثواب اور فاتحہ",
+                    en = "25 Safar: Urs of Ala Hazrat Imam Ahmad Raza Khan رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "আ'লা হযরত"
+                ),
+                28 to SpecialDayEntry(
+                    bn = "সফরের শেষ বুধবার: শুকরিয়া, দরূদ ও নিরাপত্তার দোয়ার আমল",
+                    ur = "آخری چہارشنبہ: شکر، درود اور سلامتی کی دعا",
+                    en = "Last Wednesday of Safar: gratitude, Durood & protection duas",
+                    bookQuery = "সফর"
+                )
             ),
             defaultMonthNoteBn = "সফর মাসে কুসংস্কার বর্জন করে কুরআন তিলাওয়াত, বালা-মুসিবত থেকে হেফাজতের দোয়া ও দরূদে পাক পাঠ করুন।",
             defaultMonthNoteUr = "ماہِ صفر میں توہمات سے بچیں اور قرآن کی تلاوت، دعا اور درودِ پاک پڑھیں۔",
@@ -86,8 +128,13 @@ object HijriDateAmalEngine {
         3 to MonthFocus(
             collectionPrefixes = listOf("rabiul_awwal_", "rabi_awwal_", "islami_mahino_fazail"),
             keywords = listOf("রবিউল আউয়াল", "রবিউল আউয়াল", "মিলাদ", "দরূদ", "সালাম", "সীরাত", "মুস্তাফা"),
-            specialDaysHeadlineBn = mapOf(
-                12 to "১২ই রবিউল আউয়াল (ঈদে মিলাদুন্নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ): বেশি বেশি দরূদ ও সালাম, সীরাত পাঠ ও সদকা"
+            specialDays = mapOf(
+                12 to SpecialDayEntry(
+                    bn = "১২ই রবিউল আউয়াল (ঈদে মিলাদুন্নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ): দরূদ ও সালাম, সীরাত পাঠ ও সদকা",
+                    ur = "12 ربیع الاول (عید میلاد النبی صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ): درود و سلام، سیرت اور صدقہ",
+                    en = "12 Rabi al-Awwal: Mawlid al-Nabi صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ — Durood, Seerah & charity",
+                    bookQuery = "মিলাদ"
+                )
             ),
             defaultMonthNoteBn = "পবিত্র রবিউল আউয়াল মাসে প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর শানে বেশি বেশি দরূদ ও সালাম, সীরাত পাঠ এবং নফল ইবাদত করুন।",
             defaultMonthNoteUr = "ربیع الاول میں حضور صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ پر کثرت سے درود و سلام بھیجیں اور سیرت کا مطالعہ کریں۔",
@@ -97,8 +144,13 @@ object HijriDateAmalEngine {
         4 to MonthFocus(
             collectionPrefixes = listOf("rabiul_akhir_", "rabi_akhir_", "islami_mahino_fazail"),
             keywords = listOf("রবিউস সানি", "গাউসুল আযম", "বড়পীর", "জিলানী", "গিয়ারভী", "যিকির"),
-            specialDaysHeadlineBn = mapOf(
-                11 to "১১ই রবিউস সানি (ফাতেহা-ই-ইয়াযদাহম): বড়পীর আব্দুল কাদির জিলানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ-এর ঈসালে সওয়াব ও দরূদ"
+            specialDays = mapOf(
+                11 to SpecialDayEntry(
+                    bn = "১১ই রবিউস সানি (ফাতেহা-ই-ইয়াযদাহম): গাউসুল আযম বড়পীর আব্দুল কাদির জিলানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ-এর উরস ও ঈসালে সওয়াব",
+                    ur = "11 ربیع الثانی (گیارہویں شریف): عرسِ غوثِ اعظم عبد القادر جیلانی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "11 Rabi al-Thani: Urs of Ghaus-e-Azam Abdul Qadir Jilani رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "গাউসুল আযম"
+                )
             ),
             defaultMonthNoteBn = "রবিউস সানি মাসে আওলিয়ায়ে কিরামের পথ অনুসরণ, দরূদ শরীফ ও সালাতুল হাজতের আমল করুন।",
             defaultMonthNoteUr = "ربیع الثانی میں اولیاء اللہ کی تعلیمات، درود شریف اور ذکرِ الٰہی کا اہتمام کریں۔",
@@ -108,7 +160,7 @@ object HijriDateAmalEngine {
         5 to MonthFocus(
             collectionPrefixes = listOf("jamadi_awwal_", "jamadi_ula_", "islami_mahino_fazail"),
             keywords = listOf("জমাদিউল আউয়াল", "জমাদিউল আউয়াল", "জুমাদা", "নিরবতা", "তাওয়াক্কুল", "সবর"),
-            specialDaysHeadlineBn = emptyMap(),
+            specialDays = emptyMap(),
             defaultMonthNoteBn = "জমাদিউল আউয়াল মাসে জবান ও অন্তরের পবিত্রতা, খামোশী ও যিকিরুল্লাহর আমল বাড়িয়ে দিন।",
             defaultMonthNoteUr = "جمادی الاول میں زبان کی حفاظت، خاموشی اور ذکرِ الٰہی کا خاص اہتمام کریں۔",
             defaultMonthNoteEn = "Jumada al-Ula: guard the tongue, cultivate patience, and increase Dhikr.",
@@ -117,7 +169,14 @@ object HijriDateAmalEngine {
         6 to MonthFocus(
             collectionPrefixes = listOf("jamadi_ukhra_", "jamadi_awwal_", "islami_mahino_fazail"),
             keywords = listOf("জমাদিউস সানি", "জুমাদা", "ফাতিমা", "আবু বকর", "সিদ্দীক", "দোয়া"),
-            specialDaysHeadlineBn = emptyMap(),
+            specialDays = mapOf(
+                22 to SpecialDayEntry(
+                    bn = "২২শে জমাদিউস সানি: ওফায়ে হযরত সাইয়্যিদুনা আবু বকর সিদ্দীক رَضِيَ اللّٰهُ تَعَالَى عَنْهُ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "22 جمادی الثانی: یومِ وصال حضرت سیدنا ابو بکر صدیق رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    en = "22 Jumada al-Thani: Wisal of Hazrat Abu Bakr Siddiq رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    bookQuery = "আবু বকর"
+                )
+            ),
             defaultMonthNoteBn = "জমাদিউস সানি মাসে নফল নামায, ইস্তিগফার ও ইসলামী মহীয়সী ব্যক্তিত্বদের জীবনী অনুসরণ করুন।",
             defaultMonthNoteUr = "جمادی الثانی میں نوافل، استغفار اور اکابرین کی سیرت پر عمل کریں۔",
             defaultMonthNoteEn = "Jumada al-Thani: stay steady on Nawafil, Istighfar, and good deeds.",
@@ -125,10 +184,26 @@ object HijriDateAmalEngine {
         ),
         7 to MonthFocus(
             collectionPrefixes = listOf("rajab_", "faislon_wali_raat", "islami_mahino_fazail"),
-            keywords = listOf("রজব", "মেরাজ", "শবে মিরাজ", "ইস্তিগফার", "খাজা", "গরীব"),
-            specialDaysHeadlineBn = mapOf(
-                6 to "৬ই রজব (খাজা গরীব নওয়ায রহ. উরস ও ফাতিহা): ঈসালে সওয়াব, দরূদ ও নফল ইবাদত",
-                27 to "২৭শে রজব (পবিত্র শবে মিরাজ): রাত্রিজাগরণ, নফল নামায, দরূদ ও ২৭শে রজবের রোযা"
+            keywords = listOf("রজব", "আলী", "মওলা আলী", "মেরাজ", "শবে মিরাজ", "ইস্তিগফার", "খাজা", "গরীব"),
+            specialDays = mapOf(
+                6 to SpecialDayEntry(
+                    bn = "৬ই রজব (উরসে খাজা গরীব নওয়ায মুঈনুদ্দীন চিশতী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ঈসালে সওয়াব, দরূদ ও ফাতিহা",
+                    ur = "6 رجب: عرسِ خواجہ غریب نواز معین الدین چشتی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "6 Rajab: Urs of Khwaja Gharib Nawaz Mu'inuddin Chishti رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "খাজা"
+                ),
+                13 to SpecialDayEntry(
+                    bn = "১৩ই রজব (বিলাদতে হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم): আইয়ামে বীযের রোযা, দরূদ ও ঈসালে সওয়াব",
+                    ur = "13 رجب: ولادتِ باسعادت حضرت مولا علی كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم — ایامِ بیض کا روزہ اور فاتحہ",
+                    en = "13 Rajab: Wiladat of Hazrat Maula Ali كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم — Ayyam al-Beed fast & remembrance",
+                    bookQuery = "আলী"
+                ),
+                27 to SpecialDayEntry(
+                    bn = "২৭শে রজব (পবিত্র শবে মিরাজ): রাত্রিজাগরণ, নফল নামায, দরূদ ও ২৭শে রজবের রোযা",
+                    ur = "27 رجب (شبِ معراج): نفلی عبادت، درود شریف اور 27 رجب کا روزہ",
+                    en = "27 Rajab (Shab-e-Mi'raj): night worship, Durood & recommended fast",
+                    bookQuery = "মেরাজ"
+                )
             ),
             defaultMonthNoteBn = "পবিত্র রজব মাসে বেশি বেশি তাসবীহ-ইস্তিগফার, নফল রোযা ও اللَّهُمَّ بَارِكْ لَنَا فِي رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ দোয়া পাঠ করুন।",
             defaultMonthNoteUr = "ماہِ رجب میں کثرت سے استغفار، نفلی روزے اور رجب و شعبان میں برکت کی دعا پڑھیں۔",
@@ -138,8 +213,13 @@ object HijriDateAmalEngine {
         8 to MonthFocus(
             collectionPrefixes = listOf("shaban_", "faislon_wali_raat", "islami_mahino_fazail"),
             keywords = listOf("শাবান", "শবে বরাত", "বরাত", "ক্ষমা", "মাগফিরাত", "নফল"),
-            specialDaysHeadlineBn = mapOf(
-                15 to "১৫ই শাবান (পবিত্র শবে বরাত): মাগফিরাত, সালাতুত তাসবীহ, কবর জিয়ারত ও ১৫ই শাবানের রোযা"
+            specialDays = mapOf(
+                15 to SpecialDayEntry(
+                    bn = "১৫ই শাবান (পবিত্র শবে বরাত): মাগফিরাত, সালাতুত তাসবীহ, কবর জিয়ারত ও ১৫ই শাবানের রোযা",
+                    ur = "15 شعبان (شبِ برات): مغفرت کی دعا، نوافل، زیارتِ قبور اور 15 شعبان کا روزہ",
+                    en = "15 Sha'ban (Shab-e-Baraat): forgiveness, Nafl prayers, graveyard visit & fast",
+                    bookQuery = "শবে বরাত"
+                )
             ),
             defaultMonthNoteBn = "শাবান প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর মাস। শবে বরাতের ফজিলত, বেশি বেশি দরূদ শরীফ ও নফল রোযার প্রস্তুতি নিন।",
             defaultMonthNoteUr = "شعبان المعظم نبی کریم صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ کا مہینہ ہے، درود شریف، استغفار اور نفلی روزوں کا اہتمام کریں۔",
@@ -148,15 +228,62 @@ object HijriDateAmalEngine {
         ),
         9 to MonthFocus(
             collectionPrefixes = listOf("ramadan_", "faislon_wali_raat", "islami_mahino_fazail", "panj_surah"),
-            keywords = listOf("রমযান", "রমজান", "রোযা", "কদর", "শবে কদর", "ইতিকাফ", "তাহাজ্জুদ", "তারাবীহ"),
-            specialDaysHeadlineBn = mapOf(
-                1 to "১লা রমযান: পবিত্র মাহে রমযানের সূচনা, তারাবীহ ও সাহরি-ইফতারের আমল",
-                17 to "১৭ই রমযান (ইয়াওমে বদর ও ওফায়ে সিদ্দিকা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا): ঈসালে সওয়াব, তিলাওয়াত ও দোয়া",
-                21 to "রমযানের শেষ দশকের বিজোড় রাত: শবে কদরের তলব ও বিশেষ দোয়া",
-                23 to "২৩শে রমযান: শবে কদরের বিশেষ ইবাদত ও তাওবা",
-                25 to "২৫শে রমযান: শবে কদরের তলব ও কুরআন খতম",
-                27 to "২৭শে রমযান (সম্ভাব্য শবে কদর): রাতভর ইবাদত, কুরআন তিলাওয়াত ও ক্ষমার দোয়া",
-                29 to "২৯শে রমযান: শবে কদর ও রমযানের বিদায়ী তাওবা"
+            keywords = listOf("রমযান", "রমজান", "রোযা", "কদর", "শবে কদর", "ইতিকাফ", "তাহাজ্জুদ", "তারাবীহ", "ফাতিমা", "খাদীজা"),
+            specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "১লা রমযান: পবিত্র মাহে রমযানের সূচনা, তারাবীহ ও সাহরি-ইফতারের আমল",
+                    ur = "یکم رمضان: ماہِ رمضان کا آغاز، تراویح اور سحر و افطار کے اعمال",
+                    en = "1 Ramadan: Start of blessed Ramadan, Taraweeh & fasting",
+                    bookQuery = "রমযান"
+                ),
+                3 to SpecialDayEntry(
+                    bn = "৩রা রমযান: ওফায়ে সাইয়্যিদাতুনা ফাতিমাতুয যাহরা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "3 رمضان: یومِ وصال سیدہ فاطمۃ الزہراء رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    en = "3 Ramadan: Wisal of Sayyidatuna Fatima az-Zahra رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    bookQuery = "ফাতিমা"
+                ),
+                10 to SpecialDayEntry(
+                    bn = "১০ই রমযান: ওফায়ে উম্মুল মু'মিনীন হযরত খাদীজাতুল কুবরা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا — ঈসালে সওয়াব",
+                    ur = "10 رمضان: یومِ وصال ام المؤمنین حضرت خدیجۃ الکبریٰ رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    en = "10 Ramadan: Wisal of Sayyidatuna Khadija al-Kubra رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    bookQuery = "খাদীজা"
+                ),
+                17 to SpecialDayEntry(
+                    bn = "১৭ই রমযান (ইয়াওমে বদর ও ওফায়ে সিদ্দিকা আয়েশা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا): ঈসালে সওয়াব ও দোয়া",
+                    ur = "17 رمضان: یومِ بدر اور وصال ام المؤمنین حضرت عائشہ صدیقہ رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    en = "17 Ramadan: Day of Badr & Wisal of Sayyidatuna Aisha Siddiqa رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
+                    bookQuery = "আয়েশা"
+                ),
+                21 to SpecialDayEntry(
+                    bn = "২১শে রমযান: শাহাদাতে হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم ও শবে কদরের তলব",
+                    ur = "21 رمضان: شہادتِ حضرت مولا علی كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم اور طاق رات",
+                    en = "21 Ramadan: Martyrdom of Hazrat Maula Ali كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم & Odd Night of Qadr",
+                    bookQuery = "আলী"
+                ),
+                23 to SpecialDayEntry(
+                    bn = "২৩শে রমযান: শবে কদরের বিশেষ ইবাদত ও তাওবা",
+                    ur = "23 رمضان: شبِ قدر کی تلاش، عبادت اور توبہ",
+                    en = "23 Ramadan: Odd Night seeking Laylat-ul-Qadr",
+                    bookQuery = "কদর"
+                ),
+                25 to SpecialDayEntry(
+                    bn = "২৫শে রমযান: শবে কদরের তলব ও কুরআন খতম",
+                    ur = "25 رمضان: شبِ قدر کی تلاش اور تلاوتِ قرآن",
+                    en = "25 Ramadan: Odd Night seeking Laylat-ul-Qadr",
+                    bookQuery = "কদর"
+                ),
+                27 to SpecialDayEntry(
+                    bn = "২৭শে রমযান (সম্ভাব্য শবে কদর): রাতভর ইবাদত, কুরআন তিলাওয়াত ও ক্ষমার দোয়া",
+                    ur = "27 رمضان (ممکنہ شبِ قدر): رات بھر عبادت، تلاوت اور مغفرت کی دعا",
+                    en = "27 Ramadan (likely Laylat-ul-Qadr): night worship, Quran & forgiveness",
+                    bookQuery = "কদর"
+                ),
+                29 to SpecialDayEntry(
+                    bn = "২৯শে রমযান: শবে কদর ও রমযানের বিদায়ী তাওবা",
+                    ur = "29 رمضان: آخری طاق رات اور الوداعی توبہ",
+                    en = "29 Ramadan: Final odd night & sincere repentance",
+                    bookQuery = "রমযান"
+                )
             ),
             defaultMonthNoteBn = "মাহে রমযানে কুরআন তিলাওয়াত, তারাবীহ, সাহরি-ইফতারের দোয়া ও দান-সদকা বহুগুণ বাড়িয়ে দিন।",
             defaultMonthNoteUr = "ماہِ رمضان میں تلاوتِ قرآن، تراویح، دعا اور صدقہ و خیرات کا خاص اہتمام کریں۔",
@@ -166,8 +293,13 @@ object HijriDateAmalEngine {
         10 to MonthFocus(
             collectionPrefixes = listOf("shawwal_", "islami_mahino_fazail"),
             keywords = listOf("শাওয়াল", "শাওয়াল", "ঈদ", "ছয় রোযা", "রোযা"),
-            specialDaysHeadlineBn = mapOf(
-                1 to "১লা শাওয়াল (ঈদুল ফিতর): তাকবীরে তাশরীক, সদকাতুল ফিতর ও শুকরিয়ার আমল"
+            specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "১লা শাওয়াল (ঈদুল ফিতর): তাকবীরে তাশরীক, সদকাতুল ফিতর ও শুকরিয়ার আমল",
+                    ur = "یکم شوال (عید الفطر): صدقہ فطر اور شکر کے اعمال",
+                    en = "1 Shawwal (Eid-ul-Fitr): Sadaqat-ul-Fitr, Eid prayer & gratitude",
+                    bookQuery = "শাওয়াল"
+                )
             ),
             defaultMonthNoteBn = "শাওয়াল মাসে সুন্নাত অনুযায়ী ৬টি নফল রোযা ও রমযানের নেক আমলগুলোর ধারাবাহিকতা বজায় রাখুন।",
             defaultMonthNoteUr = "شوال المکرم میں شوال کے 6 نفلی روزے اور نیکیوں پر استقامت اختیار کریں۔",
@@ -177,7 +309,7 @@ object HijriDateAmalEngine {
         11 to MonthFocus(
             collectionPrefixes = listOf("zilqad_", "islami_mahino_fazail"),
             keywords = listOf("জিলকদ", "হজ", "সফর", "তাওবা"),
-            specialDaysHeadlineBn = emptyMap(),
+            specialDays = emptyMap(),
             defaultMonthNoteBn = "জিলকদ সম্মানিত হারাম মাসসমূহের একটি। গুনাহ থেকে বেঁচে থেকে তাওবা ও যিকিরে মন দিন।",
             defaultMonthNoteUr = "ذوالقعدہ حرمت والا مہینہ ہے، گناہوں سے بچیں اور توبہ و ذکر میں مشغول رہیں۔",
             defaultMonthNoteEn = "Sacred month of Dhul Qi'dah: guard against sins and keep heart busy in Dhikr.",
@@ -185,12 +317,38 @@ object HijriDateAmalEngine {
         ),
         12 to MonthFocus(
             collectionPrefixes = listOf("zilhajj_", "faislon_wali_raat", "islami_mahino_fazail"),
-            keywords = listOf("জিলহজ", "আরাফা", "কুরবানি", "কোরবানি", "তাকবীর", "হজ"),
-            specialDaysHeadlineBn = mapOf(
-                1 to "১লা জিলহজ: ফযীলতপূর্ণ দশকের সূচনা, তাকবীর ও নফল রোযার আমল",
-                8 to "৮ই জিলহজ (ইয়াওমে তারবিয়াহ): তাকবীর, রোযা ও জিকির",
-                9 to "৯ই জিলহজ (ইয়াওমে আরাফা): আরাফার নফল রোযা, তাকবীরে তাশরীক ও কাবুলিয়াতের দোয়া",
-                10 to "১০ই জিলহজ (ঈদুল আযহা): তাকবীর, কুরবানী ও শুকরিয়ার আমল"
+            keywords = listOf("জিলহজ", "আরাফা", "কুরবানি", "কোরবানি", "তাকবীর", "হজ", "উসমান"),
+            specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "১লা জিলহজ: ফযীলতপূর্ণ দশকের সূচনা, তাকবীর ও নফল রোযার আমল",
+                    ur = "یکم ذوالحجہ: عشرہ ذوالحجہ کا آغاز، تکبیر اور نفلی روزے",
+                    en = "1 Dhul Hijjah: Beginning of the 10 blessed days, Takbir & fasting",
+                    bookQuery = "জিলহজ"
+                ),
+                8 to SpecialDayEntry(
+                    bn = "৮ই জিলহজ (ইয়াওমে তারবিয়াহ): তাকবীর, রোযা ও জিকির",
+                    ur = "8 ذوالحجہ (یومِ ترویہ): تکبیر، روزہ اور ذکر",
+                    en = "8 Dhul Hijjah (Yaum-e-Tarwiyah): Takbir, fasting & Dhikr",
+                    bookQuery = "হজ"
+                ),
+                9 to SpecialDayEntry(
+                    bn = "৯ই জিলহজ (ইয়াওমে আরাফা): আরাফার নফল রোযা, তাকবীরে তাশরীক ও কাবুলিয়াতের দোয়া",
+                    ur = "9 ذوالحجہ (یومِ عرفہ): عرفہ کا روزہ اور تکبیراتِ تشریق",
+                    en = "9 Dhul Hijjah (Day of Arafah): recommended fast & Takbir-e-Tashriq",
+                    bookQuery = "আরাফা"
+                ),
+                10 to SpecialDayEntry(
+                    bn = "১০ই জিলহজ (ঈদুল আযহা): তাকবীর, কুরবানী ও শুকরিয়ার আমল",
+                    ur = "10 ذوالحجہ (عید الاضحیٰ): تکبیر، قربانی اور شکر",
+                    en = "10 Dhul Hijjah (Eid-ul-Adha): Takbir, Qurbani & gratitude",
+                    bookQuery = "কুরবানি"
+                ),
+                18 to SpecialDayEntry(
+                    bn = "১৮ই জিলহজ: শাহাদাতে হযরত সাইয়্যিদুনা উসমান গণী رَضِيَ اللّٰهُ تَعَالَى عَنْهُ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "18 ذوالحجہ: یومِ شہادت حضرت سیدنا عثمان غنی رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    en = "18 Dhul Hijjah: Martyrdom of Hazrat Usman Ghani رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
+                    bookQuery = "উসমান"
+                )
             ),
             defaultMonthNoteBn = "জিলহজের প্রথম ১০ দিন বছরের শ্রেষ্ঠ দিন। বেশি করে তাহলীল, তাকবীর, তাহমীদ ও নফল রোযার আমল করুন।",
             defaultMonthNoteUr = "ذوالحجہ کا عشرہ افضل ترین ایام ہیں، تکبیر، تہلیل، تحمید اور روزوں کا اہتمام کریں۔",
@@ -211,6 +369,44 @@ object HijriDateAmalEngine {
         val specialDaysBn: Map<Int, String>,
         val defaultWaqtId: String
     )
+
+    data class HijriOccasionRecord(
+        val month: Int,
+        val day: Int,
+        val headlineBn: String,
+        val headlineUr: String,
+        val headlineEn: String,
+        val bookQuery: String
+    ) {
+        fun headlineFor(lang: AppLanguage): String = when (lang) {
+            AppLanguage.URDU -> headlineUr
+            AppLanguage.ENGLISH -> headlineEn
+            AppLanguage.BANGLA -> headlineBn
+        }
+
+        fun dateLabel(lang: AppLanguage): String {
+            val d = HijriDate(year = 1447, month = month.coerceIn(1, 12), day = day)
+            return "${formatDigits(day, lang)} ${d.monthName(lang)}"
+        }
+    }
+
+    fun allYearOccasions(): List<HijriOccasionRecord> = buildList {
+        for (m in 1..12) {
+            val focus = monthFocusMap[m] ?: continue
+            focus.specialDays.entries.sortedBy { it.key }.forEach { (day, entry) ->
+                add(
+                    HijriOccasionRecord(
+                        month = m,
+                        day = day,
+                        headlineBn = entry.bn,
+                        headlineUr = entry.ur,
+                        headlineEn = entry.en,
+                        bookQuery = entry.bookQuery.ifBlank { focus.keywords.firstOrNull().orEmpty() }
+                    )
+                )
+            }
+        }
+    }
 
     fun queryHintsForMonth(month: Int): Pair<List<String>, List<String>> {
         val focus = monthFocusMap[month] ?: monthFocusMap.getValue(1)
@@ -276,7 +472,8 @@ object HijriDateAmalEngine {
         val isAyyamBeed = hijri.day in 13..15
         val isFriday = dayOfWeek == Calendar.FRIDAY
         val isMonOrThu = dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
-        val isSpecialOccasion = focus.specialDaysHeadlineBn.containsKey(hijri.day) || (hijri.day == 13)
+        val specialEntry = focus.specialDays[hijri.day]
+        val isSpecialOccasion = specialEntry != null || (hijri.day == 13)
 
         val headline = buildString {
             val prefix = when (language) {
@@ -285,12 +482,29 @@ object HijriDateAmalEngine {
                 AppLanguage.ENGLISH -> if (isTomorrow) "Tomorrow ($formattedDate)" else "Today ($formattedDate)"
             }
             append(prefix)
-            val special = focus.specialDaysHeadlineBn[hijri.day]
             when {
-                special != null && language == AppLanguage.BANGLA -> append(": ").append(special)
-                isAyyamBeed && language == AppLanguage.BANGLA -> append(": আইয়ামে বীয, সুন্নাত রোযা ও দোয়ার দিন")
-                isFriday && language == AppLanguage.BANGLA -> append(": পবিত্র জুমআবার, দরূদ ও সূরা কাহাফ")
-                isMonOrThu && language == AppLanguage.BANGLA -> append(": সুন্নাত আমল ও নফল রোযার বরকতময় দিন")
+                specialEntry != null -> append(": ").append(specialEntry.forLang(language))
+                isAyyamBeed -> append(
+                    when (language) {
+                        AppLanguage.BANGLA -> ": আইয়ামে বীয, সুন্নাত রোযা ও দোয়ার দিন"
+                        AppLanguage.URDU -> ": ایامِ بیض، نفلی روزے اور دعا کا دن"
+                        AppLanguage.ENGLISH -> ": Ayyam al-Beed recommended fast & dua"
+                    }
+                )
+                isFriday -> append(
+                    when (language) {
+                        AppLanguage.BANGLA -> ": পবিত্র জুমআবার, দরূদ ও সূরা কাহাফ"
+                        AppLanguage.URDU -> ": جمعۃ المبارک، درود شریف اور سورۂ کہف"
+                        AppLanguage.ENGLISH -> ": Blessed Jumu'ah — Durood & Surah Al-Kahf"
+                    }
+                )
+                isMonOrThu -> append(
+                    when (language) {
+                        AppLanguage.BANGLA -> ": সুন্নাত আমল ও নফল রোযার বরকতময় দিন"
+                        AppLanguage.URDU -> ": مسنون عمل اور نفلی روزے کا بابرکت دن"
+                        AppLanguage.ENGLISH -> ": Sunnah deeds & optional fasting day"
+                    }
+                )
             }
         }
 
@@ -341,6 +555,9 @@ object HijriDateAmalEngine {
 
         val waqt = focus.defaultWaqtId
 
+        val bookQuery = specialEntry?.bookQuery?.takeIf { it.isNotBlank() }
+            ?: focus.keywords.firstOrNull().orEmpty()
+
         return HijriDateAmalPlan(
             hijriDate = hijri,
             isTomorrow = isTomorrow,
@@ -350,7 +567,8 @@ object HijriDateAmalEngine {
             recommendedItems = matchedItems,
             suggestedWaqtId = waqt,
             sourceBooksLabel = distinctSources,
-            isSpecialOccasion = isSpecialOccasion
+            isSpecialOccasion = isSpecialOccasion,
+            suggestedBookQuery = bookQuery
         )
     }
 

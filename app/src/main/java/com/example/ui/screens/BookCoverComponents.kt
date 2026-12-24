@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -118,6 +121,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppLanguage
+import com.example.data.model.IslamicContentBank
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajItem
 import com.example.i18n.formatDigits
@@ -946,7 +950,7 @@ internal fun FullScreenBookReader(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val cleanSubtitle = remember(currentChapter?.title, activePageIndex, totalPages, lang, collection.id) {
+                                val cleanSubtitle = remember(currentChapter?.title, currentChapter?.body, activePageIndex, totalPages, lang, collection.id) {
                                     val chTitle = currentChapter?.title?.trim().orEmpty()
                                     val hideUrduLeak = lang != AppLanguage.URDU &&
                                         !"bahar_e_shariat_ur".let { it in collection.id } &&
@@ -957,7 +961,15 @@ internal fun FullScreenBookReader(
                                         AppLanguage.URDU -> "صفحہ ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)}"
                                         AppLanguage.ENGLISH -> "Page ${activePageIndex + 1} / $totalPages"
                                     }
-                                    if (label.isNotBlank()) "$pgBadge • $label" else pgBadge
+                                    val wordCount = currentChapter?.body?.trim()?.split(Regex("\\s+"))?.size ?: 0
+                                    val estMin = (wordCount / 160).coerceAtLeast(1)
+                                    val minBadge = when (lang) {
+                                        AppLanguage.BANGLA -> "~${formatDigits(estMin, lang)} মি."
+                                        AppLanguage.URDU -> "~${formatDigits(estMin, lang)} منٹ"
+                                        AppLanguage.ENGLISH -> "~${estMin}m"
+                                    }
+                                    val meta = "$pgBadge • $minBadge"
+                                    if (label.isNotBlank()) "$meta • $label" else meta
                                 }
                                 IslamicRichText(
                                     text = cleanSubtitle,
@@ -1137,6 +1149,59 @@ internal fun FullScreenBookReader(
                                             onOpenBookAi()
                                         },
                                         modifier = Modifier.testTag("book_reader_ai_btn")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.BANGLA -> "ভুল / অস্পষ্ট লেখা রিপোর্ট করুন"
+                                                    AppLanguage.URDU -> "غلطی یا غیر واضح متن کی اطلاع دیں"
+                                                    AppLanguage.ENGLISH -> "Report Text Issue"
+                                                }
+                                            )
+                                        },
+                                        leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            val chLabel = currentChapter?.title?.take(80).orEmpty()
+                                            val pageNum = activePageIndex + 1
+                                            val prefill = when (lang) {
+                                                AppLanguage.BANGLA ->
+                                                    "আসসালামু আলাইকুম! IR Wazifa Library অ্যাপের বইয়ে একটি লেখা সংশোধন/রিপোর্ট করতে চাই:\n" +
+                                                        "বই: $displayTitle\n" +
+                                                        "অধ্যায়: $chLabel\n" +
+                                                        "পৃষ্ঠা: $pageNum / $totalPages\n" +
+                                                        "সমস্যা: "
+                                                AppLanguage.URDU ->
+                                                    "السلام علیکم! IR Wazifa Library ایپ کی کتاب میں ایک متن کی اصلاح/اطلاع دینا چاہتا ہوں:\n" +
+                                                        "کتاب: $displayTitle\n" +
+                                                        "باب: $chLabel\n" +
+                                                        "صفحہ: $pageNum / $totalPages\n" +
+                                                        "مسئلہ: "
+                                                AppLanguage.ENGLISH ->
+                                                    "Assalamu Alaikum! I would like to report a text issue in IR Wazifa Library:\n" +
+                                                        "Book: $displayTitle\n" +
+                                                        "Chapter: $chLabel\n" +
+                                                        "Page: $pageNum / $totalPages\n" +
+                                                        "Issue: "
+                                            }
+                                            val intent = Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=${Uri.encode(prefill)}")
+                                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                            runCatching { context.startActivity(intent) }.onFailure {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Book Issue Report", prefill))
+                                                onShowMessage(
+                                                    when (lang) {
+                                                        AppLanguage.BANGLA -> "WhatsApp পাওয়া যায়নি; রিপোর্ট কপি হয়েছে—সেটিংসের ফিডব্যাকে পেস্ট করুন"
+                                                        AppLanguage.URDU -> "WhatsApp دستیاب نہیں؛ رپورٹ کاپی ہو گئی—سیٹنگز کے فیڈبیک میں پیسٹ کریں"
+                                                        AppLanguage.ENGLISH -> "WhatsApp not found; report copied—paste it in Settings feedback"
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("book_reader_report_issue_btn")
                                     )
                                 }
                             }

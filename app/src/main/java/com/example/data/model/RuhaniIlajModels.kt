@@ -26,7 +26,10 @@ data class RuhaniCollectionMeta(
     val subtitle: String,
     val count: Int,
     val intro: String = "",
-    val hadiths: List<String> = emptyList()
+    val hadiths: List<String> = emptyList(),
+    val language: String = "",
+    val author: String = "",
+    val category: String = ""
 )
 
 data class RuhaniIlajItem(

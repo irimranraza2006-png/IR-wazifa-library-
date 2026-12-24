@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">IR Wazifa Library</string>
+    <string name="widget_description">آج کی ہجری تاریخ، اگلا وقتِ نماز، اعمال پیش رفت اور روزانہ کی دعا</string>
+    <string name="tasbih_tile_label">تسبیح (IR Wazifa)</string>
+</resources>

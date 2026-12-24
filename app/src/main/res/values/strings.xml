@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">IR Wazifa Library</string>
-    <string name="widget_description">আজকের হিজরি তারিখ, পরবর্তী ওয়াক্ত, আমল প্রগ্রেস ও প্রতিদিনের দোয়া</string>
+    <string name="widget_description">Today\'s Hijri date, next prayer time, amal progress &amp; daily dua</string>
+    <string name="tasbih_tile_label">Tasbih (IR Wazifa)</string>
 </resources>

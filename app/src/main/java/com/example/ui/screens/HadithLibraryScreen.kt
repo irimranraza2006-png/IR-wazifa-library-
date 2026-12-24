@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -1805,6 +1806,8 @@ private fun HadithEntryCard(
                                 null
                             )
                         )
+                    }.onFailure { err ->
+                        Log.w("HadithLibraryScreen", "Failed to share hadith", err)
                     }
                 }) {
                     Icon(

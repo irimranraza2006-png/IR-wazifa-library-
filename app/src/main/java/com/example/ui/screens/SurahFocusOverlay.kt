@@ -178,7 +178,7 @@ fun SurahFocusOverlay(
                                 IconButton(
                                     onClick = { showTranslations = !showTranslations },
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(48.dp)
                                         .testTag("focus_toggle_translation")
                                 ) {
                                     Icon(
@@ -190,7 +190,7 @@ fun SurahFocusOverlay(
                                 IconButton(
                                     onClick = { controlsVisible = false },
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(48.dp)
                                         .testTag("focus_hide_bars_btn")
                                 ) {
                                     Icon(

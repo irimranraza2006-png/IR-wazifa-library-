@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import android.util.Log
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.i18n.formatDigits
@@ -119,6 +120,8 @@ object HijriDateHelper {
                 } finally {
                     conn.disconnect()
                 }
+            }.onFailure { err ->
+                Log.w("HijriDateHelper", "Bangladesh moon calendar sync failed", err)
             }.getOrNull()
         }
 

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -37,7 +38,10 @@ data class RuhaniCollectionEntity(
     val subtitle: String,
     val count: Int,
     val intro: String,
-    val hadithsJson: String
+    val hadithsJson: String,
+    val language: String = "",
+    val author: String = "",
+    val category: String = ""
 ) {
     fun toDomain(): RuhaniCollectionMeta {
         val hadiths = buildList {
@@ -48,6 +52,8 @@ data class RuhaniCollectionEntity(
                         val s = arr.optString(i).trim()
                         if (s.isNotBlank()) add(s)
                     }
+                }.onFailure { err ->
+                    Log.w("RuhaniLibraryDB", "Failed to parse hadithsJson for collection $id", err)
                 }
             }
         }
@@ -57,7 +63,10 @@ data class RuhaniCollectionEntity(
             subtitle = subtitle,
             count = count,
             intro = intro,
-            hadiths = hadiths
+            hadiths = hadiths,
+            language = language,
+            author = author,
+            category = category
         )
     }
 }
@@ -96,6 +105,8 @@ data class RuhaniItemEntity(
                             add(RuhaniTargetRef(first, second))
                         }
                     }
+                }.onFailure { err ->
+                    Log.w("RuhaniLibraryDB", "Failed to parse suggestedTargetsJson for item $id", err)
                 }
             }
         }
@@ -275,7 +286,7 @@ interface RuhaniLibraryDao {
         RuhaniItemEntity::class,
         RuhaniItemFtsEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class RuhaniLibraryDatabase : RoomDatabase() {
@@ -303,9 +314,11 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
         fun resetAndDeleteDatabase(context: Context): RuhaniLibraryDatabase {
             return synchronized(this) {
                 runCatching { INSTANCE?.close() }
+                    .onFailure { err -> Log.w("RuhaniLibraryDB", "Failed to close DB instance", err) }
                 INSTANCE = null
                 val appCtx = context.applicationContext
                 runCatching { appCtx.deleteDatabase(DB_NAME) }
+                    .onFailure { err -> Log.w("RuhaniLibraryDB", "Failed to delete DB file", err) }
                 Room.databaseBuilder(
                     appCtx,
                     RuhaniLibraryDatabase::class.java,

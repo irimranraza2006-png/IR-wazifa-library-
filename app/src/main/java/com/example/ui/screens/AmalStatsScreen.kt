@@ -179,7 +179,11 @@ fun AmalStatsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (selectedTab == 0 && hasNamazReport) "নামাজ রিপোর্ট ড্যাশবোর্ড" else when (lang) {
+                            text = if (selectedTab == 0 && hasNamazReport) when (lang) {
+                                AppLanguage.BANGLA -> "নামাজ রিপোর্ট ড্যাশবোর্ড"
+                                AppLanguage.URDU -> "نماز رپورٹ ڈیش بورڈ"
+                                AppLanguage.ENGLISH -> "Namaz Report Dashboard"
+                            } else when (lang) {
                                 AppLanguage.BANGLA -> "দৈনিক স্ট্রিক ও আমল রিপোর্ট"
                                 AppLanguage.URDU -> "روزانہ اسٹرک اور اعمال رپورٹ"
                                 AppLanguage.ENGLISH -> "Amal Streak & Weekly Report"
@@ -189,7 +193,11 @@ fun AmalStatsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (selectedTab == 0 && hasNamazReport) "দৈনিক, সাপ্তাহিক (শনি–শুক্র) ও মাসিক রিপোর্ট" else when (lang) {
+                            text = if (selectedTab == 0 && hasNamazReport) when (lang) {
+                                AppLanguage.BANGLA -> "দৈনিক, সাপ্তাহিক (শনি–শুক্র) ও মাসিক রিপোর্ট"
+                                AppLanguage.URDU -> "روزانہ، ہفتہ وار اور ماہانہ رپورٹ"
+                                AppLanguage.ENGLISH -> "Daily, weekly & monthly report"
+                            } else when (lang) {
                                 AppLanguage.BANGLA -> "আপনার নিয়মিত আমলের ধারাবাহিকতা"
                                 AppLanguage.URDU -> "آپ کے روزانہ اعمال کی پابندی"
                                 AppLanguage.ENGLISH -> "Your daily spiritual consistency"
@@ -207,7 +215,12 @@ fun AmalStatsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("নামাজ রিপোর্ট", "আমল পরিসংখ্যান").forEachIndexed { idx, label ->
+                        val tabLabels = when (lang) {
+                            AppLanguage.URDU -> listOf("نماز رپورٹ", "اعمال کے اعداد و شمار")
+                            AppLanguage.ENGLISH -> listOf("Namaz Report", "Amal Stats")
+                            AppLanguage.BANGLA -> listOf("নামাজ রিপোর্ট", "আমল পরিসংখ্যান")
+                        }
+                        tabLabels.forEachIndexed { idx, label ->
                             val active = selectedTab == idx
                             Surface(
                                 shape = RoundedCornerShape(12.dp),

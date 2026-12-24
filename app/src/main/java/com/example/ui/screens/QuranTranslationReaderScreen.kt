@@ -1605,7 +1605,11 @@ private fun TranslatedAyahCard(
                                     title = "$surahDisplayLabel (${formatDigits(ayah.surahNumber, lang)}:${formatDigits(ayah.ayahNumber, lang)})",
                                     arabic = ayah.arabic.trim(),
                                     body = translationText,
-                                    source = "আল-কুরআন, $surahDisplayLabel"
+                                    source = when (lang) {
+                                        AppLanguage.URDU -> "القرآن الكريم، $surahDisplayLabel"
+                                        AppLanguage.ENGLISH -> "Al-Quran, $surahDisplayLabel"
+                                        AppLanguage.BANGLA -> "আল-কুরআন, $surahDisplayLabel"
+                                    }
                                 )
                             )
                         },

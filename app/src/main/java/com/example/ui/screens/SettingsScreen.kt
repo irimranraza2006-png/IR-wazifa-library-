@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.media.MediaPlayer
+import android.util.Log
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -41,12 +42,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
@@ -75,6 +79,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -87,7 +93,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,6 +163,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
 import com.example.R
@@ -165,6 +175,7 @@ import com.example.notifications.WazifaReminderScheduler
 import com.example.ui.CloudSyncUiState
 import com.example.ui.components.CascadingLocationPicker
 import com.example.ui.components.PrivacyDashboardCard
+import com.example.util.CrashLogStore
 import com.example.util.HijriDateHelper
 import com.example.util.PrayerCity
 import com.example.util.PrayerTimeCalculator
@@ -233,6 +244,7 @@ fun SettingsScreen(
     cloudSyncState: CloudSyncUiState = CloudSyncUiState(),
     onSignInGoogleCloud: (android.content.Context) -> Unit = {},
     onSignOutGoogleCloud: () -> Unit = {},
+    onDeleteGoogleCloudAccount: () -> Unit = {},
     onSyncNowToCloud: () -> Unit = {},
     onRestoreFromCloud: () -> Unit = {},
     onCheckUpdates: () -> Unit,
@@ -296,6 +308,8 @@ fun SettingsScreen(
             previewPlayer?.runCatching {
                 if (isPlaying) stop()
                 release()
+            }?.onFailure { err ->
+                Log.w("SettingsScreen", "Failed to release preview player on dispose", err)
             }
             previewPlayer = null
         }
@@ -305,6 +319,8 @@ fun SettingsScreen(
         previewPlayer?.runCatching {
             if (isPlaying) stop()
             release()
+        }?.onFailure { err ->
+            Log.w("SettingsScreen", "Failed to reset preview player before playback", err)
         }
         previewPlayer = null
         playingSoundMode = null
@@ -331,6 +347,8 @@ fun SettingsScreen(
         previewPlayer?.runCatching {
             if (isPlaying) stop()
             release()
+        }?.onFailure { err ->
+            Log.w("SettingsScreen", "Failed to stop preview player", err)
         }
         previewPlayer = null
         playingSoundMode = null
@@ -339,18 +357,24 @@ fun SettingsScreen(
     var showMultiAmalDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showCloudRestoreConfirm by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showReleaseNotesDialog by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showRatingDialog by remember { mutableStateOf(false) }
     var showContactDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var showDebugLogDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>(null) }
+    var settingsSearchQuery by remember { mutableStateOf("") }
+    val settingsListState = rememberLazyListState()
+    val settingsScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val isDeveloperAdmin = cloudSyncState.user?.email?.equals(IslamicContentBank.DEVELOPER_EMAIL, ignoreCase = true) == true
     var showAdvancedDisplay by remember { mutableStateOf(false) }
     var showAdvancedReading by remember { mutableStateOf(false) }
     var showFontSectionInsideAppearance by remember { mutableStateOf(false) }
+    var showPerSectionLanguages by remember { mutableStateOf(false) }
     var activeFontSlot by remember(lang) {
         mutableStateOf(
             when (lang) {
@@ -405,6 +429,7 @@ fun SettingsScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = settingsListState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
@@ -417,6 +442,40 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val q = settingsSearchQuery.trim().lowercase()
+            val matchesAppearance = q.isBlank() || listOf(
+                "theme", "color", "palette", "dark", "light", "sepia", "amoled", "font", "language", "lang", "urdu", "bangla", "english",
+                "থিম", "রঙ", "ভাষা", "ফন্ট", "ডার্ক", "লাইট", "تھیم", "رنگ", "زبان", "فونٹ"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesReading = q.isBlank() || listOf(
+                "quran", "tafsir", "reading", "font", "size", "elder", "arabic", "translation", "density", "book",
+                "কুরআন", "তাফসীর", "পড়া", "ফন্ট", "মুরব্বী", "আরবি", "قرآن", "تفسیر", "مطالعہ", "فونٹ"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesPrayer = q.isBlank() || listOf(
+                "prayer", "namaz", "salah", "hijri", "location", "gps", "azan", "adhan", "sehri", "iftar", "moon", "qibla", "offset",
+                "নামায", "হিজরি", "লোকেশন", "আযান", "সেহরি", "ইফতার", "কিবলা", "نماز", "ہجری", "لوکیشن", "اذان", "سحر", "افطار"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesReminders = q.isBlank() || listOf(
+                "reminder", "notification", "alarm", "tasbih", "amal", "nayk", "urs", "wiladat", "reset", "vibrate", "sound", "waqt",
+                "রিমাইন্ডার", "নোটিফিকেশন", "তাসবীহ", "আমল", "নেক", "ওরস", "উরস", "মিলাদ", "ریمائنڈر", "نوٹیفکیشن", "تسبیح", "عمل"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesData = q.isBlank() || listOf(
+                "backup", "sync", "cloud", "restore", "export", "import", "update", "google", "drive", "account", "reset", "data",
+                "ব্যাকআপ", "সিঙ্ক", "রিস্টোর", "আপডেট", "অ্যাকাউন্ট", "بیک اپ", "سنک", "اپڈیٹ", "اکاؤنٹ"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesStorage = q.isBlank() || listOf(
+                "storage", "cache", "offline", "download", "space", "clear", "hadith", "book",
+                "স্টোরেজ", "ক্যাশ", "অফলাইন", "ডাউনলোড", "اسٹوریج", "کیش", "ڈاؤنلوڈ"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesSupport = q.isBlank() || listOf(
+                "support", "help", "contact", "developer", "about", "privacy", "policy", "terms", "version",
+                "সাপোর্ট", "যোগাযোগ", "প্রাইভেসি", "ডেভেলপার", "مدد", "رابطہ", "پرائیویسی"
+            ).any { it.contains(q) || q.contains(it) }
+            val matchesRating = q.isBlank() || listOf(
+                "rate", "rating", "review", "feedback", "star", "bug", "suggest",
+                "রেটিং", "রিভিউ", "ফিডব্যাক", "মতামত", "ریٹنگ", "رائے"
+            ).any { it.contains(q) || q.contains(it) }
+
             // Top Unique Settings Hero Strip
             item(key = "settings_title") {
                 LiquidGlassCard(
@@ -502,11 +561,31 @@ fun SettingsScreen(
                     AppLanguage.ENGLISH -> "In the name of Allah, the Most Gracious, the Most Merciful"
                 }
                 val activePaletteLabel = when (settings.accentPalette) {
-                    com.example.data.model.AppAccentPalette.SAPPHIRE -> "Sapphire"
-                    com.example.data.model.AppAccentPalette.EMERALD -> "Emerald"
-                    com.example.data.model.AppAccentPalette.TEAL -> "Teal"
-                    com.example.data.model.AppAccentPalette.GOLD -> "Gold"
-                    com.example.data.model.AppAccentPalette.ROSE -> "Rose"
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> when (lang) {
+                        AppLanguage.ENGLISH -> "Sapphire"
+                        AppLanguage.URDU -> "نیلم"
+                        AppLanguage.BANGLA -> "নীল"
+                    }
+                    com.example.data.model.AppAccentPalette.EMERALD -> when (lang) {
+                        AppLanguage.ENGLISH -> "Emerald"
+                        AppLanguage.URDU -> "زمرد"
+                        AppLanguage.BANGLA -> "সবুজ"
+                    }
+                    com.example.data.model.AppAccentPalette.TEAL -> when (lang) {
+                        AppLanguage.ENGLISH -> "Teal"
+                        AppLanguage.URDU -> "ٹیل"
+                        AppLanguage.BANGLA -> "টিল"
+                    }
+                    com.example.data.model.AppAccentPalette.GOLD -> when (lang) {
+                        AppLanguage.ENGLISH -> "Gold"
+                        AppLanguage.URDU -> "سنہرا"
+                        AppLanguage.BANGLA -> "সোনালি"
+                    }
+                    com.example.data.model.AppAccentPalette.ROSE -> when (lang) {
+                        AppLanguage.ENGLISH -> "Rose"
+                        AppLanguage.URDU -> "گلابی"
+                        AppLanguage.BANGLA -> "গোলাপি"
+                    }
                 }
                 LiquidGlassCard(
                     modifier = Modifier
@@ -560,7 +639,192 @@ fun SettingsScreen(
                 }
             }
 
+            // Quick Search & XY Bento Category Jump Grid
+            item(key = "settings_quick_hub") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = settingsSearchQuery,
+                        onValueChange = { settingsSearchQuery = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        placeholder = {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "সেটিংস খুঁজুন (থিম, ভাষা, নামায, ব্যাকআপ...)"
+                                    AppLanguage.URDU -> "سیٹنگز تلاش کریں (تھیم، زبان، نماز، بیک اپ...)"
+                                    AppLanguage.ENGLISH -> "Search settings (theme, language, prayer...)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (settingsSearchQuery.isNotBlank()) {
+                                IconButton(onClick = { settingsSearchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Clear search",
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primaryAccent,
+                            unfocusedBorderColor = colors.glassBorder,
+                            focusedContainerColor = colors.glassSurfaceStrong,
+                            unfocusedContainerColor = colors.glassSurface,
+                            focusedTextColor = colors.titleText,
+                            unfocusedTextColor = colors.titleText
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_search_input")
+                    )
+
+                    val bentoTiles = listOf(
+                        Triple(
+                            "appearance",
+                            Icons.Filled.Palette,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "থিম ও রঙ"
+                                AppLanguage.URDU -> "تھیم اور رنگ"
+                                AppLanguage.ENGLISH -> "Theme"
+                            }
+                        ),
+                        Triple(
+                            "appearance_lang",
+                            Icons.Filled.Translate,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "ভাষা"
+                                AppLanguage.URDU -> "زبانیں"
+                                AppLanguage.ENGLISH -> "Languages"
+                            }
+                        ),
+                        Triple(
+                            "reading",
+                            Icons.AutoMirrored.Filled.MenuBook,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "পড়া ও কুরআন"
+                                AppLanguage.URDU -> "مطالعہ اور قرآن"
+                                AppLanguage.ENGLISH -> "Reading"
+                            }
+                        ),
+                        Triple(
+                            "prayer_hijri",
+                            Icons.Filled.CalendarMonth,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "নামায ও হিজরি"
+                                AppLanguage.URDU -> "نماز اور ہجری"
+                                AppLanguage.ENGLISH -> "Prayer"
+                            }
+                        ),
+                        Triple(
+                            "amal_reminders",
+                            Icons.Filled.NotificationsActive,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "রিমাইন্ডার"
+                                AppLanguage.URDU -> "ریمائنڈرز"
+                                AppLanguage.ENGLISH -> "Reminders"
+                            }
+                        ),
+                        Triple(
+                            "data",
+                            Icons.Filled.CloudSync,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "সিঙ্ক ও ব্যাকআপ"
+                                AppLanguage.URDU -> "سنک اور بیک اپ"
+                                AppLanguage.ENGLISH -> "Backup"
+                            }
+                        )
+                    )
+
+                    val rows = bentoTiles.chunked(3)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { (key, icon, label) ->
+                                    val targetSection = if (key == "appearance_lang") "appearance" else key
+                                    val isActive = expandedSection == targetSection && (key != "appearance_lang" || settingsSearchQuery.contains("lang", ignoreCase = true))
+                                    Surface(
+                                        onClick = {
+                                            expandedSection = targetSection
+                                            if (key == "appearance_lang") {
+                                                showPerSectionLanguages = true
+                                            }
+                                            settingsSearchQuery = ""
+                                            val jumpIdx = when (targetSection) {
+                                                "appearance" -> 3
+                                                "reading" -> 4
+                                                "prayer_hijri" -> 5
+                                                "amal_reminders" -> 6
+                                                "data" -> 7
+                                                else -> 3
+                                            }
+                                            settingsScope.launch {
+                                                settingsListState.animateScrollToItem(jumpIdx)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isActive) {
+                                            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                        } else {
+                                            colors.glassSurface
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isActive) colors.primaryAccent else colors.glassBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 64.dp)
+                                            .testTag("settings_bento_$key")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = label,
+                                                tint = colors.primaryAccent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Category 1: ব্যক্তিগতকরণ, ভাষা ও ফন্ট (Appearance, Language & Fonts + Reopen Welcome)
+            if (matchesAppearance) {
             item(key = "section_appearance_language") {
                 val themeSubtitle = when (settings.themeMode) {
                     AppThemeMode.LIGHT -> strings.themeLight
@@ -658,30 +922,54 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
-                    // Accent Theme Palette Swatches (Sapphire, Emerald, Teal, Gold)
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.BANGLA -> "অ্যাকসেন্ট রঙের প্যালেট"
-                            AppLanguage.URDU -> "رنگوں کا پیلیٹ"
-                            AppLanguage.ENGLISH -> "Accent Color Palette"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    // Curated Accent Theme Palette Swatches (cleanly tailored for Brothers & Sisters)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "অ্যাকসেন্ট রঙের প্যালেট"
+                                AppLanguage.URDU -> "رنگوں کا پیلیٹ"
+                                AppLanguage.ENGLISH -> "Accent Color Palette"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (settings.userGenderMode == UserGenderMode.FEMALE) {
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "বোনদের জন্য বাছাইকৃত মার্জিত থিম"
+                                    AppLanguage.URDU -> "خواتین کے لیے منتخب رنگ"
+                                    AppLanguage.ENGLISH -> "Curated calm themes for Sisters"
+                                }
+                            } else {
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "ভাইদের জন্য বাছাইকৃত ক্লাসিক থিম"
+                                    AppLanguage.URDU -> "مردوں کے لیے منتخب کلاسک رنگ"
+                                    AppLanguage.ENGLISH -> "Curated classic themes for Brothers"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            Triple(com.example.data.model.AppAccentPalette.SAPPHIRE, Color(0xFF0284C7), if (lang == AppLanguage.ENGLISH) "Sapphire" else if (lang == AppLanguage.URDU) "نیلم" else "নীল"),
-                            Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "সবুজ"),
-                            Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
-                            Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "সোনালি"),
-                            Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFFBE185D), if (lang == AppLanguage.ENGLISH) "Rose" else if (lang == AppLanguage.URDU) "گلابی" else "গোলাপি")
-                        ).filter { (palette, _, _) ->
-                            palette != com.example.data.model.AppAccentPalette.ROSE || settings.userGenderMode == UserGenderMode.FEMALE
-                        }.forEach { (palette, swatchColor, label) ->
+                        val curatedPalettes = if (settings.userGenderMode == UserGenderMode.FEMALE) {
+                            listOf(
+                                Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFFBE185D), if (lang == AppLanguage.ENGLISH) "Rose" else if (lang == AppLanguage.URDU) "گلابی" else "গোলাপি"),
+                                Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
+                                Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "সবুজ")
+                            )
+                        } else {
+                            listOf(
+                                Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "সবুজ"),
+                                Triple(com.example.data.model.AppAccentPalette.SAPPHIRE, Color(0xFF0284C7), if (lang == AppLanguage.ENGLISH) "Sapphire" else if (lang == AppLanguage.URDU) "نیلم" else "নীল"),
+                                Triple(com.example.data.model.AppAccentPalette.GOLD, Color(0xFFA16207), if (lang == AppLanguage.ENGLISH) "Gold" else if (lang == AppLanguage.URDU) "سنہرا" else "সোনালি")
+                            )
+                        }
+                        curatedPalettes.forEach { (palette, swatchColor, label) ->
                             val selected = settings.accentPalette == palette
                             Surface(
                                 onClick = { onSetAccentPalette(palette) },
@@ -776,8 +1064,59 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
-                    // Language Hub (Independent single-language settings for UI, Amals, Quran, Tafsir & Shajrah)
+                    // Language Hub (One-Tap All-Languages Sync + Independent per-section controls)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val allSyncedLang: AppLanguage? = if (
+                            settings.language == settings.wazifaLanguage &&
+                            settings.language == settings.quranLanguage &&
+                            settings.language == settings.tafsirLanguage &&
+                            settings.language == settings.shajraLanguage
+                        ) settings.language else null
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "এক ক্লিকে পুরো অ্যাপের ভাষা পরিবর্তন করুন"
+                                        AppLanguage.URDU -> "ایک کلک میں پوری ایپ کی زبان بدلیں"
+                                        AppLanguage.ENGLISH -> "One-Tap: Sync All App Languages"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = allSyncedLang == option,
+                                            onClick = {
+                                                onSetLanguage(option)
+                                                onSetWazifaLanguage(option)
+                                                onSetQuranLanguage(option)
+                                                onSetTafsirLanguage(option)
+                                                onSetShajraLanguage(option)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("sync_all_lang_${option.code}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Text(
                             text = strings.appInterfaceLangLabel,
                             style = MaterialTheme.typography.labelLarge,
@@ -800,103 +1139,136 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "আমলের অনুবাদ ও ফযীলতের ভাষা"
-                                AppLanguage.URDU -> "وظائف ترجمہ و فضیلت کی زبان"
-                                AppLanguage.ENGLISH -> "Amal Translation & Virtue Language"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        TextButton(
+                            onClick = { showPerSectionLanguages = !showPerSectionLanguages },
+                            modifier = Modifier.testTag("settings_advanced_lang_toggle")
                         ) {
-                            AppLanguage.entries.forEach { option ->
-                                CompactSegmentChip(
-                                    label = option.nativeLabel,
-                                    selected = settings.wazifaLanguage == option,
-                                    onClick = { onSetWazifaLanguage(option) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("wazifa_lang_chip_${option.code}")
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> if (allSyncedLang != null) "অ্যাডভান্সড: আলাদা সেকশনের ভাষা" else "অ্যাডভান্সড: আলাদা সেকশনের ভাষা (ভিন্ন আছে)"
+                                    AppLanguage.URDU -> if (allSyncedLang != null) "ایڈوانسڈ: الگ حصوں کی زبان" else "ایڈوانسڈ: الگ حصوں کی زبان (مختلف)"
+                                    AppLanguage.ENGLISH -> if (allSyncedLang != null) "Advanced: Per-Section Languages" else "Advanced: Per-Section Languages (Custom)"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = if (showPerSectionLanguages) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
 
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "কুরআনের অনুবাদের ভাষা"
-                                AppLanguage.URDU -> "قرآن ترجمہ کی زبان"
-                                AppLanguage.ENGLISH -> "Quran Translation Language"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AppLanguage.entries.forEach { option ->
-                                CompactSegmentChip(
-                                    label = option.nativeLabel,
-                                    selected = settings.quranLanguage == option,
-                                    onClick = { onSetQuranLanguage(option) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quran_lang_chip_${option.code}")
+                        AnimatedVisibility(visible = showPerSectionLanguages) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "আমলের অনুবাদ ও ফযীলতের ভাষা"
+                                        AppLanguage.URDU -> "وظائف ترجمہ و فضیلت کی زبان"
+                                        AppLanguage.ENGLISH -> "Amal Translation & Virtue Language"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = settings.wazifaLanguage == option,
+                                            onClick = { onSetWazifaLanguage(option) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("wazifa_lang_chip_${option.code}")
+                                        )
+                                    }
+                                }
 
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "তাফসীরের ভাষা"
-                                AppLanguage.URDU -> "تفسیر کی زبان"
-                                AppLanguage.ENGLISH -> "Tafsir Language"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AppLanguage.entries.forEach { option ->
-                                CompactSegmentChip(
-                                    label = option.nativeLabel,
-                                    selected = settings.tafsirLanguage == option,
-                                    onClick = { onSetTafsirLanguage(option) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("tafsir_settings_lang_chip_${option.code}")
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআনের অনুবাদের ভাষা"
+                                        AppLanguage.URDU -> "قرآن ترجمہ کی زبان"
+                                        AppLanguage.ENGLISH -> "Quran Translation Language"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = settings.quranLanguage == option,
+                                            onClick = { onSetQuranLanguage(option) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("quran_lang_chip_${option.code}")
+                                        )
+                                    }
+                                }
 
-                        Text(
-                            text = strings.shajraLangSelectorLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AppLanguage.entries.forEach { option ->
-                                CompactSegmentChip(
-                                    label = option.nativeLabel,
-                                    selected = settings.shajraLanguage == option,
-                                    onClick = { onSetShajraLanguage(option) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("shajra_lang_chip_${option.code}")
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "তাফসীরের ভাষা"
+                                        AppLanguage.URDU -> "تفسیر کی زبان"
+                                        AppLanguage.ENGLISH -> "Tafsir Language"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = settings.tafsirLanguage == option,
+                                            onClick = { onSetTafsirLanguage(option) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("tafsir_settings_lang_chip_${option.code}")
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = strings.shajraLangSelectorLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = settings.shajraLanguage == option,
+                                            onClick = { onSetShajraLanguage(option) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("shajra_lang_chip_${option.code}")
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1223,8 +1595,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Category 2: কুরআন ও পড়া সেটিংস (Quran & Reading Settings)
+            if (matchesReading) {
             item(key = "section_reading_quran") {
                 val quranModeSummary = when (settings.quranReadingMode) {
                     QuranReadingMode.PAGE_SLIDE -> strings.quranReadingModeSlide
@@ -1489,8 +1863,10 @@ fun SettingsScreen(
                     )
                 }
             }
+            }
 
             // Category 3: নামায ও হিজরি ক্যালেন্ডার (Prayer Location & Hijri Bangladesh Moon Sync)
+            if (matchesPrayer) {
             item(key = "section_prayer_hijri") {
                 val activeCity = remember(settings.prayerCityId) {
                     PrayerTimeCalculator.cityById(settings.prayerCityId)
@@ -1872,8 +2248,10 @@ fun SettingsScreen(
                     )
                 }
             }
+            }
 
             // Category 4: আমল, তাসবীহ, রিমাইন্ডার ও কাস্টম ওযীফা
+            if (matchesReminders) {
             item(key = "section_amal_tasbih_reminders") {
                 data class ReminderConfig(
                     val waqtId: String,
@@ -2539,6 +2917,8 @@ fun SettingsScreen(
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             }
                                             context.startActivity(intent)
+                                        }.onFailure { err ->
+                                            Log.w("SettingsScreen", "Failed to open notification settings", err)
                                         }
                                     },
                                     modifier = Modifier
@@ -2564,6 +2944,8 @@ fun SettingsScreen(
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             }
                                             context.startActivity(intent)
+                                        }.onFailure { err ->
+                                            Log.w("SettingsScreen", "Failed to open battery optimization settings", err)
                                         }
                                     },
                                     modifier = Modifier
@@ -2620,6 +3002,8 @@ fun SettingsScreen(
                                         }
                                     }
                                     context.startActivity(intent)
+                                }.onFailure { err ->
+                                    Log.w("SettingsScreen", "Failed to open notification channel settings: $channelId", err)
                                 }
                             }
                             Row(
@@ -2686,10 +3070,12 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Privacy Dashboard & manual book update button intentionally removed per UX cleanup.
 
             // Category 5: ক্লাউড সিঙ্ক (ঐচ্ছিক), PDF রুটিন ও অ্যাপ আপডেট
+            if (matchesData) {
             item(key = "section_data_sync_updates") {
                 val signedInUser = cloudSyncState.user
                 CompactAccordionCard(
@@ -2941,8 +3327,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Offline Storage & File Manager Accordion
+            if (matchesStorage) {
             item(key = "section_storage_manager") {
                 val downloadedPacks = hadithCollections.filter { (hadithCollectionCounts[it.collectionId] ?: 0) > 0 }
                 val cacheMb = String.format(Locale.US, "%.1f MB", storageStats.cacheSizeBytes / (1024.0 * 1024.0))
@@ -3156,6 +3544,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // Developer Admin Control Card (visible ONLY when signed in with irimranraza2006@gmail.com)
             if (isDeveloperAdmin) {
@@ -3301,6 +3690,7 @@ fun SettingsScreen(
             }
 
             // 5.5 Developer Profile, Contact & Support Card (Imran Raza)
+            if (matchesSupport) {
             item(key = "section_developer_support") {
                 fun openWhatsApp(prefillMessage: String) {
                     val encoded = Uri.encode(prefillMessage)
@@ -3309,6 +3699,7 @@ fun SettingsScreen(
                         Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$encoded")
                     ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     runCatching { context.startActivity(intent) }
+                        .onFailure { err -> Log.w("SettingsScreen", "Failed to open WhatsApp", err) }
                 }
 
                 LiquidGlassCard(
@@ -3463,11 +3854,66 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        val hasCrash = remember(showDebugLogDialog) { CrashLogStore.hasCrashReport(context) }
+                        Surface(
+                            onClick = { showDebugLogDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (hasCrash) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                            } else {
+                                colors.glassSurface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasCrash) MaterialTheme.colorScheme.error.copy(alpha = 0.55f) else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_debug_log_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.BugReport,
+                                        contentDescription = null,
+                                        tint = if (hasCrash) MaterialTheme.colorScheme.error else colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> if (hasCrash) "ক্র্যাশ রিপোর্ট পাওয়া গেছে (দেখুন)" else "ডিবাগ ও ক্র্যাশ লগ"
+                                            AppLanguage.URDU -> if (hasCrash) "کریش رپورٹ دستیاب ہے (دیکھیں)" else "ڈیبگ اور کریش لاگ"
+                                            AppLanguage.ENGLISH -> if (hasCrash) "Crash Report Recorded (View)" else "Debug & Crash Log"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (hasCrash) MaterialTheme.colorScheme.error else colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.mutedText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
+            }
 
             // 5.8 In-App Rating & Feedback Card
+            if (matchesRating) {
             item(key = "section_rating_feedback") {
                 LiquidGlassCard(
                     modifier = Modifier
@@ -3523,36 +3969,57 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            // Bottom Logout Button (cleanly placed at bottom of Settings)
+            // Bottom Logout & Delete Account Buttons (cleanly placed at bottom of Settings)
             if (cloudSyncState.user != null) {
                 item(key = "section_bottom_logout") {
-                    OutlinedButton(
-                        onClick = onSignOutGoogleCloud,
-                        enabled = !cloudSyncState.isBusy,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_google_signout_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.BANGLA -> "লগ আউট করুন"
-                                AppLanguage.URDU -> "سائن آؤٹ کریں"
-                                AppLanguage.ENGLISH -> "Log Out"
-                            },
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onSignOutGoogleCloud,
+                            enabled = !cloudSyncState.isBusy,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_google_signout_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "লগ আউট করুন"
+                                    AppLanguage.URDU -> "سائن آؤٹ کریں"
+                                    AppLanguage.ENGLISH -> "Log Out"
+                                },
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        TextButton(
+                            onClick = { showDeleteAccountConfirm = true },
+                            enabled = !cloudSyncState.isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_delete_account_btn")
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "অ্যাকাউন্ট ও ক্লাউড ডেটা স্থায়ীভাবে মুছুন"
+                                    AppLanguage.URDU -> "اکاؤنٹ اور کلاؤڈ ڈیٹا مستقل حذف کریں"
+                                    AppLanguage.ENGLISH -> "Delete Account & Cloud Data"
+                                },
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
                 }
             }
@@ -3567,6 +4034,7 @@ fun SettingsScreen(
                 Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$encoded")
             ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             runCatching { context.startActivity(intent) }
+                .onFailure { err -> Log.w("SettingsScreen", "Failed to open WhatsApp from contact dialog", err) }
         }
         AlertDialog(
             onDismissRequest = { showContactDialog = false },
@@ -3592,7 +4060,13 @@ fun SettingsScreen(
                     )
                     Button(
                         onClick = {
-                            sendWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি ভুল/সংশোধন জানাতে চাচ্ছি: ")
+                            sendWhatsApp(
+                                when (lang) {
+                                    AppLanguage.URDU -> "السَّلَامُ عَلَيْكُمْ عمران بھائی، IR Wazifa Library v${BuildConfig.VERSION_NAME} میں ایک غلطی/اصلاح کی اطلاع دینا چاہتا ہوں: "
+                                    AppLanguage.ENGLISH -> "Assalamu Alaikum Imran bhai, I would like to report a correction in IR Wazifa Library v${BuildConfig.VERSION_NAME}: "
+                                    AppLanguage.BANGLA -> "السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library v${BuildConfig.VERSION_NAME}-এ একটি ভুল/সংশোধন জানাতে চাচ্ছি: "
+                                }
+                            )
                             showContactDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -3607,7 +4081,13 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            sendWhatsApp("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: ")
+                            sendWhatsApp(
+                                when (lang) {
+                                    AppLanguage.URDU -> "السَّلَامُ عَلَيْكُمْ عمران بھائی، IR Wazifa Library میں ایک نئی اسلامی کتاب / وظیفہ شامل کرنے کی درخواست کرتا ہوں: "
+                                    AppLanguage.ENGLISH -> "Assalamu Alaikum Imran bhai, I would like to request a new Islamic book / wazifa in IR Wazifa Library: "
+                                    AppLanguage.BANGLA -> "السَّلَامُ عَلَيْكُمْ ইমরান ভাই, IR Wazifa Library-তে নতুন একটি ইসলামিক বই / ওযীফা যুক্ত করার অনুরোধ করছি: "
+                                }
+                            )
                             showContactDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -3656,9 +4136,9 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         when (lang) {
-                            AppLanguage.URDU -> "IR Wazifa Library سب کے لیے مکمل مفت اور اشتہارات سے پاک ہے۔ کتابوں کی ڈیجیٹائزیشن اور سرور کے اخراجات کے لیے رضاکارانہ ہدیہ بھیج سکتے ہیں (Personal — Send Money):"
-                            AppLanguage.ENGLISH -> "IR Wazifa Library is completely free and ad-free. You may optionally contribute toward book digitization and hosting (Personal — Send Money):"
-                            AppLanguage.BANGLA -> "IR Wazifa Library সবার জন্য সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত। ইসলামিক কিতাব ডিজিটাইজেশন ও সার্ভার খরচ চালাতে স্বেচ্ছায় হাদিয়া/সাপোর্ট পাঠাতে পারেন (Personal — Send Money):"
+                            AppLanguage.URDU -> "IR Wazifa Library سب کے لیے مکمل مفت اور اشتہارات سے پاک ہے۔ کتابوں کی ڈیجیٹائزیشن اور سرور کے اخراجات کے لیے رضاکارانہ ہدیہ بھیج سکتے ہیں (Personal — Send Money)۔ یہ مکمل اختیاری ہے اور اس سے کوئی اضافی فیچر ان لاک نہیں ہوتا۔"
+                            AppLanguage.ENGLISH -> "IR Wazifa Library is completely free and ad-free. You may optionally contribute toward book digitization and hosting (Personal — Send Money). Support is purely voluntary and does not unlock any features or digital goods."
+                            AppLanguage.BANGLA -> "IR Wazifa Library সবার জন্য সম্পূর্ণ ফ্রি ও বিজ্ঞাপনমুক্ত। ইসলামিক কিতাব ডিজিটাইজেশন ও সার্ভার খরচ চালাতে স্বেচ্ছায় হাদিয়া/সাপোর্ট পাঠাতে পারেন (Personal — Send Money)। এটি সম্পূর্ণ ঐচ্ছিক এবং এতে কোনো অতিরিক্ত ফিচার আনলক হয় না।"
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -3667,10 +4147,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            "বিকাশ" to Color(0xFFE2136E),
-                            "নগদ" to Color(0xFFF7941D),
-                            "রকেট" to Color(0xFF8C3494),
-                            "উপায়" to Color(0xFF0077B6)
+                            (if (lang == AppLanguage.BANGLA) "বিকাশ" else "bKash") to Color(0xFFE2136E),
+                            (if (lang == AppLanguage.BANGLA) "নগদ" else "Nagad") to Color(0xFFF7941D),
+                            (if (lang == AppLanguage.BANGLA) "রকেট" else "Rocket") to Color(0xFF8C3494),
+                            (if (lang == AppLanguage.BANGLA) "উপায়" else "Upay") to Color(0xFF0077B6)
                         ).forEach { (method, badgeColor) ->
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -3735,12 +4215,20 @@ fun SettingsScreen(
                     )
                     OutlinedButton(
                         onClick = {
-                            val msg = Uri.encode("السَّلَامُ عَلَيْكُمْ ইমরান ভাই, আমি IR Wazifa Library সাপোর্ট করেছি। TrxID / নাম: ")
+                            val msg = Uri.encode(
+                                when (lang) {
+                                    AppLanguage.URDU -> "السَّلَامُ عَلَيْكُمْ عمران بھائی، میں نے IR Wazifa Library کی معاونت کی ہے۔ TrxID / نام: "
+                                    AppLanguage.ENGLISH -> "Assalamu Alaikum Imran bhai, I supported IR Wazifa Library. TrxID / Name: "
+                                    AppLanguage.BANGLA -> "السَّلَامُ عَلَيْكُمْ ইমরান ভাই, আমি IR Wazifa Library সাপোর্ট করেছি। TrxID / নাম: "
+                                }
+                            )
                             runCatching {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${IslamicContentBank.DEVELOPER_WHATSAPP_DIGITS}?text=$msg"))
                                         .apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                                 )
+                            }.onFailure { err ->
+                                Log.w("SettingsScreen", "Failed to open WhatsApp from support dialog", err)
                             }
                             showSupportDialog = false
                         },
@@ -3887,6 +4375,15 @@ fun SettingsScreen(
         )
     }
 
+    if (showDebugLogDialog) {
+        SettingsDebugLogDialog(
+            context = context,
+            lang = lang,
+            clipboard = clipboard,
+            onDismiss = { showDebugLogDialog = false }
+        )
+    }
+
     if (showPrivacyPolicyDialog) {
         val policySections = remember(lang) {
             when (lang) {
@@ -3895,21 +4392,24 @@ fun SettingsScreen(
                     "২. ঐচ্ছিক Google সাইন-ইন ও ক্লাউড ব্যাকআপ" to "লগইন ছাড়াই অ্যাপের সব অফলাইন সুবিধা কাজ করে। আপনি স্বেচ্ছায় Google দিয়ে সাইন-ইন করলে কেবল আপনার ব্যক্তিগত আমল ও বুকমার্ক Firebase-এ নিরাপদে ব্যাকআপ/সিঙ্ক করা হয়।",
                     "৩. ঐচ্ছিক AI সহকারী ও মিডিয়া" to "রূহানী AI সহকারী সেটিংস থেকে যেকোনো সময় বন্ধ করা বা চ্যাট হিস্ট্রি মুছে ফেলা যায়। ছবি বা ফন্ট বেছে নেওয়ার ক্ষেত্রে কেবল আপনার নির্বাচিত ফাইল পড়ার জন্য Android Photo Picker / Document Picker ব্যবহৃত হয় — ব্রড স্টোরেজ পারমিশন নেওয়া হয় না।",
                     "৪. প্রয়োজনীয় অনুমতি (Permissions)" to "• আনুমানিক অবস্থান (Coarse Location): কেবল আপনার শহরের সূর্যোদয়, সূর্যাস্ত, নামাজের ওয়াক্ত ও কিবলার দিক নির্ণয়ের জন্য।\n• নোটিফিকেশন (Notifications): কেবল নামাজের ওয়াক্ত, কাজা সতর্কতা ও ওযীফার রিমাইন্ডার পাঠানোর জন্য।",
-                    "৫. কিতাব ও ওপেন-সোর্স তথ্যসূত্র (Attributions)" to "• ওযীফা, শাজরাহ, নামাযের আহকাম ও মাসায়েল: আহলে সুন্নাত ওয়াল জামাআত (হানাফী) ও মাকতাবাতুল মদীনা / দাওয়াতে ইসলামীর প্রকাশিত কিতাবসমূহ থেকে সংকলিত।\n• সিহাহ সিত্তাহ ও মিশকাতুল মাসাবীহ হাদিস প্যাক: fawazahmed0/hadith-api ও AhmedBaset/hadith-json ওপেন-সোর্স CDN।"
+                    "৫. কিতাব ও ওপেন-সোর্স তথ্যসূত্র (Attributions)" to "• ওযীফা, শাজরাহ, নামাযের আহকাম ও মাসায়েল: আহলে সুন্নাত ওয়াল জামাআত (হানাফী) ও মাকতাবাতুল মদীনা / দাওয়াতে ইসলামীর প্রকাশিত কিতাবসমূহ থেকে সংকলিত।\n• সিহাহ সিত্তাহ ও মিশকাতুল মাসাবীহ হাদিস প্যাক: fawazahmed0/hadith-api ও AhmedBaset/hadith-json ওপেন-সোর্স CDN।",
+                    "৬. অ্যাকাউন্ট ও ক্লাউড ডেটা মুছে ফেলা" to "Google সাইন-ইন করা ব্যবহারকারীরা যেকোনো সময় সেটিংস → \"অ্যাকাউন্ট ও ক্লাউড ডেটা স্থায়ীভাবে মুছুন\" বাটন থেকে নিজের Firebase অ্যাকাউন্ট ও ক্লাউড ব্যাকআপ স্থায়ীভাবে মুছে ফেলতে পারবেন।"
                 )
                 AppLanguage.URDU -> listOf(
                     "۱۔ آف لائن اور مقامی ڈیٹا اسٹوریج" to "آپ کے روزانہ وظائف، نماز ٹریکنگ، قضا لیجر، تسبیح، بُک مارکس اور ذاتی نوٹس آپ کی ڈیوائس میں محفوظ رہتے ہیں۔ اس ایپ میں کوئی اشتہار یا تھرڈ پارٹی ٹریکر شامل نہیں۔",
                     "۲۔ اختیاری Google کلاؤڈ بیک اپ" to "بغیر لاگ ان کے بھی تمام آف لائن سہولیات مکمل کام کرتی ہیں۔ اگر آپ چاہیں تو Google سائن ان کے ذریعے اپنا ڈیٹا محفوظ بیک اپ کر سکتے ہیں۔",
                     "۳۔ اختیاری AI اور فوٹو پکر" to "AI فیچر کسی بھی وقت سیٹنگز سے بند کیا یا صاف کیا جا سکتا ہے۔ تصاویر منتخب کرنے کے لیے صرف محفوظ Android Photo Picker استعمال ہوتا ہے۔",
                     "۴۔ اجازتیں (Permissions)" to "• مقامی مقام (Coarse Location): صرف نماز کے اوقات اور قبلہ کی سمت معلوم کرنے کے لیے۔\n• اطلاعات (Notifications): صرف نماز، قضا اور وظائف کی یاددہانی کے لیے۔",
-                    "۵۔ مستند حوالہ جات (Attributions)" to "• وظائف، شجرہ اور فقہی مسائل: اہلِ سنت والجماعت (حنفی) اور مکتبۃ المدینہ / دعوتِ اسلامی کی مستند کتب سے ماخوذ۔\n• آن لائن صحاح ستہ و مشکوٰۃ پیک: fawazahmed0/hadith-api اور AhmedBaset/hadith-json اوپن سورس CDN۔"
+                    "۵۔ مستند حوالہ جات (Attributions)" to "• وظائف، شجرہ اور فقہی مسائل: اہلِ سنت والجماعت (حنفی) اور مکتبۃ المدینہ / دعوتِ اسلامی کی مستند کتب سے ماخوذ۔\n• آن لائن صحاح ستہ و مشکوٰۃ پیک: fawazahmed0/hadith-api اور AhmedBaset/hadith-json اوپن سورس CDN۔",
+                    "۶۔ اکاؤنٹ اور کلاؤڈ ڈیٹا حذف کرنا" to "سائن ان صارفین کسی بھی وقت سیٹنگز → \"اکاؤنٹ اور کلاؤڈ ڈیٹا مستقل حذف کریں\" کے ذریعے اپنا Firebase اکاؤنٹ اور کلاؤڈ بیک اپ مستقل حذف کر سکتے ہیں۔"
                 )
                 AppLanguage.ENGLISH -> listOf(
                     "1. On-Device Offline Storage" to "Your daily wazifa progress, prayer tracker, Qaza ledger, Tasbih counts, bookmarks, and notes are stored locally on your device using Android Room & DataStore. The app contains zero ads and zero ad-tracking SDKs.",
                     "2. Optional Google Sign-In & Cloud Backup" to "All core features work offline without an account. Signing in with Google is completely optional and is used solely to back up and restore your own progress via Firebase Auth & Firestore.",
                     "3. Optional AI Assistant & Media Picker" to "You can disable cloud AI or clear chat memory/history anytime from Privacy Dashboard. Image attachments and font imports use Android's zero-permission Photo Picker & Document Picker — no broad media storage permissions are requested.",
                     "4. Minimal App Permissions" to "• Coarse Location: Used only when you enable GPS to calculate local Hanafi prayer times and Qibla direction.\n• Notifications: Used solely for your configured Salah, Qaza, and Wazifa alerts.",
-                    "5. Scholarly & Open-Source Attributions" to "• Hanafi Fiqh, Shajrah & Wazifa catalog curated from classical Ahl-e-Sunnat wal Jamaat texts & Maktaba-tul-Madina / Dawat-e-Islami literature.\n• Downloadable Sihah Sittah & Mishkatul Masabih packs powered by open-source fawazahmed0/hadith-api & AhmedBaset/hadith-json."
+                    "5. Scholarly & Open-Source Attributions" to "• Hanafi Fiqh, Shajrah & Wazifa catalog curated from classical Ahl-e-Sunnat wal Jamaat texts & Maktaba-tul-Madina / Dawat-e-Islami literature.\n• Downloadable Sihah Sittah & Mishkatul Masabih packs powered by open-source fawazahmed0/hadith-api & AhmedBaset/hadith-json.",
+                    "6. Account & Cloud Data Deletion" to "Signed-in users can permanently delete their Firebase Auth account and Firestore cloud backup anytime from Settings → \"Delete Account & Cloud Data\"."
                 )
             }
         }
@@ -3971,6 +4471,71 @@ fun SettingsScreen(
                 }
             },
             modifier = Modifier.testTag("privacy_policy_dialog")
+        )
+    }
+
+    if (showDeleteAccountConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountConfirm = false },
+            containerColor = colors.glassSurfaceStrong,
+            titleContentColor = colors.titleText,
+            textContentColor = colors.bodyText,
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "অ্যাকাউন্ট ও ক্লাউড ডেটা মুছবেন?"
+                        AppLanguage.URDU -> "اکاؤنٹ اور کلاؤڈ ڈیٹا حذف کریں؟"
+                        AppLanguage.ENGLISH -> "Delete Account & Cloud Data?"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "এতে আপনার Google ক্লাউড অ্যাকাউন্ট ও Firestore ব্যাকআপ স্থায়ীভাবে মুছে যাবে। এটি আর ফিরিয়ে আনা যাবে না, তবে আপনার ডিভাইসের অফলাইন আমল ও বুকমার্ক নিরাপদ থাকবে।"
+                        AppLanguage.URDU -> "اس سے آپ کا Google کلاؤڈ اکاؤنٹ اور Firestore بیک اپ مستقل حذف ہو جائے گا۔ یہ عمل واپس نہیں ہو سکتا، البتہ ڈیوائس کا آف لائن ڈیٹا محفوظ رہے گا۔"
+                        AppLanguage.ENGLISH -> "This permanently deletes your cloud account and Firestore backups. This action cannot be undone, though your local offline data on this device will stay safe."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteAccountConfirm = false
+                        onDeleteGoogleCloudAccount()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_delete_account_confirm_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "স্থায়ীভাবে মুছুন"
+                            AppLanguage.URDU -> "مستقل حذف کریں"
+                            AppLanguage.ENGLISH -> "Delete Permanently"
+                        },
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteAccountConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "বাতিল"
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                        }
+                    )
+                }
+            },
+            modifier = Modifier.testTag("settings_delete_account_dialog")
         )
     }
 

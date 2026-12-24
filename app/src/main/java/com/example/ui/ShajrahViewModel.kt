@@ -2912,6 +2912,42 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun deleteGoogleCloudAccount() {
+        if (_cloudSyncState.value.isBusy) return
+        viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = true)
+            val result = cloudSyncRepository.deleteAccountAndCloudData()
+            result.fold(
+                onSuccess = {
+                    repository.settingsStore.updateLastCloudSyncMs(0L)
+                    _cloudSyncState.value = CloudSyncUiState()
+                    _snackbarMessages.tryEmit(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "আপনার Google অ্যাকাউন্ট ও ক্লাউড ব্যাকআপ স্থায়ীভাবে মুছে ফেলা হয়েছে। ডিভাইসের অফলাইন আমল নিরাপদ আছে।"
+                            AppLanguage.URDU -> "آپ کا Google اکاؤنٹ اور کلاؤڈ بیک اپ مستقل طور پر حذف ہو گیا ہے۔ ڈیوائس کا آف لائن ڈیٹا محفوظ ہے۔"
+                            AppLanguage.ENGLISH -> "Cloud account and backup permanently deleted. Your offline data remains safe on this device."
+                        }
+                    )
+                },
+                onFailure = { err ->
+                    _cloudSyncState.value = _cloudSyncState.value.copy(isBusy = false)
+                    val needsReauth = err is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+                    _snackbarMessages.tryEmit(
+                        when {
+                            needsReauth && lang == AppLanguage.BANGLA -> "নিরাপত্তার জন্য প্রথমে সাইন আউট করে পুনরায় Google সাইন-ইন করুন, তারপর আবার মুছে ফেলুন।"
+                            needsReauth && lang == AppLanguage.URDU -> "حفاظتی وجہ سے پہلے سائن آؤٹ کر کے دوبارہ Google سائن ان کریں، پھر اکاؤنٹ حذف کریں۔"
+                            needsReauth -> "For security, please sign out, sign in with Google again, and retry deleting your account."
+                            lang == AppLanguage.BANGLA -> "অ্যাকাউন্ট মুছে ফেলা যায়নি। ইন্টারনেট যাচাই করে আবার চেষ্টা করুন।"
+                            lang == AppLanguage.URDU -> "اکاؤنٹ حذف نہیں ہو سکا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔"
+                            else -> "Could not delete cloud account. Please check your connection and try again."
+                        }
+                    )
+                }
+            )
+        }
+    }
+
     fun syncNowToCloud() {
         if (_cloudSyncState.value.isBusy) return
         viewModelScope.launch {

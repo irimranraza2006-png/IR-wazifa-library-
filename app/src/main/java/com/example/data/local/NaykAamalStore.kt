@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import android.util.Log
 import com.example.data.model.MissedAmalCheckIn
 import com.example.data.model.MissedReasonType
 import com.example.data.model.NaykAamalAnswer
@@ -90,6 +91,8 @@ class NaykAamalStore(private val context: Context) {
                 result[num] = ans
             }
             result
+        }.onFailure { err ->
+            Log.w("NaykAamalStore", "Failed to parse answers for $storageKey", err)
         }.getOrDefault(emptyMap())
     }
 
@@ -156,6 +159,8 @@ class NaykAamalStore(private val context: Context) {
                             }
                         }
                     }
+                }.onFailure { err ->
+                    Log.w("NaykAamalStore", "Skipping corrupted monthly entry $k", err)
                 }
             }
         }
@@ -224,6 +229,8 @@ class NaykAamalStore(private val context: Context) {
                 if (set.isNotEmpty()) map[num] = set
             }
             map
+        }.onFailure { err ->
+            Log.w("NaykAamalStore", "Failed to parse pinned waqts for ${gender.key}", err)
         }.getOrDefault(emptyMap())
     }
 

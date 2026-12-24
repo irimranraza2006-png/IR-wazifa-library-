@@ -1397,7 +1397,7 @@ class RuhaniAiChatService(private val context: Context) {
         ) {
             listOf("মুহাররম", "রজব", "শাবান", "রমযান", "শাওয়াল", "যিলহজ").forEach { extra.add(it) }
         }
-        return extra.take(12)
+        return extra.take(18)
     }
 
     private fun selectDiverseTopItems(
@@ -1462,10 +1462,11 @@ class RuhaniAiChatService(private val context: Context) {
             val titleLow = normalizeSearchText(item.title)
             val bodyLow = normalizeSearchText(item.body)
             val sourceLow = normalizeSearchText(item.source)
+            val collectionIdLow = item.collectionId.lowercase().replace('_', ' ')
             val arabicLow = item.arabic.lowercase()
             val kwsLow = item.keywords.map { normalizeSearchText(it) }
 
-            if (raw.length >= 4 && (titleLow.contains(raw) || kwsLow.any { it.contains(raw) })) {
+            if (raw.length >= 4 && (titleLow.contains(raw) || kwsLow.any { it.contains(raw) } || collectionIdLow.contains(raw))) {
                 score += 24
             }
 
@@ -1482,6 +1483,10 @@ class RuhaniAiChatService(private val context: Context) {
                     termMatched = true
                 } else if (!isShort && kwsLow.any { it.contains(term) }) {
                     score += 5
+                    termMatched = true
+                }
+                if (!isShort && collectionIdLow.contains(term)) {
+                    score += 6
                     termMatched = true
                 }
                 val bodyHit = if (isShort) containsWholeWord(bodyLow, term) else bodyLow.contains(term)
@@ -1508,7 +1513,7 @@ class RuhaniAiChatService(private val context: Context) {
             val fuzzyScore = FuzzySearchEngine.scoreCandidate(
                 rawQuery = query,
                 title = item.title,
-                body = item.body.take(480),
+                body = item.body.take(960),
                 arabic = item.arabic,
                 source = item.source,
                 keywords = item.keywords
@@ -1742,7 +1747,19 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("rabiul akhir", "গিয়ারভী", "গিয়ারভী", "রবিউস সানি", "রবিউল আখির", "گیارہویں", "ربیع الآخر") to
                 listOf("রবিউস সানি", "গিয়ারভী", "গাউসুল আযম", "غوث", "گیارہویں", "ربیع الآخر"),
             listOf("rajab", "miraj", "meraj", "রজব", "শবে মেরাজ", "শবে মিরাজ", "কোন্ডা", "রাগাইব", "رجب", "معراج") to
-                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা", "رجب", "معراج", "نفل", "روزہ", "کونڈے"),
+                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা", "আলী", "খাজা", "رجب", "معراج", "نفل", "روزہ", "کونڈے"),
+            listOf("maula ali", "hazrat ali", "13 rajab", "মওলা আলী", "হযরত আলী", "১৩ই রজব", "১৩ রজব", "মুরতাজা", "শেরে খোদা", "مولا علی", "حضرت علی") to
+                listOf("আলী", "মওলা আলী", "হযরত আলী", "১৩ রজব", "রজব", "বিলাদত", "শহীদ", "علی"),
+            listOf("khwaja", "garib nawaz", "ajmer", "খাজা", "গরীব নওয়ায", "আজমেরী", "৬ রজব", "خواجہ", "غریب نواز") to
+                listOf("খাজা", "গরীব নওয়ায", "মুঈনুদ্দীন", "চিশতী", "ওরস", "রজব", "خواجہ"),
+            listOf("ghaus", "boropir", "jilani", "baghdad", "গাউসুল আযম", "বড়পীর", "জিলানী", "১১ রবিউস সানি", "غوث", "جیلانی") to
+                listOf("গাউসুল আযম", "বড়পীর", "জিলানী", "গিয়ারভী", "রবিউস সানি", "غوث"),
+            listOf("ala hazrat", "ahmad raza", "bareilly", "আ'লা হযরত", "আলা হযরত", "আহমদ রেযা", "আহমদ রযা", "২৫ সফর", "اعلیٰ حضرت") to
+                listOf("আ'লা হযরত", "আহমদ রেযা", "সফর", "ওরস", "বেরেলী", "رضا"),
+            listOf("urs", "wiladat", "wisal", "ওরস", "উরস", "বিলাদত", "ওফাত", "শাহাদাত", "عرس", "ولادت", "وصال") to
+                listOf("ওরস", "উরস", "বিলাদত", "ওফাত", "ঈসালে সাওয়াব", "ফাতিহা", "عرس", "ولادت"),
+            listOf("mahnama", "faizan", "মাহনামা", "ফয়যানে মদীনা", "ফয়জানে মদীনা", "ماهنامہ", "فیضانِ مدینہ") to
+                listOf("মাহনামা", "ফয়যানে মদীনা", "দাওয়াতে ইসলামী", "মাসিক"),
             listOf("shaban", "shab-e-barat", "barat", "শাবান", "শবে বরাত", "নিসফে শাবান", "شعبان", "برات") to
                 listOf("শাবান", "শবে বরাত", "মাগফিরাত", "নফল রোযা", "شعبان", "برات", "نوافل"),
             listOf("ramadan", "ramazan", "roza", "sehri", "iftar", "tarawih", "itikaf", "zakat", "fitrah", "রমযান", "রমজান", "রোযা", "রোজা", "সেহরি", "ইফতার", "তারাবীহ", "ইতেকাফ", "যাকাত", "ফিতরা", "رمضان", "روزہ") to

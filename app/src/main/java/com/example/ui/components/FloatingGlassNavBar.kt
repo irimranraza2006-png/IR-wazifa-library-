@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.GridView
@@ -61,13 +66,16 @@ import com.example.ui.theme.LocalStrings
 import androidx.compose.material.icons.filled.ImportContacts
 import androidx.compose.material.icons.outlined.ImportContacts
 
+private data class NavTabSpec(
+    val tab: MainTab,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
 @Composable
-fun FloatingGlassNavBar(
-    activeTab: MainTab,
-    onSelectTab: (MainTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalLiquidGlassColors.current
+private fun rememberNavTabSpecs(): List<NavTabSpec> {
     val strings = LocalStrings.current
     val lang = LocalAppSettings.current.language
 
@@ -86,6 +94,27 @@ fun FloatingGlassNavBar(
         AppLanguage.URDU -> "ٹولز"
         AppLanguage.ENGLISH -> "Tools"
     }
+
+    return remember(lang, strings.navHome, strings.navQuran, strings.navSettings) {
+        listOf(
+            NavTabSpec(MainTab.HOME, strings.navHome, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+            NavTabSpec(MainTab.LIBRARY, libraryLabel, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_library"),
+            NavTabSpec(MainTab.QURAN, strings.navQuran, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, "nav_quran"),
+            NavTabSpec(MainTab.HADITH, hadithLabel, Icons.Filled.ImportContacts, Icons.Outlined.ImportContacts, "nav_hadith"),
+            NavTabSpec(MainTab.TOOLS, toolsLabel, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_tools"),
+            NavTabSpec(MainTab.SETTINGS, strings.navSettings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+        )
+    }
+}
+
+@Composable
+fun FloatingGlassNavBar(
+    activeTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val tabs = rememberNavTabSpecs()
 
     Box(
         modifier = modifier
@@ -111,60 +140,67 @@ fun FloatingGlassNavBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavPillItem(
-                label = strings.navHome,
-                selectedIcon = Icons.Filled.Home,
-                unselectedIcon = Icons.Outlined.Home,
-                selected = activeTab == MainTab.HOME,
-                testTag = "nav_home",
-                onClick = { onSelectTab(MainTab.HOME) },
-                modifier = Modifier.weight(1f)
-            )
-            NavPillItem(
-                label = libraryLabel,
-                selectedIcon = Icons.Filled.AutoAwesome,
-                unselectedIcon = Icons.Outlined.AutoAwesome,
-                selected = activeTab == MainTab.LIBRARY,
-                testTag = "nav_library",
-                onClick = { onSelectTab(MainTab.LIBRARY) },
-                modifier = Modifier.weight(1f)
-            )
-            NavPillItem(
-                label = strings.navQuran,
-                selectedIcon = Icons.Filled.MenuBook,
-                unselectedIcon = Icons.Outlined.MenuBook,
-                selected = activeTab == MainTab.QURAN,
-                testTag = "nav_quran",
-                onClick = { onSelectTab(MainTab.QURAN) },
-                modifier = Modifier.weight(1f)
-            )
-            NavPillItem(
-                label = hadithLabel,
-                selectedIcon = Icons.Filled.ImportContacts,
-                unselectedIcon = Icons.Outlined.ImportContacts,
-                selected = activeTab == MainTab.HADITH,
-                testTag = "nav_hadith",
-                onClick = { onSelectTab(MainTab.HADITH) },
-                modifier = Modifier.weight(1f)
-            )
-            NavPillItem(
-                label = toolsLabel,
-                selectedIcon = Icons.Filled.GridView,
-                unselectedIcon = Icons.Outlined.GridView,
-                selected = activeTab == MainTab.TOOLS,
-                testTag = "nav_tools",
-                onClick = { onSelectTab(MainTab.TOOLS) },
-                modifier = Modifier.weight(1f)
-            )
-            NavPillItem(
-                label = strings.navSettings,
-                selectedIcon = Icons.Filled.Settings,
-                unselectedIcon = Icons.Outlined.Settings,
-                selected = activeTab == MainTab.SETTINGS,
-                testTag = "nav_settings",
-                onClick = { onSelectTab(MainTab.SETTINGS) },
-                modifier = Modifier.weight(1f)
-            )
+            tabs.forEach { spec ->
+                NavPillItem(
+                    label = spec.label,
+                    selectedIcon = spec.selectedIcon,
+                    unselectedIcon = spec.unselectedIcon,
+                    selected = activeTab == spec.tab,
+                    testTag = spec.testTag,
+                    onClick = { onSelectTab(spec.tab) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FloatingGlassNavRail(
+    activeTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val tabs = rememberNavTabSpecs()
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
+            .testTag("floating_glass_nav_rail"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .width(82.dp)
+                .shadow(
+                    elevation = if (colors.isDark) 12.dp else 8.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    ambientColor = colors.shadowColor,
+                    spotColor = colors.shadowColor
+                )
+                .clip(RoundedCornerShape(28.dp))
+                .background(colors.navBarSurface.copy(alpha = if (colors.isDark) 0.95f else 0.97f))
+                .border(BorderStroke(0.9.dp, colors.glassBorder.copy(alpha = 0.78f)), RoundedCornerShape(28.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            tabs.forEach { spec ->
+                NavPillItem(
+                    label = spec.label,
+                    selectedIcon = spec.selectedIcon,
+                    unselectedIcon = spec.unselectedIcon,
+                    selected = activeTab == spec.tab,
+                    testTag = spec.testTag,
+                    onClick = { onSelectTab(spec.tab) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

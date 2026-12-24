@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1481,9 +1482,15 @@ private fun fetchLastKnownLocation(context: Context): Pair<Double, Double>? {
             LocationManager.PASSIVE_PROVIDER
         )
         val best = providers
-            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .mapNotNull { p ->
+                runCatching { lm.getLastKnownLocation(p) }
+                    .onFailure { err -> Log.w("QiblaAndPrayerScreen", "Failed to query last known location from $p", err) }
+                    .getOrNull()
+            }
             .maxByOrNull { it.time }
         best?.let { it.latitude to it.longitude }
+    }.onFailure { err ->
+        Log.w("QiblaAndPrayerScreen", "Failed to fetch last known location", err)
     }.getOrNull()
 }
 
@@ -1502,5 +1509,7 @@ private fun triggerGentleHaptic(context: Context) {
                 vib?.vibrate(45L)
             }
         }
+    }.onFailure { err ->
+        Log.w("QiblaAndPrayerScreen", "Failed to trigger haptic feedback", err)
     }
 }
