@@ -668,10 +668,17 @@ private fun splitLongParagraph(para: String, maxChars: Int): List<String> {
     var remaining = para.trim()
     while (remaining.length > maxChars) {
         val window = remaining.substring(0, maxChars)
-        val cutAt = listOf('।', '۔', '.', '?', '!', '\n', ' ')
+        val minSentencePos = (maxChars * 0.30f).toInt()
+        val sentenceCut = listOf('।', '۔', '.', '?', '!', '؟')
             .map { ch -> window.lastIndexOf(ch) }
-            .filter { it >= (maxChars * 0.45f).toInt() }
-            .maxOrNull() ?: maxChars
+            .filter { it >= minSentencePos }
+            .maxOrNull()
+        val cutAt = sentenceCut
+            ?: listOf('\n', '؛', ';', '—', ',', ' ')
+                .map { ch -> window.lastIndexOf(ch) }
+                .filter { it >= (maxChars * 0.55f).toInt() }
+                .maxOrNull()
+            ?: maxChars
         val splitIdx = (cutAt + 1).coerceIn(1, remaining.length)
         result += remaining.substring(0, splitIdx).trim()
         remaining = remaining.substring(splitIdx).trim()
@@ -732,7 +739,7 @@ private fun paginateChaptersForReader(
                 pageNumber = pageCounter++,
                 chapterIdx = chIdx,
                 chapter = chapter,
-                showChapterHeading = true,
+                showChapterHeading = (pIdx == 0),
                 showArabicBlock = (pIdx == 0) && chapter.arabic.isNotBlank(),
                 bodyParagraphs = paras,
                 partIndex = pIdx + 1,
@@ -853,6 +860,14 @@ internal fun FullScreenBookReader(
         }
     }
 
+    // Reset to Page 1 (cover) whenever a different book is opened without an explicit target serial
+    LaunchedEffect(collection.id) {
+        if (initialTargetSerial == null) {
+            verticalListState.scrollToItem(0)
+            pagerState.scrollToPage(0)
+        }
+    }
+
     // Jump directly to a cited/selected chapter when opened from TOC, AI source chip, or search
     LaunchedEffect(initialTargetSerial, orderedChapters, chapterStartPages, verticalPdfScrollMode) {
         val serial = initialTargetSerial ?: return@LaunchedEffect
@@ -950,26 +965,20 @@ internal fun FullScreenBookReader(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val cleanSubtitle = remember(currentChapter?.title, currentChapter?.body, activePageIndex, totalPages, lang, collection.id) {
-                                    val chTitle = currentChapter?.title?.trim().orEmpty()
-                                    val hideUrduLeak = lang != AppLanguage.URDU &&
-                                        !"bahar_e_shariat_ur".let { it in collection.id } &&
-                                        looksUrduOnlyHeading(chTitle)
-                                    val label = if (chTitle.isNotBlank() && !hideUrduLeak) chTitle else ""
-                                    val pgBadge = when (lang) {
-                                        AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)}"
-                                        AppLanguage.URDU -> "صفحہ ${formatDigits(activePageIndex + 1, lang)} / ${formatDigits(totalPages, lang)}"
-                                        AppLanguage.ENGLISH -> "Page ${activePageIndex + 1} / $totalPages"
-                                    }
+                                val cleanSubtitle = remember(currentChapter?.body, activePageIndex, totalPages, lang, orderedChapters.size) {
                                     val wordCount = currentChapter?.body?.trim()?.split(Regex("\\s+"))?.size ?: 0
                                     val estMin = (wordCount / 160).coerceAtLeast(1)
                                     val minBadge = when (lang) {
-                                        AppLanguage.BANGLA -> "~${formatDigits(estMin, lang)} মি."
+                                        AppLanguage.BANGLA -> "~${formatDigits(estMin, lang)} মি. পাঠ"
                                         AppLanguage.URDU -> "~${formatDigits(estMin, lang)} منٹ"
-                                        AppLanguage.ENGLISH -> "~${estMin}m"
+                                        AppLanguage.ENGLISH -> "~${estMin} min read"
                                     }
-                                    val meta = "$pgBadge • $minBadge"
-                                    if (label.isNotBlank()) "$meta • $label" else meta
+                                    val chBadge = when (lang) {
+                                        AppLanguage.BANGLA -> "অধ্যায় ${formatDigits((currentChapterIdx + 1).coerceAtLeast(1), lang)}/${formatDigits(orderedChapters.size.coerceAtLeast(1), lang)}"
+                                        AppLanguage.URDU -> "باب ${formatDigits((currentChapterIdx + 1).coerceAtLeast(1), lang)}/${formatDigits(orderedChapters.size.coerceAtLeast(1), lang)}"
+                                        AppLanguage.ENGLISH -> "Ch. ${(currentChapterIdx + 1).coerceAtLeast(1)}/${orderedChapters.size.coerceAtLeast(1)}"
+                                    }
+                                    if (activePageIndex == 0) displaySubtitle.ifBlank { chBadge } else "$chBadge • $minBadge"
                                 }
                                 IslamicRichText(
                                     text = cleanSubtitle,
@@ -977,7 +986,7 @@ internal fun FullScreenBookReader(
                                         lineHeight = if (lang == AppLanguage.URDU) 22.sp else 16.sp
                                     ),
                                     color = readerTheme.muted,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -1573,33 +1582,29 @@ internal fun FullScreenBookReader(
                                     ) {
                                         val cornerHeading = when (page) {
                                             is ReaderBookPage.TitleCoverPage -> displayTitle
-                                            is ReaderBookPage.ChapterContentPage -> page.chapter.title.ifBlank { displayTitle }
+                                            is ReaderBookPage.ChapterContentPage -> {
+                                                if (page.showChapterHeading) {
+                                                    page.chapter.title.ifBlank { displayTitle }
+                                                } else {
+                                                    when (lang) {
+                                                        AppLanguage.BANGLA -> "চলমান অংশ (${formatDigits(page.partIndex, lang)}/${formatDigits(page.totalParts, lang)})"
+                                                        AppLanguage.URDU -> "جاری حصہ (${formatDigits(page.partIndex, lang)}/${formatDigits(page.totalParts, lang)})"
+                                                        AppLanguage.ENGLISH -> "Continued (${page.partIndex}/${page.totalParts})"
+                                                    }
+                                                }
+                                            }
                                         }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            IslamicRichText(
-                                                text = cornerHeading,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 11.5.sp,
-                                                    lineHeight = if (lang == AppLanguage.URDU) 23.sp else 16.sp
-                                                ),
-                                                color = if (page is ReaderBookPage.ChapterContentPage) readerTheme.accent else readerTheme.muted,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .padding(end = 8.dp)
-                                            )
-                                            Text(
-                                                text = "${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                color = readerTheme.muted,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                        IslamicRichText(
+                                            text = cornerHeading,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.5.sp,
+                                                lineHeight = if (lang == AppLanguage.URDU) 22.sp else 16.sp
+                                            ),
+                                            color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                         HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.5f))
                                         when (page) {
                                             is ReaderBookPage.TitleCoverPage -> {
@@ -1853,35 +1858,31 @@ internal fun FullScreenBookReader(
                                 // Subtle PDF Running Header (corner chapter label on left, page counter on right)
                                 val horizCornerHeading = when (page) {
                                     is ReaderBookPage.TitleCoverPage -> displayTitle
-                                    is ReaderBookPage.ChapterContentPage -> page.chapter.title.ifBlank { displayTitle }
+                                    is ReaderBookPage.ChapterContentPage -> {
+                                        if (page.showChapterHeading) {
+                                            page.chapter.title.ifBlank { displayTitle }
+                                        } else {
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "চলমান অংশ (${formatDigits(page.partIndex, lang)}/${formatDigits(page.totalParts, lang)})"
+                                                AppLanguage.URDU -> "جاری حصہ (${formatDigits(page.partIndex, lang)}/${formatDigits(page.totalParts, lang)})"
+                                                AppLanguage.ENGLISH -> "Continued (${page.partIndex}/${page.totalParts})"
+                                            }
+                                        }
+                                    }
                                 }
-                                Row(
+                                IslamicRichText(
+                                    text = horizCornerHeading,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.5.sp,
+                                        lineHeight = if (lang == AppLanguage.URDU) 22.sp else 16.sp
+                                    ),
+                                    color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    IslamicRichText(
-                                        text = horizCornerHeading,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 11.5.sp,
-                                            lineHeight = if (lang == AppLanguage.URDU) 23.sp else 16.sp
-                                        ),
-                                        color = if (page is ReaderBookPage.ChapterContentPage) readerTheme.accent else readerTheme.muted,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 8.dp)
-                                    )
-                                    Text(
-                                        text = "${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = readerTheme.muted,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                        .padding(bottom = 6.dp)
+                                )
                                 HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.55f))
 
                                 // Scrollable Page Content Area (inside 4-sided frame)
@@ -2280,25 +2281,32 @@ internal fun FullScreenBookReader(
                                 .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
                         )
 
-                        // Live page tooltip when scrubbing
-                        if (scrubberDragging) {
-                            val activePg = (activeScrubberFraction * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1) + 1
-                            Surface(
-                                shape = CircleShape,
-                                color = readerTheme.accent,
-                                shadowElevation = 4.dp,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset { IntOffset(with(density) { (-30).dp.roundToPx() }, thumbOffsetPx) }
-                            ) {
-                                Text(
-                                    text = "${formatDigits(activePg, lang)}/${formatDigits(totalPages, lang)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                    }
+
+                    // Live horizontal page tooltip rendered OUTSIDE the narrow 30.dp scrubber track
+                    if (scrubberDragging) {
+                        val activePg = (activeScrubberFraction * (totalPages - 1)).roundToInt().coerceIn(0, totalPages - 1) + 1
+                        val thumbPx = with(density) { 36.dp.toPx() }
+                        val usableTrack = (scrubberTrackHeightPx - thumbPx).coerceAtLeast(1f)
+                        val relY = ((activeScrubberFraction - 0.5f) * usableTrack).roundToInt()
+                        Surface(
+                            shape = CircleShape,
+                            color = readerTheme.accent,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 40.dp)
+                                .offset { IntOffset(0, relY) }
+                        ) {
+                            Text(
+                                text = "${formatDigits(activePg, lang)} / ${formatDigits(totalPages, lang)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }

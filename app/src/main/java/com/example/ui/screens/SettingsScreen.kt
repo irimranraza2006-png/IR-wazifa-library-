@@ -570,6 +570,79 @@ fun SettingsScreen(
                 }
             }
 
+            // Top Quick Toggles Strip (1-tap Haptics, Keep Screen Awake, Warm Sepia Paper)
+            item(key = "settings_quick_toggles") {
+                val sepiaOn = settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_quick_toggles_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val chips = listOf(
+                        Triple(
+                            "settings_quick_haptic_toggle",
+                            settings.hapticEnabled,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "ভাইব্রেশন"
+                                AppLanguage.URDU -> "وائبریشن"
+                                AppLanguage.ENGLISH -> "Haptics"
+                            }
+                        ) to { onSetHaptic(!settings.hapticEnabled) },
+                        Triple(
+                            "settings_quick_awake_toggle",
+                            settings.keepScreenAwake,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "স্ক্রিন জাগ্রত"
+                                AppLanguage.URDU -> "اسکرین آن"
+                                AppLanguage.ENGLISH -> "Keep Awake"
+                            }
+                        ) to { onSetKeepScreenAwake(!settings.keepScreenAwake) },
+                        Triple(
+                            "settings_quick_sepia_toggle",
+                            sepiaOn,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "পেপার মুড"
+                                AppLanguage.URDU -> "پیپر موڈ"
+                                AppLanguage.ENGLISH -> "Sepia Paper"
+                            }
+                        ) to {
+                            onSetEyeComfortMode(if (sepiaOn) EyeComfortMode.OFF else EyeComfortMode.WARM_SEPIA)
+                        }
+                    )
+                    chips.forEach { (meta, toggle) ->
+                        val (tag, active, label) = meta
+                        Surface(
+                            onClick = toggle,
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.glassSurfaceStrong,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.primaryAccent.copy(alpha = 0.50f) else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(tag)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Quick Search & XY Bento Category Jump Grid
             item(key = "settings_quick_hub") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -977,7 +1050,7 @@ fun SettingsScreen(
                     ) {
                         val curatedPalettes = if (settings.userGenderMode == UserGenderMode.FEMALE) {
                             listOf(
-                                Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFFBE185D), if (lang == AppLanguage.ENGLISH) "Rose" else if (lang == AppLanguage.URDU) "گلابی" else "গোলাপি"),
+                                Triple(com.example.data.model.AppAccentPalette.ROSE, Color(0xFF984B62), if (lang == AppLanguage.ENGLISH) "Rosewood" else if (lang == AppLanguage.URDU) "روز وڈ" else "রোজউড"),
                                 Triple(com.example.data.model.AppAccentPalette.TEAL, Color(0xFF0F766E), if (lang == AppLanguage.ENGLISH) "Teal" else if (lang == AppLanguage.URDU) "ٹیل" else "টিল"),
                                 Triple(com.example.data.model.AppAccentPalette.EMERALD, Color(0xFF047857), if (lang == AppLanguage.ENGLISH) "Emerald" else if (lang == AppLanguage.URDU) "زمرد" else "সবুজ")
                             )
@@ -3516,6 +3589,53 @@ fun SettingsScreen(
                         }
                     }
 
+                    // 2b. Offline Library Catalog v39
+                    val catalogMb = String.format(Locale.US, "%.1f MB", storageStats.syncedCatalogSizeBytes / (1024.0 * 1024.0))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("storage_catalog_v39_row")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কিতাব ও ওজিফা লাইব্রেরি (v39)"
+                                        AppLanguage.URDU -> "کتب و وظائف لائبریری (v39)"
+                                        AppLanguage.ENGLISH -> "Books & Wazifa Library (v39)"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> if (storageStats.syncedCatalogSizeBytes > 0L) "সিংককৃত ক্যাটালগ: $catalogMb (সম্পূর্ণ অফলাইন)" else "প্রি-বান্ডল্ড ক্যাটালগ (সম্পূর্ণ অফলাইনে সচল)"
+                                        AppLanguage.URDU -> if (storageStats.syncedCatalogSizeBytes > 0L) "سنک شدہ کیٹلاگ: $catalogMb (مکمل آف لائن)" else "پری بنڈلڈ کیٹلاگ (آف لائن فعال)"
+                                        AppLanguage.ENGLISH -> if (storageStats.syncedCatalogSizeBytes > 0L) "Synced catalog: $catalogMb (100% offline)" else "Pre-bundled catalog (100% offline)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText
+                                )
+                            }
+                        }
+                    }
+
                     // 3. App Temporary Cache & Clear
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -3849,8 +3969,8 @@ fun SettingsScreen(
                             Surface(
                                 onClick = { showSupportDialog = true },
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFBE185D).copy(alpha = if (colors.isDark) 0.26f else 0.13f),
-                                border = BorderStroke(1.dp, Color(0xFFBE185D).copy(alpha = 0.48f)),
+                                color = Color(0xFF984B62).copy(alpha = if (colors.isDark) 0.26f else 0.13f),
+                                border = BorderStroke(1.dp, Color(0xFF984B62).copy(alpha = 0.48f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -3861,7 +3981,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFBE185D), modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFF984B62), modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = when (lang) {
@@ -3870,7 +3990,7 @@ fun SettingsScreen(
                                             else -> "সাপোর্ট করুন"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color(0xFFBE185D),
+                                        color = Color(0xFF984B62),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }

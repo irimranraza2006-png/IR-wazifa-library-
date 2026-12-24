@@ -387,6 +387,150 @@ object TaharahKitabBank {
                         optionsEn = listOf("Unbraiding is Fard", "Unbraiding is not required if water reaches the roots", "Wiping alone is enough", "Must perform tayammum"),
                         explanationEn = "According to Sahih Muslim and Hanafi fiqh, unbraiding hair is not necessary as long as water thoroughly reaches the roots."
                     )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq16",
+                        "মহিলাদের নখে মেহেদীর রঙ লাগানো থাকলে ওযু ও গোসলের হুকুম কী?",
+                        listOf("ওযু হবে না", "মেহেদীর রঙ পানিতে বাধা দেয় না, তাই ওযু-গোসল সহীহ হবে", "কেবল ফরয গোসল হবে", "নখ কাটতে হবে"),
+                        1,
+                        "বাহারে শরীয়ত অনুযায়ী মেহেদী চামড়া বা নখে আবরণ তৈরি করে না, শুধু রঙ রেখে যায়; তাই পানি পৌঁছে গেলে ওযু ও গোসল সম্পূর্ণ সহীহ।",
+                        questionUr = "خواتین کے ناخنوں پر مہندی کا رنگ لگا ہو تو وضو اور غسل کا کیا حکم ہے؟",
+                        optionsUr = listOf("وضو نہیں ہوگا", "مہندی کا رنگ پانی کو نہیں روکتا، وضو و غسل درست ہے", "صرف غسل ہوگا", "ناخن کاٹنا ضروری ہے"),
+                        explanationUr = "بہارِ شریعت کے مطابق مہندی صرف رنگ چھوڑتی ہے اور تہہ نہیں جماتی، اس لیے وضو اور غسل بالکل درست ہے۔",
+                        questionEn = "Does henna (mehndi) stain on fingernails affect the validity of Wudu or Ghusl?",
+                        optionsEn = listOf("Wudu is invalid", "Henna stain does not block water, so both are valid", "Only Ghusl is valid", "Nails must be cut"),
+                        explanationEn = "According to Bahar-e-Shariat, henna only leaves a stain without a waterproof film, so Wudu and Ghusl remain valid."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq17",
+                        "মহিলাদের ফরয, ওয়াজিব ও সুন্নাত নামাযে কিরাত কীভাবে পড়তে হয়?",
+                        listOf("সব নামাযেই উচ্চস্বরে", "সব নামাযেই অনুচ্চস্বরে (মনে মনে)", "কেবল মাগরিবে উচ্চস্বরে", "কেবল ফজরে উচ্চস্বরে"),
+                        1,
+                        "হানাফী ফিকহ অনুযায়ী মহিলাদের জন্য সকল নামাযেই অনুচ্চস্বরে (নিজে শুনতে পাওয়ার মতো আস্তে) কিরাত পড়া আবশ্যক।",
+                        questionUr = "خواتین کے لیے تمام نمازوں میں قراءت کا کیا طریقہ ہے؟",
+                        optionsUr = listOf("سب میں بلند آواز سے", "سب میں آہستہ (سراً)", "صرف مغرب میں بلند", "صرف فجر میں بلند"),
+                        explanationUr = "فقہِ حنفی کے مطابق خواتین تمام نمازوں میں آہستہ آواز سے قراءت کریں گی۔",
+                        questionEn = "How should women recite Surah/Quran during Salah in Hanafi fiqh?",
+                        optionsEn = listOf("Aloud in all prayers", "Quietly (softly) in all prayers", "Aloud in Maghrib only", "Aloud in Fajr only"),
+                        explanationEn = "In Hanafi fiqh, women recite quietly in all prayers."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq18",
+                        "নামাযে মহিলাদের জন্য তাকবীরে তাহরীমার সময় হাত কোথায় পর্যন্ত তোলা সুন্নাত?",
+                        listOf("কানের লতি পর্যন্ত", "কাঁধ পর্যন্ত (ওড়নার ভেতরে রেখে)", "মাথার ওপরে", "হাত তুলতে হয় না"),
+                        1,
+                        "বাহারে শরীয়ত অনুযায়ী মহিলারা তাকবীরে তাহরীমার সময় ওড়নার ভেতরে থেকেই হাত কাঁধ পর্যন্ত তুলবেন এবং বুকের ওপর বাঁধবেন।",
+                        questionUr = "نماز میں خواتین کے لیے تکبیر تحریمہ کے وقت ہاتھ کہاں تک اٹھانا سنت ہے؟",
+                        optionsUr = listOf("کانوں تک", "کندھوں تک (دوپٹے کے اندر رکھ کر)", "سر سے اوپر", "ہاتھ نہیں اٹھانا"),
+                        explanationUr = "بہارِ شریعت کے مطابق خواتین دوپٹے کے اندر رہتے ہوئے کندھوں تک ہاتھ اٹھائیں گی اور سینے پر رکھیں گی۔",
+                        questionEn = "Up to where is it Sunnah for women to raise their hands for Takbir-e-Tahrima in Hanafi fiqh?",
+                        optionsEn = listOf("Earlobes", "Shoulders (kept beneath the scarf)", "Above the head", "Do not raise hands"),
+                        explanationEn = "In Hanafi fiqh (Bahar-e-Shariat), women raise hands to shoulder height beneath their veil and place them on the chest."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq19",
+                        "মহিলাদের ব্যবহারের সোনা-রূপার অলংকার নিসাব পরিমাণ হলে যাকাতের হুকুম কী?",
+                        listOf("ব্যবহৃত হলে যাকাত নেই", "সোনা ৭.৫ তোলা বা রূপা ৫২.৫ তোলা (নিসাব) হলে যাকাত ফরয", "কেবল বিয়ের গয়নায় যাকাত", "যাকাত নফল"),
+                        1,
+                        "ফিকহে হানাফী ও বাহারে শরীয়ত অনুযায়ী ব্যবহৃত হোক বা না হোক, নিসাব পরিমাণ সোনা-রূপার অলংকার এক বছর স্থায়ী হলে যাকাত ফরয।",
+                        questionUr = "خواتین کے استعمال کے سونے چاندی کے زیورات نصاب کے برابر ہوں تو زکوٰۃ کا کیا حکم ہے؟",
+                        optionsUr = listOf("استعمال والے زیور پر زکوٰۃ نہیں", "نصاب کے برابر ہوں اور سال گزر جائے تو زکوٰۃ فرض ہے", "صرف شادی کے زیور پر", "زکوٰۃ نفل ہے"),
+                        explanationUr = "فقہِ حنفی اور بہارِ شریعت کے مطابق استعمال میں ہوں یا رکھے ہوئے، نصاب مکمل ہونے اور سال گزرنے پر زکوٰۃ فرض ہے۔",
+                        questionEn = "In Hanafi fiqh, is Zakat obligatory on a woman's gold and silver jewelry that reaches the Nisab?",
+                        optionsEn = listOf("No Zakat if worn regularly", "Yes, Zakat is Fard once Nisab & one lunar year pass", "Only bridal jewelry", "It is optional"),
+                        explanationEn = "According to Hanafi fiqh (Bahar-e-Shariat), Zakat is obligatory on gold/silver jewelry reaching Nisab whether worn or stored."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq20",
+                        "নীরব বিরতির দিনগুলোতে বাদ পড়া ফরয নামায ও রমযানের রোযার মধ্যে কোনটির কাযা করতে হয়?",
+                        listOf("নামায ও রোযা দুটিরই", "শুধু রমযানের রোযার কাযা, নামাযের কাযা মাফ", "কোনোটিরই কাযা নেই", "শুধু নামাযের কাযা"),
+                        1,
+                        "সহীহ মুসলিমের হাদীস অনুযায়ী বিরতির দিনগুলোর নামায মাফ থাকে; কেবল রমযানের বাদ পড়া রোযাগুলো পবিত্র হওয়ার পর কাযা করতে হয়।",
+                        questionUr = "شرعی عذر کے دنوں کی فوت شدہ نمازوں اور رمضان کے روزوں میں سے کس کی قضا واجب ہے؟",
+                        optionsUr = listOf("نماز اور روزہ دونوں کی", "صرف رمضان کے روزوں کی، نماز معاف ہے", "کسی کی نہیں", "صرف نماز کی"),
+                        explanationUr = "صحیح مسلم کی حدیث کے مطابق ان دنوں کی نمازیں معاف ہیں، البتہ رمضان کے چھوٹے ہوئے روزوں کی قضا واجب ہے۔",
+                        questionEn = "For missed prayers and Ramadan fasts during excused pause days, which must be made up?",
+                        optionsEn = listOf("Both prayers and fasts", "Only missed Ramadan fasts; prayers are excused", "Neither", "Only prayers"),
+                        explanationEn = "Per Sahih Muslim, excused pause-day prayers are forgiven and not made up; only missed Ramadan fasts require Qaza."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq21",
+                        "নীরব বিরতির সময় নিচের কোন আমলগুলো করা সম্পূর্ণ বৈধ ও সওয়াবের?",
+                        listOf("কুরআন স্পর্শ করা", "দরূদ শরীফ, ইস্তিগফার, তাসবীহ ও দোয়া পাঠ", "ফরয নামায পড়া", "রোযা রাখা"),
+                        1,
+                        "বিরতির সময়ে দরূদ শরীফ, ইস্তিগফার, তাসবীহে ফাতেমী, দোয়ার উদ্দেশ্যে মাসনূন যিকির ও দ্বীনি কিতাব পাঠ সম্পূর্ণ বৈধ।",
+                        questionUr = "وقفے کے دنوں میں درج ذیل میں سے کون سا عمل جائز اور باعثِ ثواب ہے؟",
+                        optionsUr = listOf("قرآن چھونا", "درود شریف، استغفار، تسبیحات اور دعائیں پڑھنا", "فرض نماز پڑھنا", "روزہ رکھنا"),
+                        explanationUr = "ان دنوں میں درود شریف، استغفار، اذکار، دعائیں اور دینی کتب کا مطالعہ بالکل جائز اور باعثِ ثواب ہے۔",
+                        questionEn = "Which of these spiritual acts remains fully permissible and rewarding during pause days?",
+                        optionsEn = listOf("Touching the Mushaf", "Durood Sharif, Istighfar, Tasbih & Duas", "Praying Fard Salah", "Fasting"),
+                        explanationEn = "Durood Sharif, Istighfar, daily adhkar, supplications, and reading Islamic books remain fully permissible."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq22",
+                        "ফরয গোসলের ফরয কয়টি ও কী কী?",
+                        listOf("২টি", "৩টি: কুলি করা, নাকে পানি দেওয়া, সমস্ত শরীরে পানি পৌঁছানো", "৪টি", "৫টি"),
+                        1,
+                        "হানাফী ফিকহ অনুযায়ী গোসলের ফরয ৩টি: (১) কুলি করা (২) নাকে নরম হাড় পর্যন্ত পানি পৌঁছানো (৩) চুলের গোড়াসহ সমস্ত শরীরে পানি পৌঁছানো।",
+                        questionUr = "غسل کے کل کتنے فرض ہیں؟",
+                        optionsUr = listOf("۲", "۳: کلی کرنا، ناک میں پانی ڈالنا، پورے جسم پر پانی بہانا", "۴", "۵"),
+                        explanationUr = "فقہِ حنفی میں غسل کے تین فرض ہیں: کلی کرنا، ناک میں نرم ہڈی تک پانی پہنچانا، اور پورے جسم پر پانی بہانا۔",
+                        questionEn = "How many obligatory acts (Faraiz) are in Ghusl in Hanafi fiqh?",
+                        optionsEn = listOf("2", "3: Rinsing mouth, nose, and pouring water over entire body", "4", "5"),
+                        explanationEn = "Hanafi fiqh prescribes 3 Faraiz of Ghusl: rinsing the mouth, rinsing the nose, and washing the entire body without leaving a dry spot."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq23",
+                        "চোখে সুরমা লাগালে ওযুর কোনো ক্ষতি হয় কি?",
+                        listOf("ওযু ভেঙে যায়", "সুরমা সাধারণত ওযুতে বাধা দেয় না, ওযু সহীহ থাকে", "নামায মাকরূহ হয়", "গোসল ফরয হয়"),
+                        1,
+                        "সাধারণ সুরমা পানির প্রবেশে আবরণ তৈরি করে না এবং ওযু ভঙ্গের কারণও নয়; তাই সুরমা থাকলে ওযু সহীহ। তবে পানি-নিরোধক কাজল/লাইনার হলে ধুয়ে নিতে হবে।",
+                        questionUr = "آنکھ میں سرمہ لگانے سے وضو کا کیا حکم ہے؟",
+                        optionsUr = listOf("وضو ٹوٹ جاتا ہے", "عام سرمہ وضو میں رکاوٹ نہیں، وضو درست رہتا ہے", "نماز مکروہ ہوتی ہے", "غسل فرض ہوتا ہے"),
+                        explanationUr = "عام سرمہ پانی کے پہنچنے میں مانع نہیں ہوتا اور وضو درست رہتا ہے؛ تاہم واٹر پروف میک اپ دھو لینا ضروری ہے۔",
+                        questionEn = "Does wearing traditional kohl/surma invalidate Wudu?",
+                        optionsEn = listOf("Breaks Wudu", "Traditional surma does not block water; Wudu remains valid", "Makes Salah Makruh", "Requires Ghusl"),
+                        explanationEn = "Traditional surma does not form a waterproof film and does not break Wudu; waterproof eyeliner must be removed before Wudu."
+                    )
+                ),
+                TaggedQuizQuestion(
+                    QuizTopic.WOMEN_FIQH,
+                    IslamicQuizQuestion(
+                        "fq24",
+                        "গায়রে মাহরামের সামনে মহিলাদের সতর ও পর্দার ক্ষেত্রে কোন অংশ ছাড়া সম্পূর্ণ শরীর ঢেকে রাখা জরুরি?",
+                        listOf("মাথা খোলা রাখা যায়", "মুখমণ্ডল, হাতের কব্জি ও পায়ের পাতা ব্যতীত (ফিতনার আশঙ্কায় মুখও আবৃত রাখা উত্তম ও ওয়াজিব)", "কেবল কাঁধ", "হাঁটু পর্যন্ত"),
+                        1,
+                        "বাহারে শরীয়ত অনুযায়ী নামাযে মুখ, কব্জি ও পায়ের পাতা ছাড়া পুরো শরীর সতর; আর গায়রে মাহরামের সামনে ফিতনার যুগে মুখমণ্ডলও পর্দার অন্তর্ভুক্ত।",
+                        questionUr = "نماز میں خواتین کے لیے سترِ عورت کا کیا حکم ہے؟",
+                        optionsUr = listOf("سر کھلا رہ سکتا ہے", "چہرہ، ہتھیلیاں اور پاؤں کے علاوہ پورا جسم ڈھانپنا فرض ہے", "صرف کندھے", "گھٹنوں تک"),
+                        explanationUr = "بہارِ شریعت کے مطابق نماز میں چہرہ، ہتھیلیاں اور قدموں کے علاوہ پورا جسم ڈھانپنا ضروری ہے؛ جبکہ غیر محرم کے سامنے چہرے کا پردہ بھی ہے۔",
+                        questionEn = "In Hanafi fiqh, what must a woman keep covered during Salah?",
+                        optionsEn = listOf("Head may be uncovered", "Entire body except face, hands, and feet", "Shoulders only", "Down to knees"),
+                        explanationEn = "According to Bahar-e-Shariat, the entire body except the face, hands, and feet must be covered in Salah (and face veiled before non-mahrams in times of fitnah)."
+                    )
                 )
             )
         )

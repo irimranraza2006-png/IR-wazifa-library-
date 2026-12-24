@@ -343,63 +343,118 @@ fun QuranHomeScreen(
                 }
             } else {
                 if (quran.lastRead != null) {
-                    // Minimal Khatam Reading Progress Strip (Continue Reading card lives only on Home screen)
                     item(key = "quran_khatam_strip") {
                         val last = quran.lastRead!!
-                        val progressRatio = if (last.pageNumber > 0) {
-                            (last.pageNumber.toFloat() / 604f).coerceIn(0.01f, 1f)
-                        } else {
-                            (last.juzNumber.toFloat() / 30f).coerceIn(0.01f, 1f)
-                        }
+                        val currentPageNo = if (last.pageNumber > 0) last.pageNumber.coerceIn(1, 604) else (last.juzNumber * 20).coerceIn(1, 604)
+                        val progressRatio = (currentPageNo.toFloat() / 604f).coerceIn(0.01f, 1f)
                         val pct = (progressRatio * 100f).toInt().coerceIn(1, 100)
+                        val goalDays = settings.khatamGoalDays.coerceIn(7, 365)
+                        val remainingPages = (604 - currentPageNo).coerceAtLeast(0)
+                        val dailyPace = if (remainingPages == 0) 0 else ((remainingPages + goalDays - 1) / goalDays).coerceAtLeast(1)
+                        val sepiaActive = settings.eyeComfortMode == com.example.data.model.EyeComfortMode.WARM_SEPIA
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = colors.glassSurfaceStrong,
                             border = BorderStroke(1.dp, colors.glassBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("quran_khatam_progress_strip")
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.size(46.dp)
                                 ) {
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.BANGLA -> "খতম অগ্রগতি (পারা ${formatDigits(last.juzNumber, lang)}/৩০)"
-                                            AppLanguage.URDU -> "ختم پیش رفت (پارہ ${formatDigits(last.juzNumber, lang)}/۳۰)"
-                                            AppLanguage.ENGLISH -> "Khatam Progress (Para ${last.juzNumber}/30)"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.SemiBold
+                                    CircularProgressIndicator(
+                                        progress = { progressRatio },
+                                        color = colors.primaryAccent,
+                                        trackColor = colors.glassBorder.copy(alpha = 0.45f),
+                                        strokeWidth = 4.dp,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                     Text(
                                         text = "${formatDigits(pct, lang)}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
                                     )
                                 }
-                                Box(
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "খতম অগ্রগতি • পারা ${formatDigits(last.juzNumber, lang)}/৩০"
+                                            AppLanguage.URDU -> "ختم پیش رفت • پارہ ${formatDigits(last.juzNumber, lang)}/۳۰"
+                                            AppLanguage.ENGLISH -> "Khatam Goal • Para ${last.juzNumber}/30"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (remainingPages == 0) {
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "আলহামদুলিল্লাহ! সম্পূর্ণ খতম পূর্ণ হয়েছে"
+                                                AppLanguage.URDU -> "الحمد للہ! مکمل ختم پورا ہوگیا"
+                                                AppLanguage.ENGLISH -> "Alhamdulillah! Khatam completed"
+                                            }
+                                        } else {
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "বাকি ${formatDigits(remainingPages, lang)} পৃষ্ঠা • দৈনিক ~${formatDigits(dailyPace, lang)} পৃষ্ঠা (${formatDigits(goalDays, lang)} দিন)"
+                                                AppLanguage.URDU -> "باقی ${formatDigits(remainingPages, lang)} صفحات • روزانہ ~${formatDigits(dailyPace, lang)} صفحہ (${formatDigits(goalDays, lang)} دن)"
+                                                AppLanguage.ENGLISH -> "$remainingPages pages left • ~$dailyPace/day ($goalDays-day goal)"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        onSetEyeComfortMode(
+                                            if (sepiaActive) com.example.data.model.EyeComfortMode.OFF
+                                            else com.example.data.model.EyeComfortMode.WARM_SEPIA
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (sepiaActive) colors.primaryAccent.copy(alpha = 0.20f) else colors.glassSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (sepiaActive) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                                    ),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.glassBorder.copy(alpha = 0.55f))
+                                        .heightIn(min = 48.dp)
+                                        .testTag("quran_quick_sepia_toggle")
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(progressRatio)
-                                            .height(5.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.primaryAccent)
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "পেপার"
+                                                AppLanguage.URDU -> "پیپر"
+                                                AppLanguage.ENGLISH -> "Sepia"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (sepiaActive) colors.primaryAccent else colors.bodyText,
+                                            fontWeight = if (sepiaActive) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -612,6 +612,12 @@ fun ShajrahApp(
                                 onOpenNamazAhkam = {
                                     viewModel.openNamazAhkam()
                                 },
+                                onOpenWomenQuiz = {
+                                    viewModel.closeUserProfile()
+                                    pendingToolsSubView = com.example.ui.screens.IslamicToolSubView.QUIZ
+                                    pendingToolsSubViewToken++
+                                    viewModel.selectTab(MainTab.TOOLS)
+                                },
                                 onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
                                 onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
                                 onEnableSheetSync = viewModel::acceptConsentAndSyncSheet,

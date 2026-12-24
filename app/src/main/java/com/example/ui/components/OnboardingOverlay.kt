@@ -669,6 +669,56 @@ private fun WelcomeFeaturesStep(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
+            // Subtle time-aware greeting line + trust badges
+            val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+            val timeGreeting = when (currentHour) {
+                in 4..11 -> when (currentLanguage) {
+                    AppLanguage.BANGLA -> "শুভ সকাল • বরকতময় দিনের শুরু হোক যিকিরের সাথে"
+                    AppLanguage.URDU -> "صبح بخیر • برکت بھرا دن ذکر سے شروع کریں"
+                    AppLanguage.ENGLISH -> "Blessed morning • Begin your day with remembrance"
+                }
+                in 12..16 -> when (currentLanguage) {
+                    AppLanguage.BANGLA -> "শান্ত দুপুর • ব্যস্ততার মাঝে একটু প্রশান্তির বিরতি"
+                    AppLanguage.URDU -> "پُرسکون دوپہر • مصروفیت میں یادِ الٰہی کا لمحہ"
+                    AppLanguage.ENGLISH -> "Peaceful afternoon • A calm pause for remembrance"
+                }
+                in 17..20 -> when (currentLanguage) {
+                    AppLanguage.BANGLA -> "শুভ সন্ধ্যা • সন্ধ্যার আযকার ও মাগরিবের প্রস্তুতি"
+                    AppLanguage.URDU -> "شام بخیر • شام کے اذکار اور سکون کا وقت"
+                    AppLanguage.ENGLISH -> "Calm evening • Time for evening adhkar & reflection"
+                }
+                else -> when (currentLanguage) {
+                    AppLanguage.BANGLA -> "শান্ত রজনী • ইস্তিগফার ও সূরা মুলকের সাথে ঘুম"
+                    AppLanguage.URDU -> "پُرسکون رات • استغفار اور سورۃ الملک کے ساتھ"
+                    AppLanguage.ENGLISH -> "Serene night • Wind down with Istighfar & Surah Mulk"
+                }
+            }
+            Text(
+                text = timeGreeting,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.primaryAccent.copy(alpha = 0.90f),
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            Surface(
+                shape = CircleShape,
+                color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f)),
+                modifier = Modifier.testTag("onboarding_trust_badge")
+            ) {
+                Text(
+                    text = when (currentLanguage) {
+                        AppLanguage.BANGLA -> "বিজ্ঞাপনমুক্ত • ১০০% অফলাইন পাঠ • হানাফী ও আহলে সুন্নাত"
+                        AppLanguage.URDU -> "بغیر اشتہارات • ۱۰۰٪ آف لائن مطالعہ • حنفی اہلِ سنت"
+                        AppLanguage.ENGLISH -> "Ad-free • Offline reading • Hanafi Ahl-e-Sunnat"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.doneAccent,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
         }
 
         // Sleek Language Selector Pills
@@ -920,9 +970,9 @@ private fun WelcomeFeaturesStep(
                     }
                     Text(
                         text = when (currentLanguage) {
-                            AppLanguage.BANGLA -> "লগইন করলেই আপনার নাম, ইমেইল ও ছবি স্বয়ংক্রিয়ভাবে যুক্ত হয়ে পরের ধাপে নিয়ে যাবে।"
-                            AppLanguage.URDU -> "لاگ ان کے بعد آپ کا نام، ای میل اور تصویر خودکار شامل ہو جائے گی۔"
-                            AppLanguage.ENGLISH -> "Your name, email & photo auto-fill right after signing in."
+                            AppLanguage.BANGLA -> "লগইন করলে নাম ও ছবি যুক্ত হবে এবং স্ট্রিক ও বুকমার্ক ক্লাউডে নিরাপদ থাকবে।"
+                            AppLanguage.URDU -> "لاگ ان سے نام و تصویر خودکار شامل ہوگی اور اسٹریک و بک مارکس محفوظ رہیں گے۔"
+                            AppLanguage.ENGLISH -> "Auto-fills your name & photo and keeps streaks & bookmarks backed up."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText,

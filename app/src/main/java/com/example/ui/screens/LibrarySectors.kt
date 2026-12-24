@@ -996,3 +996,141 @@ internal fun BaharEShariatComingSoonDialog(
         }
     }
 }
+
+internal enum class MagazineBrandFilter(val key: String) {
+    ALL("all"),
+    FAIZAN_E_MADINA("faizan"),
+    KHAWATEEN("khawateen");
+
+    fun label(lang: AppLanguage): String = when (this) {
+        ALL -> when (lang) {
+            AppLanguage.BANGLA -> "সব পত্রিকা"
+            AppLanguage.URDU -> "تمام شمارے"
+            AppLanguage.ENGLISH -> "All Issues"
+        }
+        FAIZAN_E_MADINA -> when (lang) {
+            AppLanguage.BANGLA -> "ফয়যানে মদীনা"
+            AppLanguage.URDU -> "فیضانِ مدینہ"
+            AppLanguage.ENGLISH -> "Faizan-e-Madina"
+        }
+        KHAWATEEN -> when (lang) {
+            AppLanguage.BANGLA -> "খাওয়াতীন"
+            AppLanguage.URDU -> "خواتین"
+            AppLanguage.ENGLISH -> "Khawateen"
+        }
+    }
+}
+
+internal fun isKhawateenMagazine(col: RuhaniCollectionMeta): Boolean {
+    val text = (col.id + " " + col.title).lowercase()
+    return "khawateen" in text ||
+        "bheno" in text ||
+        "behnon" in text ||
+        "behno" in text ||
+        "খাওয়াতীন" in text ||
+        "খাওয়াতীন" in text ||
+        "ইসলামী বোনদের" in text
+}
+
+internal fun filterMagazinesByBrand(
+    magazines: List<RuhaniCollectionMeta>,
+    filter: MagazineBrandFilter
+): List<RuhaniCollectionMeta> = when (filter) {
+    MagazineBrandFilter.ALL -> magazines
+    MagazineBrandFilter.FAIZAN_E_MADINA -> magazines.filterNot { isKhawateenMagazine(it) }
+    MagazineBrandFilter.KHAWATEEN -> magazines.filter { isKhawateenMagazine(it) }
+}
+
+internal fun hijriMonthNumberFor(col: RuhaniCollectionMeta): Int? {
+    val id = col.id.lowercase()
+    return LIBRARY_MONTHLY_PREFIXES.entries.firstOrNull { (_, prefixes) ->
+        prefixes.any { id.startsWith(it) }
+    }?.key
+}
+
+internal fun orderedHijriMonthsFrom(currentMonth: Int): List<Int> {
+    val start = currentMonth.coerceIn(1, 12)
+    return (0 until 12).map { ((start - 1 + it) % 12) + 1 }
+}
+
+internal enum class SeerahSubGroup(val key: String) {
+    ALL("all"),
+    PROPHET_SEERAH("prophet_seerah"),
+    SAHABA_AHLE_BAIT("sahaba_ahle_bait"),
+    AWLIYA_URS("awliya_urs"),
+    MONTHLY_OCCASIONS("monthly_occasions");
+
+    fun label(lang: AppLanguage): String = when (this) {
+        ALL -> when (lang) {
+            AppLanguage.BANGLA -> "সব"
+            AppLanguage.URDU -> "تمام"
+            AppLanguage.ENGLISH -> "All"
+        }
+        PROPHET_SEERAH -> when (lang) {
+            AppLanguage.BANGLA -> "নবী কারীম ﷺ ও সীরাত"
+            AppLanguage.URDU -> "نبی کریم ﷺ و سیرت"
+            AppLanguage.ENGLISH -> "Prophet ﷺ & Seerah"
+        }
+        SAHABA_AHLE_BAIT -> when (lang) {
+            AppLanguage.BANGLA -> "সাহাবা ও আহলে বাইত"
+            AppLanguage.URDU -> "صحابہ و اہلِ بیت"
+            AppLanguage.ENGLISH -> "Sahaba & Ahlul Bayt"
+        }
+        AWLIYA_URS -> when (lang) {
+            AppLanguage.BANGLA -> "আউলিয়া ও উরস"
+            AppLanguage.URDU -> "اولیاء و عرس"
+            AppLanguage.ENGLISH -> "Awliya & Urs"
+        }
+        MONTHLY_OCCASIONS -> when (lang) {
+            AppLanguage.BANGLA -> "১২ মাসের বিশেষ দিবস"
+            AppLanguage.URDU -> "۱۲ مہینوں کے ایام"
+            AppLanguage.ENGLISH -> "12-Month Occasions"
+        }
+    }
+}
+
+internal fun classifySeerahSubGroup(col: RuhaniCollectionMeta): SeerahSubGroup {
+    val text = (col.id + " " + col.title).lowercase()
+
+    val isProphetSeerah = listOf(
+        "rasool", "nabi", "mustafa", "meraj", "mairaj", "wiladat", "milad", "meelad",
+        "shafaat", "subh_e_baharan", "bachpan", "sarkar", "muhammad_arabi", "noor_wala",
+        "noor_ka_khilona", "naat", "aakhri_nabi", "sab_say_aakhri", "ishq_e_rasool",
+        "seerat_e_mustafa", "madina_ki_machli", "শানে মুস্তফা", "নবী", "রাসূল",
+        "মি’রাজ", "মীলাদ", "না’ত", "সীরাত", "শবে মেরাজ", "পতাকা লাগানো", "সুবহে বাহারান", "শাফাআত"
+    ).any { it in text } &&
+        "ahle_bait" !in text &&
+        "imam_ahmad" !in text &&
+        "aala_hazrat" !in text &&
+        "khwaja" !in text &&
+        "ghous" !in text &&
+        "bemisaal_imam" !in text
+    if (isProphetSeerah) return SeerahSubGroup.PROPHET_SEERAH
+
+    val isSahabaAhleBait = listOf(
+        "ahle_bait", "hussain", "hasanain", "karbala", "sadaat", "fatima", "ali_",
+        "sher_e_khuda", "siddiq", "abu_bakr", "umar", "farooq", "usman", "talha",
+        "zubair", "muawiya", "hamza", "bilal", "sahabi", "sahaba", "aisha", "ayesha",
+        "khadija", "abbas", "আহলে বাইত", "হোসাইন", "হাসনাইন", "কারবালা", "ফাতিমা",
+        "সাদাতে", "ফারুকে আযম", "সিদ্দীক", "আবু বকর", "উসমান", "মুয়াবিয়া",
+        "তালহা", "যুবাইর", "সাহাবা", "হযরত উমর", "হযরত আলী", "শের-এ-খুদা",
+        "উম্মুল মুমিনীন", "আশূরা"
+    ).any { it in text } && "usman_marwandi" !in text
+    if (isSahabaAhleBait) return SeerahSubGroup.SAHABA_AHLE_BAIT
+
+    val isAwliyaUrs = listOf(
+        "aala_hazrat", "imam_ahmad", "bemisaal_imam", "bareilly", "khutbat_e_razawiyya",
+        "tamheed_e_iman", "khwaja", "khuwaja", "ghous", "gaus", "data_ali",
+        "baha_uddin", "zakariya", "lal_shahbaz", "usman_marwandi", "sakhi_sarwar",
+        "imam_e_azam", "abu_hanifa", "kazmi", "qutb_e_madina", "attar", "mufti_di",
+        "tasawwur_e_shaikh", "wilayat", "ameer_e_ahl_e_sunnat", "ahle_sunnat", "urs",
+        "karamat", "কারামত", "ফয়যানে খাজা", "ফয়যানে দাতা", "ফয়যানে বাহাউদ্দীন",
+        "ফয়যানে উসমান", "আলা হযরত", "ইমাম আহমদ রযা", "অতুলনীয় ইমাম", "ইমামে আযম",
+        "ফয়যানে আল্লামা", "কুতুবে মদীনা", "ফয়যানে সুলতান", "আমীরে আহলে সুন্নাত",
+        "দাওয়াতে ইসলামী", "ওলী", "উরস", "মুফতী", "আত্তার", "গাউস", "মাশায়েখ"
+    ).any { it in text }
+    if (isAwliyaUrs) return SeerahSubGroup.AWLIYA_URS
+
+    return SeerahSubGroup.MONTHLY_OCCASIONS
+}
+

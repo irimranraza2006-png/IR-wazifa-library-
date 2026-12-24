@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -534,6 +535,111 @@ fun HadithLibraryScreen(
                     .fillMaxWidth()
                     .testTag("hadith_search_input")
             )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Quick Topic / Heart-State Filter Chips (runs real FTS/keyword search)
+            val moodTopics = remember(appLang) {
+                listOf(
+                    when (appLang) {
+                        AppLanguage.URDU -> "صبر"
+                        AppLanguage.ENGLISH -> "patience"
+                        AppLanguage.BANGLA -> "সবর"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "صبر"
+                        AppLanguage.ENGLISH -> "Patience"
+                        AppLanguage.BANGLA -> "সবর"
+                    },
+                    when (appLang) {
+                        AppLanguage.URDU -> "دعا"
+                        AppLanguage.ENGLISH -> "dua"
+                        AppLanguage.BANGLA -> "দোয়া"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "دعا"
+                        AppLanguage.ENGLISH -> "Dua"
+                        AppLanguage.BANGLA -> "দোয়া"
+                    },
+                    when (appLang) {
+                        AppLanguage.URDU -> "رزق"
+                        AppLanguage.ENGLISH -> "rizq"
+                        AppLanguage.BANGLA -> "রিযিক"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "رزق"
+                        AppLanguage.ENGLISH -> "Rizq"
+                        AppLanguage.BANGLA -> "রিযিক"
+                    },
+                    when (appLang) {
+                        AppLanguage.URDU -> "والدین"
+                        AppLanguage.ENGLISH -> "parents"
+                        AppLanguage.BANGLA -> "পিতা-মাতা"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "والدین"
+                        AppLanguage.ENGLISH -> "Parents"
+                        AppLanguage.BANGLA -> "পিতা-মাতা"
+                    },
+                    when (appLang) {
+                        AppLanguage.URDU -> "توکل"
+                        AppLanguage.ENGLISH -> "trust"
+                        AppLanguage.BANGLA -> "তাওয়াক্কুল"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "توکل"
+                        AppLanguage.ENGLISH -> "Tawakkul"
+                        AppLanguage.BANGLA -> "তাওয়াক্কুল"
+                    },
+                    when (appLang) {
+                        AppLanguage.URDU -> "اخلاق"
+                        AppLanguage.ENGLISH -> "character"
+                        AppLanguage.BANGLA -> "আখলাক"
+                    } to when (appLang) {
+                        AppLanguage.URDU -> "اخلاق"
+                        AppLanguage.ENGLISH -> "Akhlaq"
+                        AppLanguage.BANGLA -> "আখলাক"
+                    }
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                moodTopics.forEach { (queryKey, chipLabel) ->
+                    val active = hasSearched && searchQuery.equals(queryKey, ignoreCase = true)
+                    Surface(
+                        onClick = {
+                            if (active) {
+                                searchQuery = ""
+                                searchResults = emptyList()
+                                hasSearched = false
+                            } else {
+                                searchQuery = queryKey
+                                scope.launch {
+                                    searchResults = onSearchEntries(queryKey)
+                                    hasSearched = true
+                                }
+                            }
+                        },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = if (active) colors.primaryAccent else colors.glassSurface,
+                        border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("hadith_mood_chip_$queryKey")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = chipLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) Color.White else colors.titleText,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

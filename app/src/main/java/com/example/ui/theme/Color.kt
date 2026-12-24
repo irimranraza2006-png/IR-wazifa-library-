@@ -230,25 +230,25 @@ fun applyAccentPalette(
                 glowOrb2 = Color(0x12B45309)
             )
             com.example.data.model.AppAccentPalette.ROSE -> base.copy(
-                bgTop = Color(0xFF140B10),
-                bgMid = Color(0xFF1C0F17),
-                bgBottom = Color(0xFF24131D),
-                glassSurface = Color(0xEE22131C),
-                glassSurfaceStrong = Color(0xF82A1723),
-                glassBorder = Color(0xFF59314A),
-                glassHighlight = Color(0x2FF472B6),
-                primaryAccent = Color(0xFFF472B6),
-                secondaryAccent = Color(0xFFEC4899),
-                titleText = Color(0xFFFFF5F9),
-                bodyText = Color(0xFFF3DCE7),
-                mutedText = Color(0xFFC59CB0),
-                arabicSurface = Color(0xFF1D0E17),
-                doneAccent = Color(0xFFF9A8D4),
-                navBarSurface = Color(0xF51B0D16),
-                navBarActivePill = Color(0x2BF472B6),
-                glowOrb1 = Color(0x18EC4899),
-                glowOrb2 = Color(0x14DB2777),
-                glowOrb3 = Color(0x0FF472B6)
+                bgTop = Color(0xFF171014),
+                bgMid = Color(0xFF1F161B),
+                bgBottom = Color(0xFF271B22),
+                glassSurface = Color(0xEE261B21),
+                glassSurfaceStrong = Color(0xF82E2028),
+                glassBorder = Color(0xFF563B46),
+                glassHighlight = Color(0x28DDA0B2),
+                primaryAccent = Color(0xFFDDA0B2),
+                secondaryAccent = Color(0xFFC0788D),
+                titleText = Color(0xFFFAF3F5),
+                bodyText = Color(0xFFEBDAE0),
+                mutedText = Color(0xFFC1A1AD),
+                arabicSurface = Color(0xFF1E1419),
+                doneAccent = Color(0xFFE7BAC8),
+                navBarSurface = Color(0xF51D1318),
+                navBarActivePill = Color(0x28DDA0B2),
+                glowOrb1 = Color(0x16C0788D),
+                glowOrb2 = Color(0x12984B62),
+                glowOrb3 = Color(0x0DDDA0B2)
             )
         }
     } else {
@@ -285,25 +285,25 @@ fun applyAccentPalette(
                 shadowColor = Color(0x16A16207)
             )
             com.example.data.model.AppAccentPalette.ROSE -> base.copy(
-                bgTop = Color(0xFFFFF7FA),
-                bgMid = Color(0xFFFCEFF5),
-                bgBottom = Color(0xFFF8E5EE),
-                glassSurface = Color(0xF6FFFBFD),
+                bgTop = Color(0xFFFDF9FA),
+                bgMid = Color(0xFFF9F1F3),
+                bgBottom = Color(0xFFF4E8EC),
+                glassSurface = Color(0xF6FEFAFB),
                 glassSurfaceStrong = Color(0xFFFFFCFD),
-                glassBorder = Color(0xFFEDC9DB),
-                primaryAccent = Color(0xFFBE185D),
-                secondaryAccent = Color(0xFFDB2777),
-                titleText = Color(0xFF2D1020),
-                bodyText = Color(0xFF4A2036),
-                mutedText = Color(0xFF7D4E66),
-                arabicSurface = Color(0xFFFDF2F7),
-                doneAccent = Color(0xFF9D174D),
-                navBarSurface = Color(0xF7FFFBFD),
-                navBarActivePill = Color(0x1FBE185D),
-                glowOrb1 = Color(0x18EC4899),
-                glowOrb2 = Color(0x12F472B6),
-                glowOrb3 = Color(0x0EFB7185),
-                shadowColor = Color(0x16BE185D)
+                glassBorder = Color(0xFFE4CBD3),
+                primaryAccent = Color(0xFF984B62),
+                secondaryAccent = Color(0xFFAE6077),
+                titleText = Color(0xFF2B1820),
+                bodyText = Color(0xFF472C37),
+                mutedText = Color(0xFF7A5664),
+                arabicSurface = Color(0xFFFAF2F5),
+                doneAccent = Color(0xFF7D3A4E),
+                navBarSurface = Color(0xF7FEFAFB),
+                navBarActivePill = Color(0x1F984B62),
+                glowOrb1 = Color(0x14AE6077),
+                glowOrb2 = Color(0x10DDA0B2),
+                glowOrb3 = Color(0x0C984B62),
+                shadowColor = Color(0x14984B62)
             )
         }
     }

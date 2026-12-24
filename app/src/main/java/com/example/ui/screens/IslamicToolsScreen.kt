@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Close
@@ -65,8 +66,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalItem
 import com.example.data.model.AppLanguage
 import com.example.data.model.ChillaTrackerItem
@@ -358,50 +361,54 @@ fun IslamicToolsScreen(
 
             // Clean spacing below header (Search bar, filter chips, and 5-waqt strip removed for uncluttered tools grid)
 
-            // Contextual Tool Recommendation (based on hour, day of week, Hijri month)
+            // Contextual Tool Recommendation (real prayer-time-driven Jummah, Makruh, Nafl, Fasting, Hijri month)
             item(key = "tools_contextual_highlight") {
                 val nowCal = remember { java.util.Calendar.getInstance() }
-                val hour = nowCal.get(java.util.Calendar.HOUR_OF_DAY)
+                val nowMinutes = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
                 val dayOfWeek = nowCal.get(java.util.Calendar.DAY_OF_WEEK)
-                val hijriMonth = remember(settings) { com.example.util.HijriDateHelper.fromSettings(settings, nowCal).month }
-                val isFriday = dayOfWeek == java.util.Calendar.FRIDAY
-                val isZakatSeason = hijriMonth == 8 || hijriMonth == 9
-                val isMorning = hour in 4..10
-                val isEvening = hour in 15..20
+                val hijri = remember(settings) { com.example.util.HijriDateHelper.fromSettings(settings, nowCal) }
+                val city = remember(settings.prayerCityId) { com.example.util.PrayerTimeCalculator.cityById(settings.prayerCityId) }
+                val prayerTimes = remember(settings.gpsLatitude, settings.gpsLongitude, city) {
+                    com.example.util.PrayerTimeCalculator.calculate(
+                        settings.gpsLatitude ?: city.latitude,
+                        settings.gpsLongitude ?: city.longitude,
+                        nowCal
+                    )
+                }
+                val specialNote = remember(hijri, lang) {
+                    com.example.util.HijriDateHelper.specialIslamicDayNote(hijri, lang)
+                }
+                val rec = remember(dayOfWeek, nowMinutes, prayerTimes, hijri, specialNote) {
+                    com.example.util.TimeAwareAmalEngine.buildRightNowRecommendation(
+                        dayOfWeek = dayOfWeek,
+                        nowMinutes = nowMinutes,
+                        prayerTimes = prayerTimes,
+                        hijriDay = hijri.day,
+                        hijriMonth = hijri.month,
+                        specialDayHeadline = specialNote
+                    )
+                }
 
-                val (badgeLabel, targetSubView) = when {
-                    isZakatSeason -> (when (lang) {
-                        AppLanguage.BANGLA -> "এই মৌসুমের পরামর্শ: যাকাত হিসাব ক্যালকুলেটর"
-                        AppLanguage.URDU -> "موسمی مشورہ: زکوٰۃ کیلکولیٹر"
-                        AppLanguage.ENGLISH -> "Seasonal tool: Zakat Calculator"
-                    }) to IslamicToolSubView.CALCULATORS
-                    isFriday -> (when (lang) {
-                        AppLanguage.BANGLA -> "আজ জুমুআ: জুমুআ ও জরুরি গাইড দেখুন"
-                        AppLanguage.URDU -> "آج جمعہ ہے: جمعہ اور ضروری رہنمائی دیکھیں"
-                        AppLanguage.ENGLISH -> "Jumu'ah today: Open Essential Guides"
-                    }) to IslamicToolSubView.ESSENTIAL_GUIDES
-                    isMorning -> (when (lang) {
-                        AppLanguage.BANGLA -> "এখন সকালের আযকার পড়ার উত্তম সময়"
-                        AppLanguage.URDU -> "ابھی صبح کے اذکار کا بہترین وقت ہے"
-                        AppLanguage.ENGLISH -> "Best time for Morning Adhkar"
-                    }) to IslamicToolSubView.ADHKAR
-                    isEvening -> (when (lang) {
-                        AppLanguage.BANGLA -> "এখন সন্ধ্যার আযকার পড়ার উত্তম সময়"
-                        AppLanguage.URDU -> "ابھی شام کے اذکار کا بہترین وقت ہے"
-                        AppLanguage.ENGLISH -> "Best time for Evening Adhkar"
-                    }) to IslamicToolSubView.ADHKAR
-                    else -> (when (lang) {
-                        AppLanguage.BANGLA -> "নিজের ব্যক্তিগত দোয়া বোর্ড আপডেট করুন"
-                        AppLanguage.URDU -> "اپنا ذاتی دعا بورڈ اپ ڈیٹ کریں"
-                        AppLanguage.ENGLISH -> "Open your Personal Dua Board"
-                    }) to IslamicToolSubView.PERSONAL_DUA
+                val targetSubView = when (rec.kind) {
+                    com.example.util.RightNowKind.JUMMAH -> IslamicToolSubView.ESSENTIAL_GUIDES
+                    com.example.util.RightNowKind.OCCASION -> if (hijri.month == 8 || hijri.month == 9) IslamicToolSubView.CALCULATORS else IslamicToolSubView.ESSENTIAL_GUIDES
+                    com.example.util.RightNowKind.ADHKAR,
+                    com.example.util.RightNowKind.NAFL -> IslamicToolSubView.ADHKAR
+                    com.example.util.RightNowKind.FASTING -> IslamicToolSubView.ESSENTIAL_GUIDES
+                    com.example.util.RightNowKind.MAKRUH -> IslamicToolSubView.ADHKAR
+                }
+                val chipAccent = when (rec.kind) {
+                    com.example.util.RightNowKind.MAKRUH -> colors.secondaryAccent
+                    com.example.util.RightNowKind.JUMMAH,
+                    com.example.util.RightNowKind.NAFL -> colors.doneAccent
+                    else -> colors.primaryAccent
                 }
 
                 Surface(
                     onClick = { activeSubView = targetSubView },
                     shape = RoundedCornerShape(16.dp),
-                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
-                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.30f)),
+                    color = chipAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                    border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.34f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -417,24 +424,95 @@ fun IslamicToolsScreen(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = colors.primaryAccent,
+                            tint = chipAccent,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = badgeLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rec.title(lang),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = chipAccent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = rec.detail(lang),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = colors.primaryAccent,
+                            tint = chipAccent,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+                }
+            }
+
+            // Qaza Payoff Planner Card (shown when user has tracked remaining Qaza prayers)
+            if (qazaCounts.total > 0) {
+                item(key = "tools_qaza_planner") {
+                    val dailyWaqtDays = ((qazaCounts.total + 5) / 6).coerceAtLeast(1)
+                    Surface(
+                        onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("tools_qaza_planner_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কাযা পূরণ পরিকল্পনা (${formatDigits(qazaCounts.total, lang)} ওয়াক্ত বাকি)"
+                                        AppLanguage.URDU -> "قضا ادائیگی منصوبہ (${formatDigits(qazaCounts.total, lang)} وقت باقی)"
+                                        AppLanguage.ENGLISH -> "Qaza Payoff Plan (${qazaCounts.total} prayers left)"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "দৈনিক ১ দিনের কাযা আদায় করলে ~${formatDigits(dailyWaqtDays, lang)} দিনে পূর্ণ হবে ইনশাআল্লাহ"
+                                        AppLanguage.URDU -> "روزانہ ۱ دن کی قضا سے تقریباً ${formatDigits(dailyWaqtDays, lang)} دن میں مکمل ہوگی ان شاء اللہ"
+                                        AppLanguage.ENGLISH -> "At 1 day of Qaza/day, finishes in ~${dailyWaqtDays} days In Sha Allah"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1792,6 +1870,106 @@ private fun SistersPrivateSubView(
                         )
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.primaryAccent)
+                }
+            }
+        }
+
+        // Quick Hanafi Fiqh Q&A Cards for Sisters
+        item(key = "sp_quick_fiqh_cards") {
+            val quickQa = remember(lang) {
+                when (lang) {
+                    AppLanguage.BANGLA -> listOf(
+                        "মেহেদী ও নেলপলিশে ওযু-গোসল" to "মেহেদীর রঙ পানিতে বাধা দেয় না, তাই ওযু-গোসল সহীহ। কিন্তু নেলপলিশ পানির আবরণ তৈরি করায় তা না তোলা পর্যন্ত ওযু-গোসল হয় না (বাহারে শরীয়ত)।",
+                        "মহিলাদের নামাযে কিরাত ও তাকবীর" to "সকল নামাযেই অনুচ্চস্বরে কিরাত পড়া আবশ্যক; তাকবীরের সময় ওড়নার ভেতরে হাত কাঁধ পর্যন্ত তুলে বুকের ওপর বাঁধা সুন্নাত।",
+                        "বিরতিতে বৈধ আমল" to "দরূদ শরীফ, ইস্তিগফার, তাসবীহে ফাতেমী, দোয়া ও ইসলামিক কিতাব পাঠ সম্পূর্ণ বৈধ ও সওয়াবময়। কেবল নামায মাফ থাকে; রমযানের রোযা পরে কাযা করতে হয়।",
+                        "ব্যবহৃত সোনা-রূপার যাকাত" to "নিসাব পরিমাণ (সোনা ৭.৫ তোলা বা রূপা ৫২.৫ তোলা) হলে এবং এক বছর অতিবাহিত হলে ব্যবহৃত অলংকারের ওপরও যাকাত ফরয (হানাফী ফিকহ)।"
+                    )
+                    AppLanguage.URDU -> listOf(
+                        "مہندی اور نیل پالش کا حکم" to "مہندی کا رنگ پانی کو نہیں روکتا، اس لیے وضو و غسل درست ہے؛ جبکہ نیل پالش تہہ جماتی ہے لہٰذا ہٹائے بغیر وضو و غسل نہیں ہوتا۔",
+                        "خواتین کی نماز میں قراءت" to "تمام نمازوں میں آہستہ آواز سے قراءت ضروری ہے اور تکبیر تحریمہ میں دوپٹے کے اندر کندھوں تک ہاتھ اٹھانا سنت ہے۔",
+                        "وقفے کے دنوں کے جائز اعمال" to "درود شریف، استغفار، تسبیحِ فاطمی، دعائیں اور دینی کتب کا مطالعہ بالکل جائز ہے؛ نماز معاف ہے اور رمضان کے روزوں کی قضا واجب ہے۔",
+                        "استعمال شدہ زیورات کی زکوٰۃ" to "سونے یا چاندی کے زیورات نصاب کو پہنچ کر سال گزر جائے تو استعمال میں ہونے کے باوجود زکوٰۃ فرض ہے۔"
+                    )
+                    AppLanguage.ENGLISH -> listOf(
+                        "Henna vs Nail Polish" to "Henna stain does not block water, so Wudu & Ghusl remain valid. Waterproof nail polish must be removed first (Bahar-e-Shariat).",
+                        "Salah Recitation & Takbir" to "Women recite quietly in all prayers and raise hands to shoulder height beneath their veil for Takbir-e-Tahrima.",
+                        "Permissible Pause-Day Amals" to "Durood Sharif, Istighfar, Tasbih-e-Fatimi, duas & Islamic books remain rewarding; missed Salah is forgiven, missed Ramadan fasts are made up.",
+                        "Zakat on Worn Jewelry" to "In Hanafi fiqh, gold/silver jewelry reaching Nisab and held for a lunar year requires Zakat whether worn or stored."
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.testTag("sisters_quick_fiqh_section"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "দৈনন্দিন ফিকহ কুইক কার্ড (হানাফী)"
+                        AppLanguage.URDU -> "روزمرہ فقہی رہنمائی کارڈز"
+                        AppLanguage.ENGLISH -> "Quick Hanafi Fiqh Cards"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                )
+                quickQa.forEachIndexed { idx, (q, a) ->
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sisters_fiqh_card_$idx"),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(q, style = MaterialTheme.typography.labelLarge, color = colors.primaryAccent, fontWeight = FontWeight.Bold)
+                            Text(a, style = MaterialTheme.typography.bodySmall, color = colors.bodyText)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Family Peace & Children Duas Shortcut Card
+        item(key = "sp_family_duas") {
+            val fonts = com.example.ui.theme.LocalAppFonts.current
+            LiquidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sisters_family_dua_card"),
+                cornerRadius = 18.dp,
+                borderColor = colors.doneAccent.copy(alpha = 0.35f),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "পরিবার ও সন্তানের জন্য মাসনূন দোয়া"
+                            AppLanguage.URDU -> "گھر اور اولاد کے لیے مسنون دعا"
+                            AppLanguage.ENGLISH -> "Sunnah Dua for Family & Children"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا",
+                        fontFamily = fonts.arabic,
+                        fontSize = 20.sp,
+                        lineHeight = 36.sp,
+                        color = colors.primaryAccent,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "“হে আমাদের রব! আমাদেরকে আমাদের স্ত্রী/স্বামী ও সন্তানদের পক্ষ থেকে চোখের শীতলতা দান করুন এবং আমাদেরকে মুত্তাকীদের ইমাম বানিয়ে দিন।” (সূরা ফুরকান: ৭৪)"
+                            AppLanguage.URDU -> "”اے ہمارے رب! ہمیں اپنی بیویوں اور اولاد سے آنکھوں کی ٹھنڈک عطا فرما اور ہمیں پرہیزگاروں کا پیشوا بنا۔“ (سورۃ الفرقان: ۷۴)"
+                            AppLanguage.ENGLISH -> "\"Our Lord, grant us from among our spouses and offspring comfort to our eyes and make us leaders for the righteous.\" (Surah Al-Furqan: 74)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
                 }
             }
         }

@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -162,25 +163,38 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun starterPromptsFor(lang: AppLanguage): List<String> = when (lang) {
-    AppLanguage.URDU -> listOf(
-        "بہارِ شریعت جلد ۱ سے نماز و عقائد کے اہم مسائل بتائیں",
-        "آج کی ہجری تاریخ اور اس ماہ کے خاص اعمال",
-        "فجر سے عشاء تک میرا روزانہ روحانی معمول بنا دیں",
-        "گھریلو پریشانی، رزق میں برکت اور ذہنی سکون کا وظیفہ"
-    )
-    AppLanguage.ENGLISH -> listOf(
-        "Key rulings on prayer & belief from Bahar-e-Shariat Vol 1",
-        "Special amals for today's Hijri date & current month",
-        "Build a daily Fajr-to-Isha spiritual routine for me",
-        "Guidance & dua for family peace, rizq, and anxiety"
-    )
-    AppLanguage.BANGLA -> listOf(
-        "বাহারে শরীয়ত ১ম খণ্ড থেকে আকীদা ও নামাযের মূল মাসআলা",
-        "আজকের হিজরি তারিখ ও চলতি মাসের বিশেষ আমল",
-        "ফজর থেকে এশা পর্যন্ত দৈনিক রুটিন সাজিয়ে দিন",
-        "ঘরোয়া অশান্তি, ঋণ মুক্তি ও মানসিক প্রশান্তির আমল"
-    )
+private fun starterPromptsFor(lang: AppLanguage, settings: com.example.data.model.AppSettings): List<String> {
+    val now = java.util.Calendar.getInstance()
+    val isFriday = now.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+    val isFemale = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
+    val hijri = com.example.util.HijriDateHelper.fromSettings(settings, now)
+    val monthName = hijri.monthName(lang)
+    return when (lang) {
+        AppLanguage.URDU -> listOf(
+            "بہارِ شریعت جلد ۱ سے نماز و عقائد کے اہم مسائل بتائیں",
+            if (isFriday) "آج جمعہ کے خاص اعمال، درود شریف اور سورہ کہف کی فضیلت"
+            else "آج ${hijri.day} $monthName کی تاریخ اور اس ماہ کے خاص اعمال",
+            "فجر سے عشاء تک میرا روزانہ روحانی معمول بنا دیں",
+            if (isFemale) "خواتین کی نماز، پردہ، وضو غسل اور زیورات کے حنفی مسائل"
+            else "گھریلو پریشانی، رزق میں برکت اور ذہنی سکون کا وظیفہ"
+        )
+        AppLanguage.ENGLISH -> listOf(
+            "Key rulings on prayer & belief from Bahar-e-Shariat Vol 1",
+            if (isFriday) "Special Jummah amals, Surah Al-Kahf & Durood Sharif"
+            else "Special amals for today (${hijri.day} $monthName)",
+            "Build a daily Fajr-to-Isha spiritual routine for me",
+            if (isFemale) "Hanafi rulings for sisters on Salah, hijab, wudu, ghusl & jewelry"
+            else "Guidance & dua for family peace, rizq, and anxiety"
+        )
+        AppLanguage.BANGLA -> listOf(
+            "বাহারে শরীয়ত ১ম খণ্ড থেকে আকীদা ও নামাযের মূল মাসআলা",
+            if (isFriday) "আজ জুমার দিনের বিশেষ আমল, সূরা কাহফ ও দরূদ শরীফ"
+            else "আজকের ${formatDigits(hijri.day, lang)} $monthName-এর বিশেষ আমল",
+            "ফজর থেকে এশা পর্যন্ত দৈনিক রুটিন সাজিয়ে দিন",
+            if (isFemale) "মহিলাদের পর্দা, নামায, ওযু-গোসল ও অলংকারের হানাফী মাসআলা"
+            else "ঘরোয়া অশান্তি, ঋণ মুক্তি ও মানসিক প্রশান্তির আমল"
+        )
+    }
 }
 
 private fun responseStyleLabel(style: RuhaniAiResponseStyle, lang: AppLanguage): String = when (style) {
@@ -485,7 +499,7 @@ fun RuhaniAiChatPane(
                             totalLibraryCount = totalLibraryCount,
                             scopeTitle = scopeTitle,
                             scopeSubtitle = scopeSubtitle,
-                            starters = if (!customStarterPrompts.isNullOrEmpty()) customStarterPrompts else starterPromptsFor(lang),
+                            starters = if (!customStarterPrompts.isNullOrEmpty()) customStarterPrompts else starterPromptsFor(lang, settings),
                             onPickStarter = { prompt -> onSendMessage(prompt) }
                         )
                     }
@@ -521,6 +535,19 @@ fun RuhaniAiChatPane(
                                         context.startActivity(Intent.createChooser(sendIntent, strings.shareBtnLabel))
                                     }.onFailure { err ->
                                         Log.w("RuhaniAiChatPane", "Failed to share AI response", err)
+                                    }
+                                },
+                                onSaveInsight = { insight ->
+                                    val snippet = insight.replace(Regex("\\s+"), " ").trim().take(240)
+                                    if (snippet.isNotBlank()) {
+                                        onAddMemory(snippet)
+                                        onShowMessage(
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "মূল সারাংশ সংরক্ষিত হয়েছে"
+                                                AppLanguage.URDU -> "اہم خلاصہ محفوظ ہوگیا"
+                                                AppLanguage.ENGLISH -> "Insight saved to memory"
+                                            }
+                                        )
                                     }
                                 },
                                 onRetry = onRetryLast,
@@ -1960,6 +1987,7 @@ private fun AssistantChatBubble(
     onSendFollowUp: (String) -> Unit,
     onCopyText: (String) -> Unit,
     onShareText: (String) -> Unit,
+    onSaveInsight: ((String) -> Unit)? = null,
     onRetry: () -> Unit,
     onOpenLibrary: (() -> Unit)? = null,
     onApplyBatchRoutine: () -> Unit,
@@ -2045,6 +2073,23 @@ private fun AssistantChatBubble(
                     Spacer(modifier = Modifier.weight(1f))
 
                     if (!message.isStreaming && message.text.isNotBlank()) {
+                        if (onSaveInsight != null) {
+                            IconButton(
+                                onClick = { onSaveInsight(message.text) },
+                                modifier = Modifier.testTag("chat_save_insight_${message.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.BookmarkAdd,
+                                    contentDescription = when (lang) {
+                                        AppLanguage.BANGLA -> "সংরক্ষণ করুন"
+                                        AppLanguage.URDU -> "محفوظ کریں"
+                                        AppLanguage.ENGLISH -> "Save insight"
+                                    },
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { onCopyText(message.text) },
                             modifier = Modifier.testTag("chat_copy_${message.id}")

@@ -331,7 +331,9 @@ fun RuhaniIlajScreen(
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
     var shelfQuery by remember { mutableStateOf("") }
-    var shelfCategoryFilter by remember { mutableStateOf("all") } // "all", "fiqh", "hadith", "quran", "seerah_occasions", "wazifa_dua", "ruhani_ilaj", "magazine"
+    var shelfCategoryFilter by remember { mutableStateOf("all") } // all 12 catalog categories
+    var selectedMagazineBrand by remember { mutableStateOf(MagazineBrandFilter.ALL) }
+    var selectedSeerahSubGroup by remember { mutableStateOf(SeerahSubGroup.ALL) }
     val shelfListState = rememberLazyListState()
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
@@ -1829,7 +1831,7 @@ fun RuhaniIlajScreen(
                                 ) {
                                     Button(
                                         onClick = {
-                                            pendingTargetSerial = baharItems.firstOrNull()?.serial
+                                            pendingTargetSerial = null
                                             openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
                                         },
                                         shape = RoundedCornerShape(14.dp),
@@ -2104,7 +2106,16 @@ fun RuhaniIlajScreen(
                     val coreBooks = remember(genderAllowedCollections) {
                         coreNonMonthlyBooks(genderAllowedCollections)
                     }
-                    val displayedBooks = remember(isFilteringBooks, trimmedSearch, shelfCategoryFilter, activeSector, genderAllowedCollections, coreBooks) {
+                    val displayedBooks = remember(
+                        isFilteringBooks,
+                        trimmedSearch,
+                        shelfCategoryFilter,
+                        selectedSeerahSubGroup,
+                        selectedMagazineBrand,
+                        activeSector,
+                        genderAllowedCollections,
+                        coreBooks
+                    ) {
                         when {
                             isFilteringBooks -> genderAllowedCollections.filter { col ->
                                 val matchCat = when (shelfCategoryFilter) {
@@ -2112,14 +2123,22 @@ fun RuhaniIlajScreen(
                                     "magazine" -> isMagazineCollection(col)
                                     else -> col.category.equals(shelfCategoryFilter, ignoreCase = true)
                                 }
+                                val matchSeerahSub = shelfCategoryFilter != "seerah_occasions" ||
+                                    selectedSeerahSubGroup == SeerahSubGroup.ALL ||
+                                    classifySeerahSubGroup(col) == selectedSeerahSubGroup
+                                val matchMagBrand = shelfCategoryFilter != "magazine" ||
+                                    selectedMagazineBrand == MagazineBrandFilter.ALL ||
+                                    filterMagazinesByBrand(listOf(col), selectedMagazineBrand).isNotEmpty()
                                 val matchText = trimmedSearch.isEmpty() ||
                                     col.title.contains(trimmedSearch, ignoreCase = true) ||
                                     cleanBookDisplayTitle(col).contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.author.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)
-                                matchCat && matchText
+                                matchCat && matchSeerahSub && matchMagBrand && matchText
                             }
+                            activeSector == LibrarySector.MAGAZINES ->
+                                filterMagazinesByBrand(booksForSector(LibrarySector.MAGAZINES, genderAllowedCollections), selectedMagazineBrand)
                             activeSector != null -> booksForSector(activeSector, genderAllowedCollections)
                             else -> coreBooks
                         }
@@ -2130,6 +2149,31 @@ fun RuhaniIlajScreen(
                     }
                     val magazineCount = remember(genderAllowedCollections) {
                         genderAllowedCollections.count { isMagazineCollection(it) }
+                    }
+                    val categoryCounts = remember(genderAllowedCollections) {
+                        val map = mutableMapOf<String, Int>()
+                        genderAllowedCollections.forEach { col ->
+                            val key = if (isMagazineCollection(col)) "magazine" else col.category.lowercase()
+                            map[key] = (map[key] ?: 0) + 1
+                        }
+                        map
+                    }
+                    val seerahSubGroupCounts = remember(genderAllowedCollections) {
+                        val seerahAll = genderAllowedCollections.filter { it.category.equals("seerah_occasions", ignoreCase = true) }
+                        buildMap {
+                            put(SeerahSubGroup.ALL, seerahAll.size)
+                            SeerahSubGroup.entries.filter { it != SeerahSubGroup.ALL }.forEach { grp ->
+                                put(grp, seerahAll.count { classifySeerahSubGroup(it) == grp })
+                            }
+                        }
+                    }
+                    val magazineBrandCounts = remember(genderAllowedCollections) {
+                        val mags = genderAllowedCollections.filter { isMagazineCollection(it) }
+                        mapOf(
+                            MagazineBrandFilter.ALL to mags.size,
+                            MagazineBrandFilter.FAIZAN_E_MADINA to mags.count { !isKhawateenMagazine(it) },
+                            MagazineBrandFilter.KHAWATEEN to mags.count { isKhawateenMagazine(it) }
+                        )
                     }
 
                     if (showBaharComingSoon) {
@@ -2292,6 +2336,89 @@ fun RuhaniIlajScreen(
                                 }
                             }
 
+                            val continueReadingBooks = bookLastReadMap.keys.reversed().mapNotNull { bookId ->
+                                genderAllowedCollections.firstOrNull { it.id == bookId }
+                            }.take(3)
+                            if (continueReadingBooks.isNotEmpty()) {
+                                item(key = "home_continue_reading_shelf") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
+                                                AppLanguage.URDU -> "مطالعہ جاری رکھیں"
+                                                AppLanguage.ENGLISH -> "Continue Reading"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = colors.primaryAccent,
+                                            modifier = Modifier.padding(horizontal = 2.dp)
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            continueReadingBooks.forEach { col ->
+                                                val total = itemCountByBook[col.id] ?: col.count
+                                                Surface(
+                                                    onClick = { openBook(col.id, fromMonth = null) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = colors.glassSurfaceStrong,
+                                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.36f)),
+                                                    modifier = Modifier
+                                                        .width(220.dp)
+                                                        .heightIn(min = 64.dp)
+                                                        .testTag("continue_reading_card_${col.id}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(36.dp)
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.MenuBook,
+                                                                contentDescription = null,
+                                                                tint = colors.primaryAccent,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                text = cleanBookDisplayTitle(col),
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                                color = colors.titleText,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = when (lang) {
+                                                                    AppLanguage.BANGLA -> "শেষ পাতা থেকে খুলুন • ${formatDigits(total, lang)} অধ্যায়"
+                                                                    AppLanguage.URDU -> "آخری صفحہ کھولیں • ${formatDigits(total, lang)}"
+                                                                    AppLanguage.ENGLISH -> "Resume reading • $total items"
+                                                                },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = colors.mutedText,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item(key = "home_current_month_banner") {
                                 CurrentHijriMonthBanner(
                                     month = currentHijriMonth,
@@ -2318,25 +2445,30 @@ fun RuhaniIlajScreen(
                                         AppLanguage.URDU -> "تمام"
                                         AppLanguage.ENGLISH -> "All Topics"
                                     },
+                                    "seerah_occasions" to when (lang) {
+                                        AppLanguage.BANGLA -> "সীরাত ও উরস"
+                                        AppLanguage.URDU -> "سیرت و عرس"
+                                        AppLanguage.ENGLISH -> "Seerah & Urs"
+                                    },
+                                    "magazine" to when (lang) {
+                                        AppLanguage.BANGLA -> "মাহনামা"
+                                        AppLanguage.URDU -> "ماہنامہ"
+                                        AppLanguage.ENGLISH -> "Magazine"
+                                    },
                                     "fiqh" to when (lang) {
                                         AppLanguage.BANGLA -> "ফিকহ"
                                         AppLanguage.URDU -> "فقہ"
                                         AppLanguage.ENGLISH -> "Fiqh"
                                     },
+                                    "heart" to when (lang) {
+                                        AppLanguage.BANGLA -> "ইসলাহে বাতেন"
+                                        AppLanguage.URDU -> "اصلاحِ قلب"
+                                        AppLanguage.ENGLISH -> "Heart & Adab"
+                                    },
                                     "hadith" to when (lang) {
                                         AppLanguage.BANGLA -> "হাদীস"
                                         AppLanguage.URDU -> "حدیث"
                                         AppLanguage.ENGLISH -> "Hadith"
-                                    },
-                                    "quran" to when (lang) {
-                                        AppLanguage.BANGLA -> "কুরআন"
-                                        AppLanguage.URDU -> "قرآن"
-                                        AppLanguage.ENGLISH -> "Quran"
-                                    },
-                                    "seerah_occasions" to when (lang) {
-                                        AppLanguage.BANGLA -> "সীরাত ও উরস"
-                                        AppLanguage.URDU -> "سیرت و عرس"
-                                        AppLanguage.ENGLISH -> "Seerah & Urs"
                                     },
                                     "wazifa_dua" to when (lang) {
                                         AppLanguage.BANGLA -> "ওযীফা ও দোয়া"
@@ -2348,10 +2480,30 @@ fun RuhaniIlajScreen(
                                         AppLanguage.URDU -> "روحانی علاج"
                                         AppLanguage.ENGLISH -> "Ruhani Ilaj"
                                     },
-                                    "magazine" to when (lang) {
-                                        AppLanguage.BANGLA -> "মাহনামা"
-                                        AppLanguage.URDU -> "ماہنامہ"
-                                        AppLanguage.ENGLISH -> "Magazine"
+                                    "quran" to when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআন"
+                                        AppLanguage.URDU -> "قرآن"
+                                        AppLanguage.ENGLISH -> "Quran"
+                                    },
+                                    "rizq" to when (lang) {
+                                        AppLanguage.BANGLA -> "রিযিক ও বরকত"
+                                        AppLanguage.URDU -> "رزق و برکت"
+                                        AppLanguage.ENGLISH -> "Rizq"
+                                    },
+                                    "health" to when (lang) {
+                                        AppLanguage.BANGLA -> "স্বাস্থ্য"
+                                        AppLanguage.URDU -> "صحت"
+                                        AppLanguage.ENGLISH -> "Health"
+                                    },
+                                    "family" to when (lang) {
+                                        AppLanguage.BANGLA -> "পরিবার"
+                                        AppLanguage.URDU -> "خاندان"
+                                        AppLanguage.ENGLISH -> "Family"
+                                    },
+                                    "protection" to when (lang) {
+                                        AppLanguage.BANGLA -> "সুরক্ষা"
+                                        AppLanguage.URDU -> "حفاظت"
+                                        AppLanguage.ENGLISH -> "Protection"
                                     }
                                 )
                                 Row(
@@ -2362,26 +2514,32 @@ fun RuhaniIlajScreen(
                                 ) {
                                     catChips.forEach { (key, lbl) ->
                                         val active = shelfCategoryFilter == key
-                                        Surface(
-                                            onClick = { shelfCategoryFilter = key },
-                                            shape = CircleShape,
-                                            color = if (active) colors.secondaryAccent else colors.glassSurface,
-                                            border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("library_filter_cat_$key")
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        val count = if (key == "all") genderAllowedCollections.size else (categoryCounts[key] ?: 0)
+                                        if (key == "all" || count > 0) {
+                                            Surface(
+                                                onClick = {
+                                                    shelfCategoryFilter = key
+                                                    if (key != "seerah_occasions") selectedSeerahSubGroup = SeerahSubGroup.ALL
+                                                },
+                                                shape = CircleShape,
+                                                color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("library_filter_cat_$key")
                                             ) {
-                                                Text(
-                                                    text = lbl,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (active) Color.White else colors.titleText,
-                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1
-                                                )
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "$lbl (${formatDigits(count, lang)})",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (active) Color.White else colors.titleText,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -2555,13 +2713,132 @@ fun RuhaniIlajScreen(
                         // Only list book cards when searching or viewing inside a specific non-monthly sector
                         // (prevents duplicate unsorted core books dump on the top-level Library hub)
                         if (isFilteringBooks || (activeSector != null && activeSector != LibrarySector.MONTHLY_12 && activeSector != LibrarySector.BAHAR_E_SHARIAT)) {
+                            // Clean back/reset bar when viewing filtered topic index results
+                            if (isFilteringBooks && hasMetadataFilter) {
+                                item(key = "filtered_topic_reset_bar") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            onClick = {
+                                                shelfCategoryFilter = "all"
+                                                selectedSeerahSubGroup = SeerahSubGroup.ALL
+                                                selectedMagazineBrand = MagazineBrandFilter.ALL
+                                            },
+                                            shape = CircleShape,
+                                            color = colors.glassSurfaceStrong,
+                                            border = BorderStroke(1.dp, colors.glassBorder),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("library_clear_topic_filter_btn")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                    contentDescription = "Clear filter",
+                                                    tint = colors.primaryAccent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "সব বিষয়"
+                                                        AppLanguage.URDU -> "تمام"
+                                                        AppLanguage.ENGLISH -> "All Topics"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.titleText,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        if (shelfCategoryFilter == "seerah_occasions") {
+                                            SeerahSubGroup.entries.forEach { grp ->
+                                                val active = selectedSeerahSubGroup == grp
+                                                val gCount = seerahSubGroupCounts[grp] ?: 0
+                                                Surface(
+                                                    onClick = { selectedSeerahSubGroup = grp },
+                                                    shape = CircleShape,
+                                                    color = if (active) colors.primaryAccent else colors.glassSurface,
+                                                    border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("seerah_subgroup_${grp.key}")
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${grp.label(lang)} (${formatDigits(gCount, lang)})",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (active) Color.White else colors.titleText,
+                                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Brand filter pills for Magazines (either inside Magazine sector or magazine topic filter)
+                            if (activeSector == LibrarySector.MAGAZINES || (isFilteringBooks && shelfCategoryFilter == "magazine")) {
+                                item(key = "magazine_brand_filter_row") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        MagazineBrandFilter.entries.forEach { brand ->
+                                            val active = selectedMagazineBrand == brand
+                                            val bCount = magazineBrandCounts[brand] ?: 0
+                                            Surface(
+                                                onClick = { selectedMagazineBrand = brand },
+                                                shape = CircleShape,
+                                                color = if (active) colors.primaryAccent else colors.glassSurface,
+                                                border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("magazine_brand_chip_${brand.key}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${brand.label(lang)} (${formatDigits(bCount, lang)})",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (active) Color.White else colors.titleText,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item(key = "home_core_books_header") {
                                 LibrarySectionHeader(
                                     title = when {
+                                        isFilteringBooks && shelfCategoryFilter == "seerah_occasions" && selectedSeerahSubGroup != SeerahSubGroup.ALL ->
+                                            selectedSeerahSubGroup.label(lang)
                                         isFilteringBooks -> when (lang) {
-                                            AppLanguage.BANGLA -> "অনুসন্ধানের ফলাফল"
-                                            AppLanguage.URDU -> "تلاش کے نتائج"
-                                            AppLanguage.ENGLISH -> "Search Results"
+                                            AppLanguage.BANGLA -> "বিষয়ভিত্তিক সূচিপত্র"
+                                            AppLanguage.URDU -> "موضوعاتی فہرست"
+                                            AppLanguage.ENGLISH -> "Topic Index"
                                         }
                                         activeSector != null -> sectorTitleFor(activeSector, lang)
                                         else -> ""
@@ -2578,8 +2855,61 @@ fun RuhaniIlajScreen(
                                 item(key = "bookshelf_empty_filter") {
                                     EmptyRuhaniSearchCard(strings.noResultsFound)
                                 }
+                            } else if (activeSector == LibrarySector.MAGAZINES && !isFilteringBooks) {
+                                // Group monthly magazines cleanly by 12 Hijri months (current Hijri month first!)
+                                val orderedMonths = orderedHijriMonthsFrom(currentHijriMonth)
+                                orderedMonths.forEach { monthNum ->
+                                    val monthIssues = displayedBooks.filter { hijriMonthNumberFor(it) == monthNum }
+                                    if (monthIssues.isNotEmpty()) {
+                                        item(key = "mag_month_header_$monthNum") {
+                                            val isCurrent = monthNum == currentHijriMonth
+                                            val label = shortMonthLabelFor(monthNum, lang)
+                                            val headerTitle = if (isCurrent) {
+                                                when (lang) {
+                                                    AppLanguage.BANGLA -> "$label (চলতি মাস)"
+                                                    AppLanguage.URDU -> "$label (موجودہ مہینہ)"
+                                                    AppLanguage.ENGLISH -> "$label (Current Month)"
+                                                }
+                                            } else {
+                                                label
+                                            }
+                                            LibrarySectionHeader(
+                                                title = headerTitle,
+                                                countBadge = when (lang) {
+                                                    AppLanguage.BANGLA -> "${formatDigits(monthIssues.size, lang)}টি সংখ্যা"
+                                                    AppLanguage.URDU -> "${formatDigits(monthIssues.size, lang)} شمارے"
+                                                    AppLanguage.ENGLISH -> "${monthIssues.size} issues"
+                                                }
+                                            )
+                                        }
+                                        val monthRows = monthIssues.chunked(2)
+                                        itemsIndexed(monthRows, key = { rowIdx, _ -> "mag_month_${monthNum}_row_$rowIdx" }) { _, rowItems ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                rowItems.forEach { col ->
+                                                    PortraitBookCoverCard(
+                                                        collection = col,
+                                                        itemCount = itemCountByBook[col.id] ?: col.count,
+                                                        lang = lang,
+                                                        onOpenBook = {
+                                                            val total = itemCountByBook[col.id] ?: col.count
+                                                            if (total >= 2) openBaharIndex(col.id)
+                                                            else openBook(col.id, fromMonth = null)
+                                                        },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                if (rowItems.size == 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
-                                itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { rowIdx, rowItems ->
+                                itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { _, rowItems ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)

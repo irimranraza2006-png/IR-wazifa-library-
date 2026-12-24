@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,6 +133,7 @@ fun UserProfileScreen(
     onOpenNaykAamal: () -> Unit,
     onOpenWomenLibrary: () -> Unit,
     onOpenNamazAhkam: () -> Unit,
+    onOpenWomenQuiz: () -> Unit = {},
     onSignInGoogleCloud: (android.content.Context) -> Unit,
     onSignOutGoogleCloud: () -> Unit,
     onEnableSheetSync: () -> Unit = {},
@@ -629,7 +631,7 @@ fun UserProfileScreen(
                                             AppLanguage.URDU -> "روزہ دار (${formatDigits(settings.ramadanFastsDone.size, lang)})"
                                             AppLanguage.ENGLISH -> "Fasting (${settings.ramadanFastsDone.size})"
                                             AppLanguage.BANGLA -> "রোযাদার (${formatDigits(settings.ramadanFastsDone.size, lang)})"
-                                        } to Color(0xFFBE185D)
+                                        } to Color(0xFF984B62)
                                     )
                                 }
                             }
@@ -681,10 +683,127 @@ fun UserProfileScreen(
                     }
                 }
 
+                // Calm 7-Day Weekly Reflection Card (real dailyAmalHistory, honors excused days)
+                item(key = "profile_weekly_reflection_card") {
+                    val cal = remember(todayKey) { java.util.Calendar.getInstance() }
+                    val keyFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+                    val dayLabels = remember(lang) {
+                        val fmt = when (lang) {
+                            AppLanguage.BANGLA -> SimpleDateFormat("E", Locale("bn", "BD"))
+                            AppLanguage.URDU -> SimpleDateFormat("E", Locale("ur"))
+                            AppLanguage.ENGLISH -> SimpleDateFormat("E", Locale.ENGLISH)
+                        }
+                        (6 downTo 0).map { offset ->
+                            val c = (cal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -offset) }
+                            val key = keyFmt.format(c.time)
+                            val count = settings.dailyAmalHistory[key] ?: 0
+                            val excused = key in settings.sistersPrivateLog.pausedDates
+                            Triple(fmt.format(c.time).take(3), count, excused)
+                        }
+                    }
+                    val activeDays = dayLabels.count { it.second > 0 || it.third }
+                    val weeklyTotalAmals = dayLabels.sumOf { it.second.coerceAtLeast(0) }
+                    val consistencyPct = ((activeDays * 100f) / 7f).roundToInt().coerceIn(0, 100)
+
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_weekly_reflection_card"),
+                        cornerRadius = 22.dp,
+                        strongSurface = true,
+                        borderColor = colors.doneAccent.copy(alpha = 0.32f),
+                        contentPadding = PaddingValues(16.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "সাপ্তাহিক আত্মসমালোচনা"
+                                            AppLanguage.URDU -> "ہفتہ وار جائزہ"
+                                            AppLanguage.ENGLISH -> "Weekly Reflection"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "গত ৭ দিনে ${formatDigits(activeDays, lang)} দিন সক্রিয় • মোট ${formatDigits(weeklyTotalAmals, lang)}টি আমল"
+                                            AppLanguage.URDU -> "گزشتہ ۷ دن میں ${formatDigits(activeDays, lang)} دن فعال • کل ${formatDigits(weeklyTotalAmals, lang)} اعمال"
+                                            AppLanguage.ENGLISH -> "Active $activeDays/7 days • $weeklyTotalAmals amals completed"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                                ) {
+                                    Text(
+                                        text = "${formatDigits(consistencyPct, lang)}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.doneAccent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                dayLabels.forEach { (dayLbl, count, excused) ->
+                                    val dotColor = when {
+                                        count > 0 -> colors.doneAccent
+                                        excused -> colors.secondaryAccent.copy(alpha = 0.7f)
+                                        else -> colors.glassBorder.copy(alpha = 0.6f)
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (count > 0 || excused) dotColor.copy(alpha = if (colors.isDark) 0.28f else 0.18f)
+                                                    else colors.glassSurface
+                                                )
+                                                .border(1.dp, dotColor, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (excused && count == 0) "•" else if (count > 0) formatDigits(count.coerceAtMost(99), lang) else "–",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (count > 0) colors.doneAccent else if (excused) colors.secondaryAccent else colors.mutedText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Text(
+                                            text = dayLbl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Active Personal Mode Card (switch Male/Female inside Edit dialog to keep profile uncluttered)
                 item(key = "profile_gender_card") {
                     val isFemale = genderMode == UserGenderMode.FEMALE
-                    val modeColor = if (isFemale) Color(0xFFBE185D) else colors.primaryAccent
+                    val modeColor = if (isFemale) Color(0xFF984B62) else colors.primaryAccent
                     val activeTitle = when {
                         isFemale && lang == AppLanguage.URDU -> "خواتین موڈ فعال ہے"
                         isFemale && lang == AppLanguage.ENGLISH -> "Female Mode Active"
@@ -694,9 +813,9 @@ fun UserProfileScreen(
                         else -> "পুরুষ মোড চালু রয়েছে"
                     }
                     val activeSubtitle = when {
-                        isFemale && lang == AppLanguage.URDU -> "۶۳ نیک اعمال • گلابی تھیم"
-                        isFemale && lang == AppLanguage.ENGLISH -> "63 Nayk Aamal • Soft Rose theme"
-                        isFemale -> "৬৩টি নেক আমল • গোলাপি থিম"
+                        isFemale && lang == AppLanguage.URDU -> "۶۳ نیک اعمال • روز وڈ اور پرل تھیم"
+                        isFemale && lang == AppLanguage.ENGLISH -> "63 Nayk Aamal • Rosewood & Pearl theme"
+                        isFemale -> "৬৩টি নেক আমল • রোজউড ও পার্ল থিম"
                         lang == AppLanguage.URDU -> "۷۲ نیک اعمال • مردانہ رہنمائی"
                         lang == AppLanguage.ENGLISH -> "72 Nayk Aamal • Male library & Salah guide"
                         else -> "৭২টি নেক আমল • পুরুষ লাইব্রেরি ও নামায গাইড"
@@ -771,6 +890,74 @@ fun UserProfileScreen(
                                 )
                             }
                         }
+                        if (isFemale) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "এক নজরে মহিলাদের সকল সুবিধা:"
+                                    AppLanguage.URDU -> "ایک نظر میں خواتین کی تمام سہولیات:"
+                                    AppLanguage.ENGLISH -> "Sisters' Features at a Glance:"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .testTag("profile_sisters_quick_guide_row"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val quickItems = listOf(
+                                    Triple("sisters_guide_nayk", when (lang) {
+                                        AppLanguage.BANGLA -> "৬৩ নেক আমল"
+                                        AppLanguage.URDU -> "۶۳ نیک اعمال"
+                                        AppLanguage.ENGLISH -> "63 Nayk Aamal"
+                                    }, onOpenNaykAamal),
+                                    Triple("sisters_guide_books", when (lang) {
+                                        AppLanguage.BANGLA -> "খাওয়াতীন ও কিতাব"
+                                        AppLanguage.URDU -> "خواتین کتب"
+                                        AppLanguage.ENGLISH -> "Khawateen & Books"
+                                    }, onOpenWomenLibrary),
+                                    Triple("sisters_guide_namaz", when (lang) {
+                                        AppLanguage.BANGLA -> "নামায গাইড"
+                                        AppLanguage.URDU -> "نماز گائیڈ"
+                                        AppLanguage.ENGLISH -> "Salah Guide"
+                                    }, onOpenNamazAhkam),
+                                    Triple("sisters_guide_quiz", when (lang) {
+                                        AppLanguage.BANGLA -> "মহিলা ফিকহ কুইজ"
+                                        AppLanguage.URDU -> "خواتین فقہ کوئز"
+                                        AppLanguage.ENGLISH -> "Fiqh Quiz"
+                                    }, onOpenWomenQuiz)
+                                )
+                                quickItems.forEach { (tag, label, action) ->
+                                    Surface(
+                                        onClick = action,
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = modeColor.copy(alpha = if (colors.isDark) 0.22f else 0.11f),
+                                        border = BorderStroke(1.dp, modeColor.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag(tag)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (colors.isDark) Color(0xFFDDA0B2) else modeColor,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (showGenderSwitchDialog) {
@@ -819,7 +1006,7 @@ fun UserProfileScreen(
                                         )
                                     ).forEach { (mode, title, subtitle) ->
                                         val selected = genderMode == mode
-                                        val cardColor = if (mode == UserGenderMode.FEMALE) Color(0xFFBE185D) else colors.primaryAccent
+                                        val cardColor = if (mode == UserGenderMode.FEMALE) Color(0xFF984B62) else colors.primaryAccent
                                         Surface(
                                             onClick = {
                                                 genderMode = mode
@@ -997,7 +1184,7 @@ fun UserProfileScreen(
                 // Sisters Private Corner (Prominent & Directly Editable for Female Users!)
                 if (genderMode == UserGenderMode.FEMALE) {
                     item(key = "profile_sisters_private_card") {
-                        val roseAccent = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFBE185D)
+                        val roseAccent = if (colors.isDark) Color(0xFFDDA0B2) else Color(0xFF984B62)
                         LiquidGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1029,9 +1216,9 @@ fun UserProfileScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = when (lang) {
-                                                AppLanguage.URDU -> "خواتین کا ذاتی عذر اور قضا حساب"
-                                                AppLanguage.ENGLISH -> "Sisters' Private Pause & Qaza Log"
-                                                AppLanguage.BANGLA -> "মহিলাদের ব্যক্তিগত ওজর ও কাযা হিসাব"
+                                                AppLanguage.URDU -> "ذاتی خاموش وقفہ اور یاد دہانی"
+                                                AppLanguage.ENGLISH -> "Personal Quiet Pause & Notes"
+                                                AppLanguage.BANGLA -> "ব্যক্তিগত নীরব বিরতি ও স্মরণ"
                                             },
                                             style = MaterialTheme.typography.titleSmall,
                                             color = colors.titleText,
@@ -1039,9 +1226,9 @@ fun UserProfileScreen(
                                         )
                                         Text(
                                             text = when (lang) {
-                                                AppLanguage.URDU -> "وقفہ موڈ آن ہونے پر الارم خاموش اور اسٹریک محفوظ رہے گی"
-                                                AppLanguage.ENGLISH -> "When pause mode is on, alarms mute and your streak stays safe"
-                                                AppLanguage.BANGLA -> "বিরতি মোড চালু থাকলে অ্যালার্ম নীরব ও স্ট্রিক সুরক্ষিত থাকবে"
+                                                AppLanguage.URDU -> "وقفہ موڈ آن ہونے پر الارم خاموش اور تسلسل محفوظ رہے گا"
+                                                AppLanguage.ENGLISH -> "When quiet pause is on, reminders mute and your streak stays safe"
+                                                AppLanguage.BANGLA -> "বিরতি চালু থাকলে রিমাইন্ডার নীরব ও আপনার ধারাবাহিকতা সুরক্ষিত থাকবে"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.mutedText

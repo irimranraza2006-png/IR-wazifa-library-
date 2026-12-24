@@ -47,15 +47,19 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,11 +164,22 @@ fun ProfileDetailScreen(
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingAmal by remember { mutableStateOf<AmalItem?>(null) }
     var pendingDeleteAmalId by remember { mutableStateOf<String?>(null) }
+    var focusModeActive by remember(profile.id) { mutableStateOf(false) }
+    var focusIndex by remember(profile.id) { mutableIntStateOf(0) }
+
+    BackHandler(enabled = focusModeActive) { focusModeActive = false }
 
     val listState = rememberLazyListState()
 
     val completedCount = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
     val totalTrackable = profile.trackableAmals.size.coerceAtLeast(1)
+    val pendingTrackableAmals = remember(profile.trackableAmals, progressMap) {
+        profile.trackableAmals.filter { progressMap[it.id]?.completed != true }
+    }
+    val remainingCount = pendingTrackableAmals.size
+    val estimatedMinutes = remember(remainingCount) {
+        (remainingCount * 2).coerceAtLeast(if (remainingCount > 0) 2 else 0)
+    }
 
     // Scroll to highlighted amal if jumped from Search/Bookmarks
     LaunchedEffect(highlightAmalId, profile.id) {
@@ -252,7 +268,7 @@ fun ProfileDetailScreen(
                         shape = CircleShape,
                         color = colors.primaryAccent,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("detail_add_amal_btn")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -268,6 +284,184 @@ fun ProfileDetailScreen(
             }
         }
 
+        // Focused One-by-One Reading Mode when toggled on
+        if (focusModeActive && profile.trackableAmals.isNotEmpty()) {
+            val focusPool = if (pendingTrackableAmals.isNotEmpty()) pendingTrackableAmals else profile.trackableAmals
+            val safeIdx = focusIndex.coerceIn(0, (focusPool.size - 1).coerceAtLeast(0))
+            val currentFocusAmal = focusPool[safeIdx]
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    strongSurface = true,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (language) {
+                                    com.example.data.model.AppLanguage.BANGLA -> "ফোকাস পাঠ (${formatDigits(safeIdx + 1, language)} / ${formatDigits(focusPool.size, language)})"
+                                    com.example.data.model.AppLanguage.URDU -> "فوکس مطالعہ (${formatDigits(safeIdx + 1, language)} / ${formatDigits(focusPool.size, language)})"
+                                    com.example.data.model.AppLanguage.ENGLISH -> "Focus Mode (${safeIdx + 1} / ${focusPool.size})"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { ((safeIdx + 1).toFloat() / focusPool.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                color = colors.doneAccent,
+                                trackColor = colors.glassBorder.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Surface(
+                            onClick = { focusModeActive = false },
+                            shape = CircleShape,
+                            color = colors.glassSurface,
+                            border = BorderStroke(1.dp, colors.glassBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("focus_mode_exit_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = when (language) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "তালিকায় ফিরুন"
+                                        com.example.data.model.AppLanguage.URDU -> "فہرست"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "Exit"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    item(key = "focus_card_${currentFocusAmal.id}") {
+                        AmalGlassCard(
+                            amal = currentFocusAmal,
+                            progress = progressMap[currentFocusAmal.id],
+                            isBookmarked = currentFocusAmal.id in bookmarkIds,
+                            isPinned = currentFocusAmal.id in settings.pinnedAmalIds,
+                            isHighlighted = false,
+                            onToggleComplete = { onToggleComplete(currentFocusAmal) },
+                            onToggleBookmark = { onToggleBookmark(currentFocusAmal.id) },
+                            onTogglePin = { onTogglePinAmal(currentFocusAmal.id) },
+                            onOpenCounter = { onOpenCounter(currentFocusAmal.id) },
+                            onQuickIncrement = { nextCount, target ->
+                                onQuickIncrementCounter(currentFocusAmal.id, nextCount, target)
+                            },
+                            onOpenFocusSurah = { onOpenFocusSurah(currentFocusAmal.id) },
+                            onEditCustom = {
+                                editingAmal = currentFocusAmal
+                                showAddEditDialog = true
+                            },
+                            onDeleteCustom = { pendingDeleteAmalId = currentFocusAmal.id },
+                            onOpenShajra = onOpenShajra,
+                            onOpenSurahQueue = onOpenSurahQueue
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = { if (safeIdx > 0) focusIndex = safeIdx - 1 },
+                        enabled = safeIdx > 0,
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .weight(0.36f)
+                            .heightIn(min = 50.dp)
+                            .testTag("focus_prev_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = when (language) {
+                                    com.example.data.model.AppLanguage.BANGLA -> "পূর্ববর্তী"
+                                    com.example.data.model.AppLanguage.URDU -> "پچھلا"
+                                    com.example.data.model.AppLanguage.ENGLISH -> "Prev"
+                                },
+                                color = if (safeIdx > 0) colors.titleText else colors.mutedText.copy(alpha = 0.5f),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            if (progressMap[currentFocusAmal.id]?.completed != true) {
+                                onToggleComplete(currentFocusAmal)
+                            }
+                            if (pendingTrackableAmals.size <= 1) {
+                                focusModeActive = false
+                            } else {
+                                focusIndex = (safeIdx).coerceAtMost((pendingTrackableAmals.size - 2).coerceAtLeast(0))
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.doneAccent,
+                        modifier = Modifier
+                            .weight(0.64f)
+                            .heightIn(min = 50.dp)
+                            .testTag("focus_done_next_btn")
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (language) {
+                                    com.example.data.model.AppLanguage.BANGLA -> if (remainingCount <= 1) "সম্পন্ন করুন" else "সম্পন্ন ও পরবর্তী"
+                                    com.example.data.model.AppLanguage.URDU -> if (remainingCount <= 1) "مکمل کریں" else "مکمل اور اگلا"
+                                    com.example.data.model.AppLanguage.ENGLISH -> if (remainingCount <= 1) "Mark Done" else "Done & Next"
+                                },
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
         // Scrollable Section & Amal Cards
         LazyColumn(
             state = listState,
@@ -283,6 +477,93 @@ fun ProfileDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy((settings.cardDensity.spacingDp + 2).dp)
         ) {
+            // Concise Amal Summary Strip + Focus Reading Mode Launcher
+            if (profile.trackableAmals.isNotEmpty() && remainingCount > 0) {
+                item(key = "amal_summary_strip") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_summary_strip"),
+                        cornerRadius = 18.dp,
+                        strongSurface = true,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.28f),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (language) {
+                                            com.example.data.model.AppLanguage.BANGLA -> "বাকি ${formatDigits(remainingCount, language)}টি আমল • ~${formatDigits(estimatedMinutes, language)} মি."
+                                            com.example.data.model.AppLanguage.URDU -> "باقی ${formatDigits(remainingCount, language)} اعمال • ~${formatDigits(estimatedMinutes, language)} منٹ"
+                                            com.example.data.model.AppLanguage.ENGLISH -> "$remainingCount remaining • ~$estimatedMinutes min"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = when (language) {
+                                            com.example.data.model.AppLanguage.BANGLA -> "ঘিজিমিজি ছাড়া একটি একটি করে পড়ুন"
+                                            com.example.data.model.AppLanguage.URDU -> "یکسوئی سے ایک ایک کر کے پڑھیں"
+                                            com.example.data.model.AppLanguage.ENGLISH -> "Read calmly one by one"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        focusIndex = 0
+                                        focusModeActive = true
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_focus_mode_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.MenuBook,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = when (language) {
+                                                com.example.data.model.AppLanguage.BANGLA -> "ফোকাস মোড"
+                                                com.example.data.model.AppLanguage.URDU -> "فوکس موڈ"
+                                                com.example.data.model.AppLanguage.ENGLISH -> "Focus Mode"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { (completedCount.toFloat() / totalTrackable).coerceIn(0f, 1f) },
+                                color = colors.doneAccent,
+                                trackColor = colors.glassBorder.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
             // Single-language selector for amal translation & virtue (independent of UI language)
             item(key = "wazifa_lang_strip") {
                 Row(
@@ -732,6 +1013,7 @@ fun ProfileDetailScreen(
                 }
             }
         }
+        }
     }
 
     if (showAddEditDialog) {
@@ -909,38 +1191,29 @@ private fun AmalGlassCard(
                                     )
                                 }
                             }
+                            if (isPinned) {
+                                Icon(
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            if (isBookmarked) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bookmark,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                // Action Icons: Pin, Bookmark & Complete Check
+                // Clean Action Icons: Complete Check + Overflow More menu (Pin / Bookmark / Edit / Delete)
+                var showMoreMenu by remember(amal.id) { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pin_btn_${amal.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = if (isPinned) "Unpin" else "Pin",
-                            tint = if (isPinned) colors.primaryAccent else colors.mutedText.copy(alpha = 0.55f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleBookmark,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("bookmark_btn_${amal.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc,
-                            tint = if (isBookmarked) colors.primaryAccent else colors.mutedText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                     IconButton(
                         onClick = onToggleComplete,
                         modifier = Modifier
@@ -951,8 +1224,105 @@ private fun AmalGlassCard(
                             imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = if (isDone) strings.completedBadge else strings.markDone,
                             tint = if (isDone) colors.doneAccent else colors.mutedText,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(23.dp)
                         )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("amal_more_btn_${amal.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "More options",
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (settings.language) {
+                                            com.example.data.model.AppLanguage.BANGLA -> if (isPinned) "আনপিন করুন" else "উপরে পিন করুন"
+                                            com.example.data.model.AppLanguage.URDU -> if (isPinned) "ان پن کریں" else "پن کریں"
+                                            com.example.data.model.AppLanguage.ENGLISH -> if (isPinned) "Unpin" else "Pin to top"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = null,
+                                        tint = if (isPinned) colors.primaryAccent else colors.mutedText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onTogglePin()
+                                },
+                                modifier = Modifier.testTag("pin_btn_${amal.id}")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (isBookmarked) strings.bookmarkRemoveDesc else strings.bookmarkAddDesc)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                        contentDescription = null,
+                                        tint = if (isBookmarked) colors.primaryAccent else colors.mutedText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onToggleBookmark()
+                                },
+                                modifier = Modifier.testTag("bookmark_btn_${amal.id}")
+                            )
+                            if (amal.isCustom) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.editAmal) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onEditCustom()
+                                    },
+                                    modifier = Modifier.testTag("edit_custom_${amal.id}")
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            strings.deleteAmal,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onDeleteCustom()
+                                    },
+                                    modifier = Modifier.testTag("delete_custom_${amal.id}")
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1291,6 +1661,12 @@ private fun AmalGlassCard(
                             color = if (showTranslation) colors.primaryAccent else colors.bodyText,
                             fontWeight = if (showTranslation) FontWeight.Bold else FontWeight.Medium
                         )
+                        Icon(
+                            imageVector = if (showTranslation) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = if (showTranslation) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
 
@@ -1313,6 +1689,12 @@ private fun AmalGlassCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (showVirtue) colors.primaryAccent else colors.bodyText,
                             fontWeight = if (showVirtue) FontWeight.Bold else FontWeight.Medium
+                        )
+                        Icon(
+                            imageVector = if (showVirtue) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = if (showVirtue) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -1403,32 +1785,6 @@ private fun AmalGlassCard(
                     }
                 }
 
-                if (amal.isCustom) {
-                    GlassPillButton(
-                        onClick = onEditCustom,
-                        modifier = Modifier.testTag("edit_custom_${amal.id}"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = strings.editAmal,
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    GlassPillButton(
-                        onClick = onDeleteCustom,
-                        modifier = Modifier.testTag("delete_custom_${amal.id}"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = strings.deleteAmal,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
             }
 
             // Expandable Whole-Amal Translation Panel (or Info-only panel like Urs dates / Advices / Madani Pearls)

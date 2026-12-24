@@ -146,6 +146,7 @@ import com.example.ui.theme.LocalStrings
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.WarningAmber
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.UserGenderMode
 import com.example.util.UserAvatarCircle
@@ -161,6 +162,9 @@ import com.example.util.ClipboardHelper
 import com.example.ui.components.DailyHadithCard
 import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.util.PrayerQazaMotivationHelper
+import com.example.util.JummahPhase
+import com.example.util.RightNowKind
+import com.example.util.TimeAwareAmalEngine
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -458,7 +462,7 @@ fun HomeScreen(
                         com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
                         com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
                         com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
-                        com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF9D174D), Color(0xFFBE185D), Color(0xFFDB2777))
+                        com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF7D3A4E), Color(0xFF984B62), Color(0xFFAE6077))
                         com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
                     }
                 }
@@ -468,11 +472,11 @@ fun HomeScreen(
                     com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
                     com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
                     com.example.data.model.AppAccentPalette.ROSE -> when (currentWaqt) {
-                        "fajr" -> listOf(Color(0xFF831843), Color(0xFFBE185D), Color(0xFFEC4899))
-                        "asr" -> listOf(Color(0xFF881337), Color(0xFF9D174D), Color(0xFFDB2777))
-                        "maghrib" -> listOf(Color(0xFF701A43), Color(0xFF9D174D), Color(0xFFB45309))
-                        "isha" -> listOf(Color(0xFF4A1030), Color(0xFF831843), Color(0xFFBE185D))
-                        else -> listOf(Color(0xFF9D174D), Color(0xFFBE185D), Color(0xFFDB2777))
+                        "fajr" -> listOf(Color(0xFF5A2A39), Color(0xFF8C455B), Color(0xFFAE6077))
+                        "asr" -> listOf(Color(0xFF6B3043), Color(0xFF8C455B), Color(0xFFA1596E))
+                        "maghrib" -> listOf(Color(0xFF582638), Color(0xFF7D3A4E), Color(0xFF9A5A3A))
+                        "isha" -> listOf(Color(0xFF3E1F2A), Color(0xFF6B3043), Color(0xFF984B62))
+                        else -> listOf(Color(0xFF7D3A4E), Color(0xFF984B62), Color(0xFFAE6077))
                     }
                     com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
                 }
@@ -487,7 +491,7 @@ fun HomeScreen(
                     com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
                     com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
                     com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                    com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF2B0D1D), Color(0xFF5A183B), Color(0xFF9D174D))
+                    com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF7D3A4E))
                     com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
                 }
             }
@@ -496,7 +500,7 @@ fun HomeScreen(
                 com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
                 com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
                 com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF2B0D1D), Color(0xFF5A183B), Color(0xFF9D174D))
+                com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF7D3A4E))
                 com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
             }
         }
@@ -1078,6 +1082,123 @@ fun HomeScreen(
                             }
                         }
 
+                        // Milestone Nudge + 1-tap "Next Amal" CTA — fades cleanly as Hero folds
+                        if (dailyProfiles.isNotEmpty()) {
+                            val remainingToday = (todayTotal - todayCompleted).coerceAtLeast(0)
+                            val activeWaqtProfile = dailyProfiles.firstOrNull { it.id == currentWaqt }
+                                ?: dailyProfiles.firstOrNull { p -> p.trackableAmals.any { uiState.progressMap[it.id]?.completed != true } }
+                                ?: dailyProfiles.first()
+                            val nextMilestoneDay = when {
+                                streakSummary.currentStreak in 1..6 -> 7
+                                streakSummary.currentStreak in 8..13 -> 14
+                                streakSummary.currentStreak in 15..29 -> 30
+                                else -> null
+                            }
+                            val nudgeText = when {
+                                todayTotal > 0 && remainingToday == 0 -> when (language) {
+                                    AppLanguage.URDU -> "ماشاءاللہ! آج کے تمام اعمال مکمل"
+                                    AppLanguage.ENGLISH -> "MashaAllah! All daily amals done"
+                                    AppLanguage.BANGLA -> "মাশাআল্লাহ! আজকের সব আমল সম্পন্ন"
+                                }
+                                remainingToday in 1..3 -> when (language) {
+                                    AppLanguage.URDU -> "صرف ${formatDigits(remainingToday, language)} اعمال باقی ہیں — مکمل کریں!"
+                                    AppLanguage.ENGLISH -> "Only $remainingToday amals left for 100%!"
+                                    AppLanguage.BANGLA -> "আর ${formatDigits(remainingToday, language)}টি আমল করলেই আজ ১০০%!"
+                                }
+                                nextMilestoneDay != null && (nextMilestoneDay - streakSummary.currentStreak) <= 2 -> {
+                                    val daysLeft = nextMilestoneDay - streakSummary.currentStreak
+                                    when (language) {
+                                        AppLanguage.URDU -> "${formatDigits(nextMilestoneDay, language)} دن کے اسٹریک میں ${formatDigits(daysLeft, language)} دن باقی"
+                                        AppLanguage.ENGLISH -> "$daysLeft day(s) to $nextMilestoneDay-day streak!"
+                                        AppLanguage.BANGLA -> "${formatDigits(nextMilestoneDay, language)} দিনের স্ট্রিকে আর ${formatDigits(daysLeft, language)} দিন বাকি"
+                                    }
+                                }
+                                else -> when (language) {
+                                    AppLanguage.URDU -> "${waqtDisplayName(activeWaqtProfile.id, language)} کے اعمال شروع کریں"
+                                    AppLanguage.ENGLISH -> "Continue ${waqtDisplayName(activeWaqtProfile.id, language)} amals"
+                                    AppLanguage.BANGLA -> "${waqtDisplayName(activeWaqtProfile.id, language)}-এর আমল চালিয়ে যান"
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clipToBounds()
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
+                                        layout(placeable.width, targetH) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    }
+                                    .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
+                            ) {
+                                Surface(
+                                    onClick = { onOpenProfile(activeWaqtProfile.id) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (remainingToday == 0 && todayTotal > 0) {
+                                        heroSuccess.copy(alpha = 0.22f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.12f)
+                                    },
+                                    border = BorderStroke(
+                                        0.9.dp,
+                                        if (remainingToday == 0 && todayTotal > 0) heroSuccess.copy(alpha = 0.55f)
+                                        else Color.White.copy(alpha = 0.22f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_hero_next_amal_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = nudgeText,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = goldAccent
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.URDU -> "اگلا عمل"
+                                                        AppLanguage.ENGLISH -> "Next Amal"
+                                                        AppLanguage.BANGLA -> "নেক্সট আমল"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = Color(0xFF1F1600),
+                                                    maxLines = 1
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF1F1600),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Quick Tools Row — folds away cleanly when Hero collapses to half-height
                         if (uiState.settings.showHomeQuickTools) {
                             Box(
@@ -1214,6 +1335,138 @@ fun HomeScreen(
                         info = homeMissedPrevious,
                         onMarkQazaDone = { onMarkPreviousWaqtQazaDone(homeMissedPrevious.missedWaqtId) }
                     )
+                }
+            }
+
+            // Female Mode: Calm Pause-Day Easy Amals Card (discreet, encouraging, zero sensitive words)
+            if (isFemalePausedHome) {
+                item(key = "home_sisters_easy_amal_card") {
+                    val lang = uiState.settings.language
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_sisters_easy_amal_card"),
+                        cornerRadius = 18.dp,
+                        borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "আজ আপনার জন্য সহজ ও বৈধ আমল"
+                                    AppLanguage.URDU -> "آج آپ کے لیے آسان اور جائز اعمال"
+                                    AppLanguage.ENGLISH -> "Calm & Permissible Amals for Today"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "নীরব বিরতিতেও আপনার সওয়াবের ধারা চালু রাখুন — দরূদ শরীফ, ইস্তিগফার, তাসবীহে ফাতেমী, দোয়া ও ইসলামিক কিতাব পাঠ করুন।"
+                                    AppLanguage.URDU -> "خاموش وقفے میں بھی درود شریف، استغفار، تسبیحِ فاطمی، دعائیں اور دینی کتب کا مطالعہ جاری رکھیں۔"
+                                    AppLanguage.ENGLISH -> "Keep your daily reward flowing gently with Durood Sharif, Istighfar, Tasbih-e-Fatimi, duas, and Islamic reading."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.example.ui.components.GlassPillButton(
+                                    onClick = onOpenFreeTasbih,
+                                    modifier = Modifier.testTag("home_pause_open_tasbih_btn")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "তাসবীহ ও দরূদ"
+                                            AppLanguage.URDU -> "تسبیح و درود"
+                                            AppLanguage.ENGLISH -> "Tasbih & Durood"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                com.example.ui.components.GlassPillButton(
+                                    onClick = onOpenGenderLibrary,
+                                    modifier = Modifier.testTag("home_pause_open_books_btn")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "কিতাব পড়ুন"
+                                            AppLanguage.URDU -> "کتب پڑھیں"
+                                            AppLanguage.ENGLISH -> "Read Books"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Female Mode: 1-Tap Khawateen Magazine & Women's Books Shortcut Card
+            if (uiState.settings.userGenderMode == UserGenderMode.FEMALE) {
+                item(key = "home_sisters_khawateen_card") {
+                    val lang = uiState.settings.language
+                    Surface(
+                        onClick = onOpenGenderLibrary,
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.32f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("home_sisters_khawateen_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "মাসিক খাওয়াতীন ও মহিলা কিতাব"
+                                        AppLanguage.URDU -> "ماہنامہ خواتین اور دینی کتب"
+                                        AppLanguage.ENGLISH -> "Khawateen & Sisters' Books"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "মহিলাদের নামায, পর্দা, আদব ও সাম্প্রতিক খাওয়াতীন সংখ্যা পড়ুন"
+                                        AppLanguage.URDU -> "خواتین کی نماز، پردہ، آداب اور تازہ شمارے پڑھیں"
+                                        AppLanguage.ENGLISH -> "Sisters' Salah, modesty, adab & latest Khawateen issues"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1811,19 +2064,133 @@ fun HomeScreen(
 
 
 
-            // Auto Friday / Jummah Special Dashboard (Thursday evening after 5 PM or all day Friday)
-            val isJummahWindow = fridayNow ||
-                (nowCalendar.get(Calendar.DAY_OF_WEEK) == Calendar.THURSDAY && nowCalendar.get(Calendar.HOUR_OF_DAY) >= 17)
-            if (isJummahWindow) {
+            // Live prayer-time-driven Right Now recommendation & 4-phase Jummah Special Dashboard
+            val nowMinutesOfDay = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+            val dayOfWeekNow = nowCalendar.get(Calendar.DAY_OF_WEEK)
+            val jummahPhase = TimeAwareAmalEngine.resolveJummahPhase(
+                dayOfWeek = dayOfWeekNow,
+                nowMinutes = nowMinutesOfDay,
+                prayerTimes = prayerTimes
+            )
+            val jummahPhaseUi = TimeAwareAmalEngine.buildJummahPhaseUi(
+                phase = jummahPhase,
+                nowMinutes = nowMinutesOfDay,
+                prayerTimes = prayerTimes,
+                dayOfWeek = dayOfWeekNow
+            )
+            val rightNowRec = TimeAwareAmalEngine.buildRightNowRecommendation(
+                dayOfWeek = dayOfWeekNow,
+                nowMinutes = nowMinutesOfDay,
+                prayerTimes = prayerTimes,
+                hijriDay = hijriDate.day,
+                hijriMonth = hijriDate.month,
+                specialDayHeadline = specialDayNote
+            )
+            val activeFastingHint = TimeAwareAmalEngine.detectFastingReminder(
+                dayOfWeek = dayOfWeekNow,
+                nowMinutes = nowMinutesOfDay,
+                prayerTimes = prayerTimes,
+                hijriDay = hijriDate.day
+            )
+
+            // Show compact Right Now banner when it adds distinct value (Makruh, Nafl, Fasting, Occasion, or Adhkar)
+            if (rightNowRec.kind != RightNowKind.JUMMAH) {
+                item(key = "home_right_now_banner") {
+                    val accent = when (rightNowRec.kind) {
+                        RightNowKind.MAKRUH -> heroDanger
+                        RightNowKind.NAFL -> colors.doneAccent
+                        RightNowKind.FASTING -> heroWarning
+                        RightNowKind.OCCASION -> colors.secondaryAccent
+                        else -> colors.primaryAccent
+                    }
+                    val bannerIcon = when (rightNowRec.kind) {
+                        RightNowKind.MAKRUH -> Icons.Filled.WarningAmber
+                        RightNowKind.NAFL -> Icons.Filled.NightsStay
+                        RightNowKind.FASTING -> Icons.Filled.CalendarMonth
+                        RightNowKind.OCCASION -> Icons.Filled.AutoAwesome
+                        else -> Icons.Filled.AccessTime
+                    }
+                    Surface(
+                        onClick = {
+                            when (rightNowRec.kind) {
+                                RightNowKind.OCCASION -> onOpenRuhaniIlaj()
+                                RightNowKind.ADHKAR -> onOpenFreeTasbih()
+                                else -> onOpenQiblaAndPrayer()
+                            }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("home_right_now_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 13.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = bannerIcon,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = rightNowRec.title(language),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = rightNowRec.detail(language),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.titleText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (jummahPhaseUi != null) {
                 item(key = "home_jummah_special_dashboard") {
                     val doneSet = uiState.settings.jummahChecklistDone
+                    val phaseAccent = when (jummahPhaseUi.phase) {
+                        JummahPhase.SHAB_E_JUMMAH -> colors.primaryAccent
+                        JummahPhase.FRIDAY_MORNING -> colors.doneAccent
+                        JummahPhase.JUMMAH_WINDOW -> colors.doneAccent
+                        JummahPhase.SAAT_UL_IJABAH -> heroWarning
+                        JummahPhase.NONE -> colors.doneAccent
+                    }
                     LiquidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_jummah_special_card"),
                         cornerRadius = 22.dp,
                         strongSurface = true,
-                        borderColor = colors.doneAccent.copy(alpha = 0.50f),
+                        borderColor = phaseAccent.copy(alpha = 0.55f),
                         contentPadding = PaddingValues(14.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1832,81 +2199,153 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = phaseAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                        ) {
+                                            Text(
+                                                text = jummahPhaseUi.badge(language),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = phaseAccent,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        jummahPhaseUi.remainingMinutes?.let { remMins ->
+                                            val remLabel = PrayerTimeCalculator.formatCountdown(remMins, language)
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.URDU -> "$remLabel باقی"
+                                                    AppLanguage.ENGLISH -> "$remLabel left"
+                                                    AppLanguage.BANGLA -> "$remLabel বাকি"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (jummahPhaseUi.phase == JummahPhase.SAAT_UL_IJABAH) heroWarning else colors.mutedText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = when (language) {
-                                            AppLanguage.URDU -> "جمعہ مبارک خصوصی"
-                                            AppLanguage.ENGLISH -> "Jummah Mubarak Special"
-                                            AppLanguage.BANGLA -> "জুমআ মোবারক স্পেশাল"
-                                        },
+                                        text = jummahPhaseUi.title(language),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = colors.doneAccent,
-                                        fontWeight = FontWeight.Bold
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
-                                        text = when (language) {
-                                            AppLanguage.URDU -> "سورۃ الکہف کی تلاوت اور کثرت سے درود شریف پڑھیں"
-                                            AppLanguage.ENGLISH -> "Read Surah Al-Kahf & send abundant Durood"
-                                            AppLanguage.BANGLA -> "সূরা কাহাফ তিলাওয়াত ও বেশি বেশি দুরূদ শরীফ পাঠ করুন"
-                                        },
+                                        text = jummahPhaseUi.subtitle(language),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.mutedText
                                     )
                                 }
-                                Surface(
-                                    onClick = onOpenSurahKahf,
-                                    shape = CircleShape,
-                                    color = colors.doneAccent,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("home_jummah_kahf_btn")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
+                                Spacer(modifier = Modifier.width(8.dp))
+                                if (jummahPhaseUi.showSurahKahfPrimary) {
+                                    Surface(
+                                        onClick = onOpenSurahKahf,
+                                        shape = CircleShape,
+                                        color = phaseAccent,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("home_jummah_kahf_btn")
                                     ) {
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.URDU -> "سورۃ الکہف"
-                                                AppLanguage.ENGLISH -> "Surah Kahf"
-                                                AppLanguage.BANGLA -> "সূরা কাহাফ"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.URDU -> "سورۃ الکہف"
+                                                    AppLanguage.ENGLISH -> "Surah Kahf"
+                                                    AppLanguage.BANGLA -> "সূরা কাহাফ"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        onClick = onOpenFreeTasbih,
+                                        shape = CircleShape,
+                                        color = phaseAccent,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("home_jummah_durood_btn")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.URDU -> "درود شریف"
+                                                    AppLanguage.ENGLISH -> "Durood"
+                                                    AppLanguage.BANGLA -> "দুরূদ"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
+
+                            if (activeFastingHint != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = heroWarning.copy(alpha = if (colors.isDark) 0.16f else 0.10f)
+                                ) {
+                                    Text(
+                                        text = activeFastingHint.label(language),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = heroWarning,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IslamicContentBank.JUMMAH_CHECKLIST.forEach { (id, label) ->
-                                    val checked = id in doneSet
+                                jummahPhaseUi.checklist.forEach { entry ->
+                                    val checked = entry.id in doneSet
                                     Surface(
-                                        onClick = { onToggleJummahChecklistItem(id) },
+                                        onClick = { onToggleJummahChecklistItem(entry.id) },
                                         shape = CircleShape,
-                                        color = if (checked) colors.doneAccent.copy(alpha = 0.18f) else colors.glassSurface,
-                                        border = BorderStroke(0.9.dp, if (checked) colors.doneAccent else colors.glassBorder)
+                                        color = if (checked) phaseAccent.copy(alpha = 0.18f) else colors.glassSurface,
+                                        border = BorderStroke(0.9.dp, if (checked) phaseAccent else colors.glassBorder),
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (checked) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                                                 contentDescription = null,
-                                                tint = if (checked) colors.doneAccent else colors.mutedText,
-                                                modifier = Modifier.size(14.dp)
+                                                tint = if (checked) phaseAccent else colors.mutedText,
+                                                modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = label,
+                                                text = entry.label(language),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (checked) colors.doneAccent else colors.titleText,
+                                                color = if (checked) phaseAccent else colors.titleText,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
