@@ -2106,7 +2106,20 @@ fun RuhaniIlajScreen(
 
                 // 5. CLEAN LIBRARY HOME: Gender-Ordered Sectors + Women's Namaz Banner + 12-Month Grid + Core Books
                 else -> {
-                    val trimmedSearch = shelfQuery.trim()
+                    val cleanTitleById = remember(languageVisibleCollections) {
+                        languageVisibleCollections.associate { it.id to cleanBookDisplayTitle(it) }
+                    }
+                    var debouncedShelfQuery by remember { mutableStateOf(shelfQuery.trim()) }
+                    LaunchedEffect(shelfQuery) {
+                        val next = shelfQuery.trim()
+                        if (next.isEmpty()) {
+                            debouncedShelfQuery = ""
+                        } else {
+                            kotlinx.coroutines.delay(180L)
+                            debouncedShelfQuery = next
+                        }
+                    }
+                    val trimmedSearch = debouncedShelfQuery
                     val hasMetadataFilter = shelfCategoryFilter != "all"
                     val isFilteringBooks = trimmedSearch.isNotEmpty() || hasMetadataFilter
                     val isFemaleMode = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
@@ -2125,7 +2138,8 @@ fun RuhaniIlajScreen(
                         selectedMagazineBrand,
                         activeSector,
                         genderAllowedCollections,
-                        coreBooks
+                        coreBooks,
+                        cleanTitleById
                     ) {
                         when {
                             isFilteringBooks -> genderAllowedCollections.filter { col ->
@@ -2140,9 +2154,10 @@ fun RuhaniIlajScreen(
                                 val matchMagBrand = shelfCategoryFilter != "magazine" ||
                                     selectedMagazineBrand == MagazineBrandFilter.ALL ||
                                     filterMagazinesByBrand(listOf(col), selectedMagazineBrand).isNotEmpty()
+                                val cachedTitle = cleanTitleById[col.id] ?: col.title
                                 val matchText = trimmedSearch.isEmpty() ||
                                     col.title.contains(trimmedSearch, ignoreCase = true) ||
-                                    cleanBookDisplayTitle(col).contains(trimmedSearch, ignoreCase = true) ||
+                                    cachedTitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.subtitle.contains(trimmedSearch, ignoreCase = true) ||
                                     col.author.contains(trimmedSearch, ignoreCase = true) ||
                                     col.id.contains(trimmedSearch, ignoreCase = true)

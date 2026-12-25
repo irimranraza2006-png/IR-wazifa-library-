@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1597,7 +1598,8 @@ fun IslamicQuizSubView(
     onNewBestScore: (Int) -> Unit,
     onRecordQuizRound: (answeredDelta: Int, correctDelta: Int, roundScore: Int) -> Unit = { _, _, _ -> },
     onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
-    onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> }
+    onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> },
+    onOpenSourceBook: (String) -> Unit = {}
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
@@ -1907,7 +1909,39 @@ fun IslamicQuizSubView(
                         }
                         if (selectedOpt != -1) {
                             Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryAccent.copy(alpha = 0.10f), modifier = Modifier.fillMaxWidth()) {
-                                Text(q.explanationFor(lang), style = MaterialTheme.typography.bodySmall, color = colors.titleText, modifier = Modifier.padding(12.dp))
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(q.explanationFor(lang), style = MaterialTheme.typography.bodySmall, color = colors.titleText)
+                                    val sourceQuery = remember(q.id, selectedTopic, genderMode) {
+                                        when {
+                                            genderMode == com.example.data.model.UserGenderMode.FEMALE && q.id.startsWith("fq2") -> "খাওয়াতীন"
+                                            selectedTopic == QuizTopic.TAHARAH -> "ওযু"
+                                            selectedTopic == QuizTopic.NAMAZ_WUDU -> "নামায"
+                                            selectedTopic == QuizTopic.WOMEN_FIQH -> "খাওয়াতীন"
+                                            else -> "বাহারে শরীয়ত"
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onOpenSourceBook(sourceQuery) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("quiz_read_source_btn")
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "উৎস পড়ুন ($sourceQuery) →"
+                                                AppLanguage.URDU -> "ماخذ پڑھیں ($sourceQuery) ←"
+                                                AppLanguage.ENGLISH -> "Read Source →"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primaryAccent
+                                        )
+                                    }
+                                }
                             }
                             Button(
                                 onClick = {

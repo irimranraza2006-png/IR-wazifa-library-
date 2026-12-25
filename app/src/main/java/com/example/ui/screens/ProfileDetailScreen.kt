@@ -68,6 +68,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,7 +115,10 @@ import com.example.ui.components.NamazWaqtTrackingCard
 import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.ui.components.performHapticTap
 import com.example.util.PrayerQazaMotivationHelper
+import com.example.util.PrayerTimeCalculator
 import com.example.util.SurahLinkResolver
+import com.example.util.TimeAwareAmalEngine
+import java.util.Calendar
 
 @Composable
 fun ProfileDetailScreen(
@@ -168,6 +172,37 @@ fun ProfileDetailScreen(
     var pendingDeleteAmalId by remember { mutableStateOf<String?>(null) }
     var focusModeActive by remember(profile.id) { mutableStateOf(false) }
     var focusIndex by remember(profile.id) { mutableIntStateOf(0) }
+    val dismissedExpiredIds = remember(profile.id) { mutableStateListOf<String>() }
+    val recentlyCompletedKeepIds = remember(profile.id) { mutableStateListOf<String>() }
+
+    val nowCal = remember(profile.id) { Calendar.getInstance() }
+    val nowMinutesOfDay = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+    val city = remember(settings.prayerCityId) { PrayerTimeCalculator.cityById(settings.prayerCityId) }
+    val prayerTimes = remember(settings.gpsLatitude, settings.gpsLongitude, city) {
+        PrayerTimeCalculator.calculate(
+            settings.gpsLatitude ?: city.latitude,
+            settings.gpsLongitude ?: city.longitude,
+            nowCal
+        )
+    }
+    val expiryByAmalId = remember(profile, nowMinutesOfDay, prayerTimes, language) {
+        buildMap {
+            profile.sections.forEach { sec ->
+                sec.amals.forEach { item ->
+                    put(
+                        item.id,
+                        TimeAwareAmalEngine.classifyAmalTimeStatus(
+                            amalId = item.id,
+                            titleText = item.title.get(language),
+                            profileId = profile.id,
+                            nowMinutes = nowMinutesOfDay,
+                            prayerTimes = prayerTimes
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     BackHandler(enabled = focusModeActive) { focusModeActive = false }
 
@@ -379,6 +414,9 @@ fun ProfileDetailScreen(
                             onOpenCounter = { onOpenCounter(currentFocusAmal.id) },
                             onQuickIncrement = { nextCount, target ->
                                 onQuickIncrementCounter(currentFocusAmal.id, nextCount, target)
+                                if (nextCount >= target && pendingTrackableAmals.size > 1) {
+                                    focusIndex = safeIdx.coerceAtMost((pendingTrackableAmals.size - 2).coerceAtLeast(0))
+                                }
                             },
                             onOpenFocusSurah = { onOpenFocusSurah(currentFocusAmal.id) },
                             onEditCustom = {
@@ -924,27 +962,53 @@ fun ProfileDetailScreen(
                     }
                 }
 
-                val pendingAmals = section.amals.filter {
-                    it.id == highlightAmalId || progressMap[it.id]?.completed != true
+                val activeUnfinished = section.amals.filter { item ->
+                    val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
+                    val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
+                    val dismissed = item.id in dismissedExpiredIds
+                    val done = progressMap[item.id]?.completed == true
+                    !done && !autoSkipped && !dismissed
                 }
-                val completedAmals = section.amals.filter {
-                    it.id != highlightAmalId && progressMap[it.id]?.completed == true
+                val pendingAmals = section.amals.filter { item ->
+                    val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
+                    val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
+                    val dismissed = item.id in dismissedExpiredIds
+                    val done = progressMap[item.id]?.completed == true
+                    val keepVisibleAfterDone = done && item.id in recentlyCompletedKeepIds && activeUnfinished.isNotEmpty()
+                    item.id == highlightAmalId || (!autoSkipped && !dismissed && (!done || keepVisibleAfterDone))
+                }
+                val completedAmals = section.amals.filter { item ->
+                    item !in pendingAmals
                 }
                 val showCompletedSeparately = completedAmals.isNotEmpty()
                 val visibleAmals = pendingAmals
 
                 items(visibleAmals, key = { it.id }) { amal ->
+                    val expiry = expiryByAmalId[amal.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
                     AmalGlassCard(
                         amal = amal,
                         progress = progressMap[amal.id],
                         isBookmarked = amal.id in bookmarkIds,
                         isPinned = amal.id in settings.pinnedAmalIds,
                         isHighlighted = amal.id == highlightAmalId,
-                        onToggleComplete = { onToggleComplete(amal) },
+                        isExpiredWazifa = expiry == TimeAwareAmalEngine.AmalTimeExpiry.EXPIRED_WAZIFA,
+                        onDismissExpired = {
+                            if (amal.id !in dismissedExpiredIds) dismissedExpiredIds.add(amal.id)
+                        },
+                        onToggleComplete = {
+                            val wasDone = progressMap[amal.id]?.completed == true
+                            if (!wasDone && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
+                                recentlyCompletedKeepIds.add(amal.id)
+                            }
+                            onToggleComplete(amal)
+                        },
                         onToggleBookmark = { onToggleBookmark(amal.id) },
                         onTogglePin = { onTogglePinAmal(amal.id) },
                         onOpenCounter = { onOpenCounter(amal.id) },
                         onQuickIncrement = { nextCount, target ->
+                            if (nextCount >= target && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
+                                recentlyCompletedKeepIds.add(amal.id)
+                            }
                             onQuickIncrementCounter(amal.id, nextCount, target)
                         },
                         onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
@@ -1159,6 +1223,8 @@ private fun AmalGlassCard(
     isBookmarked: Boolean,
     isPinned: Boolean = false,
     isHighlighted: Boolean,
+    isExpiredWazifa: Boolean = false,
+    onDismissExpired: () -> Unit = {},
     onToggleComplete: () -> Unit,
     onToggleBookmark: () -> Unit,
     onTogglePin: () -> Unit = {},
@@ -1250,6 +1316,53 @@ private fun AmalGlassCard(
                             ),
                             color = colors.titleText
                         )
+                        if (isExpiredWazifa && !isDone) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFDC2626).copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                    border = BorderStroke(0.8.dp, Color(0xFFDC2626).copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "সময় অতিক্রান্ত"
+                                            AppLanguage.URDU -> "وقت گزر چکا"
+                                            AppLanguage.ENGLISH -> "Time passed"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFDC2626),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = onDismissExpired,
+                                    shape = CircleShape,
+                                    color = colors.glassSurfaceStrong,
+                                    border = BorderStroke(0.8.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("dismiss_expired_amal_${amal.id}")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "লুকান"
+                                                AppLanguage.URDU -> "چھپائیں"
+                                                AppLanguage.ENGLISH -> "Hide"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically

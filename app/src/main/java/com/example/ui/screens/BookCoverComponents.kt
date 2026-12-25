@@ -175,21 +175,54 @@ private val BOOK_TITLE_NOISE_REGEX = Regex(
     """\s*\((বাংলা\s*(ফাইনাল|ফাইল|অনুবাদ\s*ও\s*নোট|অনুবাদ|নোট)|اردو\s*(فائنل|ترجمہ\s*و\s*نوٹس|نوٹس)|এআই\s*অনূদিত)\)\s*"""
 )
 
+private val BOOK_TITLE_PUNCT_REGEX = Regex("""[•|:ঃ]""")
+private val BOOK_MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+private val CLEAN_TITLE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+private val CLEAN_SUBTITLE_CACHE = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 internal fun cleanBookDisplayTitle(collection: RuhaniCollectionMeta): String {
-    var title = collection.title.trim()
+    val raw = collection.title
+    val key = "${collection.id}\u0000$raw"
+    CLEAN_TITLE_CACHE[key]?.let { return it }
+    var title = raw.trim()
     title = BOOK_TITLE_NOISE_REGEX.replace(title, " ").trim()
     title = BOOK_TITLE_MONTH_PREFIX_REGEX.replace(title, "").trim()
-    return title.replace(Regex("""\s{2,}"""), " ").ifBlank { collection.title.trim() }
+    title = BOOK_TITLE_PUNCT_REGEX.replace(title, " ")
+    title = BOOK_MULTI_SPACE_REGEX.replace(title, " ")
+        .trim(' ', '•', '|', '—', '-', ':', 'ঃ', '*')
+    val result = title.ifBlank { raw.trim() }
+    if (CLEAN_TITLE_CACHE.size < 1024) CLEAN_TITLE_CACHE[key] = result
+    return result
 }
 
+private val URDU_BOOK_HELP_SUBTITLES: Map<String, String> = mapOf(
+    "bahar_e_shariat_ur_vol1" to "বাহারে শরীয়ত ১ম খণ্ড (উর্দু মূল)",
+    "bahar_e_shariat_ur_vol2" to "বাহারে শরীয়ত ২য় খণ্ড (উর্দু মূল)",
+    "bahar_e_shariat_ur_vol3" to "বাহারে শরীয়ত ৩য় খণ্ড (উর্দু মূল)",
+    "hadith_note_chahal_ahadees_ur" to "ফয়যানে চেহেল হাদীস — ৪০টি হাদীস (উর্দু)",
+    "hadith_note_40_farameen_ur" to "৪০ ফরমান-এ-মুস্তফা ﷺ (উর্দু)",
+    "hadith_note_anwaar_ul_hadees_ur" to "আনওয়ারুল হাদীস — খণ্ড ১–৩ (উর্দু)",
+    "hadith_note_riaz_us_saliheen_v1_ur" to "ফয়যানে রিয়াদুস সালিহীন ১ম খণ্ড (উর্দু)"
+)
+
 internal fun cleanBookDisplaySubtitle(collection: RuhaniCollectionMeta): String {
-    var sub = collection.subtitle.trim()
+    val raw = collection.subtitle
+    val key = "${collection.id}\u0000$raw"
+    CLEAN_SUBTITLE_CACHE[key]?.let { return it }
+    var sub = raw.trim()
     sub = BOOK_TITLE_NOISE_REGEX.replace(sub, " ").trim()
     sub = sub.replace("এটি এআই দ্বারা অনূদিত।", "")
         .replace("এটি এআই দ্বারা অনূদিত", "")
-        .replace(Regex("""\s{2,}"""), " ")
+    sub = BOOK_MULTI_SPACE_REGEX.replace(sub, " ")
         .trim(' ', '•', '|', '—', '-', '।')
-    return sub
+    val bnHelp = URDU_BOOK_HELP_SUBTITLES[collection.id]
+    val result = if (bnHelp != null && !sub.any { it in '\u0980'..'\u09FF' }) {
+        bnHelp
+    } else {
+        sub
+    }
+    if (CLEAN_SUBTITLE_CACHE.size < 1024) CLEAN_SUBTITLE_CACHE[key] = result
+    return result
 }
 
 internal fun isAiTranslatedBook(collection: RuhaniCollectionMeta): Boolean {
@@ -658,33 +691,47 @@ private sealed interface ReaderBookPage {
         val showArabicBlock: Boolean,
         val bodyParagraphs: List<String>,
         val partIndex: Int,
-        val totalParts: Int
+        val totalParts: Int,
+        val isChapterEnd: Boolean = false
     ) : ReaderBookPage
 }
 
-private fun splitLongParagraph(para: String, maxChars: Int): List<String> {
-    if (para.length <= maxChars) return listOf(para)
-    val result = mutableListOf<String>()
-    var remaining = para.trim()
-    while (remaining.length > maxChars) {
-        val window = remaining.substring(0, maxChars)
-        val minSentencePos = (maxChars * 0.30f).toInt()
-        val sentenceCut = listOf('।', '۔', '.', '?', '!', '؟')
-            .map { ch -> window.lastIndexOf(ch) }
-            .filter { it >= minSentencePos }
-            .maxOrNull()
-        val cutAt = sentenceCut
-            ?: listOf('\n', '؛', ';', '—', ',', ' ')
+private fun organizeReaderParagraphs(body: String, maxCharsPerPara: Int = 360): List<String> {
+    if (body.isBlank()) return emptyList()
+    val rawBlocks = body.split(Regex("""\r?\n+"""))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+    val formatted = mutableListOf<String>()
+    for (block in rawBlocks) {
+        if (block.length <= maxCharsPerPara) {
+            formatted += block
+            continue
+        }
+        var remaining = block
+        while (remaining.length > maxCharsPerPara) {
+            val window = remaining.substring(0, maxCharsPerPara)
+            val minSentencePos = (maxCharsPerPara * 0.40f).toInt()
+            val sentenceEnd = listOf('।', '۔', '.', '?', '!', '؟')
                 .map { ch -> window.lastIndexOf(ch) }
-                .filter { it >= (maxChars * 0.55f).toInt() }
+                .filter { it >= minSentencePos }
                 .maxOrNull()
-            ?: maxChars
-        val splitIdx = (cutAt + 1).coerceIn(1, remaining.length)
-        result += remaining.substring(0, splitIdx).trim()
-        remaining = remaining.substring(splitIdx).trim()
+
+            val cutAt = sentenceEnd
+                ?: listOf(';', '—', '–', ',', ' ')
+                    .map { ch -> window.lastIndexOf(ch) }
+                    .filter { it >= (maxCharsPerPara * 0.60f).toInt() }
+                    .maxOrNull()
+                ?: maxCharsPerPara
+
+            val splitIdx = (cutAt + 1).coerceIn(1, remaining.length)
+            val chunk = remaining.substring(0, splitIdx).trim()
+            if (chunk.isNotEmpty()) formatted += chunk
+            remaining = remaining.substring(splitIdx).trim()
+        }
+        if (remaining.isNotEmpty()) formatted += remaining
     }
-    if (remaining.isNotEmpty()) result += remaining
-    return result
+    return formatted
 }
 
 private fun paginateChaptersForReader(
@@ -700,13 +747,9 @@ private fun paginateChaptersForReader(
 
     chapters.forEachIndexed { chIdx, chapter ->
         chapterStartPage[chIdx] = pages.size
-        val rawParas = chapter.body
-            .split("\n\n")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .flatMap { splitLongParagraph(it, (pageBudget * 0.88f).toInt()) }
+        val organizedParas = organizeReaderParagraphs(chapter.body, maxCharsPerPara = 360)
 
-        if (rawParas.isEmpty()) {
+        if (organizedParas.isEmpty()) {
             pages += ReaderBookPage.ChapterContentPage(
                 pageNumber = pageCounter++,
                 chapterIdx = chIdx,
@@ -715,7 +758,8 @@ private fun paginateChaptersForReader(
                 showArabicBlock = chapter.arabic.isNotBlank(),
                 bodyParagraphs = emptyList(),
                 partIndex = 1,
-                totalParts = 1
+                totalParts = 1,
+                isChapterEnd = true
             )
             return@forEachIndexed
         }
@@ -723,7 +767,7 @@ private fun paginateChaptersForReader(
         val chunks = mutableListOf<List<String>>()
         val current = mutableListOf<String>()
         var charAcc = if (chapter.arabic.isNotBlank()) (chapter.arabic.length * 1.35f).toInt().coerceAtMost(420) else 0
-        rawParas.forEach { para ->
+        organizedParas.forEach { para ->
             if (current.isNotEmpty() && charAcc + para.length > pageBudget) {
                 chunks += current.toList()
                 current.clear()
@@ -734,6 +778,7 @@ private fun paginateChaptersForReader(
         }
         if (current.isNotEmpty()) chunks += current.toList()
 
+        val totalChunks = chunks.size
         chunks.forEachIndexed { pIdx, paras ->
             pages += ReaderBookPage.ChapterContentPage(
                 pageNumber = pageCounter++,
@@ -743,7 +788,8 @@ private fun paginateChaptersForReader(
                 showArabicBlock = (pIdx == 0) && chapter.arabic.isNotBlank(),
                 bodyParagraphs = paras,
                 partIndex = pIdx + 1,
-                totalParts = chunks.size
+                totalParts = totalChunks,
+                isChapterEnd = (pIdx == totalChunks - 1)
             )
         }
     }
@@ -1594,17 +1640,30 @@ internal fun FullScreenBookReader(
                                                 }
                                             }
                                         }
-                                        IslamicRichText(
-                                            text = cornerHeading,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 11.5.sp,
-                                                lineHeight = if (lang == AppLanguage.URDU) 22.sp else 16.sp
-                                            ),
-                                            color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            IslamicRichText(
+                                                text = displayTitle,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = readerTheme.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                                            )
+                                            IslamicRichText(
+                                                text = cornerHeading,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.5f))
                                         when (page) {
                                             is ReaderBookPage.TitleCoverPage -> {
@@ -1657,18 +1716,55 @@ internal fun FullScreenBookReader(
                                                     "surah" in ch.title.lowercase() ||
                                                     "সূরা" in ch.title
                                                 if (page.partIndex == 1 && ch.title.isNotBlank()) {
-                                                    IslamicRichText(
-                                                        text = ch.title,
-                                                        style = MaterialTheme.typography.titleSmall.copy(
-                                                            fontSize = 15.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = readerTheme.accent,
-                                                        arabicColor = readerTheme.accent,
+                                                    Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(bottom = 2.dp)
-                                                    )
+                                                            .padding(top = 4.dp, bottom = 8.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        val chapterNumLabel = when (lang) {
+                                                            AppLanguage.BANGLA -> "— অধ্যায় ${formatDigits(page.chapterIdx + 1, lang)} —"
+                                                            AppLanguage.URDU -> "— باب ${formatDigits(page.chapterIdx + 1, lang)} —"
+                                                            AppLanguage.ENGLISH -> "— Chapter ${page.chapterIdx + 1} —"
+                                                        }
+                                                        Text(
+                                                            text = chapterNumLabel,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                                            color = readerTheme.accent.copy(alpha = 0.85f)
+                                                        )
+                                                        IslamicRichText(
+                                                            text = ch.title,
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                fontSize = 17.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                lineHeight = 24.sp
+                                                            ),
+                                                            color = readerTheme.accent,
+                                                            arabicColor = readerTheme.accent,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(top = 4.dp, bottom = 6.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(36.dp)
+                                                                    .height(2.dp)
+                                                                    .clip(RoundedCornerShape(1.dp))
+                                                                    .background(readerTheme.accent)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(readerTheme.accent.copy(alpha = 0.6f))
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                                 if (page.showArabicBlock && ch.arabic.isNotBlank()) {
                                                     if (haizActive && isQuranChapter) {
@@ -1810,6 +1906,24 @@ internal fun FullScreenBookReader(
                                                         }
                                                     }
                                                 }
+                                                if (page.isChapterEnd) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = 18.dp, bottom = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.Center
+                                                    ) {
+                                                        Box(modifier = Modifier.width(44.dp).height(1.dp).background(readerTheme.divider))
+                                                        Text(
+                                                            text = "  ❖ সমাপ্ত ❖  ",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                                            color = readerTheme.accent.copy(alpha = 0.88f),
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Box(modifier = Modifier.width(44.dp).height(1.dp).background(readerTheme.divider))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1855,7 +1969,7 @@ internal fun FullScreenBookReader(
                                     .fillMaxSize()
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                // Subtle PDF Running Header (corner chapter label on left, page counter on right)
+                                // Subtle Running Header: Book title on left, Chapter / Continued on right
                                 val horizCornerHeading = when (page) {
                                     is ReaderBookPage.TitleCoverPage -> displayTitle
                                     is ReaderBookPage.ChapterContentPage -> {
@@ -1870,19 +1984,32 @@ internal fun FullScreenBookReader(
                                         }
                                     }
                                 }
-                                IslamicRichText(
-                                    text = horizCornerHeading,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.5.sp,
-                                        lineHeight = if (lang == AppLanguage.URDU) 22.sp else 16.sp
-                                    ),
-                                    color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = 6.dp)
-                                )
+                                        .padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    IslamicRichText(
+                                        text = displayTitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = readerTheme.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                                    )
+                                    IslamicRichText(
+                                        text = horizCornerHeading,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = if (page is ReaderBookPage.ChapterContentPage && page.showChapterHeading) readerTheme.accent else readerTheme.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.55f))
 
                                 // Scrollable Page Content Area (inside 4-sided frame)
@@ -2015,18 +2142,55 @@ internal fun FullScreenBookReader(
                                                     "surah" in ch.title.lowercase() ||
                                                     "সূরা" in ch.title
                                                 if (page.partIndex == 1 && ch.title.isNotBlank()) {
-                                                    IslamicRichText(
-                                                        text = ch.title,
-                                                        style = MaterialTheme.typography.titleSmall.copy(
-                                                            fontSize = 15.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = readerTheme.accent,
-                                                        arabicColor = readerTheme.accent,
+                                                    Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(bottom = 2.dp)
-                                                    )
+                                                            .padding(top = 4.dp, bottom = 8.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        val chapterNumLabel = when (lang) {
+                                                            AppLanguage.BANGLA -> "— অধ্যায় ${formatDigits(page.chapterIdx + 1, lang)} —"
+                                                            AppLanguage.URDU -> "— باب ${formatDigits(page.chapterIdx + 1, lang)} —"
+                                                            AppLanguage.ENGLISH -> "— Chapter ${page.chapterIdx + 1} —"
+                                                        }
+                                                        Text(
+                                                            text = chapterNumLabel,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                                            color = readerTheme.accent.copy(alpha = 0.85f)
+                                                        )
+                                                        IslamicRichText(
+                                                            text = ch.title,
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                fontSize = 17.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                lineHeight = 24.sp
+                                                            ),
+                                                            color = readerTheme.accent,
+                                                            arabicColor = readerTheme.accent,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(top = 4.dp, bottom = 6.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(36.dp)
+                                                                    .height(2.dp)
+                                                                    .clip(RoundedCornerShape(1.dp))
+                                                                    .background(readerTheme.accent)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(readerTheme.accent.copy(alpha = 0.6f))
+                                                            )
+                                                        }
+                                                    }
                                                 }
 
                                                 if (page.showArabicBlock && ch.arabic.isNotBlank()) {
@@ -2179,28 +2343,58 @@ internal fun FullScreenBookReader(
                                                         }
                                                     }
                                                 }
+                                                if (page.isChapterEnd) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = 18.dp, bottom = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.Center
+                                                    ) {
+                                                        Box(modifier = Modifier.width(44.dp).height(1.dp).background(readerTheme.divider))
+                                                        Text(
+                                                            text = "  ❖ সমাপ্ত ❖  ",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                                            color = readerTheme.accent.copy(alpha = 0.88f),
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Box(modifier = Modifier.width(44.dp).height(1.dp).background(readerTheme.divider))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
 
                                 HorizontalDivider(color = readerTheme.divider.copy(alpha = 0.45f))
-                                // Centered Page Footer Badge
-                                Box(
+                                // Two-sided Page Footer (Page number on left, reading % on right)
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 6.dp),
-                                    contentAlignment = Alignment.Center
+                                        .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
                                         text = when (lang) {
-                                            AppLanguage.BANGLA -> "— পৃষ্ঠা ${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)} —"
-                                            AppLanguage.URDU -> "— صفحہ ${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)} —"
-                                            AppLanguage.ENGLISH -> "— Page ${page.pageNumber} of $totalPages —"
+                                            AppLanguage.BANGLA -> "পৃষ্ঠা ${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}"
+                                            AppLanguage.URDU -> "صفحہ ${formatDigits(page.pageNumber, lang)} / ${formatDigits(totalPages, lang)}"
+                                            AppLanguage.ENGLISH -> "Page ${page.pageNumber} of $totalPages"
                                         },
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = readerTheme.muted,
                                         fontWeight = FontWeight.Medium
+                                    )
+                                    val readPercent = ((page.pageNumber.toFloat() / totalPages.coerceAtLeast(1)) * 100).toInt().coerceIn(1, 100)
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "${formatDigits(readPercent, lang)}%"
+                                            AppLanguage.URDU -> "%${formatDigits(readPercent, lang)}"
+                                            AppLanguage.ENGLISH -> "$readPercent%"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = readerTheme.muted,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }

@@ -41,8 +41,12 @@ class CoreFeaturesPolishedTest {
         val nabiTest = "নবী করীম (সাঃ) এর সুন্নাত"
         val normalizedNabi = ArabicTextValidator.normalizeHonorifics(nabiTest)
         assertTrue(
-            "Expected full Durood honorific with diacritics",
-            normalizedNabi.contains("صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ")
+            "Expected Durood honorific ﷺ",
+            normalizedNabi.contains("ﷺ")
+        )
+        assertTrue(
+            "Expected FULL_SAW",
+            normalizedNabi.contains(ArabicTextValidator.FULL_SAW)
         )
         assertFalse(
             "Shortcut (সাঃ) should not remain in text",

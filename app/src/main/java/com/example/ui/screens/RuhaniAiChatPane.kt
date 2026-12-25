@@ -171,28 +171,31 @@ private fun starterPromptsFor(lang: AppLanguage, settings: com.example.data.mode
     val monthName = hijri.monthName(lang)
     return when (lang) {
         AppLanguage.URDU -> listOf(
-            "بہارِ شریعت جلد ۱ سے نماز و عقائد کے اہم مسائل بتائیں",
-            if (isFriday) "آج جمعہ کے خاص اعمال، درود شریف اور سورہ کہف کی فضیلت"
+            "فاتحہ اور ایصالِ ثواب کا صحیح طریقہ (اعلیٰ حضرت و مروج)",
+            "قضا نماز اور فجر کی قضا کا حنفی مسئلہ بتائیں",
+            "ایامِ بیض کے سنت روزے کی نیت اور وقت کیا ہے؟",
+            if (isFriday) "آج جمعہ کے خاص اعمال، درود شریف ﷺ اور سورہ کہف کی فضیلت"
             else "آج ${hijri.day} $monthName کی تاریخ اور اس ماہ کے خاص اعمال",
-            "فجر سے عشاء تک میرا روزانہ روحانی معمول بنا دیں",
             if (isFemale) "خواتین کی نماز، پردہ، وضو غسل اور زیورات کے حنفی مسائل"
-            else "گھریلو پریشانی، رزق میں برکت اور ذہنی سکون کا وظیفہ"
+            else "فجر سے عشاء تک میرا روزانہ روحانی معمول بنا دیں"
         )
         AppLanguage.ENGLISH -> listOf(
-            "Key rulings on prayer & belief from Bahar-e-Shariat Vol 1",
-            if (isFriday) "Special Jummah amals, Surah Al-Kahf & Durood Sharif"
+            "Authentic Fatiha & Isal-e-Sawab method (A'la Hazrat & conventional)",
+            "Hanafi ruling on Qaza Salah and missed Fajr prayer",
+            "Ayyam-e-Beed Sunnah fast niyyah & timing rules",
+            if (isFriday) "Special Jummah amals, Surah Al-Kahf & Durood Sharif ﷺ"
             else "Special amals for today (${hijri.day} $monthName)",
-            "Build a daily Fajr-to-Isha spiritual routine for me",
             if (isFemale) "Hanafi rulings for sisters on Salah, hijab, wudu, ghusl & jewelry"
-            else "Guidance & dua for family peace, rizq, and anxiety"
+            else "Build a daily Fajr-to-Isha spiritual routine for me"
         )
         AppLanguage.BANGLA -> listOf(
-            "বাহারে শরীয়ত ১ম খণ্ড থেকে আকীদা ও নামাযের মূল মাসআলা",
-            if (isFriday) "আজ জুমার দিনের বিশেষ আমল, সূরা কাহফ ও দরূদ শরীফ"
+            "ফাতিহা ও ঈসালে সাওয়াবের সঠিক পদ্ধতি (আ'লা হযরত ও প্রচলিত)",
+            "কাজা নামায ও ফজরের কাজা আদায়ের হানাফী নিয়ম কী?",
+            "আইয়ামে বীজ ও সুন্নাত রোযার নিয়ত ও সময়সীমা কী?",
+            if (isFriday) "আজ জুমার দিনের বিশেষ আমল, সূরা কাহফ ও দরূদ শরীফ ﷺ"
             else "আজকের ${formatDigits(hijri.day, lang)} $monthName-এর বিশেষ আমল",
-            "ফজর থেকে এশা পর্যন্ত দৈনিক রুটিন সাজিয়ে দিন",
             if (isFemale) "মহিলাদের পর্দা, নামায, ওযু-গোসল ও অলংকারের হানাফী মাসআলা"
-            else "ঘরোয়া অশান্তি, ঋণ মুক্তি ও মানসিক প্রশান্তির আমল"
+            else "ফজর থেকে এশা পর্যন্ত দৈনিক রুটিন সাজিয়ে দিন"
         )
     }
 }

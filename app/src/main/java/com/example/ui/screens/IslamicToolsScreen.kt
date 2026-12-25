@@ -177,6 +177,9 @@ fun IslamicToolsScreen(
     var selectedCategory by remember { mutableStateOf(ToolsCategoryFilter.ALL) }
     var showVisualGuideDialog by remember { mutableStateOf(false) }
     var showRamadanTrackerDialog by remember { mutableStateOf(false) }
+    val toolsNowCal = remember { java.util.Calendar.getInstance() }
+    val toolsHijri = remember(settings) { com.example.util.HijriDateHelper.fromSettings(settings, toolsNowCal) }
+    val isRamadanSeason = (toolsHijri.month == 8 && toolsHijri.day >= 20) || toolsHijri.month == 9
 
     LaunchedEffect(initialSubViewToken, initialSubView) {
         if (initialSubView != IslamicToolSubView.NONE) {
@@ -264,7 +267,8 @@ fun IslamicToolsScreen(
                     onNewBestScore = onUpdateQuizBestScore,
                     onRecordQuizRound = onRecordQuizRound,
                     onFetchAdminQuizzes = onFetchAdminQuizzes,
-                    onSubmitDailyQuiz = onSubmitDailyQuiz
+                    onSubmitDailyQuiz = onSubmitDailyQuiz,
+                    onOpenSourceBook = { query -> onOpenRuhaniSearch(query) }
                 )
                 IslamicToolSubView.ESSENTIAL_GUIDES -> EssentialGuidesSubView(onShowMessage = onShowMessage)
                 IslamicToolSubView.SISTERS_PRIVATE -> {
@@ -715,8 +719,8 @@ fun IslamicToolsScreen(
             }
             }
 
-            // Ramadan & Fasting Tracker Card
-            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP) {
+            // Ramadan & Fasting Tracker Card (prominent ONLY in late Sha'ban & Ramadan)
+            if ((selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP) && isRamadanSeason) {
             item(key = "tools_ramadan_tracker_card") {
                 val ramadanAccent = colors.doneAccent
                 val fastsDone = settings.ramadanFastsDone.size

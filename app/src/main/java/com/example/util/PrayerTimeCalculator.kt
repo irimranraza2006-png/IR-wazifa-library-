@@ -142,7 +142,57 @@ data class DailyPrayerTimes(
             else -> "fajr"
         }
     }
+
+    fun activeWaqtRemainingInfo(nowCalendar: Calendar = Calendar.getInstance()): ActiveWaqtRemainingInfo {
+        val nowMins = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+        return when {
+            nowMins in fajrMinutes until sunriseMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "fajr",
+                endsAtMinutes = sunriseMinutes,
+                remainingMinutes = (sunriseMinutes - nowMins).coerceAtLeast(1)
+            )
+            nowMins in sunriseMinutes until zuhrMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "fajr",
+                endsAtMinutes = zuhrMinutes,
+                remainingMinutes = (zuhrMinutes - nowMins).coerceAtLeast(1)
+            )
+            nowMins in zuhrMinutes until asrMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "zuhr",
+                endsAtMinutes = asrMinutes,
+                remainingMinutes = (asrMinutes - nowMins).coerceAtLeast(1)
+            )
+            nowMins in asrMinutes until maghribMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "asr",
+                endsAtMinutes = maghribMinutes,
+                remainingMinutes = (maghribMinutes - nowMins).coerceAtLeast(1)
+            )
+            nowMins in maghribMinutes until ishaMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "maghrib",
+                endsAtMinutes = ishaMinutes,
+                remainingMinutes = (ishaMinutes - nowMins).coerceAtLeast(1)
+            )
+            nowMins >= ishaMinutes -> {
+                val rem = (24 * 60 - nowMins) + fajrMinutes
+                ActiveWaqtRemainingInfo(
+                    waqtId = "isha",
+                    endsAtMinutes = fajrMinutes,
+                    remainingMinutes = rem.coerceAtLeast(1)
+                )
+            }
+            else -> ActiveWaqtRemainingInfo(
+                waqtId = "isha",
+                endsAtMinutes = fajrMinutes,
+                remainingMinutes = (fajrMinutes - nowMins).coerceAtLeast(1)
+            )
+        }
+    }
 }
+
+data class ActiveWaqtRemainingInfo(
+    val waqtId: String,
+    val endsAtMinutes: Int,
+    val remainingMinutes: Int
+)
 
 data class NextPrayerInfo(
     val waqtId: String,

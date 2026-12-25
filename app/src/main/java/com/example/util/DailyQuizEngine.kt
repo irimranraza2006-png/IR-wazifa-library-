@@ -112,16 +112,16 @@ object DailyQuizEngine {
         ),
         IslamicQuizQuestion(
             id = "occ_rabi_awwal_12",
-            questionBn = "ঈদে মিলাদুন্নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ কোন তারিখে পালন করা হয়?",
+            questionBn = "ঈদে মিলাদুন্নবী ﷺ কোন তারিখে পালন করা হয়?",
             optionsBn = listOf("১০ই মুহাররম", "১২ই রবিউল আউয়াল", "১৫ই শাবান", "২৭শে রজব"),
             correctIndex = 1,
-            explanationBn = "আহলে সুন্নাত ওয়াল জামাআতের নিকট ১২ই রবিউল আউয়াল প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর পবিত্র বিলাদতের বরকতময় দিন।",
-            questionUr = "عید میلاد النبی صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ کس تاریخ کو منائی جاتی ہے؟",
+            explanationBn = "আহলে সুন্নাত ওয়াল জামাআতের নিকট ১২ই রবিউল আউয়াল প্রিয় নবী ﷺ-এর পবিত্র বিলাদতের বরকতময় দিন।",
+            questionUr = "عید میلاد النبی ﷺ کس تاریخ کو منائی جاتی ہے؟",
             optionsUr = listOf("10 محرم", "12 ربیع الاول", "15 شعبان", "27 رجب"),
-            explanationUr = "اہل سنت و جماعت کے نزدیک 12 ربیع الاول نبی کریم صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ کی ولادت کا بابرکت دن ہے۔",
-            questionEn = "On which Hijri date is Eid-e-Milad-un-Nabi صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ observed?",
+            explanationUr = "اہل سنت و جماعت کے نزدیک 12 ربیع الاول نبی کریم ﷺ کی ولادت کا بابرکت دن ہے۔",
+            questionEn = "On which Hijri date is Eid-e-Milad-un-Nabi ﷺ observed?",
             optionsEn = listOf("10 Muharram", "12 Rabi al-Awwal", "15 Sha'ban", "27 Rajab"),
-            explanationEn = "In Ahl-e-Sunnat tradition, 12 Rabi al-Awwal marks the blessed birth of the Prophet صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ."
+            explanationEn = "In Ahl-e-Sunnat tradition, 12 Rabi al-Awwal marks the blessed birth of the Prophet ﷺ."
         ),
         IslamicQuizQuestion(
             id = "occ_rabi_akhir_11",

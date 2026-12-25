@@ -132,6 +132,13 @@ class TimeAwareAmalEngineTest {
 
         // Regular Tuesday noon -> no fasting reminder
         assertNull(TimeAwareAmalEngine.detectFastingReminder(Calendar.TUESDAY, 700, sampleTimes, hijriDay = 5))
+
+        // Monday daytime after Fajr (e.g. 8:20 AM = 500 min) -> must hide fasting prep banner
+        assertNull(TimeAwareAmalEngine.detectFastingReminder(Calendar.MONDAY, 500, sampleTimes, hijriDay = 13))
+
+        // Monday pre-Fajr (e.g. 4:10 AM = 250 min) -> show Suhoor/niyyah reminder before Subh-e-Sadiq
+        val beedSahri = TimeAwareAmalEngine.detectFastingReminder(Calendar.MONDAY, 250, sampleTimes, hijriDay = 13)
+        assertEquals("ayyam_beed_sahri", beedSahri?.id)
     }
 
     @Test

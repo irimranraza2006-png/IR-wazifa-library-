@@ -681,18 +681,18 @@ class RuhaniIlajRepository(private val context: Context) {
     private fun detectHijriMonthPrefixes(rawText: String): List<String> {
         val t = rawText.lowercase()
         val prefixes = mutableListOf<String>()
-        if (t.contains("মুহাররম") || t.contains("মহরম") || t.contains("আশুরা") || t.contains("কারবালা") || t.contains("muharram") || t.contains("محرم")) prefixes.add("muharram_")
-        if (t.contains("সফর") || t.contains("safar") || t.contains("صفر")) prefixes.add("safar_")
-        if (t.contains("রবিউল আউয়াল") || t.contains("রবিউল আউয়াল") || t.contains("মিলাদ") || t.contains("মীলাদ") || t.contains("ঈদে মিলাদুন্নবী") || t.contains("rabiul awwal") || t.contains("ربیع الاول")) prefixes.add("rabiul_awwal_")
-        if (t.contains("রবিউস সানি") || t.contains("রবিউল আখির") || t.contains("গিয়ারভী") || t.contains("গিয়ারভী") || t.contains("rabiul akhir") || t.contains("ربیع الآخر")) prefixes.add("rabiul_akhir_")
-        if (t.contains("জমাদিউল আউয়াল") || t.contains("জমাদিউল আউয়াল") || t.contains("jamadi awwal") || t.contains("جمادی الاول")) prefixes.add("jamadi_awwal_")
-        if (t.contains("জমাদিউস সানি") || t.contains("জমাদিউল উখরা") || t.contains("jamadi ukhra") || t.contains("جمادی الآخر")) prefixes.add("jamadi_ukhra_")
-        if (t.contains("রজব") || t.contains("মিরাজ") || t.contains("শবে মিরাজ") || t.contains("রাগাইব") || t.contains("rajab") || t.contains("رجب")) prefixes.add("rajab_")
-        if (t.contains("শাবান") || t.contains("শবে বরাত") || t.contains("বারাআত") || t.contains("shaban") || t.contains("شعبان")) prefixes.add("shaban_")
-        if (t.contains("রমযান") || t.contains("রমজান") || t.contains("তারাবীহ") || t.contains("শবে কদর") || t.contains("ইতেকাফ") || t.contains("ramadan") || t.contains("رمضان")) prefixes.add("ramadan_")
-        if (t.contains("শাওয়াল") || t.contains("শাওয়াল") || t.contains("ঈদুল ফিতর") || t.contains("shawwal") || t.contains("شوال")) prefixes.add("shawwal_")
-        if (t.contains("যিলকদ") || t.contains("জিলকদ") || t.contains("zilqad") || t.contains("ذی القعدہ")) prefixes.add("zilqad_")
-        if (t.contains("যিলহজ") || t.contains("জিলহজ") || t.contains("কুরবানি") || t.contains("কোরবানি") || t.contains("হজ") || t.contains("আরাফা") || t.contains("zilhajj") || t.contains("ذی الحجہ")) prefixes.add("zilhajj_")
+        if (t.contains("মুহাররম") || t.contains("মহরম") || t.contains("মহররম") || t.contains("আশুরা") || t.contains("কারবালা") || t.contains("muharram") || t.contains("محرم")) prefixes.add("muharram_")
+        if (t.contains("সফর") || t.contains("আলা হযরত") || t.contains("আ'লা হযরত") || t.contains("আহমদ রযা") || t.contains("বদশুগুনি") || t.contains("কুলক্ষণ") || t.contains("safar") || t.contains("صفر")) prefixes.add("safar_")
+        if (t.contains("রবিউল আউয়াল") || t.contains("রবিউল আউয়াল") || t.contains("মিলাদ") || t.contains("মীলাদ") || t.contains("ঈদে মিলাদুন্নবী") || t.contains("১২ রবিউল") || t.contains("rabiul awwal") || t.contains("ربیع الاول")) prefixes.add("rabiul_awwal_")
+        if (t.contains("রবিউস সানি") || t.contains("রবিউল আখির") || t.contains("গিয়ারভী") || t.contains("গিয়ারভী") || t.contains("গাউসুল আযম") || t.contains("বড়পীর") || t.contains("১১ রবিউস") || t.contains("rabiul akhir") || t.contains("ربیع الآخر")) prefixes.add("rabiul_akhir_")
+        if (t.contains("জমাদিউল আউয়াল") || t.contains("জমাদিউল আউয়াল") || t.contains("জমাদি") || t.contains("jamadi awwal") || t.contains("جمادی الاول")) prefixes.add("jamadi_awwal_")
+        if (t.contains("জমাদিউস সানি") || t.contains("জমাদিউল উখরা") || t.contains("জমাদি") || t.contains("jamadi ukhra") || t.contains("جمادی الآخر")) prefixes.add("jamadi_ukhra_")
+        if (t.contains("রজব") || t.contains("মিরাজ") || t.contains("মেরাজ") || t.contains("শবে মিরাজ") || t.contains("শবে মেরাজ") || t.contains("রাগাইব") || t.contains("কোন্ডা") || t.contains("খাজা") || t.contains("গরীব নওয়ায") || t.contains("মওলা আলী") || t.contains("১৩ রজব") || t.contains("২৭ রজব") || t.contains("rajab") || t.contains("رجب")) prefixes.add("rajab_")
+        if (t.contains("শাবান") || t.contains("শবে বরাত") || t.contains("বারাআত") || t.contains("নিসফে শাবান") || t.contains("১৫ শাবান") || t.contains("shaban") || t.contains("شعبان")) prefixes.add("shaban_")
+        if (t.contains("রমযান") || t.contains("রমজান") || t.contains("তারাবীহ") || t.contains("শবে কদর") || t.contains("লাইলাতুল কদর") || t.contains("ইতেকাফ") || t.contains("সেহরি") || t.contains("ইফতার") || t.contains("রোযা") || t.contains("রোজা") || t.contains("যাকাত") || t.contains("ramadan") || t.contains("رمضان")) prefixes.add("ramadan_")
+        if (t.contains("শাওয়াল") || t.contains("শাওয়াল") || t.contains("ঈদুল ফিতর") || t.contains("ছয় রোযা") || t.contains("৬ রোযা") || t.contains("shawwal") || t.contains("شوال")) prefixes.add("shawwal_")
+        if (t.contains("যিলকদ") || t.contains("জিলকদ") || t.contains("যিলক্বদ") || t.contains("zilqad") || t.contains("ذی القعدہ")) prefixes.add("zilqad_")
+        if (t.contains("যিলহজ") || t.contains("জিলহজ") || t.contains("কুরবানি") || t.contains("কোরবানি") || t.contains("ঈদুল আযহা") || t.contains("হজ") || t.contains("হজ্জ") || t.contains("আরাফা") || t.contains("তাকবীরে তাশরিক") || t.contains("zilhajj") || t.contains("ذی الحجہ")) prefixes.add("zilhajj_")
         return prefixes.distinct()
     }
 
@@ -715,19 +715,19 @@ class RuhaniIlajRepository(private val context: Context) {
             val p2 = monthPrefixes.getOrNull(1) ?: p1
             val p3 = monthPrefixes.getOrNull(2) ?: p1
             // Front-load actual chapters from the requested Hijri month's books first!
-            runCatching { dao.getItemsForPrefixes(p1, p2, p3, 35) }.getOrDefault(emptyList())
+            runCatching { dao.getItemsForPrefixes(p1, p2, p3, 45) }.getOrDefault(emptyList())
                 .forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
         }
         // Broad topic/story + FTS4/LIKE candidates with core tokens & synonym expansions
         searchItems(rawQuery, limit = 45).forEach { candidatePool.putIfAbsent(it.id, it) }
-        for (term in extraTerms.distinct().take(8)) {
-            if (candidatePool.size >= 110) break
-            searchItems(term, limit = 30).forEach { candidatePool.putIfAbsent(it.id, it) }
+        for (term in extraTerms.distinct().take(16)) {
+            if (candidatePool.size >= 150) break
+            searchItems(term, limit = 28).forEach { candidatePool.putIfAbsent(it.id, it) }
         }
         if (candidatePool.size < limit) {
             dao.getFallbackSampleItems().forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
         }
-        candidatePool.values.take(110)
+        candidatePool.values.take(150)
     }
 
     suspend fun searchItemsInCollections(

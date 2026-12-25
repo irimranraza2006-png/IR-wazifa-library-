@@ -27,15 +27,27 @@ object MixedScriptBidiHelper {
     const val RLI = '\u2067' // Right-to-Left Isolate
     const val PDI = '\u2069' // Pop Directional Isolate
 
-    /** Characters unique to Urdu/Persian script (never standard Quranic Arabic). */
-    val URDU_EXCLUSIVE_CHARS: Set<Char> = setOf(
-        'پ', 'چ', 'ٹ', 'ڈ', 'ڑ', 'ژ', 'گ', 'ں', 'ے', 'ھ', '۔',
+    /** Characters unique to Urdu/Persian script (never appear even in Indo-Pak Arabic Hadith/Quran). */
+    private val TRUE_URDU_EXCLUSIVE_LETTERS: Set<Char> = setOf(
+        'پ', 'چ', 'ٹ', 'ڈ', 'ڑ', 'ژ', 'گ', 'ں', 'ے', 'ھ', '۔'
+    )
+
+    /** Characters used in both Urdu prose and Indo-Pak Arabic script (must NOT alone force Urdu font). */
+    private val SHARED_INDOPAK_LETTERS: Set<Char> = setOf(
         'ہ', 'ک', 'ی', 'ۃ'
     )
 
-    /** High-signal Urdu-only letters (strict subset for inline span detection). */
-    private val STRONG_URDU_LETTERS: Set<Char> = setOf(
-        'پ', 'چ', 'ٹ', 'ڈ', 'ڑ', 'ژ', 'گ', 'ں', 'ے', 'ھ', '۔', 'ہ', 'ک', 'ی'
+    /** High-signal Urdu-only letters kept for external clarity. */
+    val URDU_EXCLUSIVE_CHARS: Set<Char> = TRUE_URDU_EXCLUSIVE_LETTERS + SHARED_INDOPAK_LETTERS
+
+    /** High-signal Arabic verse/hadith words (normalized with ك/ي/ه). */
+    private val ARABIC_INDICATOR_WORDS: Set<String> = setOf(
+        "عن", "قال", "سمعت", "رسول", "صلى", "صلي", "عليه", "وسلم", "الله", "اللهم",
+        "الذي", "الذين", "على", "علي", "إلى", "الى", "في", "لا", "إن", "ان", "أن",
+        "ما", "هو", "هي", "هم", "كان", "يكون", "يقول", "بن", "ابن", "أبي", "ابي",
+        "رضي", "رحمه", "سبحان", "الحمد", "ربنا", "صلوا", "النبي", "آل", "أصحاب",
+        "من", "إذا", "اذا", "كل", "قد", "لم", "لن", "حتى", "حتي", "إلا", "الا",
+        "العمل", "الأعمال", "الاعمال", "حديث", "قوله", "تعالى", "تعالي", "وجهه", "الكريم"
     )
 
     /** Common Urdu prose words that distinguish Urdu sentences from pure Arabic verses. */
@@ -46,7 +58,7 @@ object MixedScriptBidiHelper {
         "تو", "ہی", "اس", "ان", "اپنے", "اپنی", "اپنا", "پڑھنا", "پڑھیں", "پڑھ",
         "درود", "درودِ", "پاک", "نہایت", "بابرکت", "عمل", "قرب", "ذریعہ", "سچی",
         "محبت", "علامت", "فضیلت", "اہمیت", "مکمل", "حوالہ", "طریقہ", "مسئلہ",
-        "نماز", "روزہ", "سورت", "آیت", "حدیث", "ترجمہ", "معنی", "فایدہ", "فائدہ",
+        "نماز", "روزہ", "سورت", "آیت", "ترجمہ", "معنی", "فایدہ", "فائدہ",
         "پہلے", "بعد", "زیادہ", "ضروری", "بہت", "اچھا", "سوال", "جواب", "کتاب",
         "والے", "والا", "والی", "ہونا", "جانا", "جاتا", "جائے", "دیا", "دے", "لیں"
     )
@@ -86,6 +98,21 @@ object MixedScriptBidiHelper {
             }
         }
 
+    private fun normalizeIndoPakArabic(word: String): String =
+        buildString(word.length) {
+            for (ch in word) {
+                if (isHarakatMark(ch) || ch == '\u0640') continue
+                append(
+                    when (ch) {
+                        'ک' -> 'ك'
+                        'ی', 'ے' -> 'ي'
+                        'ہ', 'ۃ' -> 'ه'
+                        else -> ch
+                    }
+                )
+            }
+        }
+
     fun stripStrayBidiControls(text: String): String =
         if (text.isEmpty()) "" else STRAY_BIDI_CONTROLS_REGEX.replace(text, "")
 
@@ -109,7 +136,8 @@ object MixedScriptBidiHelper {
         var latinCount = 0
         var rtlLetterCount = 0
         var harakatCount = 0
-        var urduExclusiveCount = 0
+        var trueUrduExclusiveCount = 0
+        var sharedIndoPakCount = 0
 
         for (ch in cleaned) {
             when {
@@ -118,7 +146,8 @@ object MixedScriptBidiHelper {
                 isHarakatMark(ch) -> harakatCount++
                 isArabicOrUrduCodePoint(ch) -> {
                     rtlLetterCount++
-                    if (ch in STRONG_URDU_LETTERS) urduExclusiveCount++
+                    if (ch in TRUE_URDU_EXCLUSIVE_LETTERS) trueUrduExclusiveCount++
+                    else if (ch in SHARED_INDOPAK_LETTERS) sharedIndoPakCount++
                 }
             }
         }
@@ -148,25 +177,39 @@ object MixedScriptBidiHelper {
             }
         }
 
-        // 4. Urdu-exclusive letters (پ چ ٹ ڈ ڑ ژ گ ں ے ھ ۔ ہ ک ی) -> ALWAYS Urdu prose!
-        if (urduExclusiveCount >= 1) {
+        // 4. True Urdu-exclusive letters (پ چ ٹ ڈ ڑ ژ گ ں ے ھ ۔) -> ALWAYS Urdu prose!
+        if (trueUrduExclusiveCount >= 1) {
             return ScriptKind.URDU_PROSE
         }
 
-        // 5. Check common Urdu words (stripped of diacritics like درودِ -> درود).
+        // 5. Compare Urdu prose words vs Arabic hadith/verse indicator words (normalized across Indo-Pak script).
         val tokens = cleaned.split(Regex("""[\s،۔,:;()\[\]{}"'«»!?؟\-–—]+"""))
             .filter { it.isNotEmpty() }
-        val urduWordHits = tokens.count { token ->
-            val plain = stripMarks(token)
-            plain in URDU_COMMON_WORDS
+        val urduWordHits = tokens.count { stripMarks(it) in URDU_COMMON_WORDS }
+        val arabicWordHits = tokens.count { normalizeIndoPakArabic(it) in ARABIC_INDICATOR_WORDS }
+
+        val hasQuranMarkers = cleaned.contains('\u06DD') || cleaned.contains('﴿') || cleaned.contains('﴾')
+        val harakatRatio = harakatCount.toFloat() / rtlLetterCount.coerceAtLeast(1).toFloat()
+
+        // Strong Urdu prose signal (even without پ/چ/گ/ے)
+        if (urduWordHits >= 2 && urduWordHits >= arabicWordHits) {
+            return ScriptKind.URDU_PROSE
         }
-        if (urduWordHits >= 2 || (activeLanguage == AppLanguage.URDU && urduWordHits >= 1)) {
+        if (activeLanguage == AppLanguage.URDU && urduWordHits >= 1 && arabicWordHits < 2 && harakatRatio < 0.35f) {
             return ScriptKind.URDU_PROSE
         }
 
-        // 6. Active Urdu UI: treat unvocalized or lightly vocalized Arabic-script sentences as Urdu prose.
-        val hasQuranMarkers = cleaned.contains('\u06DD') || cleaned.contains('﴿') || cleaned.contains('﴾')
-        val harakatRatio = harakatCount.toFloat() / rtlLetterCount.coerceAtLeast(1).toFloat()
+        // Vocalized Indo-Pak Arabic Hadith/Dua/Quran (even if encoded with ہ، ک، ی!) -> ALWAYS Arabic!
+        if (hasQuranMarkers || harakatRatio >= 0.25f || arabicWordHits >= 2) {
+            return ScriptKind.ARABIC_VERSE
+        }
+
+        // Unvocalized Indo-Pak sentence with shared Urdu letters & Urdu stopword
+        if (sharedIndoPakCount >= 1 && urduWordHits >= 1) {
+            return ScriptKind.URDU_PROSE
+        }
+
+        // 6. Active Urdu UI: treat unvocalized Arabic-script prose without Arabic indicators as Urdu prose.
         if (activeLanguage == AppLanguage.URDU && !hasQuranMarkers && harakatRatio < 0.35f) {
             return ScriptKind.URDU_PROSE
         }
@@ -215,13 +258,12 @@ object MixedScriptBidiHelper {
         wholeTextIsUrdu: Boolean = false
     ): Boolean {
         if (span.isEmpty()) return preferUrduForArabicScript
-        if (span.any { it in STRONG_URDU_LETTERS }) return true
+        if (span.any { it in TRUE_URDU_EXCLUSIVE_LETTERS }) return true
 
         val plainTokens = span.split(Regex("""[\s،۔,:;()]+""")).filter { it.isNotEmpty() }
-        if (plainTokens.any { stripMarks(it) in URDU_COMMON_WORDS }) return true
+        val urduHits = plainTokens.count { stripMarks(it) in URDU_COMMON_WORDS }
+        val arabicHits = plainTokens.count { normalizeIndoPakArabic(it) in ARABIC_INDICATOR_WORDS }
 
-        // If the entire paragraph is Urdu prose (e.g., AI chat or Urdu book page), keep ALL words
-        // in the Urdu font unless a long heavily-vocalized Quranic quote appears.
         var letters = 0
         var harakat = 0
         for (ch in span) {
@@ -230,13 +272,19 @@ object MixedScriptBidiHelper {
         }
         val harakatRatio = harakat.toFloat() / letters.coerceAtLeast(1).toFloat()
 
+        // Vocalized Indo-Pak Arabic run (e.g. hadith/dua inside Bangla or Urdu text) -> Arabic font!
+        if (harakatRatio >= 0.35f && urduHits == 0) return false
+        if (arabicHits >= 2 && urduHits == 0) return false
+
+        if (urduHits >= 1 && (urduHits >= arabicHits || harakatRatio < 0.35f)) return true
+
         if (wholeTextIsUrdu) {
-            // Only switch to Arabic font for dedicated heavily-vocalized Quranic excerpts (>= 10 letters & >= 45% harakat)
-            return !(letters >= 10 && harakatRatio >= 0.45f)
+            // Only switch to Arabic font for dedicated vocalized Quranic/Hadith excerpts
+            return !(letters >= 8 && (harakatRatio >= 0.35f || arabicHits >= 2))
         }
 
         if (preferUrduForArabicScript) {
-            return !(letters >= 6 && harakatRatio >= 0.35f)
+            return !(letters >= 6 && harakatRatio >= 0.30f)
         }
 
         return false

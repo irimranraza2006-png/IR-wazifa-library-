@@ -805,4 +805,90 @@ object PrayerQazaMotivationHelper {
         AppLanguage.URDU -> "قضا ادا کر لی"
         AppLanguage.ENGLISH -> "Marked as Qaza Prayed"
     }
+
+    enum class FajrQazaStage {
+        /** Step 1: During sunrise Makruh Tahrimi window — no Qaza or Nafl allowed. */
+        SUNRISE_MAKRUH,
+        /** Step 2: After sunrise Makruh ends until Zuhr begins — prime green Qaza opportunity window. */
+        POST_SUNRISE_OPPORTUNITY,
+        /** Step 3: Zuhr has started & Fajr is still unread — logged in permanent Qaza tracker with Sahih Muslim hadith. */
+        ZUHR_MISSED_LOGGED
+    }
+
+    data class FajrQazaLifecycleInfo(
+        val stage: FajrQazaStage,
+        val titleBn: String,
+        val titleUr: String,
+        val titleEn: String,
+        val detailBn: String,
+        val detailUr: String,
+        val detailEn: String,
+        val canMarkDone: Boolean,
+        val hadith: VerifiedPrayerHadith
+    )
+
+    private val sahihMuslimQazaHadith = VerifiedPrayerHadith(
+        id = "muslim_qaza_forgotten_sleep",
+        arabicLine = "مَنْ نَسِيَ صَلَاةً أَوْ نَامَ عَنْهَا فَكَفَّارَتُهَا أَنْ يُصَلِّيَهَا إِذَا ذَكَرَهَا",
+        textBn = "রাসূলুল্লাহ ﷺ ইরশাদ করেছেন: যে ব্যক্তি কোনো নামাযের কথা ভুলে যায় বা ঘুমিয়ে পড়ে, তার কাফফারা হলো যখনই স্মরণ হবে তখন তা আদায় করে নেওয়া।",
+        textUr = "رسول اللہ ﷺ نے فرمایا: جو شخص کوئی نماز بھول جائے یا سو جائے تو اس کا کفارہ یہ ہے کہ جب یاد آئے اسے ادا کر لے۔",
+        textEn = "The Messenger of Allah ﷺ said: Whoever forgets a prayer or sleeps through it, its expiation is to pray it as soon as he remembers.",
+        sourceBn = "সহীহ মুসলিম, হাদীস ৬৮৪",
+        sourceUr = "صحیح مسلم، حدیث 684"
+    )
+
+    /**
+     * Evaluates the 3-step Hanafi Fajr Qaza lifecycle:
+     * 1. Sunrise Makruh (no prayer allowed) -> 2. Post-sunrise until Zuhr (encouraged Qaza) ->
+     * 3. Zuhr onward (logged as missed in Qaza tracker with Sahih Muslim reminder).
+     */
+    fun evaluateFajrQazaLifecycle(
+        nowMinutes: Int,
+        prayerTimes: DailyPrayerTimes,
+        todayLogsByWaqt: Map<String, NamazDailyLogEntity>,
+        isFemalePaused: Boolean = false
+    ): FajrQazaLifecycleInfo? {
+        if (isFemalePaused) return null
+        val fajrStatus = PrayerFardStatus.fromKey(todayLogsByWaqt["fajr"]?.fardStatus)
+        if (fajrStatus == PrayerFardStatus.PRAYED || fajrStatus == PrayerFardStatus.QAZA_CONFIRMED) {
+            return null
+        }
+        val m = nowMinutes.coerceIn(0, 1439)
+        return when {
+            m in prayerTimes.sunriseForbiddenStart..prayerTimes.sunriseForbiddenEnd -> FajrQazaLifecycleInfo(
+                stage = FajrQazaStage.SUNRISE_MAKRUH,
+                titleBn = "সূর্যোদয়ের নিষিদ্ধ (মাকরূহ) সময় চলছে",
+                titleUr = "طلوعِ آفتاب کا مکروہ وقت جاری ہے",
+                titleEn = "Sunrise Makruh Window Active",
+                detailBn = "এখন ফজরের কাজা বা কোনো নফল নামায পড়া নিষিদ্ধ। সূর্য পুরোপুরি উদিত হওয়ার পর কাজা আদায় করুন।",
+                detailUr = "اس وقت فجر کی قضا یا کوئی نفل نماز پڑھنا جائز نہیں۔ طلوعِ آفتاب مکمل ہونے کے بعد ادا کریں۔",
+                detailEn = "Do not offer Fajr Qaza or Nafl now. Wait until the prohibited sunrise interval ends.",
+                canMarkDone = false,
+                hadith = sahihMuslimQazaHadith
+            )
+            m in (prayerTimes.sunriseForbiddenEnd + 1) until prayerTimes.zuhrMinutes -> FajrQazaLifecycleInfo(
+                stage = FajrQazaStage.POST_SUNRISE_OPPORTUNITY,
+                titleBn = "ফজরের কাজা আদায়ের উপযুক্ত সময়",
+                titleUr = "فجر کی قضا ادا کرنے کا بہترین وقت",
+                titleEn = "Best Window for Fajr Qaza",
+                detailBn = "নিষিদ্ধ সময় শেষ হয়েছে। যোহরের আগেই সুন্নাতসহ ফজরের কাজা আদায় করে নিন (হানাফী মতাভিজ্ঞ)।",
+                detailUr = "مکروہ وقت ختم ہو چکا ہے۔ ظہر سے پہلے سنتوں سمیت فجر کی قضا ادا کر لیں۔",
+                detailEn = "Sunrise prohibition has ended. Perform Fajr Qaza (with Sunnah if before Zuhr per Hanafi fiqh).",
+                canMarkDone = true,
+                hadith = sahihMuslimQazaHadith
+            )
+            m >= prayerTimes.zuhrMinutes -> FajrQazaLifecycleInfo(
+                stage = FajrQazaStage.ZUHR_MISSED_LOGGED,
+                titleBn = "ফজর কাজা তালিকায় সংরক্ষিত (+১)",
+                titleUr = "فجر قضا ریکارڈ میں محفوظ (+1)",
+                titleEn = "Fajr Logged in Qaza Tracker (+1)",
+                detailBn = "যোহরের ওয়াক্ত শুরু হয়েছে। স্থায়ী কাজা ট্র্যাকারে ১টি ফজর যুক্ত হয়েছে — এখন যোহর ও ফজরের কাজা আদায় করুন।",
+                detailUr = "ظہر کا وقت شروع ہو گیا ہے۔ مستقل قضا ٹریکر میں 1 فجر محفوظ ہے — سہولت سے ادا کر لیں۔",
+                detailEn = "Zuhr has begun. 1 Fajr has been added to your Qaza tracker — pray it whenever able.",
+                canMarkDone = true,
+                hadith = sahihMuslimQazaHadith
+            )
+            else -> null
+        }
+    }
 }

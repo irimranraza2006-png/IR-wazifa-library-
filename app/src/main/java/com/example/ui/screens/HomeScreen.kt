@@ -220,6 +220,7 @@ fun HomeScreen(
     var showHijriTomorrowTab by remember { mutableStateOf(openHijriTomorrowOnStart) }
     var showHijriPopupDialog by remember { mutableStateOf(false) }
     var showFullYearUrsDialog by remember { mutableStateOf(false) }
+    var showDualFatihaDialog by remember { mutableStateOf(false) }
     var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
     var activeAdminNotice by remember { mutableStateOf<com.example.data.repository.AdminNoticeItem?>(null) }
 
@@ -239,8 +240,16 @@ fun HomeScreen(
     var nowCalendar by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
         while (true) {
-            nowCalendar = Calendar.getInstance()
-            delay(30_000L)
+            val fresh = Calendar.getInstance()
+            val curMinute = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+            val freshMinute = fresh.get(Calendar.HOUR_OF_DAY) * 60 + fresh.get(Calendar.MINUTE)
+            val curDay = nowCalendar.get(Calendar.YEAR) * 1000 + nowCalendar.get(Calendar.DAY_OF_YEAR)
+            val freshDay = fresh.get(Calendar.YEAR) * 1000 + fresh.get(Calendar.DAY_OF_YEAR)
+            if (freshMinute != curMinute || freshDay != curDay) {
+                nowCalendar = fresh
+            }
+            val sec = fresh.get(Calendar.SECOND)
+            delay(((60 - sec).coerceIn(10, 60) * 1000L) + 150L)
         }
     }
 
@@ -249,18 +258,24 @@ fun HomeScreen(
     }
     val lat = uiState.settings.gpsLatitude ?: selectedCity.latitude
     val lng = uiState.settings.gpsLongitude ?: selectedCity.longitude
-    val prayerTimes = remember(lat, lng, nowCalendar) {
+    val calendarDayStamp = nowCalendar.get(Calendar.YEAR) * 1000 + nowCalendar.get(Calendar.DAY_OF_YEAR)
+    val calendarMinuteStamp = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+    val prayerTimes = remember(lat, lng, calendarDayStamp) {
         PrayerTimeCalculator.calculate(lat, lng, nowCalendar)
     }
-    LaunchedEffect(prayerTimes) {
+    LaunchedEffect(prayerTimes, calendarMinuteStamp / 5) {
         onAutoCheckMissedWaqts(prayerTimes)
     }
-    val namazStatusByWaqt = remember(todayNamazLogs) {
-        todayNamazLogs.associate { it.waqtId to com.example.data.model.PrayerFardStatus.fromKey(it.fardStatus) }
+    val todayLogsByWaqt = remember(todayNamazLogs) {
+        todayNamazLogs.associateBy { it.waqtId }
     }
-    val nextWaqt = remember(prayerTimes, nowCalendar) { prayerTimes.nextWaqtInfo(nowCalendar) }
-    val activeMakruh = remember(prayerTimes, nowCalendar) { prayerTimes.activeForbiddenWindow(nowCalendar) }
-    val activePrayerWaqtId = remember(prayerTimes, nowCalendar) {
+    val namazStatusByWaqt = remember(todayLogsByWaqt) {
+        todayLogsByWaqt.mapValues { com.example.data.model.PrayerFardStatus.fromKey(it.value.fardStatus) }
+    }
+    val nextWaqt = remember(prayerTimes, calendarMinuteStamp) { prayerTimes.nextWaqtInfo(nowCalendar) }
+    val activeWaqtRemaining = remember(prayerTimes, calendarMinuteStamp) { prayerTimes.activeWaqtRemainingInfo(nowCalendar) }
+    val activeMakruh = remember(prayerTimes, calendarMinuteStamp) { prayerTimes.activeForbiddenWindow(nowCalendar) }
+    val activePrayerWaqtId = remember(prayerTimes, calendarMinuteStamp) {
         runCatching { prayerTimes.activeWaqtId(nowCalendar) }
             .onFailure { err -> Log.w("HomeScreen", "Failed to resolve active prayer waqt", err) }
             .getOrElse { detectCurrentWaqt(nowCalendar) }
@@ -684,38 +699,6 @@ fun HomeScreen(
                                 }
                             }
                             Surface(
-                                onClick = { onOpenRuhaniAiChat("") },
-                                shape = CircleShape,
-                                color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.88f else 0.94f),
-                                border = BorderStroke(
-                                    1.8.dp,
-                                    Brush.sweepGradient(
-                                        colors = listOf(
-                                            colors.primaryAccent,
-                                            colors.secondaryAccent,
-                                            colors.doneAccent,
-                                            colors.primaryAccent
-                                        )
-                                    )
-                                ),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_floating_ai_ring_btn")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = when (language) {
-                                            AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
-                                            AppLanguage.URDU -> "روحانی AI کھولیں"
-                                            AppLanguage.ENGLISH -> "Open Ruhani AI"
-                                        },
-                                        tint = colors.primaryAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            Surface(
                                 onClick = onOpenSettings,
                                 shape = CircleShape,
                                 color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.85f else 0.92f),
@@ -739,31 +722,31 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(lerp(6.dp, 0.dp, greetingFold)))
 
-                // THE REAL SANCTUARY HERO PANEL: Smoothly folds to ~half-height and stays pinned right at the top
-                val heroCorner = lerp(26.dp, 20.dp, heroFold)
+                // THE REAL SANCTUARY HERO PANEL: Significantly compact, organized & elegant
+                val heroCorner = lerp(22.dp, 18.dp, heroFold)
                 val heroShape = RoundedCornerShape(heroCorner)
-                val heroPaddingH = lerp(16.dp, 14.dp, heroFold)
-                val heroPaddingV = lerp(15.dp, 10.dp, heroFold)
-                val ringSize = lerp(70.dp, 52.dp, heroFold)
+                val heroPaddingH = lerp(14.dp, 12.dp, heroFold)
+                val heroPaddingV = lerp(12.dp, 8.dp, heroFold)
+                val ringSize = lerp(58.dp, 46.dp, heroFold)
                 val progressText = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}"
                 val progressFontSize = if (progressText.length >= 6) {
-                    lerp(10.5.sp, 9.sp, heroFold)
+                    lerp(9.5.sp, 8.5.sp, heroFold)
                 } else {
-                    lerp(12.sp, 9.5.sp, heroFold)
+                    lerp(11.sp, 9.sp, heroFold)
                 }
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(
-                            elevation = if (colors.isDark) lerp(10.dp, 8.dp, heroFold) else lerp(6.dp, 5.dp, heroFold),
+                            elevation = if (colors.isDark) lerp(8.dp, 6.dp, heroFold) else lerp(5.dp, 4.dp, heroFold),
                             shape = heroShape,
-                            ambientColor = colors.primaryAccent.copy(alpha = 0.25f),
-                            spotColor = colors.primaryAccent.copy(alpha = 0.30f)
+                            ambientColor = colors.primaryAccent.copy(alpha = 0.22f),
+                            spotColor = colors.primaryAccent.copy(alpha = 0.28f)
                         )
                         .clip(heroShape)
                         .border(
-                            width = if (activeMakruh != null) 1.8.dp else 1.2.dp,
+                            width = if (activeMakruh != null) 1.6.dp else 1.1.dp,
                             brush = if (activeMakruh != null) {
                                 Brush.linearGradient(
                                     colors = listOf(
@@ -845,7 +828,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = heroPaddingH, vertical = heroPaddingV)
                     ) {
-                        // Top Row (Location + Streak) — folds away cleanly as Hero becomes compact
+                        // Top Row: Date Pill + Location/Streak (compact single row)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -862,32 +845,35 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 12.dp),
+                                    .padding(bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                // Date badge in Hero
                                 Surface(
-                                    onClick = onOpenQiblaAndPrayer,
+                                    onClick = { showFullYearUrsDialog = true },
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.13f),
-                                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.40f)),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .testTag("home_hero_date_pill")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.LocationOn,
+                                            imageVector = Icons.Filled.CalendarMonth,
                                             contentDescription = null,
                                             tint = goldAccent,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(13.dp)
                                         )
                                         Text(
-                                            text = homeLocationLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = heroTextSoft,
+                                            text = "$hijriText • $secondaryDatesText",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                            color = Color.White,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -895,59 +881,89 @@ fun HomeScreen(
                                     }
                                 }
 
-                                if (uiState.settings.safarModeEnabled) {
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Surface(
                                         onClick = onOpenQiblaAndPrayer,
                                         shape = CircleShape,
-                                        color = heroSuccess.copy(alpha = 0.28f),
-                                        border = BorderStroke(1.dp, heroSuccess.copy(alpha = 0.65f)),
-                                        modifier = Modifier.testTag("home_musafir_pill")
-                                    ) {
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.URDU -> "مسافر"
-                                                AppLanguage.ENGLISH -> "Musafir"
-                                                else -> "মুসাফির"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-
-                                if (uiState.settings.showHomeStreak) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-
-                                    Surface(
-                                        onClick = onOpenStats,
-                                        shape = CircleShape,
-                                        color = heroWarning.copy(alpha = 0.22f),
-                                        border = BorderStroke(1.dp, heroWarning.copy(alpha = 0.55f)),
-                                        modifier = Modifier.testTag("home_streak_pill")
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f))
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.LocalFireDepartment,
-                                                contentDescription = "Streak",
-                                                tint = heroWarning,
-                                                modifier = Modifier.size(15.dp)
+                                                imageVector = Icons.Filled.LocationOn,
+                                                contentDescription = null,
+                                                tint = goldAccent,
+                                                modifier = Modifier.size(12.dp)
                                             )
                                             Text(
-                                                text = when (language) {
-                                                    AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
-                                                    AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
-                                                    AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d streak"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
+                                                text = homeLocationLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                 color = heroTextSoft,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                    }
+
+                                    if (uiState.settings.safarModeEnabled) {
+                                        Surface(
+                                            onClick = onOpenQiblaAndPrayer,
+                                            shape = CircleShape,
+                                            color = heroSuccess.copy(alpha = 0.28f),
+                                            border = BorderStroke(1.dp, heroSuccess.copy(alpha = 0.65f)),
+                                            modifier = Modifier.testTag("home_musafir_pill")
+                                        ) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.URDU -> "مسافر"
+                                                    AppLanguage.ENGLISH -> "Musafir"
+                                                    else -> "মুসাফির"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (uiState.settings.showHomeStreak) {
+                                        Surface(
+                                            onClick = onOpenStats,
+                                            shape = CircleShape,
+                                            color = heroWarning.copy(alpha = 0.22f),
+                                            border = BorderStroke(1.dp, heroWarning.copy(alpha = 0.55f)),
+                                            modifier = Modifier.testTag("home_streak_pill")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                                    contentDescription = "Streak",
+                                                    tint = heroWarning,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.BANGLA -> "${formatDigits(streakSummary.currentStreak, language)} দিন"
+                                                        AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
+                                                        AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    color = heroTextSoft,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -958,7 +974,7 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = lerp(8.dp, 0.dp, heroFold)),
+                                .padding(bottom = lerp(6.dp, 0.dp, heroFold)),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -966,38 +982,49 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onOpenQiblaAndPrayer() },
-                                verticalArrangement = Arrangement.spacedBy(lerp(4.dp, 2.dp, heroFold))
+                                verticalArrangement = Arrangement.spacedBy(lerp(3.dp, 1.dp, heroFold))
                             ) {
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "পরবর্তী ওয়াক্ত: বাকি ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
-                                        AppLanguage.URDU -> "اگلی نماز: باقی ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
-                                        AppLanguage.ENGLISH -> "NEXT PRAYER IN ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cyanGleam,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${waqtDisplayName(nextWaqt.waqtId, language)}  ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = lerp(21.sp, 18.sp, heroFold)),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                // Compact location caption appears cleanly when folded
-                                if (heroFold > 0.35f) {
+                                // Active Running Waqt + Remaining Time
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.doneAccent)
+                                    )
                                     Text(
-                                        text = homeLocationLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = paletteGlow.copy(alpha = ((heroFold - 0.35f) / 0.65f).coerceIn(0f, 1f)),
+                                        text = when (language) {
+                                            AppLanguage.BANGLA -> "চলমান: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • বাকি ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)}"
+                                            AppLanguage.URDU -> "جاری وقت: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • باقی ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)}"
+                                            AppLanguage.ENGLISH -> "Active: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)} left"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = cyanGleam,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+
+                                // Next Waqt Start Time
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "পরবর্তী: ${waqtDisplayName(nextWaqt.waqtId, language)} শুরু ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
+                                        AppLanguage.URDU -> "اگلی نماز: ${waqtDisplayName(nextWaqt.waqtId, language)} شروع ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
+                                        AppLanguage.ENGLISH -> "Next: ${waqtDisplayName(nextWaqt.waqtId, language)} at ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = lerp(17.sp, 15.sp, heroFold),
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
                                 if (uiState.settings.showHomeSehriIftar) {
                                     Box(
                                         modifier = Modifier
@@ -1013,7 +1040,7 @@ fun HomeScreen(
                                             .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
                                     ) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
@@ -1022,7 +1049,7 @@ fun HomeScreen(
                                                     AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
                                                     AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
                                                 },
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                 color = paletteGlow,
                                                 maxLines = 1
                                             )
@@ -1032,7 +1059,7 @@ fun HomeScreen(
                                                     AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
                                                     AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
                                                 },
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                 color = heroWarning,
                                                 maxLines = 1
                                             )
@@ -1091,73 +1118,44 @@ fun HomeScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier.clickable { onOpenStats() },
+                                contentAlignment = Alignment.Center
                             ) {
-                                if (heroFold > 0.55f) {
-                                    Surface(
-                                        onClick = { onOpenRuhaniAiChat("") },
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.2.dp, cyanGleam.copy(alpha = 0.65f)),
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("home_scrolled_ai_btn")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.AutoAwesome,
-                                                contentDescription = when (language) {
-                                                    AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
-                                                    AppLanguage.URDU -> "روحانی AI کھولیں"
-                                                    AppLanguage.ENGLISH -> "Open Ruhani AI"
-                                                },
-                                                tint = cyanGleam,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier.clickable { onOpenStats() },
-                                    contentAlignment = Alignment.Center
+                                CircularProgressRing(
+                                    progress = todayProgressRatio,
+                                    modifier = Modifier.size(ringSize),
+                                    strokeWidth = lerp(4.5.dp, 3.8.dp, heroFold),
+                                    trackColor = Color.White.copy(alpha = 0.16f),
+                                    progressColor = cyanGleam,
+                                    secondaryColor = goldAccent
                                 ) {
-                                    CircularProgressRing(
-                                        progress = todayProgressRatio,
-                                        modifier = Modifier.size(ringSize),
-                                        strokeWidth = lerp(5.5.dp, 4.5.dp, heroFold),
-                                        trackColor = Color.White.copy(alpha = 0.16f),
-                                        progressColor = cyanGleam,
-                                        secondaryColor = goldAccent
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 2.dp)
                                     ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(horizontal = 4.dp)
-                                        ) {
+                                        Text(
+                                            text = progressText,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = progressFontSize),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                        if (heroFold < 0.72f) {
                                             Text(
-                                                text = progressText,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = progressFontSize),
-                                                color = Color.White,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Clip
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "আমল"
+                                                    AppLanguage.URDU -> "عمل"
+                                                    AppLanguage.ENGLISH -> "Done"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                                color = paletteGlow.copy(alpha = (1f - heroFold * 1.4f).coerceIn(0f, 1f)),
+                                                maxLines = 1
                                             )
-                                            if (heroFold < 0.72f) {
-                                                Text(
-                                                    text = when (language) {
-                                                        AppLanguage.BANGLA -> "আমল"
-                                                        AppLanguage.URDU -> "عمل"
-                                                        AppLanguage.ENGLISH -> "Done"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                    color = paletteGlow.copy(alpha = (1f - heroFold * 1.4f).coerceIn(0f, 1f)),
-                                                    maxLines = 1
-                                                )
-                                            }
                                         }
                                     }
                                 }
@@ -1418,13 +1416,30 @@ fun HomeScreen(
                 }
             }
 
+            // 3-step Fajr Qaza lifecycle (Makruh caution -> Post-sunrise opportunity -> Zuhr logged with Sahih Muslim hadith)
+            val fajrNowMinutes = calendarMinuteStamp
+            val fajrQazaLifecycle = PrayerQazaMotivationHelper.evaluateFajrQazaLifecycle(
+                nowMinutes = fajrNowMinutes,
+                prayerTimes = prayerTimes,
+                todayLogsByWaqt = todayLogsByWaqt,
+                isFemalePaused = isFemalePausedHome
+            )
+            if (fajrQazaLifecycle != null) {
+                item(key = "home_fajr_qaza_lifecycle_${fajrQazaLifecycle.stage.name}") {
+                    com.example.ui.components.FajrQazaLifecycleCard(
+                        info = fajrQazaLifecycle,
+                        onMarkFajrQazaDone = { onMarkPreviousWaqtQazaDone("fajr") }
+                    )
+                }
+            }
+
             // Previous missed Fard prayer alert with verified Ahl-e-Sunnat Hadith (skipped during Female pause)
             val homeMissedPrevious = PrayerQazaMotivationHelper.findMissedPreviousWaqt(
                 currentWaqtId = activePrayerWaqtId,
-                todayLogsByWaqt = todayNamazLogs.associateBy { it.waqtId },
+                todayLogsByWaqt = todayLogsByWaqt,
                 isFemalePaused = isFemalePausedHome
             )
-            if (homeMissedPrevious != null) {
+            if (homeMissedPrevious != null && (homeMissedPrevious.missedWaqtId != "fajr" || fajrQazaLifecycle == null)) {
                 item(key = "home_previous_waqt_qaza_alert") {
                     PreviousWaqtQazaAlertCard(
                         info = homeMissedPrevious,
@@ -2798,6 +2813,43 @@ fun HomeScreen(
 
         }
         }
+
+        // Floating Ruhani AI Orb Button (above bottom bar, easy thumb reach, never obscuring header date)
+        Surface(
+            onClick = { onOpenRuhaniAiChat("") },
+            shape = CircleShape,
+            color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.92f else 0.96f),
+            border = BorderStroke(
+                1.8.dp,
+                Brush.sweepGradient(
+                    listOf(
+                        colors.primaryAccent,
+                        colors.secondaryAccent,
+                        colors.doneAccent,
+                        colors.primaryAccent
+                    )
+                )
+            ),
+            shadowElevation = if (colors.isDark) 8.dp else 4.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 104.dp)
+                .size(52.dp)
+                .testTag("home_floating_ai_ring_btn")
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = when (language) {
+                        AppLanguage.BANGLA -> "রুহানী এআই সহকারী"
+                        AppLanguage.URDU -> "روحانی اے آئی معاون"
+                        AppLanguage.ENGLISH -> "Ruhani AI Assistant"
+                    },
+                    tint = colors.primaryAccent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
     }
 
     if (showHijriPopupDialog) {
@@ -2850,7 +2902,7 @@ fun HomeScreen(
             },
             onOpenFatihaGuide = {
                 dismissPopup()
-                onOpenRuhaniBookAt("panj_surah", 171)
+                showDualFatihaDialog = true
             },
             onDismiss = dismissPopup
         )
@@ -2875,9 +2927,24 @@ fun HomeScreen(
             },
             onOpenFatihaGuide = {
                 showFullYearUrsDialog = false
-                onOpenRuhaniBookAt("panj_surah", 171)
+                showDualFatihaDialog = true
             },
             onDismiss = { showFullYearUrsDialog = false }
+        )
+    }
+
+    if (showDualFatihaDialog) {
+        DualFatihaMethodDialog(
+            language = language,
+            onOpenAlaHazratChapter = {
+                showDualFatihaDialog = false
+                onOpenRuhaniBookAt("panj_surah", 171)
+            },
+            onOpenConventionalChapter = {
+                showDualFatihaDialog = false
+                onOpenRuhaniBookAt("namaz_ahkam", 88)
+            },
+            onDismiss = { showDualFatihaDialog = false }
         )
     }
 

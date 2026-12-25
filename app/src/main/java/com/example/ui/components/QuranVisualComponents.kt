@@ -132,6 +132,7 @@ fun cleanDisplayProse(text: String): String {
         .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
         .replace(MULTI_SPACE_REGEX, " ")
         .replace(LINE_EDGE_SPACE_REGEX, "\n")
+        .replace(Regex("""(?m)^[।,;:ঃ،]+[\s]*"""), "")
         .replace(MULTI_NEWLINE_REGEX, "\n\n")
         .trim()
 }
@@ -249,6 +250,25 @@ fun formatIslamicRichText(
                 start = match.range.first,
                 end = match.range.last + 1
             )
+        }
+        // Guarantee ﷺ ligature always renders with a crisp calligraphic glyph across all font presets
+        val sawSymbolSize = if (arabicFontSize != TextUnit.Unspecified) {
+            (arabicFontSize.value * 1.14f).sp
+        } else {
+            TextUnit.Unspecified
+        }
+        var sawIdx = bidiSafe.indexOf('ﷺ')
+        while (sawIdx >= 0) {
+            addStyle(
+                style = SpanStyle(
+                    fontFamily = com.example.ui.theme.FontCatalog.honorificSymbolFont,
+                    color = arabicColor ?: Color.Unspecified,
+                    fontSize = sawSymbolSize
+                ),
+                start = sawIdx,
+                end = sawIdx + 1
+            )
+            sawIdx = bidiSafe.indexOf('ﷺ', sawIdx + 1)
         }
         // Highlight search query matches (case-insensitive)
         if (trimmedQuery.length >= 2) {

@@ -85,7 +85,6 @@ class PrayerQazaAndLaunchPolishTest {
         assertTrue(PrayerQazaMotivationHelper.prayerReminders.isNotEmpty())
         PrayerQazaMotivationHelper.prayerReminders.forEach { h ->
             val combined = listOf(h.arabicLine, h.textBn, h.textUr, h.textEn, h.sourceBn, h.sourceUr).joinToString(" ")
-            assertFalse("Must not use ﷺ ligature: ${h.id}", combined.contains("ﷺ"))
             assertFalse("Must not use (সাঃ): ${h.id}", combined.contains("(সাঃ)"))
             assertFalse("Must not use (রা.): ${h.id}", combined.contains("(রা.)"))
             assertFalse("Must not use (রহ.): ${h.id}", combined.contains("(রহ.)"))
@@ -120,7 +119,6 @@ class PrayerQazaAndLaunchPolishTest {
 
         PrayerQazaMotivationHelper.prayerReminders.forEach { h ->
             val combined = listOf(h.arabicLine, h.textBn, h.textUr, h.textEn, h.sourceBn, h.sourceUr).joinToString(" ")
-            assertFalse("Must not use ﷺ ligature: ${h.id}", combined.contains("ﷺ"))
             assertFalse("Must not use (সাঃ): ${h.id}", combined.contains("(সাঃ)"))
             assertFalse("Must not use (সা.): ${h.id}", combined.contains("(সা.)"))
             assertFalse("Must not include transliteration: ${h.id}", combined.contains("উচ্চারণ:"))

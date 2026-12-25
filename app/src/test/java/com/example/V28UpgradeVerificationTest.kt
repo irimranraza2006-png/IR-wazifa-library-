@@ -52,16 +52,19 @@ class V28UpgradeVerificationTest {
         assertFalse(badBangla.isValid)
         assertNotNull(badBangla.errorMessageBn)
 
-        val badSymbol = ArabicTextValidator.validateCustomTasbihArabic("اللّٰهُمَّ صَلِّ ﷺ")
-        assertFalse(badSymbol.isValid)
+        val badAbbr = ArabicTextValidator.validateCustomTasbihArabic("اللّٰهُمَّ صَلِّ (সাঃ)")
+        assertFalse(badAbbr.isValid)
 
         val goodArabic = ArabicTextValidator.validateCustomTasbihArabic("سُبْحَانَ اللّٰهِ وَبِحَمْدِهِ")
         assertTrue(goodArabic.isValid)
 
+        val goodDurood = ArabicTextValidator.validateCustomTasbihArabic("اللّٰهُمَّ صَلِّ ﷺ")
+        assertTrue(goodDurood.isValid)
+
         val normalized = ArabicTextValidator.normalizeHonorifics(
-            "নবী ﷺ, হযরত আয়েশা রাদিয়াল্লাহু আনহা, ইমাম সাহেব রহমাতুল্লাহি আলাইহি, ইনশাআল্লাহ, সুবহানাল্লাহ"
+            "নবী (সাঃ), হযরত আয়েশা রাদিয়াল্লাহু আনহা, ইমাম সাহেব রহমাতুল্লাহি আলাইহি, ইনশাআল্লাহ, সুবহানাল্লাহ"
         )
-        assertFalse(normalized.contains("ﷺ"))
+        assertTrue(normalized.contains("ﷺ"))
         assertTrue(normalized.contains(ArabicTextValidator.FULL_SAW))
         assertTrue(normalized.contains(ArabicTextValidator.FULL_RA_FEMALE))
         assertTrue(normalized.contains(ArabicTextValidator.FULL_RAH_MALE))
@@ -78,7 +81,7 @@ class V28UpgradeVerificationTest {
         assertTrue(initial.size >= 7)
         initial.forEach { preset ->
             assertTrue("Preset ${preset.id} must be valid Arabic", ArabicTextValidator.validateCustomTasbihArabic(preset.arabicText).isValid)
-            assertFalse("Preset ${preset.id} must not use ﷺ symbol", preset.arabicText.contains("ﷺ"))
+            assertFalse("Preset ${preset.id} must not use (সাঃ)", preset.arabicText.contains("(সাঃ)"))
         }
 
         // Reject Bangla transliteration in custom Tasbih
@@ -136,7 +139,7 @@ class V28UpgradeVerificationTest {
 
         repo.collections.forEach { col ->
             assertFalse("Compiler metadata must not use (রহ.)", col.compilerBn.contains("(রহ.)"))
-            assertFalse("Title must not use ﷺ symbol", col.titleBn.contains("ﷺ"))
+            assertFalse("Title must not use (সাঃ)", col.titleBn.contains("(সাঃ)"))
         }
     }
 
@@ -160,7 +163,7 @@ class V28UpgradeVerificationTest {
         ).forEach { expected ->
             assertTrue("Missing $expected in catalog v41", expected in ids)
         }
-        assertFalse("Bundled catalog v41 must not contain ﷺ symbol", jsonText.contains("ﷺ"))
+        assertTrue("Bundled catalog v41 must use canonical ﷺ symbol", jsonText.contains("ﷺ"))
     }
 
     @Test

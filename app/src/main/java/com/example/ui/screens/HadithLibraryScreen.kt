@@ -58,6 +58,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -159,7 +160,7 @@ fun HadithLibraryScreen(
     var selectedDynamicSection by remember { mutableStateOf<HadithSectionSummary?>(null) }
     var skipNextDynamicReset by remember { mutableStateOf(false) }
     var showAllDownloadedForCollection by remember { mutableStateOf(false) }
-    var collectionLoadLimit by remember { mutableStateOf(500) }
+    var collectionLoadLimit by remember { mutableStateOf(60) }
     var inBookQuery by remember { mutableStateOf("") }
     var inBookResults by remember { mutableStateOf<List<HadithEntryEntity>>(emptyList()) }
     var hasInBookSearched by remember { mutableStateOf(false) }
@@ -204,7 +205,7 @@ fun HadithLibraryScreen(
     }
 
     LaunchedEffect(selectedCollection?.collectionId) {
-        collectionLoadLimit = 500
+        collectionLoadLimit = 60
         inBookQuery = ""
         inBookResults = emptyList()
         hasInBookSearched = false
@@ -930,7 +931,7 @@ fun HadithLibraryScreen(
                     if (totalCount > entries.size || entries.size >= collectionLoadLimit) {
                         item(key = "hadith_load_more") {
                             OutlinedButton(
-                                onClick = { collectionLoadLimit += 500 },
+                                onClick = { collectionLoadLimit += 60 },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -939,9 +940,9 @@ fun HadithLibraryScreen(
                             ) {
                                 Text(
                                     text = when (appLang) {
-                                        AppLanguage.URDU -> "مزید ۵۰۰ احادیث لوڈ کریں"
-                                        AppLanguage.ENGLISH -> "Load 500 More Hadiths"
-                                        else -> "আরও ৫০০টি হাদিস লোড করুন"
+                                        AppLanguage.URDU -> "مزید ۶۰ احادیث لوڈ کریں"
+                                        AppLanguage.ENGLISH -> "Load 60 More Hadiths"
+                                        else -> "আরও ৬০টি হাদিস লোড করুন"
                                     },
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold
@@ -2078,6 +2079,63 @@ private fun HadithEntryCard(
                     }
                 }
             }
+            val parsedBnParts = remember(effectiveBn) {
+                val trimmed = effectiveBn.trim()
+                val splitIdx = trimmed.indexOf("\n\n")
+                if (splitIdx in 1..120) {
+                    val head = trimmed.substring(0, splitIdx).trim()
+                    val body = trimmed.substring(splitIdx + 2)
+                        .trim()
+                        .removePrefix("ভাবানুবাদ:")
+                        .removePrefix("অনুবাদ:")
+                        .trim()
+                    head to body
+                } else {
+                    "" to trimmed.removePrefix("ভাবানুবাদ:").removePrefix("অনুবাদ:").trim()
+                }
+            }
+            val hadithHeadingBn = if (targetLang == AppLanguage.BANGLA || showBoth) parsedBnParts.first else ""
+            val cleanBodyBn = parsedBnParts.second.ifBlank { effectiveBn }
+
+            if (hadithHeadingBn.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f),
+                    border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    com.example.ui.components.IslamicRichText(
+                        text = hadithHeadingBn,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.primaryAccent,
+                        arabicColor = colors.primaryAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            if (entry.arabicText.isBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.glassSurfaceStrong,
+                    border = BorderStroke(0.7.dp, colors.glassBorder.copy(alpha = 0.6f))
+                ) {
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.BANGLA -> "সংক্ষিপ্ত নোট ও সারসংক্ষেপ"
+                            AppLanguage.URDU -> "مختصر نوٹ و خلاصہ"
+                            AppLanguage.ENGLISH -> "Summary Note"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = colors.mutedText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
             if (entry.arabicText.isNotBlank()) {
                 val scriptKind = remember(entry.arabicText, appLang) {
                     com.example.util.MixedScriptBidiHelper.detectScriptKind(entry.arabicText, appLang)
@@ -2098,9 +2156,11 @@ private fun HadithEntryCard(
                                 text = arabicAnnotated,
                                 fontFamily = fonts.arabic,
                                 fontSize = arabicSizeSp.sp,
-                                lineHeight = (arabicSizeSp * 2.05f).sp,
+                                lineHeight = (arabicSizeSp * 2.08f).sp,
                                 color = colors.titleText,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
                             )
                         }
                     }
@@ -2124,7 +2184,9 @@ private fun HadithEntryCard(
                                 fontSize = arabicSizeSp.coerceAtMost(24f).sp,
                                 lineHeight = (arabicSizeSp.coerceAtMost(24f) * 2.25f).sp,
                                 color = colors.titleText,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
                             )
                         }
                     }
@@ -2145,7 +2207,7 @@ private fun HadithEntryCard(
             }
 
             // Show target-language text first; fall back cleanly to any available language so card is never blank.
-            val showBangla = effectiveBn.isNotBlank() && (
+            val showBangla = cleanBodyBn.isNotBlank() && (
                 showBoth ||
                     targetLang == AppLanguage.BANGLA ||
                     (targetLang == AppLanguage.URDU && effectiveUr.isBlank()) ||
@@ -2154,17 +2216,20 @@ private fun HadithEntryCard(
             val showUrdu = effectiveUr.isNotBlank() && (
                 showBoth ||
                     targetLang == AppLanguage.URDU ||
-                    (targetLang == AppLanguage.BANGLA && effectiveBn.isBlank() && effectiveEn.isBlank()) ||
-                    (targetLang == AppLanguage.ENGLISH && effectiveEn.isBlank() && effectiveBn.isBlank())
+                    (targetLang == AppLanguage.BANGLA && cleanBodyBn.isBlank() && effectiveEn.isBlank()) ||
+                    (targetLang == AppLanguage.ENGLISH && effectiveEn.isBlank() && cleanBodyBn.isBlank())
                 )
             val showEnglish = effectiveEn.isNotBlank() && (
                 showBoth ||
                     targetLang == AppLanguage.ENGLISH ||
-                    (targetLang == AppLanguage.BANGLA && effectiveBn.isBlank()) ||
-                    (targetLang == AppLanguage.URDU && effectiveUr.isBlank() && effectiveBn.isBlank())
+                    (targetLang == AppLanguage.BANGLA && cleanBodyBn.isBlank()) ||
+                    (targetLang == AppLanguage.URDU && effectiveUr.isBlank() && cleanBodyBn.isBlank())
                 )
 
             if (showBangla) {
+                if (entry.arabicText.isNotBlank()) {
+                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                }
                 if (targetLang != AppLanguage.BANGLA && !showBoth) {
                     Text(
                         text = when (targetLang) {
@@ -2176,10 +2241,10 @@ private fun HadithEntryCard(
                     )
                 }
                 com.example.ui.components.IslamicRichText(
-                    text = effectiveBn,
+                    text = cleanBodyBn,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = translationSizeSp.sp,
-                        lineHeight = (translationSizeSp * 1.62f).sp
+                        lineHeight = (translationSizeSp * 1.72f).sp
                     ),
                     color = colors.bodyText,
                     arabicColor = colors.primaryAccent,

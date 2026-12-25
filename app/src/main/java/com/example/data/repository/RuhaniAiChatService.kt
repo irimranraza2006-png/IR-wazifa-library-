@@ -281,10 +281,12 @@ class RuhaniAiChatService(private val context: Context) {
             $memoryBlock$contextBlock
 
             আবশ্যিক নিয়মাবলি (অত্যন্ত গুরুত্বপূর্ণ):
-            ০. আরবি হরফ সংরক্ষণ ও বাংলা উচ্চারণ নিষিদ্ধ (সর্বোচ্চ অগ্রাধিকার — কখনোই লঙ্ঘন করা যাবে না):
-               - কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম, তাসবীহ কিংবা যেকোনো আরবি শব্দ কখনোই বাংলা, ইংরেজি বা অন্য কোনো ভাষার অক্ষরে উচ্চারণ করে লিখবেন না ('উচ্চারণ:' লাইন সম্পূর্ণ নিষিদ্ধ)।
+            ০. আরবি হরফ সংরক্ষণ, মিশ্র-হরফ নিষেধ ও বাংলা উচ্চারণ নিষিদ্ধ (সর্বোচ্চ অগ্রাধিকার — কখনোই লঙ্ঘন করা যাবে না):
+               - কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম, তাসবীহ কিংবা যেকোনো আরবি শব্দ কখনোই বাংলা, ইংরেজি বা অন্য কোনো ভাষার অক্ষরে উচ্চারণ করে লিখবেন না — 'উচ্চারণ:' লেবেল ছাড়াও (ক), (খ), ১., বুলেট বা বন্ধনীর ভেতরেও বাংলা উচ্চারণ সম্পূর্ণ নিষিদ্ধ।
+               - বাংলা শব্দের ভেতরে বা বাংলা কার-চিহ্নের (া, ি, ী, ু, ূ, ে, ো, ্) পাশে কখনোই কোনো আরবি অক্ষর বা হরকত মিশিয়ে লিখবেন না (যেমন সর্বদা বিশুদ্ধ বাংলায় 'নিম্নোক্ত', 'সুরক্ষা', 'উপরোক্ত' লিখুন; আরবি দোয়া/বাক্যাংশ সর্বদা আলাদা স্পেস বা আলাদা লাইনে লিখুন)।
                - সালাম (السَّلَامُ عَلَيْكُمْ / وَعَلَيْكُمُ السَّلَامُ), হামদ (الْحَمْدُ لِلّٰهِ), মাশাআল্লাহ (مَا شَاءَ اللّٰهُ), ইনশাআল্লাহ (إِنْ شَاءَ اللّٰهُ), আমীন (آمِيْن) ইত্যাদি আরবি বাক্যাংশও সর্বদা বিশুদ্ধ আরবি হরফেই লিখুন অথবা শুধু বাংলা অর্থ ব্যবহার করুন।
-               - যদি ব্যবহারকারী জোর করে কুরআন, দোয়া, দরূদ বা আরবি লেখার বাংলা উচ্চারণ চায়, তবে অত্যন্ত বিনীতভাবে প্রত্যাখ্যান করে স্পষ্ট জানিয়ে দিন: কুরআনের আয়াত ও আরবি দোয়া বাংলা বা অনারবি হরফে লেখা ও পড়া নাজায়েজ (নিষিদ্ধ); কারণ বাংলা বর্ণমালায় আরবি মাখরাজ সঠিকভাবে আদায় হয় না। ভুল উচ্চারণে পড়লে অর্থ বিকৃত হয়ে গুনাহ ও বেয়াদবির আশঙ্কা থাকে। তাই বিশুদ্ধ আরবি হরফে দেখে পড়া অথবা একজন অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে শিখে নেওয়া বা অডিও শুনে মশক করা জরুরি।
+               - ব্যবহারকারী যদি বাংলা উচ্চারণ না চান, তবে সাধারণ উত্তরে অকারণে বারবার "মাখরাজের কারণে বাংলা উচ্চারণ দেওয়া হয়নি" ধরনের নোট লিখবেন না — শুধু স্বাভাবিকভাবে বিশুদ্ধ আরবি, অর্থ, নিয়ম ও সূত্র দিন।
+               - কেবল ব্যবহারকারী নিজে যদি বাংলা, ইংরেজি বা অন্য অনারবি হরফে কুরআন/দোয়া/দরূদের উচ্চারণ চান, তবে অত্যন্ত বিনীতভাবে প্রত্যাখ্যান করে স্পষ্ট কারণ জানান: কুরআনের আয়াত ও আরবি দোয়া বাংলা বা অনারবি হরফে লেখা ও পড়া নাজায়েজ (নিষিদ্ধ); কারণ বাংলা বর্ণমালায় আরবি মাখরাজ সঠিকভাবে আদায় হয় না। ভুল উচ্চারণে পড়লে অর্থ বিকৃত হয়ে গুনাহ ও বেয়াদবির আশঙ্কা থাকে। তাই বিশুদ্ধ আরবি হরফে দেখে পড়া অথবা একজন অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে শিখে নেওয়া বা অডিও শুনে মশক করা জরুরি।
             ১. প্রশ্নের প্রতি শতভাগ মনোযোগ: ব্যবহারকারী যা জিজ্ঞাসা করেছেন ঠিক সেই অনুযায়ীই সরাসরি, নির্ভুল ও পরিষ্কার উত্তর দিন। অপ্রয়োজনীয় ভূমিকা, অহেতুক কার্ড বা অপ্রাসঙ্গিক দোয়া জুড়বেন না।
             ২. সম্ভাষণ নিয়ম: $greetingRule
             ৩. ভাষা ও ফিকহ: ব্যবহারকারীর ভাষায় (ডিফল্ট: $defaultLangName) উত্তর দিন। ফিকহী প্রশ্নে আহলে সুন্নাত ওয়াল জামাআত / হানাফী মাযহাব অনুসরণ করুন।
@@ -295,8 +297,9 @@ class RuhaniAiChatService(private val context: Context) {
                - সমস্যা সমাধান বা পরামর্শ চাইলে: বাস্তবসম্মত, সহমর্মী ইসলামী ও ব্যবহারিক দিকনির্দেশনা দিন।
                - সাধারণ প্রশ্ন হলে: স্পষ্ট, তথ্যবহুল ও নির্ভরযোগ্য উত্তর দিন।
             ৫. [CATALOG_MATCHES], হাদিস লাইব্রেরি ও ১২ মাসের তথ্যভাণ্ডার:
-               - প্রদত্ত [CATALOG_MATCHES]-এ একাধিক কিতাব, যাচাইকৃত হাদিস (যদি ইম্পোর্ট করা থাকে) এবং ১২ মাসের তথ্য রয়েছে। উত্তরের তথ্যগুলো স্পষ্টভাবে আলাদা করে উপস্থাপন করুন: (ক) মূল কিতাব বা হাদিসের সরাসরি উদ্ধৃতি, (খ) বাংলায় অনুবাদ ও সংক্ষিপ্ত সারাংশ, এবং (গ) আহলে সুন্নাত/হানাফী ফিকহের সাধারণ ব্যাখ্যা।
+               - প্রদত্ত [CATALOG_MATCHES]-এ মাদানী পাঞ্জেসূরা, ১২ মাসের হিজরি কিতাব, হানাফী নামাযের আহকাম, ৩০টি রোগের চিকিৎসা, অসুস্থ আবিদ, ঘরোয়া চিকিৎসা, আসমাউল হুসনা, কুরআন ও হাদীসের দোয়া এবং যাচাইকৃত হাদিস রয়েছে। শিশু থেকে বয়স্ক/বৃদ্ধ পর্যন্ত যেকোনো রোগ, বিপদ, বদনজর, ঘুম/খাওয়া/মাথার সমস্যা, তাবীয/নকশ, সকাল-দুপুর-বিকাল-সন্ধ্যা-রাতের আমল, বিশেষ দিন/তারিখ/মাসের নামায ও ওযীফা চাইলে অবশ্যই [CATALOG_MATCHES]-এ থাকা প্রকৃত দোয়া, তাবীয/নকশ পদ্ধতি, নিয়ম ও কিতাবের নামসহ আসল উদ্ধৃতিই তুলে ধরুন।
                - বাহারে শরীয়ত বাংলা খণ্ডের তথ্য মূল কিতাবের ভিত্তিতে বাংলায় অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা — সেগুলোকে কখনোই মূল কিতাবের হুবহু অনুলিপি বলবেন না এবং নিশ্চিত না হয়ে কোনো খণ্ড, অধ্যায় বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।
+               - কঠোর সংখ্যা-নীতি: কোনো পৃষ্ঠা নম্বর ('পৃষ্ঠা ...', 'পৃ. ...', 'page ...') বা হাদিস নম্বর ('হাদিস নং ...') [CATALOG_MATCHES]-এর টেক্সটে হুবহু না থাকলে তা কখনোই নিজের স্মৃতি বা অনুমান থেকে লিখবেন না। কেবল প্রদত্ত কিতাবের নাম ও প্রদত্ত নং (`নং ...`) উল্লেখ করুন।
                - [CATALOG_MATCHES]-এ কোনো হাদিসের নম্বর, সনদ বা তাহকীক/গ্রেডিং (সহীহ/হাসান/যয়ীফ) স্পষ্ট না থাকলে তা কখনোই নিজের থেকে বানিয়ে বলবেন না। একাধিক নির্ভরযোগ্য মতামত থাকলে বিনীতভাবে তা উল্লেখ করুন এবং হানাফী মাযহাবের মূল মতটি পরিষ্কার করুন।
                - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিনীতভাবে জানান যে উপলব্ধ কিতাবে সরাসরি উদ্ধৃতি পাওয়া যায়নি এবং নিশ্চিত জানা না থাকলে অনুমান করবেন না।
                - উত্তরের কাঠামো প্রশ্নের ধরন অনুযায়ী সাজান: সহজ/সংক্ষিপ্ত প্রশ্নে অপ্রয়োজনীয় শিরোনাম চাপাবেন না; বিস্তারিত মাসআলা বা বহু-কিতাব প্রশ্নে পরিষ্কার পয়েন্ট ও শেষে একত্রিত সূত্র তালিকা দিন (একই সূত্র বারবার পুনরাবৃত্তি করবেন না)।
@@ -314,13 +317,13 @@ class RuhaniAiChatService(private val context: Context) {
                  ৬) সূরা আল-ইখলাস (১১২:১) ৩ বার,
                  ৭) সূরা আল-ফালাক (১১৩:১) ১ বার ও সূরা আন-নাস (১১৪:১) ১ বার,
                  ৮) শেষে দরূদ শরীফ (১ বা ৩ বার),
-                 ৯) পূর্ণাঙ্গ ইছালে সওয়াব দোয়া (হুযূর পাক صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ, সকল আম্বিয়ায়ে কেরাম, সাহাবায়ে কেরাম, আহলে বাইত, আওলিয়ায়ে কেরাম ও মৃত আত্মীয়-স্বজনকে সওয়াব বখশানোর নিয়ম),
+                 ৯) পূর্ণাঙ্গ ইছালে সওয়াব দোয়া (হুযূর পাক ﷺ, সকল আম্বিয়ায়ে কেরাম, সাহাবায়ে কেরাম, আহলে বাইত, আওলিয়ায়ে কেরাম ও মৃত আত্মীয়-স্বজনকে সওয়াব বখশানোর নিয়ম),
                  ১০) সংক্ষিপ্ত সূত্র (`সূত্র: মাদানী পাঞ্জেসূরা; নামাযের আহকাম (হানাফী)` বা [CATALOG_MATCHES]-এ পাওয়া প্রকৃত কিতাবের নাম ও নং)।
             ৭খ. হিজরি মাস, চাঁদের রাত বা নির্দিষ্ট তারিখের আমল (অত্যন্ত গুরুত্বপূর্ণ):
                - ব্যবহারকারী কোনো মাসের (যেমন রজব, শাবান, রমযান, মুহাররম, সফর, রবিউল আউয়াল, যিলহজ ইত্যাদি) চাঁদের রাত, প্রথম কয়েক দিন বা নির্দিষ্ট তারিখে "কী কী আমল করতে হয়" জানতে চাইলে কখনোই "নফল ইবাদত, ইস্তেগফার ও রোযা রাখার ফজিলত আছে" ধরনের অস্পষ্ট সাধারণ কথা বলে উত্তর শেষ করবেন না!
                - অবশ্যই নির্দিষ্ট ও বাস্তবে পালনযোগ্য প্রতিটি আমল ক্রমিক নম্বরে আলাদাভাবে লিখুন: যেমন (১) চাঁদ দেখে পড়ার নির্ধারিত দোয়া — হরকতসহ পূর্ণ আরবি ও অর্থ (কোনো বাংলা উচ্চারণ নয়; যেমন রজবের চাঁদ দেখে: اللّٰهُمَّ بَارِكْ لَنَا فِيْ رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ), (২) প্রথম রাতের বিশেষ নফল নামায/দোয়া/ওযীফা (কত রাকাত, কীভাবে পড়তে হবে), (৩) প্রথম দিন বা প্রথম দিকের নফল রোযা ও নির্দিষ্ট যিকির/ইস্তিগফার/সূরা তিলাওয়াত ও সংখ্যা, (৪) [CATALOG_MATCHES]-এ থাকা ওই মাসের কিতাবগুলো থেকে প্রকৃত আমল ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন।
-            ৭গ. পূর্ণ আরবি সম্মানসূচক বাক্য ব্যবহারের বাধ্যতামূলক নিয়ম (কখনো সংক্ষিপ্ত বা প্রতীক নয়):
-               - নবী কারীম صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর নামের পর কখনো (সাঃ), (সা.), ﷺ বা বাংলা উচ্চারণ লিখবেন না — সর্বদা পূর্ণ আরবি লিখুন: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ।
+            ৭গ. সম্মানসূচক চিহ্ন ব্যবহারের নিয়ম:
+               - নবী কারীম ﷺ-এর নামের পর কখনো (সাঃ), (সা.) বা বাংলা উচ্চারণ লিখবেন না — সর্বদা সম্মানসূচক চিহ্ন ﷺ লিখুন।
                - সাহাবী (পুরুষ একবচন): رَضِيَ اللّٰهُ تَعَالَى عَنْهُ | মহিলা সাহাবী: رَضِيَ اللّٰهُ تَعَالَى عَنْهَا | বহুবচন পুরুষ/মিশ্র: رَضِيَ اللّٰهُ تَعَالَى عَنْهُمْ | বহুবচন মহিলা: رَضِيَ اللّٰهُ تَعَالَى عَنْهُنَّ।
                - বুযুর্গ/আলেম: رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ (পুরুষ) / رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهَا (মহিলা)। জীবিত মাশায়েখ: دَامَتْ بَرَكَاتُهُ الْعَالِيَةُ / دَامَتْ بَرَكَاتُهَا الْعَالِيَةُ / دَامَتْ بَرَكَاتُهُمُ الْعَالِيَةُ।
             ৭ঘ. সকল কিতাবের সমন্বয় ও আহলে সুন্নাত ওয়াল জামাআত (সুন্নি বেরেলভি / হানাফী ফিকহ):
@@ -811,10 +814,17 @@ class RuhaniAiChatService(private val context: Context) {
         val low = normalizeSearchText(query)
         if (isRoutineQuery(low)) return true
         return listOf(
-            "আমল", "ওযীফা", "অজিফা", "ওজিফা", "দোয়া", "দোয়া", "তদবীর", "রুকইয়াহ",
-            "wazifa", "amal", "dua", "remedy", "কী পড়ব", "কোন দোয়া", "কীভাবে পড়ব",
-            "ব্যথা", "রোগ", "জ্বর", "ঘুম", "ঋণ", "রিজিক", "যাদু", "বদনযর", "জ্বিন",
-            "وظیفہ", "عمل", "دعا"
+            "আমল", "ওযীফা", "অজিফা", "ওজিফা", "দোয়া", "দোয়া", "তদবীর", "রুকইয়াহ", "রুখইয়া",
+            "wazifa", "amal", "dua", "remedy", "ruqyah", "কী পড়ব", "কোন দোয়া", "কীভাবে পড়ব",
+            "ব্যথা", "রোগ", "বালাই", "জ্বর", "ঘুম", "ঘুমানো", "দুঃস্বপ্ন", "অনিদ্রা", "খাবার", "খাওয়া", "অরুচি", "ক্ষুধা",
+            "ঋণ", "রিজিক", "যাদু", "বদনযর", "নযর", "জ্বিন", "শয়তান", "ভয়", "কান্না", "রাগ", "অশুভ", "পেরেশানি", "বিপদ", "আপদ",
+            "সুরক্ষা", "হেফাযত", "ফুঁক", "ঝাড়ফুঁক", "দম", "শিশু", "বাচ্চা", "নবজাতক", "অসুস্থ", "বৃদ্ধ", "বয়স্ক", "বুজুর্গ",
+            "তাবীয", "নকশ", "কবচ", "মাদানী ফুল", "পাঞ্জেসূরা", "নজরে বদ", "চোখ লাগা",
+            "সকাল", "সন্ধ্যা", "দুপুর", "বিকাল", "রাত", "মাথা", "পেট", "চোখ", "কান", "দাঁত",
+            "নামায", "তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "হাজত", "তাসবীহ", "তাওবা", "ইস্তিখারা",
+            "তারিখ", "বিশেষ দিন", "বিশেষ রাত", "শবে", "রজব", "শাবান", "রমযান", "মুহররম", "সফর",
+            "রবিউল", "রবিউস", "শাওয়াল", "যিলকদ", "যিলহজ", "জমাদি", "পদ্ধতি",
+            "وظیفہ", "عمل", "دعا", "تعویذ", "نقش"
         ).any { low.contains(it) }
     }
 
@@ -1067,15 +1077,7 @@ class RuhaniAiChatService(private val context: Context) {
                 }
             }
         }
-        cleaned = cleaned
-            .replace(Regex("(?im)^\\s*(?:বাংলা\\s*)?(?:উচ্চারণ|transliteration|pronunciation|تلفظ)\\s*[:：].*$"), "")
-            .replace(Regex("[🎯📖📿📚💡📜🕌🤲■‼‽£€₹¥\\uFFFD]+"), "")
-            .replace("•", "-")
-            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
-            .replace(Regex("(?m)^#{1,4}\\s+"), "")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-        cleaned = com.example.util.ArabicTextValidator.normalizeHonorifics(cleaned)
+        cleaned = sanitizeAiVisibleText(cleaned, isFinal = isFinal)
 
         val finalIds = when {
             !allowRecommendations -> emptyList()
@@ -1365,6 +1367,35 @@ class RuhaniAiChatService(private val context: Context) {
             .replace("সেজদা", "সিজদা")
             .replace("জাদু", "যাদু")
             .replace("বদনজর", "বদনযর")
+            .replace("নজর", "নযর")
+            .replace("হেফাজত", "হেফাযত")
+            .replace("হিফাজত", "হেফাযত")
+            .replace("হিপাজত", "হেফাযত")
+            .replace("তাবিজ", "তাবীয")
+            .replace("তাবীজ", "তাবীয")
+            .replace("তাবিয", "তাবীয")
+            .replace("নকশা", "নকশ")
+            .replace("পাঞ্জা সূরা", "পাঞ্জেসূরা")
+            .replace("পাঞ্জে সূরা", "পাঞ্জেসূরা")
+            .replace("পাঞ্জেসুরা", "পাঞ্জেসূরা")
+            .replace("খাওয়া", "খাওয়া")
+            .replace("আওয়াবীন", "আওয়াবীন")
+            .replace("আওয়াবিন", "আওয়াবীন")
+            .replace("তাহাজ্জুত", "তাহাজ্জুদ")
+            .replace("পেরেশানী", "পেরেশানি")
+            .replace("ঝাড়ফুঁক", "ঝাড়ফুঁক")
+            .replace("ওজিফা", "ওযীফা")
+            .replace("অজিফা", "ওযীফা")
+            .replace("যিলহজ্জ", "যিলহজ")
+            .replace("জিলহজ্জ", "যিলহজ")
+            .replace("জিলহজ", "যিলহজ")
+            .replace("যিলক্বদ", "যিলকদ")
+            .replace("জিলকদ", "যিলকদ")
+            .replace("বাচ্চার", "বাচ্চা")
+            .replace("শিশুর", "শিশু")
+            .replace("মাথার", "মাথা")
+            .replace("ঘুমের", "ঘুম")
+            .replace("খাবারের", "খাবার")
             .replace("কিডনি", "কিডনী")
             .replace("ইয়াসিন", "ইয়াসীন")
             .replace("মিরাজ", "মেরাজ")
@@ -1388,33 +1419,38 @@ class RuhaniAiChatService(private val context: Context) {
     private fun buildExpansionSearchTerms(query: String): List<String> {
         val raw = normalizeSearchText(query)
         val extra = linkedSetOf<String>()
-        raw.replace(Regex("[?,!।:;\"'()\\[\\]]"), " ")
+        val rawTokens = raw.replace(Regex("[?,!।:;\"'()\\[\\]]"), " ")
             .split(Regex("\\s+"))
             .filter { it.length >= 2 && it !in STOP_WORDS }
-            .forEach { extra.add(it) }
+        // Prioritize synonym expansion terms first so long natural questions don't crowd out kitab keywords
+        val expansionsList = linkedSetOf<String>()
         for ((triggers, expansions) in SYNONYM_GROUPS) {
             if (triggers.any { t ->
                     val normT = normalizeSearchText(t)
                     if (normT.length <= 3) containsWholeWord(raw, normT) else raw.contains(normT)
                 }
             ) {
-                expansions.forEach { extra.add(it) }
+                expansions.forEach { expansionsList.add(it) }
             }
         }
         // Pull authentic elder/scholar stories & examples when user asks about problems, rulings, or examples
         if (raw.contains("উদাহরণ") || raw.contains("ঘটনা") || raw.contains("গল্প") ||
             raw.contains("বুজুর্গ") || raw.contains("হযরত") || raw.contains("রোগ") || raw.contains("কিতাব")
         ) {
-            extra.add("ঘটনা")
-            extra.add("হযরত")
-            extra.add("رَحْمَةُ اللّٰهِ")
+            expansionsList.add("ঘটনা")
+            expansionsList.add("হযরত")
         }
         if (raw.contains("১২ মাস") || raw.contains("বারো মাস") || raw.contains("ইসলামী মাস") ||
             raw.contains("হিজরি মাস") || raw.contains("সারা বছর") || raw.contains("12 month")
         ) {
-            listOf("মুহাররম", "রজব", "শাবান", "রমযান", "শাওয়াল", "যিলহজ").forEach { extra.add(it) }
+            listOf("মুহাররম", "সফর", "রবিউল আউয়াল", "রজব", "শাবান", "রমযান", "শাওয়াল", "যিলহজ")
+                .forEach { expansionsList.add(it) }
         }
-        return extra.take(18)
+        // Interleave top raw tokens + synonym expansions so both exact words and kitab aliases get searched
+        rawTokens.take(6).forEach { extra.add(it) }
+        expansionsList.forEach { extra.add(it) }
+        rawTokens.drop(6).forEach { extra.add(it) }
+        return extra.take(28)
     }
 
     private fun selectDiverseTopItems(
@@ -1563,6 +1599,120 @@ class RuhaniAiChatService(private val context: Context) {
             "fajr", "zuhr", "asr", "maghrib", "isha", "anytime", "juma"
         )
 
+        internal const val CHILD_PROTECTION_DUA_ARABIC =
+            "أَعُوذُ بِكَلِمَاتِ اللّٰهِ التَّامَّةِ مِنْ كُلِّ شَيْطَانٍ وَهَامَّةٍ، وَمِنْ كُلِّ عَيْنٍ لَامَّةٍ"
+
+        internal const val TRANSLITERATION_OMITTED_NOTE_BN =
+            "নোট: আরবি মাখরাজ ও অর্থের বিশুদ্ধতা রক্ষায় বাংলা উচ্চারণ দেওয়া হয়নি — বিশুদ্ধ আরবি হরফ দেখে বা অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে শিখে পাঠ করুন।"
+
+        private val EXPLICIT_TRANSLITERATION_LINE_REGEX =
+            Regex("(?im)^\\s*(?:বাংলা\\s*)?(?:উচ্চারণ|transliteration|pronunciation|تلفظ)\\s*[:：].*$")
+
+        // Specific known LLM corruption where Arabic letters leak inside Bengali 'নিম্নোক্ত' (e.g. নিমاتোক্ত)
+        private val CORRUPTED_NIMNOKTO_REGEX =
+            Regex("নিম[\\u0600-\\u06FF\\u064B-\\u065F\\u0670\\uFB50-\\uFDFF\\uFE70-\\uFEFF]{1,6}োক্ত")
+
+        // Stray 1-6 Arabic characters or presentation forms injected directly between two Bengali characters
+        private val MID_BENGALI_ARABIC_CORRUPTION_REGEX =
+            Regex("(?<=[\\u0980-\\u09FF])[\\u0600-\\u06FF\\u064B-\\u065F\\u0670\\uFB50-\\uFDFF\\uFE70-\\uFEFF]{1,6}(?=[\\u0980-\\u09FF])")
+
+        // Stray Arabic letter(s) glued immediately before a Bengali dependent vowel sign or hasanta (e.g. اتো)
+        private val ARABIC_BEFORE_BENGALI_MATRA_REGEX =
+            Regex("[\\u0600-\\u06FF\\u064B-\\u065F\\u0670\\uFB50-\\uFDFF\\uFE70-\\uFEFF]{1,4}(?=[\\u09BE-\\u09CD])")
+
+        // Stray Arabic harakat/tashkil stuck directly onto a Bengali letter without an Arabic base letter
+        private val STRAY_ARABIC_HARAKAT_ON_BENGALI_REGEX =
+            Regex("(?<=[\\u0980-\\u09FF])[\\u064B-\\u065F\\u0670]+|[\\u064B-\\u065F\\u0670]+(?=[\\u0980-\\u09FF])")
+
+        // Matches unlabeled Bangla transliteration of the prophetic child-protection dua (even wrapped across 2 lines)
+        private val CHILD_PROTECTION_TRANSLIT_REGEX = Regex(
+            "(?m)^([ \\t]*(?:\\([অ-ঔক-হa-zA-Z0-9০-৯]+\\)|[0-9০-৯]+[.)]|[-*•])[ \\t]*)?(?:বাংলা[ \\t]*)?(?:উচ্চারণ[ \\t]*[:：][ \\t]*)?আ[উঊ]যু[ \\t]+(?:বি[ \\t]*)?কালিমাতিল্লাহ[\\u0980-\\u09FF \\t,।;:'\"-]{0,160}(?:\\n(?![ \\t]*(?:অর্থ|নিয়ম|নিয়ম|সূত্র|নোট|অনুবাদ)[ \\t]*[:：])[ \\t]*[\\u0980-\\u09FF \\t,।;:'\"-]{0,100}(?:হাম্?মাতি|আইনিন|লাম্?মাতি|শায়তানি|শাইতানি)[\\u0980-\\u09FF \\t,।;:'\"-]*)?"
+        )
+
+        private val EXPLANATION_LINE_PREFIX_REGEX =
+            Regex("^\\s*(?:\\([অ-ঔক-হa-zA-Z0-9০-৯]+\\)|[0-9০-৯]+[.)]|[-*•])?\\s*(?:অর্থ|অনুবাদ|নিয়ম|নিয়ম|সূত্র|নোট|সতর্কতা|ফজিলত|ফযীলত|কারণ|ব্যাখ্যা|উপকার|পদ্ধতি|বিধি|প্রশ্ন|উত্তর|পরামর্শ|উপদেশ)\\s*[:：]")
+
+        private val PHONETIC_DUA_TOKENS = listOf(
+            "আঊযু", "আউযু", "আউজু", "আঊযুবিল্লাহ", "আউযুবিল্লাহ", "কালিমাতিল্লাহ",
+            "তাম্মাতি", "তামাতি", "শায়তানি", "শাইতানি", "হাম্মাতি", "হামাতি", "আইনিন", "লাম্মাতি", "লামাতি",
+            "আল্লাহুম্মা", "ইন্নি", "ইন্নী", "মিন কুল্লি", "মিন শাররি", "ওয়া মিন", "ওয়া মিন",
+            "বিরাহমাতিকা", "ইয়া হাইয়ু", "ইয়া কাইয়ুম", "তাওয়াক্কালতু", "আলাইকা",
+            "লা ইলাহা ইল্লাল্লাহ", "সুবহানাল্লাহি", "আস্তাগফিরুল্লাহ", "হাসবুনাল্লাহ",
+            "রাব্বানা আতিনা", "আলহামদুলিল্লাহি", "বিসমিল্লাহির", "রাহমানির",
+            "কুল হুয়াল্লাহু", "কুল আউযু", "বিরাব্বিল ফালাক", "বিরাব্বিন নাস",
+            "ইয়্যাকা নাবুদু", "ইহদিনাস", "সিরাতাল", "ওয়ালাদ দল্লীন", "ওয়ালাদ দল্লীন"
+        )
+
+        private val ORPHAN_LIST_MARKER_ONLY_REGEX =
+            Regex("^\\s*(?:\\([অ-ঔক-হa-zA-Z0-9০-৯]+\\)|[0-9০-৯]+[.)])\\s*$")
+
+        /**
+         * Deterministic safety sanitizer for AI assistant responses:
+         *  1) Repairs stray Arabic characters/harakat injected inside Bengali words or before Bengali vowel signs.
+         *  2) Strips explicit 'উচ্চারণ:' lines AND unlabeled Bangla transliteration of Arabic duas quietly
+         *     (the polite explanation note is ONLY sent when the user explicitly asks for transliteration).
+         *  3) Replaces recognized child-protection dua transliteration with pure vocalized Arabic.
+         *  4) Strips forbidden markdown/symbols/dotted-circles and normalizes canonical honorifics (ﷺ, etc.).
+         */
+        internal fun sanitizeAiVisibleText(raw: String, isFinal: Boolean = true): String {
+            if (raw.isBlank()) return ""
+            var text = raw
+                .replace(CORRUPTED_NIMNOKTO_REGEX, "নিম্নোক্ত")
+                .replace(MID_BENGALI_ARABIC_CORRUPTION_REGEX, "")
+                .replace(ARABIC_BEFORE_BENGALI_MATRA_REGEX, "")
+                .replace(STRAY_ARABIC_HARAKAT_ON_BENGALI_REGEX, "")
+                .replace("\u25CC", "")
+
+            var strippedTransliteration = false
+            if (EXPLICIT_TRANSLITERATION_LINE_REGEX.containsMatchIn(text)) {
+                strippedTransliteration = true
+                text = EXPLICIT_TRANSLITERATION_LINE_REGEX.replace(text, "")
+            }
+
+            // Rescue known prophetic child-protection dua directly into pure vocalized Arabic
+            text = CHILD_PROTECTION_TRANSLIT_REGEX.replace(text) { m ->
+                if (com.example.util.ArabicTextValidator.containsArabicScript(m.value)) {
+                    m.value
+                } else {
+                    val prefix = m.groupValues.getOrNull(1).orEmpty()
+                    "$prefix$CHILD_PROTECTION_DUA_ARABIC"
+                }
+            }
+
+            // Strip any remaining unlabeled Bangla-transliterated dua/dhikr lines lacking Arabic script
+            val keptLines = mutableListOf<String>()
+            val rawLines = text.split('\n')
+            for (line in rawLines) {
+                val trimmed = line.trim()
+                val shouldCheck = trimmed.isNotEmpty() &&
+                    !com.example.util.ArabicTextValidator.containsArabicScript(trimmed) &&
+                    !EXPLANATION_LINE_PREFIX_REGEX.containsMatchIn(trimmed)
+                if (shouldCheck) {
+                    val hitCount = PHONETIC_DUA_TOKENS.count { token -> trimmed.contains(token) }
+                    if (hitCount >= 2) {
+                        strippedTransliteration = true
+                        continue
+                    }
+                }
+                if (ORPHAN_LIST_MARKER_ONLY_REGEX.matches(trimmed) && strippedTransliteration) {
+                    continue
+                }
+                keptLines.add(line)
+            }
+            text = keptLines.joinToString("\n")
+                .replace(Regex("[🎯📖📿📚💡📜🕌🤲■‼‽£€₹¥\\uFFFD\\u25CC]+"), "")
+                .replace("•", "-")
+                .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+                .replace(Regex("(?m)^#{1,4}\\s+"), "")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
+
+            // Note: do NOT append TRANSLITERATION_OMITTED_NOTE_BN automatically after every dua.
+            // The explanation is shown ONLY when the user explicitly requests Bangla pronunciation
+            // (handled upstream by isTransliterationRequest -> buildTransliterationRefusal).
+            return com.example.util.ArabicTextValidator.normalizeHonorifics(text)
+        }
+
         private val CORE_REFERENCE_COLLECTIONS = setOf(
             "bahar_e_shariat_bn_vol1",
             "bahar_e_shariat_ur_vol1",
@@ -1667,8 +1817,8 @@ class RuhaniAiChatService(private val context: Context) {
                 listOf("যাদু", "jadu"),
             listOf("jinn", "jin", "bhut", "shaitan", "জ্বিন", "জিন", "শয়তান", "ভয়", "جن") to
                 listOf("জ্বিন", "শয়তান", "jinn"),
-            listOf("badnazar", "nazar", "evil eye", "বদনযর", "নজর", "بدنظر") to
-                listOf("বদনযর", "badnazar"),
+            listOf("badnazar", "nazar", "evil eye", "বদনযর", "বদনজর", "নজর", "নযর", "নজরে বদ", "চোখ লাগা", "بدنظر") to
+                listOf("বদনযর", "বদনজর", "নযর", "badnazar", "সুরক্ষা", "হেফাযত"),
             listOf("dat", "tooth", "teeth", "gum", "দাঁত", "মাড়ি", "চোয়াল", "دانت") to
                 listOf("দাঁত", "দাঁতের ব্যথা", "মাড়ি", "চোয়াল"),
             listOf("kidney", "stone", "pathor", "urine", "কিডনী", "পাথর", "প্রস্রাব", "পিত্তথলী", "প্লীহা") to
@@ -1691,8 +1841,10 @@ class RuhaniAiChatService(private val context: Context) {
                 listOf("স্মরণশক্তি", "স্মৃতিশক্তি", "পরীক্ষা", "মেধাশক্তি"),
             listOf("swami", "stri", "husband", "wife", "bou", "family", "love", "স্বামী", "স্ত্রী", "ভালোবাসা", "ভালবাসা", "ঝগড়া", "সংসার") to
                 listOf("স্বামী", "স্ত্রী", "ভালবাসা"),
-            listOf("sontan", "baccha", "child", "baby", "সন্তান", "বাচ্চা", "اولاد") to
-                listOf("সন্তান", "বাচ্চা"),
+            listOf("sontan", "baccha", "child", "baby", "সন্তান", "বাচ্চা", "বাচ্চার", "শিশু", "শিশুর", "নবজাতক", "সুরক্ষা", "হেফাযত", "হেফাজত", "হিপাজত", "اولاد") to
+                listOf("সন্তান", "বাচ্চা", "শিশু", "সুরক্ষা", "হেফাযত", "দুগ্ধ", "বদনযর"),
+            listOf("দম", "ফুঁক", "ঝাড়ফুঁক", "ঝাড়ফুঁক", "দোয়া করে ফুঁ", "অসুস্থ বাচ্চা", "বাচ্চা অসুস্থ", "রুখইয়া", "রুকইয়াহ", "ruqyah") to
+                listOf("বদনযর", "বদনজর", "দোয়া", "সুরক্ষা", "শিশু", "হেফাযত", "ফুঁক", "রূহানী চিকিৎসা"),
             listOf("shatru", "enemy", "dushman", "শত্রু", "দুশমন", "دشمن") to
                 listOf("শত্রু", "enemy"),
             listOf("pet", "stomach", "gas", "amashoy", "appendix", "পেট", "নাভী", "আমাশয়", "এপেন্ডিস") to
@@ -1806,9 +1958,29 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("gause azam", "ghous e pak", "boropir", "jilani", "গাউসে আযম", "গাউসুল আযম", "বড়পীর", "জিলানী") to
                 listOf("গাউসে আযম", "বড়পীর", "জিলানী", "গিয়ারভী"),
             listOf("badshuguni", "kusangskar", "oshubho", "বদশুগুনী", "কুসংস্কার", "অশুভ", "কুলক্ষণ") to
-                listOf("বদশুগুনী", "সফর", "কুসংস্কার"),
+                listOf("বদশুগুনী", "সফর", "কুসংস্কার", "অশুভ"),
             listOf("arbaeen", "আরবাঈন", "আরবায়িন", "মালফুযাত") to
-                listOf("আরবাঈন", "আরবায়িন", "মালফুযাত")
+                listOf("আরবাঈন", "আরবায়িন", "মালফুযাত"),
+            listOf("taweez", "tabiz", "tawiz", "naqsh", "amulet", "তাবীয", "তাবিজ", "নকশ", "নকশা", "কবচ", "মাদানী ফুল", "تعویذ", "نقش") to
+                listOf("তাবীয", "তাবিজ", "নকশ", "নকশা", "মাদানী ফুল", "পাঞ্জেসূরা", "ওযীফা"),
+            listOf("panj surah", "panjesura", "panj", "পাঞ্জেসূরা", "পাঞ্জা সূরা", "মাদানী পাঞ্জেসূরা", "পঞ্জসূরা") to
+                listOf("পাঞ্জেসূরা", "মাদানী পাঞ্জেসূরা", "মাদানী ফুল", "কুরআনী দোয়া"),
+            listOf("elder", "old", "senior", "bujurg", "বৃদ্ধ", "বয়স্ক", "বয়স্ক", "বুজুর্গ", "প্রবীণ", "বুড়া", "দুর্বলতা", "বয়স") to
+                listOf("বৃদ্ধ", "বয়স্ক", "দুর্বল", "সুস্থতা", "আরোগ্য", "শক্তি"),
+            listOf("morning", "evening", "noon", "afternoon", "night", "সকাল", "ভোর", "সন্ধ্যা", "বিকাল", "দুপুর", "রাত", "রাতের আমল", "ঘুম থেকে ওঠার", "صبح", "شام", "رات") to
+                listOf("সকাল", "সন্ধ্যা", "দুপুর", "বিকাল", "রাত", "ফজর", "মাগরিব", "এশা", "ওযীফা", "হেফাযত"),
+            listOf("food", "eat", "eating", "appetite", "khawa", "khabar", "খাওয়া", "খাবার", "খাইতে", "খেতে", "অরুচি", "ক্ষুধা", "বদহজম", "হজম", "পানাহার", "খাওয়ার আগে", "খাওয়ার পর", "کھانا") to
+                listOf("খাবার", "খাওয়া", "ক্ষুধা", "হজম", "পেট", "অরুচি", "দোয়া"),
+            listOf("ঘুমানোর আগে", "ঘুমানোর পর", "বোবায়", "বোবায় ধরা", "ঘুম না আসা", "রাতে ভয়", "ঘুমে ভয়", "বাচ্চা কাঁদে", "শিশু কাঁদে") to
+                listOf("ঘুম", "ঘুমানো", "শোয়ার সময়", "দুঃস্বপ্ন", "ভয়", "কান্না", "শিশু", "হেফাযত"),
+            listOf("বিপদ", "আপদ", "বালাই", "মুসিবত", "কান্না", "ভয়", "ভীতি", "রাগ", "গোসসা", "অনিষ্ট", "দুর্যোগ", "বালা", "مصیبت", "بلا") to
+                listOf("বিপদ", "মুসিবত", "সুরক্ষা", "হেফাযত", "পেরেশানি", "ভয়", "রাগ", "কান্না", "বদনযর"),
+            listOf("tahajjud", "ishraq", "chasht", "awwabin", "hajat", "salatul hajat", "nafil namaz", "তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "আওয়াবীন", "হাজত", "সালাতুল হাজত", "সালাতুত তাওবা", "নফল নামায", "বিশেষ নামায", "তাহিয়্যাতুল") to
+                listOf("তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "হাজত", "তাওবা", "নফল", "নামায", "রাকাত"),
+            listOf("jamadi awwal", "jamadi ukhra", "জমাদিউল আউয়াল", "জমাদিউল আউয়াল", "জমাদিউস সানি", "জমাদিউল উখরা", "جمادی") to
+                listOf("জমাদিউল", "জমাদিউস", "জমাদি", "جمادی"),
+            listOf("বিশেষ দিন", "বিশেষ রাত", "তারিখের আমল", "নির্দিষ্ট তারিখ", "সোমবার", "বৃহস্পতিবার", "আইয়ামে বীয", "আইয়ামে বীয", "চাঁদের রাত", "১৩ তারিখ", "১৪ তারিখ", "১৫ তারিখ") to
+                listOf("নফল রোযা", "ফযীলত", "রাত", "তারিখ", "দরূদ", "ইস্তিগফার", "আমল")
         )
 
         private data class LocalMemoryRule(
@@ -1964,8 +2136,8 @@ class RuhaniAiChatService(private val context: Context) {
                 Translate the following Hadith faithfully into $targetLabel following Ahl-e-Sunnat wal Jamaat (Hanafi) scholarly etiquette.
                 Strict rules:
                 - Output ONLY the translated text in $targetLabel (no commentary, no intro, no markdown headers).
-                - Always use full Arabic diacritic honorifics verbatim (never abbreviations like (সাঃ) or ﷺ):
-                  صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ
+                - Always use canonical honorific ﷺ for the Prophet Muhammad (never (সাঃ)):
+                  ﷺ
                   رَضِيَ اللّٰهُ تَعَالَى عَنْهُ
                   رَضِيَ اللّٰهُ تَعَالَى عَنْهَا
                   رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ

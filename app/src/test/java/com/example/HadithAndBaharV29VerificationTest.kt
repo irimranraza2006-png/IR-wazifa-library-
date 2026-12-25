@@ -91,7 +91,7 @@ class HadithAndBaharV29VerificationTest {
         assertEquals(1, db.hadithLibraryDao().countEntriesForCollection("sahih_bukhari"))
         val rows = hadithRepo.searchVerifiedEntries("নিয়তই মূল")
         assertTrue(rows.isNotEmpty())
-        assertFalse(rows.first().banglaTranslation.contains("ﷺ"))
+        assertTrue(rows.first().banglaTranslation.contains("ﷺ"))
         assertTrue(rows.first().banglaTranslation.contains(ArabicTextValidator.FULL_SAW))
     }
 
@@ -113,7 +113,7 @@ class HadithAndBaharV29VerificationTest {
                 assertFalse("Bare title in $cid: ${it.title}", bareRx.matches(it.title.trim()))
                 assertFalse("URL leaked in $cid #${it.serial}", urlRx.containsMatchIn(it.title + " " + it.body))
                 assertFalse("COMPLETE FINAL leaked in $cid #${it.serial}", it.title.contains("COMPLETE FINAL", ignoreCase = true))
-                assertFalse("Symbol ﷺ leaked in $cid #${it.serial}", (it.title + it.body).contains("ﷺ"))
+                assertFalse("Abbreviation leaked in $cid #${it.serial}", (it.title + it.body).contains("(সাঃ)"))
             }
         }
     }

@@ -214,6 +214,197 @@ fun PreviousWaqtQazaAlertCard(
 }
 
 /**
+ * 3-step Hanafi Fajr Qaza lifecycle card:
+ * 1. Sunrise Makruh (red caution, no action button)
+ * 2. Post-sunrise until Zuhr (encouraging green/teal window with "ফজরের কাজা আদায় করলাম")
+ * 3. Zuhr onward (subtle logged notice with Sahih Muslim 684 hadith)
+ */
+@Composable
+fun FajrQazaLifecycleCard(
+    info: PrayerQazaMotivationHelper.FajrQazaLifecycleInfo,
+    onMarkFajrQazaDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val fonts = LocalAppFonts.current
+    val haptic = LocalHapticFeedback.current
+    var showHadith by rememberSaveable(info.stage.name) {
+        mutableStateOf(info.stage == PrayerQazaMotivationHelper.FajrQazaStage.ZUHR_MISSED_LOGGED)
+    }
+
+    val accent = when (info.stage) {
+        PrayerQazaMotivationHelper.FajrQazaStage.SUNRISE_MAKRUH -> Color(0xFFDC2626)
+        PrayerQazaMotivationHelper.FajrQazaStage.POST_SUNRISE_OPPORTUNITY -> colors.doneAccent
+        PrayerQazaMotivationHelper.FajrQazaStage.ZUHR_MISSED_LOGGED -> Color(0xFFD97706)
+    }
+
+    val title = when (lang) {
+        AppLanguage.BANGLA -> info.titleBn
+        AppLanguage.URDU -> info.titleUr
+        AppLanguage.ENGLISH -> info.titleEn
+    }
+    val detail = when (lang) {
+        AppLanguage.BANGLA -> info.detailBn
+        AppLanguage.URDU -> info.detailUr
+        AppLanguage.ENGLISH -> info.detailEn
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = if (colors.isDark) 0.15f else 0.09f),
+        border = BorderStroke(1.1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("fajr_qaza_lifecycle_card_${info.stage.name.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Schedule,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(19.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = accent,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.titleText
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (info.canMarkDone) {
+                    Button(
+                        onClick = {
+                            if (settings.hapticEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            onMarkFajrQazaDone()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("mark_fajr_qaza_done_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "ফজরের কাজা আদায় করলাম"
+                                AppLanguage.URDU -> "فجر کی قضا ادا کر لی"
+                                AppLanguage.ENGLISH -> "Fajr Qaza Completed"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showHadith = !showHadith },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_fajr_qaza_hadith_btn")
+                ) {
+                    Text(
+                        text = when {
+                            showHadith && lang == AppLanguage.URDU -> "چھپائیں"
+                            showHadith && lang == AppLanguage.ENGLISH -> "Hide"
+                            showHadith -> "লুকান"
+                            lang == AppLanguage.URDU -> "حدیث دیکھیں"
+                            lang == AppLanguage.ENGLISH -> "Hadith"
+                            else -> "হাদীস দেখুন"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = accent,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = if (showHadith) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = showHadith) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = info.hadith.arabicLine,
+                            fontFamily = fonts.arabic,
+                            fontSize = 17.sp,
+                            lineHeight = 29.sp,
+                            color = colors.titleText,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> info.hadith.textBn
+                            AppLanguage.URDU -> info.hadith.textUr
+                            AppLanguage.ENGLISH -> info.hadith.textEn
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.bodyText
+                    )
+                    Text(
+                        text = if (lang == AppLanguage.URDU) info.hadith.sourceUr else info.hadith.sourceBn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Clean Daily Verified Hadith card for Home & Hadith Library screens with Copy & Share actions.
  */
 @Composable

@@ -353,8 +353,6 @@ class V28FinalAuditTest {
                 .take(2)
                 .joinToString(" || ") { it.trim().take(90) }
             val hasCitation = reply.text.contains("সূত্র:")
-            val hasSawSymbol = reply.text.contains("ﷺ")
-            assertFalse("AI reply for '$q' must NOT contain ﷺ symbol", hasSawSymbol)
             if (expectSource) {
                 assertTrue("Query #${idx+1} ('$q') expected real book source citation, got: ${reply.text.take(200)}", hasCitation)
             } else {

@@ -236,9 +236,9 @@ object HijriDateAmalEngine {
             keywords = listOf("রবিউল আউয়াল", "রবিউল আউয়াল", "মিলাদ", "দরূদ", "সালাম", "সীরাত", "মুস্তাফা"),
             specialDays = mapOf(
                 12 to SpecialDayEntry(
-                    bn = "১২ই রবিউল আউয়াল (ঈদে মিলাদুন্নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ): দরূদ ও সালাম, সীরাত পাঠ ও সদকা",
-                    ur = "12 ربیع الاول (عید میلاد النبی صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ): درود و سلام، سیرت اور صدقہ",
-                    en = "12 Rabi al-Awwal: Mawlid al-Nabi صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ — Durood, Seerah & charity",
+                    bn = "১২ই রবিউল আউয়াল (ঈদে মিলাদুন্নবী ﷺ): দরূদ ও সালাম, সীরাত পাঠ ও সদকা",
+                    ur = "12 ربیع الاول (عید میلاد النبی ﷺ): درود و سلام، سیرت اور صدقہ",
+                    en = "12 Rabi al-Awwal: Mawlid al-Nabi ﷺ — Durood, Seerah & charity",
                     bookQuery = "মিলাদ",
                     linkedBookIds = listOf(
                         "rabiul_awwal_milad_un_nabi_quran_o_hadees_ki_roshni_mein",
@@ -249,8 +249,8 @@ object HijriDateAmalEngine {
                     )
                 )
             ),
-            defaultMonthNoteBn = "পবিত্র রবিউল আউয়াল মাসে প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর শানে বেশি বেশি দরূদ ও সালাম, সীরাত পাঠ এবং নফল ইবাদত করুন।",
-            defaultMonthNoteUr = "ربیع الاول میں حضور صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ پر کثرت سے درود و سلام بھیجیں اور سیرت کا مطالعہ کریں۔",
+            defaultMonthNoteBn = "পবিত্র রবিউল আউয়াল মাসে প্রিয় নবী ﷺ-এর শানে বেশি বেশি দরূদ ও সালাম, সীরাত পাঠ এবং নফল ইবাদত করুন।",
+            defaultMonthNoteUr = "ربیع الاول میں حضور ﷺ پر کثرت سے درود و سلام بھیجیں اور سیرت کا مطالعہ کریں۔",
             defaultMonthNoteEn = "Blessed Rabi al-Awwal: recite abundant Durood & Salam and read the Prophetic Seerah.",
             defaultWaqtId = "anytime"
         ),
@@ -443,8 +443,8 @@ object HijriDateAmalEngine {
                     fatihaHonoreeBn = "হযরত লাল শাহবায কালান্দার رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
-            defaultMonthNoteBn = "শাবান প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর মাস। শবে বরাতের ফজিলত, বেশি বেশি দরূদ শরীফ ও নফল রোযার প্রস্তুতি নিন।",
-            defaultMonthNoteUr = "شعبان المعظم نبی کریم صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ کا مہینہ ہے، درود شریف، استغفار اور نفلی روزوں کا اہتمام کریں۔",
+            defaultMonthNoteBn = "শাবান প্রিয় নবী ﷺ-এর মাস। শবে বরাতের ফজিলত, বেশি বেশি দরূদ শরীফ ও নফল রোযার প্রস্তুতি নিন।",
+            defaultMonthNoteUr = "شعبان المعظم نبی کریم ﷺ کا مہینہ ہے، درود شریف، استغفار اور نفلی روزوں کا اہتمام کریں۔",
             defaultMonthNoteEn = "Month of Sha'ban: prepare for Ramadan with Istighfar, Durood, and optional fasts.",
             defaultWaqtId = "isha"
         ),

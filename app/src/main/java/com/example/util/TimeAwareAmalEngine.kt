@@ -647,10 +647,48 @@ object TimeAwareAmalEngine {
         }
     }
 
+    enum class AmalTimeExpiry {
+        ACTIVE,
+        EXPIRED_WAZIFA,
+        AUTO_SKIP_TAHAJJUD
+    }
+
+    /**
+     * Classifies whether a time-sensitive amal should be shown as active, expired (soft red badge),
+     * or auto-skipped (e.g., Tahajjud once Fajr has started).
+     */
+    fun classifyAmalTimeStatus(
+        amalId: String,
+        titleText: String,
+        profileId: String,
+        nowMinutes: Int,
+        prayerTimes: DailyPrayerTimes
+    ): AmalTimeExpiry {
+        val m = nowMinutes.coerceIn(0, 1439)
+        val combined = "$amalId $titleText".lowercase()
+        val isTahajjud = combined.contains("tahajjud") || combined.contains("তাহাজ্জুদ") || combined.contains("تہجد")
+        if (isTahajjud && m in prayerTimes.fajrMinutes until prayerTimes.ishaMinutes) {
+            return AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
+        }
+        val isPreSunriseOnly = profileId.equals("fajr", ignoreCase = true) && (
+            combined.contains("pre_sunrise") ||
+                combined.contains("before_sunrise") ||
+                combined.contains("সূর্যোদয়ের আগে") ||
+                combined.contains("সূর্যোদয়ের আগে") ||
+                combined.contains("সুবহে সাদিক") ||
+                combined.contains("طلوع آفتاب سے پہلے")
+            )
+        if (isPreSunriseOnly && m >= prayerTimes.sunriseMinutes && m < prayerTimes.maghribMinutes) {
+            return AmalTimeExpiry.EXPIRED_WAZIFA
+        }
+        return AmalTimeExpiry.ACTIVE
+    }
+
     /**
      * Detects sunnah fasting reminders respecting the Islamic day starting at Maghrib:
-     * - Mon / Thu sunnah fast (shown from prior evening's Maghrib through the fasting day until Maghrib)
-     * - Ayyam-e-Beed (13, 14, 15 Hijri) fasting (also previewed from 12/13/14 Maghrib)
+     * Shown ONLY from Maghrib until Fajr (Subh-e-Sadiq) — disappears once Fajr begins.
+     * - Mon / Thu sunnah fast (Sunday/Wednesday Maghrib -> Monday/Thursday Fajr)
+     * - Ayyam-e-Beed (13, 14, 15 Hijri) fasting (12/13/14 Maghrib -> 13/14/15 Fajr)
      */
     fun detectFastingReminder(
         dayOfWeek: Int,
@@ -658,56 +696,63 @@ object TimeAwareAmalEngine {
         prayerTimes: DailyPrayerTimes,
         hijriDay: Int
     ): FastingReminder? {
-        val afterMaghrib = nowMinutes >= prayerTimes.maghribMinutes
+        val m = nowMinutes.coerceIn(0, 1439)
+        val afterMaghrib = m >= prayerTimes.maghribMinutes
+        val beforeFajr = m < prayerTimes.fajrMinutes
+        if (!afterMaghrib && !beforeFajr) {
+            // Fasting prep reminders hide after Subh-e-Sadiq (Fajr) until next Maghrib
+            return null
+        }
+
         val effectiveHijriDay = if (afterMaghrib) hijriDay + 1 else hijriDay
 
         if (effectiveHijriDay in 13..15) {
             return if (afterMaghrib) {
                 FastingReminder(
                     id = "ayyam_beed_eve",
-                    labelBn = "আগামীকাল আইয়ামে বীজের (${formatDigits(effectiveHijriDay, AppLanguage.BANGLA)}) নফল রোযার নিয়ত",
-                    labelUr = "کل ایامِ بیض (${formatDigits(effectiveHijriDay, AppLanguage.URDU)}) کے نفل روزے کی نیت",
-                    labelEn = "Tomorrow is Ayyam-e-Beed (Day $effectiveHijriDay) — Sunnah fast"
+                    labelBn = "আগামীকাল আইয়ামে বীজের (${formatDigits(effectiveHijriDay, AppLanguage.BANGLA)}) নফল রোযার নিয়ত (সুবহে সাদিক পর্যন্ত)",
+                    labelUr = "کل ایامِ بیض (${formatDigits(effectiveHijriDay, AppLanguage.URDU)}) کے نفل روزے کی نیت (صبح صادق تک)",
+                    labelEn = "Prepare for Ayyam-e-Beed (Day $effectiveHijriDay) Sunnah fast before Fajr"
                 )
             } else {
                 FastingReminder(
-                    id = "ayyam_beed_today",
-                    labelBn = "আজ আইয়ামে বীজের (${formatDigits(effectiveHijriDay, AppLanguage.BANGLA)}) সুন্নাত রোযা",
-                    labelUr = "آج ایامِ بیض (${formatDigits(effectiveHijriDay, AppLanguage.URDU)}) کا سنت روزہ",
-                    labelEn = "Today is Ayyam-e-Beed (Day $effectiveHijriDay) — Sunnah fast"
+                    id = "ayyam_beed_sahri",
+                    labelBn = "সাহরীর শেষ সময় পর্যন্ত আইয়ামে বীজের (${formatDigits(effectiveHijriDay, AppLanguage.BANGLA)}) রোযার নিয়ত করুন",
+                    labelUr = "سحری ختم ہونے سے پہلے ایامِ بیض (${formatDigits(effectiveHijriDay, AppLanguage.URDU)}) کے روزے کی نیت کریں",
+                    labelEn = "Intention window for Ayyam-e-Beed (Day $effectiveHijriDay) fast until Fajr"
                 )
             }
         }
 
         val isMonEve = dayOfWeek == Calendar.SUNDAY && afterMaghrib
-        val isMonDay = dayOfWeek == Calendar.MONDAY && !afterMaghrib
+        val isMonPreFajr = dayOfWeek == Calendar.MONDAY && beforeFajr
         val isThuEve = dayOfWeek == Calendar.WEDNESDAY && afterMaghrib
-        val isThuDay = dayOfWeek == Calendar.THURSDAY && !afterMaghrib
+        val isThuPreFajr = dayOfWeek == Calendar.THURSDAY && beforeFajr
 
         return when {
             isMonEve -> FastingReminder(
                 "sunnah_fast_mon_eve",
                 "আগামীকাল সোমবারের সুন্নাত রোযার প্রস্তুতি ও সাহরীর নিয়ত",
                 "کل پیر کے سنت روزے کی تیاری اور سحری کی نیت",
-                "Prepare for Monday's Sunnah fast"
+                "Prepare for Monday's Sunnah fast (until Fajr)"
             )
             isThuEve -> FastingReminder(
                 "sunnah_fast_thu_eve",
                 "আগামীকাল বৃহস্পতিবারের সুন্নাত রোযার প্রস্তুতি ও সাহরীর নিয়ত",
                 "کل جمعرات کے سنت روزے کی تیاری اور سحری کی نیت",
-                "Prepare for Thursday's Sunnah fast"
+                "Prepare for Thursday's Sunnah fast (until Fajr)"
             )
-            isMonDay -> FastingReminder(
-                "sunnah_fast_mon",
-                "আজ সোমবার — সুন্নাত নফল রোযার দিন",
-                "آج پیر ہے — سنت نفل روزے کا دن",
-                "Today is Monday — Sunnah fast day"
+            isMonPreFajr -> FastingReminder(
+                "sunnah_fast_mon_sahri",
+                "আজ সোমবারের সুন্নাত রোযা — সুবহে সাদিকের আগে সাহরী ও নিয়ত করুন",
+                "آج پیر کا سنت روزہ — صبح صادق سے پہلے سحری و نیت کریں",
+                "Monday Sunnah fast — finish Suhoor & niyyah before Fajr"
             )
-            isThuDay -> FastingReminder(
-                "sunnah_fast_thu",
-                "আজ বৃহস্পতিবার — সুন্নাত নফল রোযার দিন",
-                "آج جمعرات ہے — سنت نفل روزے کا دن",
-                "Today is Thursday — Sunnah fast day"
+            isThuPreFajr -> FastingReminder(
+                "sunnah_fast_thu_sahri",
+                "আজ বৃহস্পতিবারের সুন্নাত রোযা — সুবহে সাদিকের আগে সাহরী ও নিয়ত করুন",
+                "آج جمعرات کا سنت روزہ — صبح صادق سے پہلے سحری و نیت کریں",
+                "Thursday Sunnah fast — finish Suhoor & niyyah before Fajr"
             )
             else -> null
         }

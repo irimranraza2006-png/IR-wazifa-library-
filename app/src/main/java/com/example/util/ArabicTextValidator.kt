@@ -4,13 +4,13 @@ package com.example.util
  * Permanent validator and deterministic safe normalizer enforcing the app-wide
  * Arabic script & honorific standardization policy:
  *  - No Bangla transliteration of Arabic words, duas, or tasbihs.
- *  - No abbreviated or symbolic honorifics (including ﷺ, (সাঃ), (রা.), (রহ.)).
- *  - Full diacritic Arabic honorifics only.
+ *  - Prophet honorific uses canonical Unicode calligraphic ligature ﷺ everywhere.
+ *  - Other honorifics (RA, Rahmatullah, Alaihis Salam) use full diacritic Arabic.
  *  - Ambiguous gender/plural abbreviations are NOT blindly guessed; callers can inspect them.
  */
 object ArabicTextValidator {
 
-    const val FULL_SAW = "صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
+    const val FULL_SAW = "ﷺ"
     const val FULL_RA_MALE = "رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
     const val FULL_RA_FEMALE = "رَضِيَ اللّٰهُ تَعَالَى عَنْهَا"
     const val FULL_RA_PLURAL = "رَضِيَ اللّٰهُ تَعَالَى عَنْهُمْ"
@@ -25,7 +25,7 @@ object ArabicTextValidator {
     const val FULL_DB_FEMALE = "دَامَتْ بَرَكَاتُهَا الْعَالِيَةُ"
     const val FULL_DB_PLURAL = "دَامَتْ بَرَكَاتُهُمُ الْعَالِيَةُ"
 
-    private val ARABIC_LETTER_REGEX = Regex("[\\u0600-\\u06FF]")
+    private val ARABIC_LETTER_REGEX = Regex("[\\u0600-\\u06FF\\uFDFA\\uFDFB]")
     private val BENGALI_CHAR_REGEX = Regex("[\\u0980-\\u09FF]")
     private val ARABIC_DIACRITIC_REGEX = Regex("[\\u064B-\\u0652\\u0670]")
 
@@ -40,7 +40,6 @@ object ArabicTextValidator {
     )
 
     private val ABBREVIATED_OR_SYMBOL_PATTERNS = listOf(
-        Regex("ﷺ"),
         Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|স\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)"),
         Regex("\\(\\s*(?:রাঃ?|রাদি\\.?|রাযি\\.?|RA)\\s*\\)"),
         Regex("\\(\\s*(?:রহঃ?|রহ\\.|RH)\\s*\\)"),
@@ -74,7 +73,7 @@ object ArabicTextValidator {
     /**
      * Strictly validates the Arabic text field of a Custom Tasbih entry:
      * must contain Arabic script and must NOT contain Bengali letters/transliteration
-     * or abbreviated/symbolic honorifics.
+     * or abbreviated honorifics.
      */
     fun validateCustomTasbihArabic(arabicInput: String): ValidationResult {
         val trimmed = arabicInput.trim()
@@ -90,7 +89,7 @@ object ArabicTextValidator {
             }
             val abbrs = findAbbreviatedHonorifics(trimmed)
             if (abbrs.isNotEmpty()) {
-                issues.add("সংক্ষিপ্ত সম্মানসূচক চিহ্ন ব্যবহার করা যাবে না (${abbrs.joinToString(", ")})। পূর্ণ আরবি সম্মানসূচক বাক্য ব্যবহার করুন।")
+                issues.add("সংক্ষিপ্ত সম্মানসূচক চিহ্ন ব্যবহার করা যাবে না (${abbrs.joinToString(", ")})। বিশুদ্ধ আরবি সম্মানসূচক ব্যবহার করুন।")
             }
         }
         return ValidationResult(
@@ -102,18 +101,16 @@ object ArabicTextValidator {
 
     /**
      * Deterministic safe normalizer for AI outputs, downloaded Hadith texts, notes, and user-facing strings.
-     * Replaces abbreviated symbols, transliterated honorifics, and short abbreviations with full diacritic Arabic forms.
+     * Standardizes Prophet's honorific to ﷺ and replaces abbreviated companions/awliya forms with full diacritic Arabic.
      */
     fun normalizeHonorifics(input: String): String {
         if (input.isBlank()) return input
         var out = input
         val replacements = listOf(
-            Regex("ﷺ") to FULL_SAW,
-            Regex("صَلَّى\\s+اللَّهُ\\s+عَلَيْهِ\\s+وَسَلَّمَ") to FULL_SAW,
+            Regex("صَلَّى\\s+الل[َّّٰ]+هُ\\s+(?:تَعَالَى\\s+)?عَلَيْهِ\\s+(?:وَآلِهِ\\s+)?وَسَلَّمَ") to FULL_SAW,
             Regex("صَلّى\\s+اللهُ\\s+عَلَيْهِ\\s+وَسَلَّمَ") to FULL_SAW,
             Regex("صَلَّى\\s+اللّٰهُ\\s+عَلَيْهِ\\s+وَآلِهِ\\s+وَسَلَّمَ") to FULL_SAW,
-            Regex("صلی\\s+اللہ\\s+تعالیٰ\\s+علیہ\\s+(?:وآلہ\\s+)?وسلم") to FULL_SAW,
-            Regex("صلی\\s+اللہ\\s+علیہ\\s+(?:وآلہ\\s+)?وسلم") to FULL_SAW,
+            Regex("صلی\\s+اللہ\\s+(?:تعالیٰ\\s+)?علیہ\\s+(?:وآلہ\\s+)?وسلم") to FULL_SAW,
             Regex("صلى\\s+الله\\s+عليه\\s+و(?:آله\\s+)?سلم") to FULL_SAW,
             Regex("(?:সাল্লাল্লাহু|ছাল্লাল্লাহু)\\s+(?:তাআলা\\s+|তা'আলা\\s+)?আলাইহি\\s*(?:ওয়া|ওয়া|ও)?\\s*(?:আলিহী\\s*(?:ওয়া|ওয়া)\\s*)?সাল্লামা?") to FULL_SAW,
             Regex("\\(\\s*(?:সাঃ?|সঃ|সা\\.|স\\.|S\\.A\\.W\\.?|PBUH|SM|ص)\\s*\\)") to FULL_SAW,

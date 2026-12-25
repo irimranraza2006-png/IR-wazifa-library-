@@ -605,15 +605,21 @@ class HadithPackDownloadManager(
             return cleanedBn
         }
         val key = rawEn.trim().lowercase()
-        val mapped = SECTION_BN_MAP[key] ?: SECTION_BN_MAP.entries.firstOrNull { (k, _) ->
-            key.isNotBlank() && (key == k || key.startsWith(k) || k.startsWith(key))
-        }?.value
+        val normalizedKey = key
+            .removePrefix("the book of ")
+            .removePrefix("book of ")
+            .removePrefix("kitab ")
+            .trim()
+        val mapped = SECTION_BN_MAP[key]
+            ?: SECTION_BN_MAP[normalizedKey]
+            ?: SECTION_BN_MAP.entries.firstOrNull { (k, _) ->
+                key.isNotBlank() && (key == k || normalizedKey == k || key.startsWith(k) || k.startsWith(normalizedKey))
+            }?.value
         if (!mapped.isNullOrBlank()) return mapped
 
-        if (rawEn.isNotBlank()) return rawEn.trim()
-        if (rawAr.isNotBlank()) return rawAr.trim()
-        if (rawUr.isNotBlank()) return rawUr.trim()
-        return if (sectionNum == "0") "মুকাদ্দিমা (ভূমিকা)" else "অধ্যায় $sectionNum"
+        if (rawAr.isNotBlank() && rawEn.isBlank()) return rawAr.trim()
+        if (rawUr.isNotBlank() && rawEn.isBlank()) return rawUr.trim()
+        return if (sectionNum == "0") "মুকাদ্দিমা (ভূমিকা)" else "অধ্যায় $sectionNum${if (rawEn.isNotBlank()) " — ${rawEn.trim()}" else ""}"
     }
 
     private data class SectionRange(val sectionId: String, val first: Double, val last: Double)
@@ -955,5 +961,49 @@ private val SECTION_BN_MAP: Map<String, String> = mapOf(
     "witnesses" to "সাক্ষ্য ও প্রমাণ",
     "peacemaking" to "আপস ও মীমাংসা",
     "conditions" to "শর্তাবলি",
-    "the sunnah" to "সুন্নাতের অনুসরণ"
+    "the sunnah" to "সুন্নাতের অনুসরণ",
+    "faith (kitab al-iman)" to "কিতাবুল ঈমান (ঈমান)",
+    "knowledge (kitab al-'ilm)" to "কিতাবুল ইলম (জ্ঞান)",
+    "salat" to "কিতাবুস সালাত (নামায)",
+    "prayer" to "কিতাবুস সালাত (নামায)",
+    "prayers" to "কিতাবুস সালাত (নামায)",
+    "zakat" to "কিতাবুয যাকাত",
+    "pilgrimage" to "কিতাবুল হজ্জ",
+    "hajj" to "কিতাবুল হজ্জ",
+    "funeral" to "কিতাবুল জানায়িয",
+    "funerals" to "কিতাবুল জানায়িয",
+    "marriage" to "কিতাবুন নিকাহ (বিবাহ)",
+    "nikah" to "কিতাবুন নিকাহ (বিবাহ)",
+    "talaq" to "কিতাবুত তালাক",
+    "business" to "ক্রয়-বিক্রয় ও ব্যবসা",
+    "transactions" to "লেনদেন ও ব্যবসা",
+    "expiation" to "কাফফারা অধ্যায়",
+    "supplications" to "কিতাবুদ দোয়া ও যিকির",
+    "dhikr" to "যিকির ও তাসবীহাত",
+    "remembrance of allah" to "যিকির ও তাসবীহাত",
+    "repentance" to "কিতাবুত তাওবা",
+    "manners" to "কিতাবুল আদব (শিষ্টাচার)",
+    "ethics" to "আখলাক ও শিষ্টাচার",
+    "good manners" to "কিতাবুল আদব (শিষ্টাচার)",
+    "righteousness" to "সদাচরণ ও আত্মীয়তা",
+    "charity" to "দান-সদকা অধ্যায়",
+    "clothing" to "পোশাক ও শালীনতা",
+    "foods" to "খাদ্য ও পানীয়",
+    "food" to "খাদ্য ও পানীয়",
+    "jihad" to "জিহাদ ও আত্মরক্ষার বিধান",
+    "destiny" to "তাকদীর অধ্যায়",
+    "tribulations" to "ফিতনা ও কিয়ামতের আলামত",
+    "heart-melting" to "কিতাবুর রিকাক (নরম হৃদয়)",
+    "general behavior" to "সাধারণ আদব ও শিষ্টাচার",
+    "virtues" to "ফযীলত ও মর্যাদা",
+    "prophets" to "আম্বিয়ায়ে কিরামের জীবনী",
+    "exegesis" to "তাফসীরে কুরআন",
+    "commentary" to "তাফসীরে কুরআন",
+    "tafseer" to "তাফসীরে কুরআন",
+    "tafsir" to "তাফসীরে কুরআন",
+    "paradise" to "জান্নাত ও নিয়ামতসমূহ",
+    "hell" to "জাহান্নাম ও সতর্কীকরণ",
+    "resurrection" to "কিয়ামত ও হাশর",
+    "signs of the hour" to "কিয়ামতের আলামতসমূহ",
+    "miscellaneous" to "বিবিধ মাসায়েল ও আদব"
 )

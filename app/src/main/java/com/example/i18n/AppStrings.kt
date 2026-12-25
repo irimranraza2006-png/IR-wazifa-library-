@@ -750,9 +750,9 @@ class Strings(
         else -> "নতুন চ্যাট"
     }
     val ruhaniAiThinkingText: String = when {
-        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
-        isEnglish -> "Loading information. Recite Durood: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
-        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ"
+        isUrdu -> "معلومات لوڈ ہو رہی ہیں۔ درود شریف پڑھیں: ﷺ"
+        isEnglish -> "Loading information. Recite Durood: ﷺ"
+        else -> "তথ্য লোড হচ্ছে। দরূদ শরীফ পড়ুন: ﷺ"
     }
     val ruhaniAiRecommendedLabel: String = when {
         isUrdu -> "کتاب سے تجویز کردہ اعمال"

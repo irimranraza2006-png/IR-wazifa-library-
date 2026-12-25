@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -203,9 +205,9 @@ internal fun HijriDateAmalPopupDialog(
                                     )
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.URDU -> "فاتحہ کا مسنون طریقہ پڑھیں"
-                                            AppLanguage.ENGLISH -> "Read Fatiha Method"
-                                            AppLanguage.BANGLA -> "ফাতিহার পদ্ধতি পড়ুন (আ'লা হযরত)"
+                                            AppLanguage.URDU -> "فاتحہ کا صحیح طریقہ دیکھیں"
+                                            AppLanguage.ENGLISH -> "View Fatiha Method"
+                                            AppLanguage.BANGLA -> "ফাতিহার সঠিক পদ্ধতি দেখুন"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
@@ -632,19 +634,26 @@ internal fun AnnualUrsCalendarDialog(
                                             Surface(
                                                 onClick = onOpenFatihaGuide,
                                                 shape = CircleShape,
-                                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("urs_calendar_fatiha_chip_${occ.month}_${occ.day}")
                                             ) {
-                                                Text(
-                                                    text = when (language) {
-                                                        AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সওয়াব"
-                                                        AppLanguage.URDU -> "فاتحہ و ایصالِ ثواب"
-                                                        AppLanguage.ENGLISH -> "Fatiha Day"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = colors.secondaryAccent,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                )
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = when (language) {
+                                                            AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সওয়াব"
+                                                            AppLanguage.URDU -> "فاتحہ و ایصالِ ثواب"
+                                                            AppLanguage.ENGLISH -> "Fatiha Day"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                        color = colors.secondaryAccent,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                         }
                                         if (isToday) {
@@ -715,6 +724,245 @@ internal fun AnnualUrsCalendarDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    when (language) {
+                        AppLanguage.BANGLA -> "বন্ধ করুন"
+                        AppLanguage.URDU -> "بند کریں"
+                        AppLanguage.ENGLISH -> "Close"
+                    }
+                )
+            }
+        }
+    )
+}
+
+@Composable
+internal fun DualFatihaMethodDialog(
+    language: AppLanguage,
+    onOpenAlaHazratChapter: () -> Unit,
+    onOpenConventionalChapter: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    val alaHazratSteps = remember(language) {
+        when (language) {
+            AppLanguage.BANGLA -> listOf(
+                "১. ওযূ অবস্থায় কিবলামুখী হয়ে বসুন; খাবার, পানি বা শিরনি সামনে রাখুন ও আগে/পরে ৩ বার দরূদ শরীফ পড়ুন।",
+                "২. ১ বার আঊযুবিল্লাহ, ১ বার বিসমিল্লাহ ও সূরা ফাতিহা পড়ুন।",
+                "৩. সূরা কাফিরূন ১ বার (বা প্রচলিত নিয়মে দরূদ শরীফ ও কুলসমূহ), সূরা ইখলাস ৩ বার, সূরা ফালাক ১ বার ও সূরা নাস ১ বার পড়ুন।",
+                "৪. সূরা বাকারা (প্রথম ৫ আয়াত: আলিফ-লাম-মীম থেকে মুফলিহূন পর্যন্ত) এবং আয়াতুল কুরসী ও শেষ রুকু পাঠ করুন।",
+                "৫. পূর্ণাঙ্গ দোয়ার মাধ্যমে নবী করীম ﷺ, আহলে বাইত, সাহাবায়ে কিরাম, আউলিয়া ও মারহূমদের ঈসালে সাওয়াব করুন।"
+            )
+            AppLanguage.URDU -> listOf(
+                "1. باوضو قبلہ رخ بیٹھیں؛ کھانا یا شیرینی سامنے رکھیں اور اول و آخر 3 بار درود شریف پڑھیں۔",
+                "2. 1 بار تعوذ، 1 بار تسمیہ اور سورۃ الفاتحہ پڑھیں۔",
+                "3. سورۃ الکافرون 1 بار، سورۃ الاخلاص 3 بار، سورۃ الفلق 1 بار اور سورۃ الناس 1 بار پڑھیں۔",
+                "4. سورۃ البقرہ کی ابتدائی 5 آیات، آیۃ الکرسی اور آخری رکوع کی تلاوت کریں۔",
+                "5. دعا کے ذریعے حضور نبی اکرم ﷺ، اہلِ بیت، صحابہ، اولیاء اور مرحومین کو ایصالِ ثواب کریں۔"
+            )
+            AppLanguage.ENGLISH -> listOf(
+                "1. Sit with Wudu facing the Qibla with food/water placed cleanly before you; recite Durood Sharif 3 times before and after.",
+                "2. Recite Ta'awwudh, Tasmiyah, and Surah Al-Fatiha once.",
+                "3. Recite Surah Al-Kafirun once, Surah Al-Ikhlas 3 times, Surah Al-Falaq once, and Surah An-Nas once.",
+                "4. Recite the first 5 verses of Surah Al-Baqarah (Alif-Lam-Mim to Muflihun), Ayat al-Kursi, and the closing verses.",
+                "5. Offer Dua conveying the reward (Isal-e-Sawab) to Prophet Muhammad ﷺ, Ahl-e-Bayt, Sahaba, Awliya, and deceased believers."
+            )
+        }
+    }
+
+    val conventionalSteps = remember(language) {
+        when (language) {
+            AppLanguage.BANGLA -> listOf(
+                "১. শুরুতে ও শেষে কমপক্ষে ১ বা ৩ বার দরূদ শরীফ পাঠ করুন।",
+                "২. ১ বার বিসমিল্লাহসহ সূরা ফাতিহা পড়ুন।",
+                "৩. ৩ বার বিসমিল্লাহসহ সূরা ইখলাস (কুল হুওয়াল্লাহু আহাদ) পাঠ করুন।",
+                "৪. দরূদ শরীফ পড়ে হাত তুলে দোয়া করুন: 'হে আল্লাহ! যা তিলাওয়াত করলাম তার সাওয়াব হযরত মুহাম্মাদ ﷺ-এর মাধ্যমে সকল নবী, ওলী ও মু'মিনদের রূহে পৌঁছে দিন।'"
+            )
+            AppLanguage.URDU -> listOf(
+                "1. اول و آخر کم از کم 1 یا 3 بار درود شریف پڑھیں۔",
+                "2. 1 بار تسمیہ کے ساتھ سورۃ الفاتحہ پڑھیں۔",
+                "3. 3 بار تسمیہ کے ساتھ سورۃ الاخلاص (قل هو الله أحد) پڑھیں۔",
+                "4. درود شریف پڑھ کر دعا کریں اور اس کا ثواب حضور ﷺ کے وسیلے سے تمام انبیاء، اولیاء اور مؤمنین کو بخش دیں۔"
+            )
+            AppLanguage.ENGLISH -> listOf(
+                "1. Recite Durood Sharif 1 or 3 times at the beginning and end.",
+                "2. Recite Surah Al-Fatiha once with Bismillah.",
+                "3. Recite Surah Al-Ikhlas (Qul Huwa Allahu Ahad) 3 times with Bismillah.",
+                "4. Raise hands in Dua asking Allah to convey the reward to Prophet Muhammad ﷺ, Prophets, Awliya, and all believers."
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.glassSurfaceStrong,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = when (language) {
+                        AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সাওয়াবের সঠিক পদ্ধতি"
+                        AppLanguage.URDU -> "فاتحہ اور ایصالِ ثواب کا صحیح طریقہ"
+                        AppLanguage.ENGLISH -> "Authentic Fatiha & Isal-e-Sawab Method"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.titleText,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = when (language) {
+                        AppLanguage.BANGLA -> "হানাফী ফিকহ ও আহলে সুন্নাতের দলিলভিত্তিক ২টি পদ্ধতি"
+                        AppLanguage.URDU -> "حنفی فقہ و اہلِ سنت کے مطابق 2 مستند طریقے"
+                        AppLanguage.ENGLISH -> "Two Hanafi Ahl-e-Sunnat referenced methods"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.mutedText
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabTitles = when (language) {
+                        AppLanguage.BANGLA -> listOf("আ'লা হযরত (পূর্ণাঙ্গ)", "প্রচলিত (সংক্ষিপ্ত)")
+                        AppLanguage.URDU -> listOf("اعلیٰ حضرت (مکمل)", "مروج (مختصر)")
+                        AppLanguage.ENGLISH -> listOf("A'la Hazrat (Full)", "Conventional")
+                    }
+                    tabTitles.forEachIndexed { idx, label ->
+                        val active = selectedTab == idx
+                        Surface(
+                            onClick = { selectedTab = idx },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("dual_fatiha_tab_$idx")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) Color.White else colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val steps = if (selectedTab == 0) alaHazratSteps else conventionalSteps
+                val sourceHint = if (selectedTab == 0) {
+                    when (language) {
+                        AppLanguage.BANGLA -> "সূত্র: পাঞ্জ সূরা ও আ'লা হযরতের ফাতিহার পদ্ধতি (পৃষ্ঠা ১৭১)"
+                        AppLanguage.URDU -> "ماخذ: پنج سورہ و اعلیٰ حضرت کا طریقہ فاتحہ (شمارہ 171)"
+                        AppLanguage.ENGLISH -> "Source: Panj Surah — A'la Hazrat's Method (Serial 171)"
+                    }
+                } else {
+                    when (language) {
+                        AppLanguage.BANGLA -> "সূত্র: নামাযের আহকাম — ঈসালে সাওয়াবের পদ্ধতি (বাব ৮৮)"
+                        AppLanguage.URDU -> "ماخذ: نماز کے احکام — ایصالِ ثواب کا طریقہ (باب 88)"
+                        AppLanguage.ENGLISH -> "Source: Namaz ke Ahkam — Isal-e-Sawab (Section 88)"
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.glassSurface,
+                    border = BorderStroke(1.dp, colors.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        steps.forEach { step ->
+                            Text(
+                                text = step,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.titleText,
+                                lineHeight = 20.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = sourceHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondaryAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        if (selectedTab == 0) onOpenAlaHazratChapter() else onOpenConventionalChapter()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.secondaryAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("dual_fatiha_open_book_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (selectedTab == 0) {
+                                when (language) {
+                                    AppLanguage.BANGLA -> "পূর্ণাঙ্গ পাঞ্জ সূরা থেকে পড়ুন"
+                                    AppLanguage.URDU -> "مکمل پنج سورہ سے پڑھیں"
+                                    AppLanguage.ENGLISH -> "Read Full Method in Panj Surah"
+                                }
+                            } else {
+                                when (language) {
+                                    AppLanguage.BANGLA -> "নামাযের আহকাম থেকে বিস্তারিত পড়ুন"
+                                    AppLanguage.URDU -> "نماز کے احکام سے تفصیل پڑھیں"
+                                    AppLanguage.ENGLISH -> "Read Details in Namaz ke Ahkam"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("dual_fatiha_close_btn")
             ) {
                 Text(
                     when (language) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -550,8 +551,9 @@ internal fun CompactBookGridCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val cachedShelfTitle = remember(collection.id, collection.title) { cleanBookDisplayTitle(collection) }
             Text(
-                text = cleanBookDisplayTitle(collection),
+                text = cachedShelfTitle,
                 style = MaterialTheme.typography.labelLarge.copy(lineHeight = 18.sp),
                 color = colors.titleText,
                 fontWeight = FontWeight.Bold,

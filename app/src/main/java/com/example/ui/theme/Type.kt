@@ -109,6 +109,10 @@ object FontCatalog {
         }
         return resolvePresetFamily(slot, key)
     }
+
+    val honorificSymbolFont: FontFamily by lazy {
+        resolvePresetFamily(FontSlot.ARABIC, "amiri")
+    }
 }
 
 @Immutable

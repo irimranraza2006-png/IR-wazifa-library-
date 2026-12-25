@@ -90,7 +90,7 @@ class TasbihRepository(
         CustomTasbihEntity(
             id = "preset_durood",
             title = "দরূদ শরীফ",
-            arabicText = "صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ",
+            arabicText = com.example.util.ArabicTextValidator.FULL_SAW,
             meaningBn = "তাঁর ওপর আল্লাহ তাআলার রহমত ও শান্তি বর্ষিত হোক।",
             category = "durood",
             targetCount = 100,
