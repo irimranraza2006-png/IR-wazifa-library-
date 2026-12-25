@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.BuildConfig
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
+import com.example.data.model.UserGenderMode
 import com.example.util.LocationHierarchy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,13 +37,87 @@ data class LeaderboardResult(
     val isError: Boolean = false
 )
 
+enum class NoticeAudience(val key: String) {
+    ALL("all"),
+    MALE("male"),
+    FEMALE("female");
+
+    companion object {
+        fun fromKey(raw: String): NoticeAudience = when (raw.trim().lowercase(Locale.US)) {
+            "male", "পুরুষ", "مرد" -> MALE
+            "female", "মহিলা", "খواتین", "خواتین" -> FEMALE
+            else -> ALL
+        }
+    }
+}
+
 data class AdminNoticeItem(
     val id: String,
     val title: String,
     val body: String,
     val category: String = "সাধারণ নোটিশ",
-    val createdAt: String = ""
+    val createdAt: String = "",
+    val targetAudience: String = "all",
+    val displayCategory: String = category
+) {
+    fun audience(): NoticeAudience = NoticeAudience.fromKey(targetAudience)
+
+    fun matchesGenderMode(mode: UserGenderMode): Boolean = when (audience()) {
+        NoticeAudience.ALL -> true
+        NoticeAudience.MALE -> mode == UserGenderMode.MALE
+        NoticeAudience.FEMALE -> mode == UserGenderMode.FEMALE
+    }
+}
+
+data class AdminFeedbackItem(
+    val id: String,
+    val type: String, // "feedback" or "book_error"
+    val timestamp: String,
+    val name: String,
+    val rating: Int,
+    val category: String,
+    val comment: String,
+    val locationOrStatus: String = "",
+    val bookSource: String = "",
+    val appVersion: String = ""
 )
+
+internal fun parseNoticeAudienceAndCategory(
+    rawCategory: String,
+    explicitAudience: String = ""
+): Pair<NoticeAudience, String> {
+    val trimmed = rawCategory.trim()
+    val explicit = explicitAudience.trim()
+    val detectedFromPrefix = when {
+        trimmed.startsWith("[পুরুষ]") || trimmed.startsWith("[MALE]", ignoreCase = true) -> NoticeAudience.MALE
+        trimmed.startsWith("[মহিলা]") || trimmed.startsWith("[FEMALE]", ignoreCase = true) -> NoticeAudience.FEMALE
+        else -> null
+    }
+    val cleaned = trimmed
+        .removePrefix("[পুরুষ]")
+        .removePrefix("[মহিলা]")
+        .replace(Regex("^\\[(MALE|FEMALE)]\\s*", RegexOption.IGNORE_CASE), "")
+        .trim()
+        .ifBlank { "সাধারণ নোটিশ" }
+    val audience = when {
+        explicit.isNotBlank() && !explicit.equals("all", ignoreCase = true) -> NoticeAudience.fromKey(explicit)
+        detectedFromPrefix != null -> detectedFromPrefix
+        else -> NoticeAudience.ALL
+    }
+    return audience to cleaned
+}
+
+internal fun formatNoticeCategoryWithAudience(
+    category: String,
+    audience: NoticeAudience
+): String {
+    val clean = parseNoticeAudienceAndCategory(category).second
+    return when (audience) {
+        NoticeAudience.ALL -> clean
+        NoticeAudience.MALE -> "[পুরুষ] $clean"
+        NoticeAudience.FEMALE -> "[মহিলা] $clean"
+    }
+}
 
 /**
  * Syncs consented user analytics (onboarding profile, quiz stats, amal progress)
@@ -56,6 +131,9 @@ class SheetAnalyticsRepository(private val context: Context) {
         const val GOOGLE_SHEET_WEB_APP_URL =
             "https://script.google.com/macros/s/AKfycbxMNzF09R98XpwExD6ICeh2Qu9iF40zGuTq8BvFgwMjM700S60day3KyPGqauuNKw4/exec"
         private const val PREFS_NAME = "ir_wazifa_sheet_analytics_prefs"
+        private const val FEEDBACK_PREFS_NAME = "ir_wazifa_feedback_prefs"
+        private const val KEY_FEEDBACK_HISTORY = "feedback_history_json"
+        private const val KEY_BOOK_ERROR_REPORTS = "book_error_reports_json"
         private const val KEY_DEVICE_ID = "analytics_device_id"
         private const val KEY_LAST_PROFILE_SIGNATURE = "last_synced_profile_signature"
         private const val KEY_PENDING_PROFILE_SYNC = "pending_profile_sync"
@@ -444,12 +522,17 @@ class SheetAnalyticsRepository(private val context: Context) {
             val title = n.optString("title").trim()
             val msg = n.optString("body").trim()
             if (title.isBlank() && msg.isBlank()) return@runCatching null
+            val rawCategory = n.optString("category").trim().ifBlank { "সাধারণ নোটিশ" }
+            val explicitTarget = n.optString("targetAudience").trim()
+            val (parsedAudience, cleanCategory) = parseNoticeAudienceAndCategory(rawCategory, explicitTarget)
             AdminNoticeItem(
                 id = n.optString("id").trim().ifBlank { title.hashCode().toString() },
                 title = title,
                 body = msg,
-                category = n.optString("category").trim().ifBlank { "সাধারণ নোটিশ" },
-                createdAt = n.optString("createdAt").trim()
+                category = rawCategory,
+                createdAt = n.optString("createdAt").trim(),
+                targetAudience = parsedAudience.key,
+                displayCategory = cleanCategory
             )
         }.onFailure { Log.w(TAG, "Failed to fetch active notice", it) }.getOrNull()
     }
@@ -458,15 +541,18 @@ class SheetAnalyticsRepository(private val context: Context) {
         adminEmail: String,
         title: String,
         body: String,
-        category: String = "সাধারণ নোটিশ"
+        category: String = "সাধারণ নোটিশ",
+        audience: NoticeAudience = NoticeAudience.ALL
     ): Boolean {
+        val encodedCategory = formatNoticeCategoryWithAudience(category, audience)
         val payload = JSONObject().apply {
             put("eventType", "admin_notice_create")
             put("adminEmail", adminEmail.trim().lowercase(Locale.US))
             put("id", "notice_${System.currentTimeMillis()}")
             put("title", title.trim().take(120))
             put("body", body.trim().take(600))
-            put("category", category.trim().take(40))
+            put("category", encodedCategory.take(56))
+            put("targetAudience", audience.key)
             put("timestamp", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
         }
         return postJson(payload)
@@ -479,6 +565,177 @@ class SheetAnalyticsRepository(private val context: Context) {
         }
         return postJson(payload)
     }
+
+    suspend fun submitBookErrorReport(
+        settings: AppSettings,
+        bookTitle: String,
+        entryTitle: String,
+        entryId: String,
+        issueCategory: String,
+        issueNote: String
+    ): Boolean {
+        val ts = nowIso()
+        val (_, _, combined) = resolveDistrictAndThana(settings)
+        val reporterName = settings.userDisplayName.trim().ifBlank { "পাঠক" }
+        val sourceLabel = listOf(bookTitle.trim(), entryTitle.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .take(120)
+        val cleanNote = issueNote.trim().take(500)
+        val fullComment = buildString {
+            if (sourceLabel.isNotBlank()) append("[$sourceLabel] ")
+            if (entryId.isNotBlank()) append("(#$entryId) ")
+            append(cleanNote)
+        }
+
+        // Always persist locally so offline reports are never lost and admin can inspect immediately
+        val prefs = context.getSharedPreferences(FEEDBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = runCatching {
+            JSONArray(prefs.getString(KEY_BOOK_ERROR_REPORTS, "[]").orEmpty())
+        }.getOrDefault(JSONArray())
+        val localObj = JSONObject().apply {
+            put("id", "err_${System.currentTimeMillis()}")
+            put("timestamp", ts)
+            put("name", reporterName)
+            put("category", issueCategory.trim().ifBlank { "কিতাব/হাদিস ভুল রিপোর্ট" })
+            put("comment", cleanNote)
+            put("bookSource", sourceLabel)
+            put("entryId", entryId)
+            put("city", combined)
+            put("version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        }
+        existing.put(localObj)
+        prefs.edit().putString(KEY_BOOK_ERROR_REPORTS, existing.toString()).apply()
+
+        val payload = JSONObject().apply {
+            put("eventType", "book_error_report")
+            put("timestamp", ts)
+            put("rating", 0)
+            put("category", "ভুল রিপোর্ট: $issueCategory".take(60))
+            put("name", reporterName)
+            put("comment", fullComment.take(650))
+            put("city", combined)
+            put("accountStatus", if (settings.userEmail.isNotBlank()) "Signed-In" else "Guest")
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("versionCode", BuildConfig.VERSION_CODE)
+            put("bookTitle", bookTitle.take(100))
+            put("entryTitle", entryTitle.take(120))
+            put("entryId", entryId.take(64))
+        }
+        return postJson(payload)
+    }
+
+    private fun readLocalFeedbackAndReports(): List<AdminFeedbackItem> {
+        val prefs = context.getSharedPreferences(FEEDBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        val result = mutableListOf<AdminFeedbackItem>()
+
+        val feedbackRaw = prefs.getString(KEY_FEEDBACK_HISTORY, "[]").orEmpty()
+        val feedbackArr = runCatching { JSONArray(feedbackRaw) }.getOrDefault(JSONArray())
+        for (i in 0 until feedbackArr.length()) {
+            val obj = feedbackArr.optJSONObject(i) ?: continue
+            val cat = obj.optString("category").ifBlank { "মতামত" }
+            val comment = obj.optString("comment").trim()
+            val isErr = cat.contains("ভুল") || comment.startsWith("[")
+            result += AdminFeedbackItem(
+                id = "local_fb_${i}_${obj.optString("timestamp")}",
+                type = if (isErr) "book_error" else "feedback",
+                timestamp = obj.optString("timestamp"),
+                name = obj.optString("name").ifBlank { "Anonymous" },
+                rating = obj.optInt("rating", 0),
+                category = cat,
+                comment = comment,
+                locationOrStatus = obj.optString("city"),
+                bookSource = "",
+                appVersion = obj.optString("version")
+            )
+        }
+
+        val errRaw = prefs.getString(KEY_BOOK_ERROR_REPORTS, "[]").orEmpty()
+        val errArr = runCatching { JSONArray(errRaw) }.getOrDefault(JSONArray())
+        for (i in 0 until errArr.length()) {
+            val obj = errArr.optJSONObject(i) ?: continue
+            result += AdminFeedbackItem(
+                id = obj.optString("id").ifBlank { "local_err_$i" },
+                type = "book_error",
+                timestamp = obj.optString("timestamp"),
+                name = obj.optString("name").ifBlank { "পাঠক" },
+                rating = 0,
+                category = obj.optString("category").ifBlank { "ভুল রিপোর্ট" },
+                comment = obj.optString("comment").trim(),
+                locationOrStatus = obj.optString("city"),
+                bookSource = obj.optString("bookSource"),
+                appVersion = obj.optString("version")
+            )
+        }
+        return result
+    }
+
+    suspend fun fetchAdminFeedbackAndReports(adminEmail: String): List<AdminFeedbackItem> =
+        withContext(Dispatchers.IO) {
+            val remoteList = runCatching {
+                val url = Uri.parse(GOOGLE_SHEET_WEB_APP_URL).buildUpon()
+                    .appendQueryParameter("action", "feedback_reports")
+                    .appendQueryParameter("adminEmail", adminEmail.trim().lowercase(Locale.US))
+                    .build()
+                    .toString()
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12_000
+                    readTimeout = 12_000
+                    instanceFollowRedirects = true
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                conn.disconnect()
+                if (code !in 200..299 || body.isBlank()) return@runCatching emptyList()
+                val obj = JSONObject(body)
+                val arr = obj.optJSONArray("reports")
+                    ?: obj.optJSONArray("feedback")
+                    ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val row = arr.optJSONObject(i) ?: continue
+                        val cat = row.optString("category").trim()
+                        val comment = row.optString("comment").trim()
+                        val rating = row.optInt("rating", 0)
+                        val bookSource = row.optString("bookSource").trim()
+                        val isError = bookSource.isNotBlank() ||
+                            cat.contains("ভুল") ||
+                            cat.contains("Bug", ignoreCase = true) ||
+                            cat.contains("Report", ignoreCase = true) ||
+                            (rating == 0 && comment.startsWith("["))
+                        add(
+                            AdminFeedbackItem(
+                                id = "remote_${i}_${row.optString("timestamp")}",
+                                type = if (isError) "book_error" else "feedback",
+                                timestamp = row.optString("timestamp").trim(),
+                                name = row.optString("name").ifBlank { "অতিথি" },
+                                rating = rating,
+                                category = cat.ifBlank { if (isError) "ভুল রিপোর্ট" else "মতামত" },
+                                comment = comment,
+                                locationOrStatus = listOf(
+                                    row.optString("city").trim(),
+                                    row.optString("accountStatus").trim()
+                                ).filter { it.isNotBlank() }.joinToString(" • "),
+                                bookSource = bookSource,
+                                appVersion = row.optString("appVersion").trim()
+                            )
+                        )
+                    }
+                }
+            }.onFailure { Log.w(TAG, "Failed to fetch admin feedback reports", it) }.getOrDefault(emptyList())
+
+            val localList = readLocalFeedbackAndReports()
+            val merged = LinkedHashMap<String, AdminFeedbackItem>()
+            (remoteList + localList).forEach { item ->
+                val dedupKey = "${item.timestamp.take(16)}|${item.name}|${item.comment.take(40)}"
+                if (!merged.containsKey(dedupKey)) {
+                    merged[dedupKey] = item
+                }
+            }
+            merged.values.sortedByDescending { it.timestamp }
+        }
 
     private fun parseRows(array: JSONArray?): List<LeaderboardRow> {
         if (array == null) return emptyList()

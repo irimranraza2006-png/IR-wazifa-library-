@@ -480,3 +480,212 @@ fun RatingFeedbackDialog(
         }
     }
 }
+
+@Composable
+fun BookErrorReportDialog(
+    language: AppLanguage,
+    bookTitle: String,
+    entryTitle: String,
+    entryId: String,
+    snippet: String,
+    settings: com.example.data.model.AppSettings,
+    onShowMessage: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalLiquidGlassColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val issueTypes = remember(language) {
+        when (language) {
+            AppLanguage.URDU -> listOf("عربی/املاء کی غلطی", "ترجمہ کی اصلاح", "حوالہ/سند کی درستگی", "دیگر")
+            AppLanguage.ENGLISH -> listOf("Arabic/Spelling Typo", "Translation Fix", "Reference/Source", "Other")
+            AppLanguage.BANGLA -> listOf("আরবি/বানান ভুল", "অনুবাদ সংশোধন", "হাদিস/কিতাব সূত্র", "অন্যান্য")
+        }
+    }
+    var selectedType by remember(issueTypes) { mutableStateOf(issueTypes.first()) }
+    var issueNote by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.glassSurfaceStrong,
+            border = BorderStroke(1.dp, colors.glassBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("book_error_report_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when (language) {
+                            AppLanguage.URDU -> "غلطی / تصحیح کی رپورٹ"
+                            AppLanguage.ENGLISH -> "Report Book / Hadith Issue"
+                            AppLanguage.BANGLA -> "ভুল সংশোধন রিপোর্ট"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = colors.mutedText)
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.primaryAccent.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = listOf(bookTitle, entryTitle).filter { it.isNotBlank() }.joinToString(" • "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (snippet.isNotBlank()) {
+                            Text(
+                                text = snippet.take(140),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.mutedText,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    issueTypes.forEach { kind ->
+                        val sel = selectedType == kind
+                        Surface(
+                            onClick = { selectedType = kind },
+                            shape = CircleShape,
+                            color = if (sel) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = kind,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (sel) Color.White else colors.titleText,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = issueNote,
+                    onValueChange = { issueNote = it.take(450) },
+                    label = {
+                        Text(
+                            when (language) {
+                                AppLanguage.URDU -> "کہاں اور کیا تصحیح درکار ہے؟"
+                                AppLanguage.ENGLISH -> "Describe the correction needed"
+                                AppLanguage.BANGLA -> "কোথায় কী ভুল বা সংশোধন প্রয়োজন?"
+                            }
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("book_error_note_input")
+                )
+
+                Button(
+                    onClick = {
+                        if (isSending || issueNote.isBlank()) return@Button
+                        isSending = true
+                        scope.launch {
+                            val repo = com.example.data.repository.SheetAnalyticsRepository(context)
+                            val posted = repo.submitBookErrorReport(
+                                settings = settings,
+                                bookTitle = bookTitle,
+                                entryTitle = entryTitle,
+                                entryId = entryId,
+                                issueCategory = selectedType,
+                                issueNote = issueNote
+                            )
+                            isSending = false
+                            onShowMessage(
+                                if (posted) {
+                                    when (language) {
+                                        AppLanguage.URDU -> "جزاک اللہ! آپ کی رپورٹ ایڈمن کو موصول ہو گئی۔"
+                                        AppLanguage.ENGLISH -> "Thank you! Report sent to Admin."
+                                        AppLanguage.BANGLA -> "জাযাকাল্লাহ! ভুল সংশোধনের রিপোর্ট পাঠানো হয়েছে।"
+                                    }
+                                } else {
+                                    when (language) {
+                                        AppLanguage.URDU -> "رپورٹ محفوظ ہو گئی — انٹرنیٹ ملنے پر چیک کی جائے گی۔"
+                                        AppLanguage.ENGLISH -> "Report saved locally for review."
+                                        AppLanguage.BANGLA -> "রিপোর্ট সংরক্ষিত হয়েছে — অ্যাডমিন ইনবক্সে জমা রয়েছে।"
+                                    }
+                                }
+                            )
+                            onDismiss()
+                        }
+                    },
+                    enabled = !isSending && issueNote.isNotBlank(),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryAccent,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("book_error_submit_btn")
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when (language) {
+                            AppLanguage.URDU -> "رپورٹ بھیجیں"
+                            AppLanguage.ENGLISH -> "Send Report"
+                            AppLanguage.BANGLA -> "রিপোর্ট পাঠান"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+

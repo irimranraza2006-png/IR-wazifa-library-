@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -30,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1147,16 +1150,33 @@ internal fun BookTableOfContentsDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
+    var tocQuery by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val indexedItems = androidx.compose.runtime.remember(items, tocQuery) {
+        val q = tocQuery.trim()
+        items.mapIndexedNotNull { idx, entry ->
+            if (q.isEmpty() ||
+                entry.title.contains(q, ignoreCase = true) ||
+                entry.serial.toString().contains(q) ||
+                entry.keywords.any { it.contains(q, ignoreCase = true) }
+            ) {
+                idx to entry
+            } else null
+        }
+    }
+    val groupRegex = androidx.compose.runtime.remember {
+        Regex("^(পর্ব\\s+[০-৯0-9]+|অধ্যায়\\s+[০-৯0-9]+|অধ্যায়\\s+[০-৯0-9]+|খণ্ড\\s+[০-৯0-9]+|باب[^:\\-–]{0,24}|کِتَاب[^:\\-–]{0,24}|Chapter\\s+\\d+)", RegexOption.IGNORE_CASE)
+    }
+
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.glassSurfaceStrong,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = when (lang) {
-                        AppLanguage.BANGLA -> "সূচিপত্র"
-                        AppLanguage.URDU -> "فہرستِ مضامین"
-                        AppLanguage.ENGLISH -> "Table of Contents"
+                        AppLanguage.BANGLA -> "সূচিপত্র (${formatDigits(items.size, lang)}টি বিষয়)"
+                        AppLanguage.URDU -> "فہرستِ مضامین (${formatDigits(items.size, lang)})"
+                        AppLanguage.ENGLISH -> "Table of Contents (${items.size})"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.titleText,
@@ -1166,52 +1186,133 @@ internal fun BookTableOfContentsDialog(
                     text = bookTitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         },
         text = {
-            androidx.compose.foundation.lazy.LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items.forEachIndexed { idx, entry ->
-                    item(key = "toc_${entry.id}") {
-                        Surface(
-                            onClick = {
-                                onJumpToIndex(idx)
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.glassSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = formatDigits(entry.serial, lang),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = entry.title,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.titleText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                if (items.size >= 6) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = tocQuery,
+                        onValueChange = { tocQuery = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "সূচিপত্রে খুঁজুন (শিরোনাম বা নম্বর)..."
+                                    AppLanguage.URDU -> "فہرست میں تلاش کریں..."
+                                    AppLanguage.ENGLISH -> "Search chapters or number..."
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("book_toc_search_input")
+                    )
+                }
+
+                if (indexedItems.isEmpty()) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "এই শব্দে সূচিপত্রে কিছু পাওয়া যায়নি"
+                            AppLanguage.URDU -> "اس لفظ سے فہرست میں کچھ نہیں ملا"
+                            AppLanguage.ENGLISH -> "No matching chapter found"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        var lastGroup = ""
+                        indexedItems.forEach { (origIdx, entry) ->
+                            val detectedGroup = groupRegex.find(entry.title.trim())?.value?.trim().orEmpty()
+                            if (detectedGroup.isNotEmpty() && detectedGroup != lastGroup && items.size >= 12) {
+                                lastGroup = detectedGroup
+                                item(key = "toc_grp_${entry.id}") {
+                                    Text(
+                                        text = detectedGroup,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.secondaryAccent,
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                                    )
+                                }
+                            }
+                            item(key = "toc_${entry.id}") {
+                                Surface(
+                                    onClick = {
+                                        onJumpToIndex(origIdx)
+                                        onDismiss()
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.glassSurface,
+                                    border = BorderStroke(0.6.dp, colors.glassBorder.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("book_toc_row_${entry.serial}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = colors.primaryAccent.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = formatDigits(entry.serial, lang),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = entry.title,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = colors.titleText,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (entry.arabic.isNotBlank()) {
+                                                Text(
+                                                    text = when (lang) {
+                                                        AppLanguage.BANGLA -> "আরবি দোয়া/আয়াতসহ"
+                                                        AppLanguage.URDU -> "عربی متن شامل"
+                                                        AppLanguage.ENGLISH -> "Includes Arabic text"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.doneAccent
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

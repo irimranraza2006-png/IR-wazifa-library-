@@ -342,6 +342,7 @@ data class AppSettings(
     val aiCloudEnabled: Boolean = true,
     val aiIncludeProfileMemory: Boolean = true,
     val aiAllowHistoryContext: Boolean = true,
+    val aiStrictSourceLock: Boolean = false,
     val lastContentUpdateCheckMs: Long = 0L,
     val namazSunnahTrackingEnabled: Boolean = true,
     val naflDailyGoalRakats: Int = 4,
@@ -473,7 +474,8 @@ data class ChillaTrackerItem(
     val totalDays: Int = 40,
     val completedDates: Set<String> = emptySet(),
     val targetCountPerDay: Int = 1,
-    val note: String = ""
+    val note: String = "",
+    val dayNotes: Map<Int, String> = emptyMap()
 ) {
     val completedDaysCount: Int get() = completedDates.size
     val remainingDays: Int get() = (totalDays - completedDaysCount).coerceAtLeast(0)

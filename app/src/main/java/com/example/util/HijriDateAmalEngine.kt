@@ -18,17 +18,32 @@ data class HijriDateAmalPlan(
     val sourceBooksLabel: String,
     val isSpecialOccasion: Boolean = false,
     val suggestedBookQuery: String = "",
-    val linkedBookIds: List<String> = emptyList()
+    val linkedBookIds: List<String> = emptyList(),
+    val isFatihaDay: Boolean = false,
+    val fatihaNote: String = ""
 ) {
     val stamp: String
         get() = "${hijriDate.year}-${hijriDate.month}-${hijriDate.day}"
 
-    fun notificationBody(lang: AppLanguage): String {
+    fun notificationBody(lang: AppLanguage, isExcusedPause: Boolean = false): String {
         val topTitles = recommendedItems.take(3).mapIndexed { idx, item ->
             "${formatDigits(idx + 1, lang)}. ${item.title}"
         }
         return buildString {
             append(summary)
+            if (fatihaNote.isNotBlank()) {
+                append("\n")
+                append(fatihaNote)
+            } else if (isExcusedPause) {
+                append("\n")
+                append(
+                    when (lang) {
+                        AppLanguage.BANGLA -> "এই দিনে দরূদ শরীফ, যিকির, ইস্তিগফার ও নেক কিতাব পাঠের আমল করুন।"
+                        AppLanguage.URDU -> "اس دن درود شریف، ذکر، استغفار اور دینی کتب کا مطالعہ کریں۔"
+                        AppLanguage.ENGLISH -> "Focus on Durood, Zikr, Istighfar, and beneficial Islamic reading today."
+                    }
+                )
+            }
             if (topTitles.isNotEmpty()) {
                 append("\n")
                 append(topTitles.joinToString("\n"))
@@ -54,12 +69,30 @@ object HijriDateAmalEngine {
         val ur: String,
         val en: String,
         val bookQuery: String = "",
-        val linkedBookIds: List<String> = emptyList()
+        val linkedBookIds: List<String> = emptyList(),
+        val isFatihaDay: Boolean = false,
+        val fatihaHonoreeBn: String = "",
+        val fatihaHonoreeUr: String = "",
+        val fatihaHonoreeEn: String = ""
     ) {
         fun forLang(language: AppLanguage): String = when (language) {
             AppLanguage.BANGLA -> bn
             AppLanguage.URDU -> ur
             AppLanguage.ENGLISH -> en
+        }
+
+        fun fatihaGuidanceFor(language: AppLanguage): String {
+            if (!isFatihaDay) return ""
+            val who = when (language) {
+                AppLanguage.BANGLA -> fatihaHonoreeBn.ifBlank { bn.substringBefore(":") }
+                AppLanguage.URDU -> fatihaHonoreeUr.ifBlank { ur.substringBefore(":") }
+                AppLanguage.ENGLISH -> fatihaHonoreeEn.ifBlank { en.substringBefore(":") }
+            }
+            return when (language) {
+                AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সওয়াব ($who): দরূদ শরীফ ৩×, সূরা কাফিরূন ১×, সূরা ইখলাস ৩×, সূরা ফালাক–নাস ১× ও সূরা ফাতিহা পাঠ করে ঈসালে সওয়াব করুন।"
+                AppLanguage.URDU -> "فاتحہ و ایصالِ ثواب ($who): درود شریف ۳×، سورۂ کافرون ۱×، سورۂ اخلاص ۳×، معوذتین اور سورۂ فاتحہ پڑھ کر ایصالِ ثواب کریں۔"
+                AppLanguage.ENGLISH -> "Fatiha & Isal-e-Sawab ($who): Recite 3× Durood, Surah Kafirun, 3× Ikhlas, Falaq, Nas & Fatihah and gift the reward."
+            }
         }
     }
 
@@ -86,7 +119,27 @@ object HijriDateAmalEngine {
                     ur = "یکم محرم: اسلامی نیا سال اور یومِ شہادت حضرت عمر فاروق رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
                     en = "1 Muharram: Hijri New Year & Martyrdom of Hazrat Umar Farooq رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
                     bookQuery = "মুহাররম",
-                    linkedBookIds = listOf("muharram_farooq_azam", "muharram_fazail", "islami_mahino_fazail")
+                    linkedBookIds = listOf("muharram_farooq_azam", "muharram_fazail", "islami_mahino_fazail"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত উমর ফারূক رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
+                ),
+                2 to SpecialDayEntry(
+                    bn = "২রা মুহাররম (উরস): হযরত শায়খ মা'রূফ কারখী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "2 محرم: عرس حضرت معروف کرخی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "2 Muharram: Urs of Hazrat Ma'ruf Karkhi رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "মা'রূফ",
+                    linkedBookIds = listOf("muharram_mahnama_special", "muharram_fazail"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত মা'রূফ কারখী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                5 to SpecialDayEntry(
+                    bn = "৫ই মুহাররম (উরস): হযরত বাবা ফরীদুদ্দীন মাসঊদ গঞ্জে শকর رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ফাতিহা ও ঈসালে সওয়াব",
+                    ur = "5 محرم: عرس حضرت بابا فرید الدین مسعود گنج شکر رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "5 Muharram: Urs of Hazrat Baba Fariduddin Ganj-e-Shakar رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "ফরীদ",
+                    linkedBookIds = listOf("muharram_mahnama_special", "islami_mahino_fazail"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত বাবা ফরীদ গঞ্জে শকর رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 ),
                 9 to SpecialDayEntry(
                     bn = "৯ই মুহাররম (তাসুআ): সুন্নাত রোযা ও ইবাদতের বিশেষ দিন",
@@ -108,7 +161,18 @@ object HijriDateAmalEngine {
                         "muharram_hussain_karamaat",
                         "muharram_hussaini_dulha",
                         "muharram_shane_hasanain"
-                    )
+                    ),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "শহীদানে কারবালা ও ইমাম হুসাইন رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
+                ),
+                14 to SpecialDayEntry(
+                    bn = "১৪ই মুহাররম (উরস): মুফতীয়ে আ'যম হিন্দ মাওলানা মুস্তাফা রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    ur = "14 محرم: عرس مفتی اعظم ہند مولانا مصطفی رضا خان نوری رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "14 Muharram: Urs of Mufti-e-Azam Hind Maulana Mustafa Raza Khan رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "মুস্তফা রেযা",
+                    linkedBookIds = listOf("muharram_mahnama_special", "safar_tazkira_imam_ahmad"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "মুফতীয়ে আ'যম হিন্দ رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
             defaultMonthNoteBn = "মুহাররম হলো আল্লাহর সম্মানিত মাস। বেশি করে তাওবা-ইস্তিগফার, নফল রোযা, দরূদ শরীফ ও দান-সদকার আমল করুন।",
@@ -118,10 +182,28 @@ object HijriDateAmalEngine {
         ),
         2 to MonthFocus(
             collectionPrefixes = listOf("safar_", "islami_mahino_fazail"),
-            keywords = listOf("সফর", "আ'লা হযরত", "আহমদ রেযা", "বিপদ", "বালা", "সালাম", "ঈমান"),
+            keywords = listOf("সফর", "আ'লা হযরত", "আহমদ রেযা", "দাতা", "বালা", "সালাম", "ঈমান"),
             specialDays = mapOf(
+                7 to SpecialDayEntry(
+                    bn = "৭ই সফর (উরস): গাউসুল আলম হযরত বাহাউদ্দীন যাকারিয়া মুলতানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব",
+                    ur = "7 صفر: عرس حضرت بہاؤ الدین زکریا ملتانی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "7 Safar: Urs of Hazrat Bahauddin Zakariya Multani رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "বাহাউদ্দীন",
+                    linkedBookIds = listOf("safar_faizan_e_baha_uddin_zakariya_multani", "safar_mahnama_faizan_madina_safar_ul_muzafar_1440"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত বাহাউদ্দীন যাকারিয়া মুলতানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                20 to SpecialDayEntry(
+                    bn = "২০শে সফর (উরস): হযরত দাতা গঞ্জে বখশ আলী হুজভীরী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ফাতিহা ও কিতাব পাঠ",
+                    ur = "20 صفر: عرس حضرت داتا گنج بخش علی ہجویری رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "20 Safar: Urs of Hazrat Data Ganj Bakhsh Ali Hujwiri رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "দাতা",
+                    linkedBookIds = listOf("safar_faizan_e_data_ali_hajveri", "safar_mahnama_faizan_madina_safar_ul_muzafar_1440"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত দাতা গঞ্জে বখশ রَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
                 25 to SpecialDayEntry(
-                    bn = "২৫শে সফর (ওরসে আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ঈসালে সওয়াব ও কুরআন খতম",
+                    bn = "২৫শে সফর (উরসে আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ফাতিহা, ঈসালে সওয়াব ও কুরআন খতম",
                     ur = "25 صفر (عرسِ اعلیٰ حضرت امام احمد رضا خان رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ایصالِ ثواب اور فاتحہ",
                     en = "25 Safar: Urs of Ala Hazrat Imam Ahmad Raza Khan رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
                     bookQuery = "আ'লা হযরত",
@@ -132,7 +214,9 @@ object HijriDateAmalEngine {
                         "safar_shan_imam_ahmad",
                         "safar_tazkira_imam_ahmad",
                         "safar_aala_hazrat_say_sawal_jawab"
-                    )
+                    ),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 ),
                 28 to SpecialDayEntry(
                     bn = "সফরের শেষ বুধবার: শুকরিয়া, দরূদ ও নিরাপত্তার দোয়ার আমল",
@@ -175,9 +259,9 @@ object HijriDateAmalEngine {
             keywords = listOf("রবিউস সানি", "গাউসুল আযম", "বড়পীর", "জিলানী", "গিয়ারভী", "যিকির"),
             specialDays = mapOf(
                 11 to SpecialDayEntry(
-                    bn = "১১ই রবিউস সানি (ফাতেহা-ই-ইয়াযদাহম): গাউসুল আযম বড়পীর আব্দুল কাদির জিলানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ-এর উরস ও ঈসালে সওয়াব",
+                    bn = "১১ই রবিউস সানি (ফাতেহা-ই-ইয়াযদাহম / গিয়ারভী শরীফ): গাউসুল আযম আব্দুল কাদির জিলানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ-এর উরস ও ফাতিহা",
                     ur = "11 ربیع الثانی (گیارہویں شریف): عرسِ غوثِ اعظم عبد القادر جیلانی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
-                    en = "11 Rabi al-Thani: Urs of Ghaus-e-Azam Abdul Qadir Jilani رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "11 Rabi al-Thani: Urs & Fatiha of Ghaus-e-Azam Abdul Qadir Jilani رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
                     bookQuery = "গাউসুল আযম",
                     linkedBookIds = listOf(
                         "rabiul_akhir_ghaus_e_pak_kay_halaat",
@@ -186,7 +270,18 @@ object HijriDateAmalEngine {
                         "rabiul_akhir_25_irshadat_e_ghous_e_azam",
                         "rabiul_akhir_ghous_e_azam_ka_maqam_o_martaba",
                         "rabiul_akhir_bayanaat_e_ghous_e_azam"
-                    )
+                    ),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "গাউসুল আযম বড়পীর আব্দুল কাদির জিলানী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                15 to SpecialDayEntry(
+                    bn = "১৫ই রবিউস সানি (উরস): হযরত আলেমে রব্বানী শায়খ কাছৌছভী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "15 ربیع الثانی: عرس حضرت عالمِ ربانی کچھوچھوی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "15 Rabi al-Thani: Urs of Hazrat Alim-e-Rabbani Kichhauchhavi رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "কাছৌছভী",
+                    linkedBookIds = listOf("rabiul_akhir_faizan_e_alam_rabani_khachucvi", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত আলেমে রব্বানী কাছৌছভী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
             defaultMonthNoteBn = "রবিউস সানি মাসে আওলিয়ায়ে কিরামের পথ অনুসরণ, দরূদ শরীফ ও সালাতুল হাজতের আমল করুন।",
@@ -197,7 +292,15 @@ object HijriDateAmalEngine {
         5 to MonthFocus(
             collectionPrefixes = listOf("jamadi_awwal_", "jamadi_ula_", "islami_mahino_fazail"),
             keywords = listOf("জমাদিউল আউয়াল", "জমাদিউল আউয়াল", "জুমাদা", "নিরবতা", "তাওয়াক্কুল", "সবর"),
-            specialDays = emptyMap(),
+            specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "১লা জমাদিউল আউয়াল: জুমাদাল ঊলার প্রথম রাতের নফল (১২ রাকাত ও সূরা ইউসুফ — জাওয়াহেরে খামসা সূত্রে) ও বরকতময় আমল",
+                    ur = "یکم جمادی الاول: ماہِ جمادی الاولیٰ کے نوافل (جواہرِ خمسہ) اور ذکرِ الٰہی",
+                    en = "1 Jumada al-Ula: First-night Nafl & Surah Yusuf amal for year-long Barakah",
+                    bookQuery = "জুমাদিউল উলা",
+                    linkedBookIds = listOf("jamadi_awwal_faizan_e_jumada_al_ula_wa_jumada_al_ukhra", "islami_mahino_fazail")
+                )
+            ),
             defaultMonthNoteBn = "জমাদিউল আউয়াল মাসে জবান ও অন্তরের পবিত্রতা, খামোশী ও যিকিরুল্লাহর আমল বাড়িয়ে দিন।",
             defaultMonthNoteUr = "جمادی الاول میں زبان کی حفاظت، خاموشی اور ذکرِ الٰہی کا خاص اہتمام کریں۔",
             defaultMonthNoteEn = "Jumada al-Ula: guard the tongue, cultivate patience, and increase Dhikr.",
@@ -205,8 +308,17 @@ object HijriDateAmalEngine {
         ),
         6 to MonthFocus(
             collectionPrefixes = listOf("jamadi_ukhra_", "jamadi_awwal_", "islami_mahino_fazail"),
-            keywords = listOf("জমাদিউস সানি", "জুমাদা", "ফাতিমা", "আবু বকর", "সিদ্দীক", "দোয়া"),
+            keywords = listOf("জমাদিউস সানি", "জুমাদা", "সুলতান বাহু", "আবু বকর", "সিদ্দীক", "দোয়া"),
             specialDays = mapOf(
+                1 to SpecialDayEntry(
+                    bn = "১লা জমাদিউস সানি (উরস): সুলতানুল আরেফীন হযরত সুলতান বাহু رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "یکم جمادی الثانی: عرس سلطان العارفین حضرت سلطان باہو رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "1 Jumada al-Thani: Urs of Sultan-ul-Arifeen Hazrat Sultan Bahoo رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "সুলতান বাহু",
+                    linkedBookIds = listOf("jamadi_ukhra_faizan_e_sultan_bahoo", "islami_mahino_fazail"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত সুলতান বাহু رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
                 22 to SpecialDayEntry(
                     bn = "২২শে জমাদিউস সানি: ওফায়ে হযরত সাইয়্যিদুনা আবু বকর সিদ্দীক رَضِيَ اللّٰهُ تَعَالَى عَنْهُ — ঈসালে সওয়াব ও ফাতিহা",
                     ur = "22 جمادی الثانی: یومِ وصال حضرت سیدنا ابو بکر صدیق رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
@@ -216,7 +328,9 @@ object HijriDateAmalEngine {
                         "jamadi_ukhra_shan_e_siddiq_e_akbar",
                         "jamadi_ukhra_aqwal_e_siddiq_e_akbar",
                         "jamadi_ukhra_arbaeen_e_siddique"
-                    )
+                    ),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত আবু বকর সিদ্দীক رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
                 )
             ),
             defaultMonthNoteBn = "জমাদিউস সানি মাসে নফল নামায, ইস্তিগফার ও ইসলামী মহীয়সী ব্যক্তিত্বদের জীবনী অনুসরণ করুন।",
@@ -226,28 +340,79 @@ object HijriDateAmalEngine {
         ),
         7 to MonthFocus(
             collectionPrefixes = listOf("rajab_", "faislon_wali_raat", "islami_mahino_fazail"),
-            keywords = listOf("রজব", "আলী", "মওলা আলী", "মেরাজ", "শবে মিরাজ", "ইস্তিগফার", "খাজা", "গরীব"),
+            keywords = listOf("রজব", "জাফর সাদিক", "কুন্ড", "আলী", "মেরাজ", "ইস্তিগফার", "খাজা", "আমীরে মুআবিয়া"),
             specialDays = mapOf(
                 6 to SpecialDayEntry(
-                    bn = "৬ই রজব (উরসে খাজা গরীব নওয়ায মুঈনুদ্দীন চিশতী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ): ঈসালে সওয়াব, দরূদ ও ফাতিহা",
+                    bn = "৬ই রজব (উরস): হযরত খাজা গরীব নওয়ায মুঈনুদ্দীন চিশতী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
                     ur = "6 رجب: عرسِ خواجہ غریب نواز معین الدین چشتی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
                     en = "6 Rajab: Urs of Khwaja Gharib Nawaz Mu'inuddin Chishti رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
                     bookQuery = "খাজা",
-                    linkedBookIds = listOf("rajab_faizan_e_khwaja_ghareeb_nawaz", "rajab_karamat_e_khuwaja")
+                    linkedBookIds = listOf("rajab_faizan_e_khwaja_ghareeb_nawaz", "rajab_karamat_e_khuwaja", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত খাজা গরীব নওয়ায رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                11 to SpecialDayEntry(
+                    bn = "১১ই রজব (উরস): ইমামুল আরেফীন সায়্যিদ আবুল হুসাইন আহমদ নূরী ও শাবিহে গাউসে আযম আশরাফী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    ur = "11 رجب: عرس حضرت ابوالحسین احمد نوری و شبیہِ غوثِ اعظم اشرفی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "11 Rajab: Urs of Hazrat Abul Husain Ahmad Nuri & Ali Husain Ashrafi رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "রজব",
+                    linkedBookIds = listOf("rajab_mahnama_april_2017_rajjab_ul_murajjab_1438", "rajab_faizan_e_rajab"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "সায়্যিদ আবুল হুসাইন নূরী ও আলী হুসাইন আশরাফী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 ),
                 13 to SpecialDayEntry(
-                    bn = "১৩ই রজব (বিলাদতে হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم): আইয়ামে বীযের রোযা, দরূদ ও ঈসালে সওয়াব",
+                    bn = "১৩ই রজব (বিলাদত): হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم ও আইয়ামে বীয — দরূদ ও ফাতিহা",
                     ur = "13 رجب: ولادتِ باسعادت حضرت مولا علی كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم — ایامِ بیض کا روزہ اور فاتحہ",
-                    en = "13 Rajab: Wiladat of Hazrat Maula Ali كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم — Ayyam al-Beed fast & remembrance",
+                    en = "13 Rajab: Wiladat of Hazrat Maula Ali كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم — Ayyam al-Beed & Fatiha",
                     bookQuery = "আলী",
-                    linkedBookIds = listOf("ramadan_karamaat_e_sher_e_khuda", "rajab_faizan_e_rajab")
+                    linkedBookIds = listOf("ramadan_karamaat_e_sher_e_khuda", "rajab_faizan_e_rajab"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم"
+                ),
+                14 to SpecialDayEntry(
+                    bn = "১৪ই রজব (ওফাত ও আইয়ামে বীয): হযরত সায়্যিদুনা আব্বাস ইবনে আব্দুল মুত্তালিব رَضِيَ اللّٰهُ تَعَالَى عَنْهُ — ঈসালে সওয়াব",
+                    ur = "14 رجب: وصال حضرت سیدنا عباس بن عبد المطلب رَضِيَ اللّٰهُ تَعَالَى عَنْهُ اور ایامِ بیض",
+                    en = "14 Rajab: Wisal of Hazrat Abbas ibn Abd al-Muttalib رَضِيَ اللّٰهُ تَعَالَى عَنْهُ & Ayyam al-Beed",
+                    bookQuery = "আব্বাস",
+                    linkedBookIds = listOf("rajab_mahnama_april_2017_rajjab_ul_murajjab_1438", "rajab_faizan_e_rajab"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত আব্বাস ইবনে আব্দুল মুত্তালিব رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
+                ),
+                15 to SpecialDayEntry(
+                    bn = "১৫ই রজব (উরস ও ফাতিহা): হযরত ইমাম জাফর সাদিক رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ ও আইয়ামে বীয — ঈসালে সওয়াব ও কুন্ডের নিয়ায",
+                    ur = "15 رجب: عرس و فاتحہ حضرت امام جعفر صادق رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ اور ایامِ بیض",
+                    en = "15 Rajab: Urs & Fatiha of Imam Ja'far al-Sadiq رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ & Ayyam al-Beed",
+                    bookQuery = "কুন্ড",
+                    linkedBookIds = listOf("rajab_kondon_ki_niyaz", "rajab_faizan_e_rajab", "islami_mahino_fazail", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত ইমাম জাফর সাদিক رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                22 to SpecialDayEntry(
+                    bn = "২২শে রজব (রজবী শরীফ ও কুন্ডোর ফাতিহা): ইমাম জাফর সাদিক رَحْمَةُ اللّٰهِ عَلَيْهِ, হযরত আমীরে মুআবিয়া رَضِيَ اللّٰهُ عَنْهُ ও সুলতান সাখী সরওয়ার رَحْمَةُ اللّٰهِ عَلَيْهِ",
+                    ur = "22 رجب (رجبی شریف / کونڈوں کی فاتحہ): امام جعفر صادق، حضرت امیر معاویہؓ اور سخی سرورؒ",
+                    en = "22 Rajab (Rajabi Sharif / Koondon ki Fatiha): Imam Ja'far al-Sadiq, Hazrat Ameer Muawiya & Sakhi Sarwar",
+                    bookQuery = "কুন্ড",
+                    linkedBookIds = listOf("rajab_kondon_ki_niyaz", "rajab_hazrat_ameer_e_muawiya", "rajab_faizan_e_sultan_sakhi_sarwar", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "ইমাম জাফর সাদিক রহ., আমীরে মুআবিয়া রা. ও সাখী সরওয়ার রহ."
+                ),
+                25 to SpecialDayEntry(
+                    bn = "২৫শে রজব (উরস): হযরত ইমাম মূসা কাযিম رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "25 رجب: عرس حضرت امام موسیٰ کاظم رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "25 Rajab: Urs of Hazrat Imam Musa Kazim رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "মূসা কাযিম",
+                    linkedBookIds = listOf("rajab_mahnama_april_2017_rajjab_ul_murajjab_1438", "rajab_faizan_e_rajab"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত ইমাম মূসা কাযিম رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 ),
                 27 to SpecialDayEntry(
-                    bn = "২৭শে রজব (পবিত্র শবে মিরাজ): রাত্রিজাগরণ, নফল নামায, দরূদ ও ২৭শে রজবের রোযা",
-                    ur = "27 رجب (شبِ معراج): نفلی عبادت، درود شریف اور 27 رجب کا روزہ",
-                    en = "27 Rajab (Shab-e-Mi'raj): night worship, Durood & recommended fast",
+                    bn = "২৭শে রজব (পবিত্র শবে মিরাজ ও উরসে হযরত জুনায়েদ বাগদাদী رَحْمَةُ اللّٰهِ عَلَيْهِ): রাত্রিজাগরণ, নফল নামায, দরূদ ও ২৭শে রজবের রোযা",
+                    ur = "27 رجب (شبِ معراج اور عرسِ جنید بغدادیؒ): نفلی عبادت، درود شریف اور 27 رجب کا روزہ",
+                    en = "27 Rajab (Shab-e-Mi'raj & Urs of Junayd Baghdadi): night worship, Durood & fast",
                     bookQuery = "মেরাজ",
-                    linkedBookIds = listOf("rajab_faizan_e_meraj", "faislon_wali_raat", "rajab_faizan_e_rajab")
+                    linkedBookIds = listOf("rajab_faizan_e_meraj", "faislon_wali_raat", "rajab_faizan_e_rajab", "rajab_mahnama_april_2017_rajjab_ul_murajjab_1438"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত সাইয়্যিদুনা জুনায়েদ বাগদাদী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
             defaultMonthNoteBn = "পবিত্র রজব মাসে বেশি বেশি তাসবীহ-ইস্তিগফার, নফল রোযা ও اللَّهُمَّ بَارِكْ لَنَا فِي رَجَبَ وَشَعْبَانَ وَبَلِّغْنَا رَمَضَانَ দোয়া পাঠ করুন।",
@@ -260,11 +425,22 @@ object HijriDateAmalEngine {
             keywords = listOf("শাবান", "শবে বরাত", "বরাত", "ক্ষমা", "মাগফিরাত", "নফল"),
             specialDays = mapOf(
                 15 to SpecialDayEntry(
-                    bn = "১৫ই শাবান (পবিত্র শবে বরাত): মাগফিরাত, সালাতুত তাসবীহ, কবর জিয়ারত ও ১৫ই শাবানের রোযা",
-                    ur = "15 شعبان (شبِ برات): مغفرت کی دعا، نوافل، زیارتِ قبور اور 15 شعبان کا روزہ",
-                    en = "15 Sha'ban (Shab-e-Baraat): forgiveness, Nafl prayers, graveyard visit & fast",
+                    bn = "১৫ই শাবান (পবিত্র শবে বরাত): মাগফিরাত, সালাতুত তাসবীহ, কবর জিয়ারত, ঈসালে সওয়াব ও ১৫ই শাবানের রোযা",
+                    ur = "15 شعبان (شبِ برات): مغفرت کی دعا، نوافل، زیارتِ قبور، فاتحہ اور 15 شعبان کا روزہ",
+                    en = "15 Sha'ban (Shab-e-Baraat): forgiveness, Nafl prayers, graveyard visit, Fatiha & fast",
                     bookQuery = "শবে বরাত",
-                    linkedBookIds = listOf("faislon_wali_raat", "shaban_faizan_e_shaban")
+                    linkedBookIds = listOf("faislon_wali_raat", "shaban_faizan_e_shaban", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "সকল মরহুম মুমিনীন ও আওলিয়ায়ে কিরাম"
+                ),
+                21 to SpecialDayEntry(
+                    bn = "২১শে শাবান (উরস): হযরত উসমান মারওয়ান্দী লাল শাহবায কালান্দার رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব",
+                    ur = "21 شعبان: عرس حضرت عثمان مروندی لعل شہباز قلندر رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "21 Sha'ban: Urs of Hazrat Usman Marwandi Lal Shahbaz Qalandar رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "লাল শাহবায",
+                    linkedBookIds = listOf("shaban_faizan_e_usman_marwandi_lal_shahbaz_qalandar", "shaban_faizan_e_shaban"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত লাল শাহবায কালান্দার رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
             defaultMonthNoteBn = "শাবান প্রিয় নবী صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ-এর মাস। শবে বরাতের ফজিলত, বেশি বেশি দরূদ শরীফ ও নফল রোযার প্রস্তুতি নিন।",
@@ -288,28 +464,36 @@ object HijriDateAmalEngine {
                     ur = "3 رمضان: یومِ وصال سیدہ فاطمۃ الزہراء رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     en = "3 Ramadan: Wisal of Sayyidatuna Fatima az-Zahra رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     bookQuery = "ফাতিমা",
-                    linkedBookIds = listOf("ramadan_faizan_e_syeda_fatima_tuz_zahra")
+                    linkedBookIds = listOf("ramadan_faizan_e_syeda_fatima_tuz_zahra", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "সাইয়্যিদাতুনা ফাতিমাতুয যাহরা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا"
                 ),
                 10 to SpecialDayEntry(
                     bn = "১০ই রমযান: ওফায়ে উম্মুল মু'মিনীন হযরত খাদীজাতুল কুবরা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا — ঈসালে সওয়াব",
                     ur = "10 رمضان: یومِ وصال ام المؤمنین حضرت خدیجۃ الکبریٰ رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     en = "10 Ramadan: Wisal of Sayyidatuna Khadija al-Kubra رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     bookQuery = "খাদীজা",
-                    linkedBookIds = listOf("ramadan_faizan_e_khadija_tul_kubra")
+                    linkedBookIds = listOf("ramadan_faizan_e_khadija_tul_kubra", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "উম্মুল মু'মিনীন হযরত খাদীজাতুল কুবরা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا"
                 ),
                 17 to SpecialDayEntry(
-                    bn = "১৭ই রমযান (ইয়াওমে বদর ও ওফায়ে সিদ্দিকা আয়েশা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا): ঈসালে সওয়াব ও দোয়া",
+                    bn = "১৭ই রমযান (ইয়াওমে বদর ও ওফায়ে সিদ্দিকা আয়েশা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا): ঈসালে সওয়াব ও ফাতিহা",
                     ur = "17 رمضان: یومِ بدر اور وصال ام المؤمنین حضرت عائشہ صدیقہ رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     en = "17 Ramadan: Day of Badr & Wisal of Sayyidatuna Aisha Siddiqa رَضِيَ اللّٰهُ تَعَالَى عَنْهَا",
                     bookQuery = "আয়েশা",
-                    linkedBookIds = emptyList()
+                    linkedBookIds = listOf("ramadan_ramzan_ki_shan", "ramadan_faizan_e_hazrat_owais_qarni", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "শুহাদায়ে বদর ও হযরত আয়েশা সিদ্দীকা رَضِيَ اللّٰهُ تَعَالَى عَنْهَا"
                 ),
                 21 to SpecialDayEntry(
                     bn = "২১শে রমযান: শাহাদাতে হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم ও শবে কদরের তলব",
                     ur = "21 رمضان: شہادتِ حضرت مولا علی كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم اور طاق رات",
                     en = "21 Ramadan: Martyrdom of Hazrat Maula Ali كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم & Odd Night of Qadr",
                     bookQuery = "আলী",
-                    linkedBookIds = listOf("ramadan_karamaat_e_sher_e_khuda", "ramadan_faizan_e_laylatul_qadr")
+                    linkedBookIds = listOf("ramadan_karamaat_e_sher_e_khuda", "ramadan_faizan_e_laylatul_qadr"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত মওলা আলী كَرَّمَ اللّٰهُ وَجْهَهُ الْكَرِيْم"
                 ),
                 23 to SpecialDayEntry(
                     bn = "২৩শে রমযান: শবে কদরের বিশেষ ইবাদত ও তাওবা",
@@ -347,7 +531,7 @@ object HijriDateAmalEngine {
         ),
         10 to MonthFocus(
             collectionPrefixes = listOf("shawwal_", "islami_mahino_fazail"),
-            keywords = listOf("শাওয়াল", "শাওয়াল", "ঈদ", "ছয় রোযা", "রোযা"),
+            keywords = listOf("শাওয়াল", "শাওয়াল", "ঈদ", "ছয় রোযা", "রোযা", "কাযমী"),
             specialDays = mapOf(
                 1 to SpecialDayEntry(
                     bn = "১লা শাওয়াল (ঈদুল ফিতর): তাকবীরে তাশরীক, সদকাতুল ফিতর ও শুকরিয়ার আমল",
@@ -355,6 +539,31 @@ object HijriDateAmalEngine {
                     en = "1 Shawwal (Eid-ul-Fitr): Sadaqat-ul-Fitr, Eid prayer & gratitude",
                     bookQuery = "শাওয়াল",
                     linkedBookIds = listOf("shawwal_sayyidi_qutb_e_madina", "islami_mahino_fazail")
+                ),
+                2 to SpecialDayEntry(
+                    bn = "২রা শাওয়াল (শশ ঈদ): শাওয়ালের ৬টি সুন্নাত রোযার সূচনা",
+                    ur = "2 شوال: شوال کے ۶ نفلی روزوں کا آغاز",
+                    en = "2 Shawwal: Beginning of the 6 Sunnah fasts of Shawwal",
+                    bookQuery = "শাওয়াল",
+                    linkedBookIds = listOf("islami_mahino_fazail", "nafil_roza")
+                ),
+                4 to SpecialDayEntry(
+                    bn = "৪ঠা শাওয়াল (উরস): গাযালীয়ে যামান হযরত আল্লামা সাইয়্যিদ আহমদ সাঈদ কাযমী ও হযরত আশরাফী বুযুর্গ রَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    ur = "4 شوال: عرس غزالی زماں سید احمد سعید کاظمی و اکابرینِ اہلِ سنت رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "4 Shawwal: Urs of Ghazali-e-Zaman Allama Ahmad Saeed Kazmi رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "কাযমী",
+                    linkedBookIds = listOf("shawwal_faizan_e_allama_kazmi", "rabiul_akhir_faizan_e_alam_rabani_khachucvi"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত আল্লামা আহমদ সাঈদ কাযমী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                10 to SpecialDayEntry(
+                    bn = "১০ই শাওয়াল (বিলাদত): মুজাদ্দিদে দ্বীন ও মিল্লাত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ (১২৭২ হি.) — দরূদ ও ফাতিহা",
+                    ur = "10 شوال: یومِ ولادت اعلیٰ حضرت امام احمد رضا خان رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "10 Shawwal: Wiladat of Ala Hazrat Imam Ahmad Raza Khan رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "আ'লা হযরত",
+                    linkedBookIds = listOf("safar_aashiqon_ke_imam_seerat_e_aala_hazrat", "safar_tazkira_imam_ahmad"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "আ'লা হযরত ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
                 )
             ),
             defaultMonthNoteBn = "শাওয়াল মাসে সুন্নাত অনুযায়ী ৬টি নফল রোযা ও রমযানের নেক আমলগুলোর ধারাবাহিকতা বজায় রাখুন।",
@@ -363,9 +572,37 @@ object HijriDateAmalEngine {
             defaultWaqtId = "fajr"
         ),
         11 to MonthFocus(
-            collectionPrefixes = listOf("zilqad_", "islami_mahino_fazail"),
-            keywords = listOf("জিলকদ", "হজ", "সফর", "তাওবা"),
-            specialDays = emptyMap(),
+            collectionPrefixes = listOf("zilqad_", "islami_mahino_fazail", "bahar_e_shariat"),
+            keywords = listOf("জিলকদ", "সদরুশ শরীআহ", "আমজাদ আলী", "হজ", "সফর", "তাওবা"),
+            specialDays = mapOf(
+                2 to SpecialDayEntry(
+                    bn = "২রা জিলকদ (উরস): সদরুশ শরীআহ মুফতী আমজাদ আলী আ'যমী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ (‘বাহারে শরীয়ত’ রচয়িতা) — ফাতিহা ও ঈসালে সওয়াব",
+                    ur = "2 ذوالقعدہ: عرس صدر الشریعہ مفتی امجد علی اعظمی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ (مصنفِ بہارِ شریعت)",
+                    en = "2 Dhul Qi'dah: Urs of Sadrush Shariah Mufti Amjad Ali Azami (Author of Bahar-e-Shariat)",
+                    bookQuery = "বাহারে শরীয়ত",
+                    linkedBookIds = listOf("bahar_e_shariat_bn_vol1", "zilqad_mahnama_zul_qadah_1441_july_2020"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "সদরুশ শরীআহ মুফতী আমজাদ আলী আ'যমী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                12 to SpecialDayEntry(
+                    bn = "১২ই জিলকদ (উরস): হযরত শায়খ নিযামুদ্দীন আওরঙ্গাবাদী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",
+                    ur = "12 ذوالقعدہ: عرس حضرت شیخ نظام الدین اورنگ آبادی رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "12 Dhul Qi'dah: Urs of Hazrat Shaikh Nizamuddin Aurangabadi رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "জিলকদ",
+                    linkedBookIds = listOf("zilqad_mahnama_zul_qadah_1441_july_2020", "islami_mahino_fazail"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত শায়খ নিযামুদ্দীন আওরঙ্গাবাদী رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                ),
+                30 to SpecialDayEntry(
+                    bn = "৩০শে জিলকদ (উরস): রঈসুল মুতাকাল্লিমীন হযরত মাওলানা নকী আলী খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব",
+                    ur = "30 ذوالقعدہ: عرس رئیس المتکلمین مولانا نقی علی خان رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    en = "30 Dhul Qi'dah: Urs of Allama Naqi Ali Khan رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ",
+                    bookQuery = "জিলকদ",
+                    linkedBookIds = listOf("zilqad_mahnama_zul_qadah_1441_july_2020", "safar_tazkira_imam_ahmad"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত মাওলানা নকী আলী খান رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ"
+                )
+            ),
             defaultMonthNoteBn = "জিলকদ সম্মানিত হারাম মাসসমূহের একটি। গুনাহ থেকে বেঁচে থেকে তাওবা ও যিকিরে মন দিন।",
             defaultMonthNoteUr = "ذوالقعدہ حرمت والا مہینہ ہے، گناہوں سے بچیں اور توبہ و ذکر میں مشغول رہیں۔",
             defaultMonthNoteEn = "Sacred month of Dhul Qi'dah: guard against sins and keep heart busy in Dhikr.",
@@ -408,7 +645,9 @@ object HijriDateAmalEngine {
                     ur = "18 ذوالحجہ: یومِ شہادت حضرت سیدنا عثمان غنی رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
                     en = "18 Dhul Hijjah: Martyrdom of Hazrat Usman Ghani رَضِيَ اللّٰهُ تَعَالَى عَنْهُ",
                     bookQuery = "উসমান",
-                    linkedBookIds = listOf("zilhajj_hazrat_e_usman_bhi_jannati_jannati")
+                    linkedBookIds = listOf("zilhajj_hazrat_e_usman_bhi_jannati_jannati", "panj_surah"),
+                    isFatihaDay = true,
+                    fatihaHonoreeBn = "হযরত উসমান গণী رَضِيَ اللّٰهُ تَعَالَى عَنْهُ"
                 )
             ),
             defaultMonthNoteBn = "জিলহজের প্রথম ১০ দিন বছরের শ্রেষ্ঠ দিন। বেশি করে তাহলীল, তাকবীর, তাহমীদ ও নফল রোযার আমল করুন।",
@@ -438,7 +677,11 @@ object HijriDateAmalEngine {
         val headlineUr: String,
         val headlineEn: String,
         val bookQuery: String,
-        val linkedBookIds: List<String> = emptyList()
+        val linkedBookIds: List<String> = emptyList(),
+        val isFatihaDay: Boolean = false,
+        val fatihaNoteBn: String = "",
+        val fatihaNoteUr: String = "",
+        val fatihaNoteEn: String = ""
     ) {
         fun headlineFor(lang: AppLanguage): String = when (lang) {
             AppLanguage.URDU -> headlineUr
@@ -446,10 +689,22 @@ object HijriDateAmalEngine {
             AppLanguage.BANGLA -> headlineBn
         }
 
+        fun fatihaFor(lang: AppLanguage): String = when (lang) {
+            AppLanguage.URDU -> fatihaNoteUr
+            AppLanguage.ENGLISH -> fatihaNoteEn
+            AppLanguage.BANGLA -> fatihaNoteBn
+        }
+
         fun dateLabel(lang: AppLanguage): String {
             val d = HijriDate(year = 1447, month = month.coerceIn(1, 12), day = day)
             return "${formatDigits(day, lang)} ${d.monthName(lang)}"
         }
+    }
+
+    fun specialBannerForDate(hijri: HijriDate, lang: AppLanguage): String? {
+        val entry = monthFocusMap[hijri.month]?.specialDays?.get(hijri.day)
+        if (entry != null) return entry.forLang(lang)
+        return HijriDateHelper.specialIslamicDayNote(hijri, lang)
     }
 
     data class ShajraLinkedBookRef(
@@ -522,7 +777,11 @@ object HijriDateAmalEngine {
                         headlineUr = entry.ur,
                         headlineEn = entry.en,
                         bookQuery = entry.bookQuery.ifBlank { focus.keywords.firstOrNull().orEmpty() },
-                        linkedBookIds = entry.linkedBookIds
+                        linkedBookIds = entry.linkedBookIds,
+                        isFatihaDay = entry.isFatihaDay,
+                        fatihaNoteBn = entry.fatihaGuidanceFor(AppLanguage.BANGLA),
+                        fatihaNoteUr = entry.fatihaGuidanceFor(AppLanguage.URDU),
+                        fatihaNoteEn = entry.fatihaGuidanceFor(AppLanguage.ENGLISH)
                     )
                 )
             }
@@ -573,10 +832,20 @@ object HijriDateAmalEngine {
         language: AppLanguage,
         calendar: Calendar,
         isTomorrow: Boolean,
-        candidateItems: List<RuhaniIlajItem> = catalog.items
+        candidateItems: List<RuhaniIlajItem> = catalog.items,
+        isExcusedPause: Boolean = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE &&
+            settings.sistersPrivateLog.pauseActive
     ): HijriDateAmalPlan {
         val hijri = HijriDateHelper.fromSettings(settings, calendar)
-        return buildPlanForHijriDate(hijri, catalog, language, calendar, isTomorrow, candidateItems)
+        return buildPlanForHijriDate(
+            hijri = hijri,
+            catalog = catalog,
+            language = language,
+            calendar = calendar,
+            isTomorrow = isTomorrow,
+            candidateItems = candidateItems,
+            isExcusedPause = isExcusedPause
+        )
     }
 
     fun buildPlanForHijriDate(
@@ -585,7 +854,8 @@ object HijriDateAmalEngine {
         language: AppLanguage,
         calendar: Calendar = Calendar.getInstance(),
         isTomorrow: Boolean = false,
-        candidateItems: List<RuhaniIlajItem> = catalog.items
+        candidateItems: List<RuhaniIlajItem> = catalog.items,
+        isExcusedPause: Boolean = false
     ): HijriDateAmalPlan {
         val focus = monthFocusMap[hijri.month] ?: monthFocusMap.getValue(1)
         val formattedDate = hijri.formatted(language)
@@ -594,7 +864,8 @@ object HijriDateAmalEngine {
         val isFriday = dayOfWeek == Calendar.FRIDAY
         val isMonOrThu = dayOfWeek == Calendar.MONDAY || dayOfWeek == Calendar.THURSDAY
         val specialEntry = focus.specialDays[hijri.day]
-        val isSpecialOccasion = specialEntry != null || (hijri.day == 13)
+        val isSpecialOccasion = specialEntry != null || (hijri.day in 13..15)
+        val fatihaNote = specialEntry?.fatihaGuidanceFor(language).orEmpty()
 
         val headline = buildString {
             val prefix = when (language) {
@@ -605,11 +876,18 @@ object HijriDateAmalEngine {
             append(prefix)
             when {
                 specialEntry != null -> append(": ").append(specialEntry.forLang(language))
-                isAyyamBeed -> append(
+                isAyyamBeed && !isExcusedPause -> append(
                     when (language) {
                         AppLanguage.BANGLA -> ": আইয়ামে বীয, সুন্নাত রোযা ও দোয়ার দিন"
                         AppLanguage.URDU -> ": ایامِ بیض، نفلی روزے اور دعا کا دن"
                         AppLanguage.ENGLISH -> ": Ayyam al-Beed recommended fast & dua"
+                    }
+                )
+                isAyyamBeed && isExcusedPause -> append(
+                    when (language) {
+                        AppLanguage.BANGLA -> ": আইয়ামে বীয — যিকির, দরূদ ও দোয়ার দিন"
+                        AppLanguage.URDU -> ": ایامِ بیض — ذکر، درود اور دعا کا دن"
+                        AppLanguage.ENGLISH -> ": Ayyam al-Beed — Zikr, Durood & Dua"
                     }
                 )
                 isFriday -> append(
@@ -619,11 +897,18 @@ object HijriDateAmalEngine {
                         AppLanguage.ENGLISH -> ": Blessed Jumu'ah — Durood & Surah Al-Kahf"
                     }
                 )
-                isMonOrThu -> append(
+                isMonOrThu && !isExcusedPause -> append(
                     when (language) {
                         AppLanguage.BANGLA -> ": সুন্নাত আমল ও নফল রোযার বরকতময় দিন"
                         AppLanguage.URDU -> ": مسنون عمل اور نفلی روزے کا بابرکت دن"
                         AppLanguage.ENGLISH -> ": Sunnah deeds & optional fasting day"
+                    }
+                )
+                isMonOrThu -> append(
+                    when (language) {
+                        AppLanguage.BANGLA -> ": দরূদ, যিকির ও বরকতময় সুন্নাত দিন"
+                        AppLanguage.URDU -> ": درود، ذکر اور بابرکت مسنون دن"
+                        AppLanguage.ENGLISH -> ": Blessed Sunnah day — Zikr & Durood"
                     }
                 )
             }
@@ -637,7 +922,7 @@ object HijriDateAmalEngine {
                     AppLanguage.ENGLISH -> focus.defaultMonthNoteEn
                 }
             )
-            if (isAyyamBeed) {
+            if (isAyyamBeed && !isExcusedPause) {
                 append(
                     when (language) {
                         AppLanguage.BANGLA -> " চাঁদের ${formatDigits(hijri.day, language)} তারিখ হওয়ায় আইয়ামে বীযের সুন্নাত রোযার আমলও রয়েছে।"
@@ -661,7 +946,8 @@ object HijriDateAmalEngine {
             hijri = hijri,
             focus = focus,
             isFriday = isFriday,
-            isAyyamBeed = isAyyamBeed
+            isAyyamBeed = isAyyamBeed,
+            linkedBookIds = specialEntry?.linkedBookIds.orEmpty()
         )
 
         val colTitleMap = catalog.collections.associate { it.id to it.title }
@@ -690,7 +976,9 @@ object HijriDateAmalEngine {
             sourceBooksLabel = distinctSources,
             isSpecialOccasion = isSpecialOccasion,
             suggestedBookQuery = bookQuery,
-            linkedBookIds = specialEntry?.linkedBookIds.orEmpty()
+            linkedBookIds = specialEntry?.linkedBookIds.orEmpty(),
+            isFatihaDay = specialEntry?.isFatihaDay == true,
+            fatihaNote = fatihaNote
         )
     }
 
@@ -699,18 +987,24 @@ object HijriDateAmalEngine {
         hijri: HijriDate,
         focus: MonthFocus,
         isFriday: Boolean,
-        isAyyamBeed: Boolean
+        isAyyamBeed: Boolean,
+        linkedBookIds: List<String> = emptyList()
     ): List<RuhaniIlajItem> {
         if (candidateItems.isEmpty()) return emptyList()
 
         val monthNameBn = hijri.monthName(AppLanguage.BANGLA)
         val dayStrBn = formatDigits(hijri.day, AppLanguage.BANGLA)
         val dayStrAscii = hijri.day.toString()
+        val linkedSet = linkedBookIds.toSet()
 
         val scored = candidateItems.mapNotNull { item ->
             var score = 0
             val cid = item.collectionId.lowercase()
 
+            // Direct exact occasion book boost
+            if (cid in linkedSet) {
+                score += 90
+            }
             // Direct monthly book prefix boost
             if (focus.collectionPrefixes.any { cid.startsWith(it) || cid == it }) {
                 score += 65

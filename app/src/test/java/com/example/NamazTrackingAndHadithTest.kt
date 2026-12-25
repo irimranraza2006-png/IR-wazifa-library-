@@ -282,13 +282,16 @@ class NamazTrackingAndHadithTest {
         }
         assertTrue(hadithRepo.searchVerifiedEntries("নিয়ত").isEmpty())
 
-        // English strictly rejected; only bn/ur accepted
-        assertEquals(HadithTranslationLanguage.BANGLA, HadithTranslationLanguage.fromCode("en"))
+        // Trilingual bn/ur/en accepted; unsupported codes safely fall back to bn
+        assertEquals(HadithTranslationLanguage.ENGLISH, HadithTranslationLanguage.fromCode("en"))
         assertEquals(HadithTranslationLanguage.BANGLA, HadithTranslationLanguage.fromCode("bn"))
         assertEquals(HadithTranslationLanguage.URDU, HadithTranslationLanguage.fromCode("ur"))
+        assertEquals(HadithTranslationLanguage.BANGLA, HadithTranslationLanguage.fromCode("fr"))
 
-        settingsStore.setHadithTranslationLang("en")
+        settingsStore.setHadithTranslationLang("fr")
         assertEquals("bn", settingsStore.currentSettings().hadithTranslationLang)
+        settingsStore.setHadithTranslationLang("en")
+        assertEquals("en", settingsStore.currentSettings().hadithTranslationLang)
         settingsStore.setHadithTranslationLang("ur")
         assertEquals("ur", settingsStore.currentSettings().hadithTranslationLang)
 

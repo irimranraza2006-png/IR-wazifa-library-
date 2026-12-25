@@ -305,7 +305,7 @@ function doPost(e) {
       return jsonResponse({ status: 'ok', eventType: 'admin_notice_clear' });
     }
 
-    // Default: Rating & Feedback submission (exact 9 columns preserved)
+    // Default: Rating & Feedback / Book Error Report submission (exact 9 columns preserved)
     var sheet = getFeedbackSheet();
     var row = [
       valOrEmpty(data.timestamp),
@@ -319,7 +319,7 @@ function doPost(e) {
       valOrEmpty(data.versionCode)
     ];
     sheet.appendRow(row);
-    return jsonResponse({ status: 'ok', eventType: 'feedback' });
+    return jsonResponse({ status: 'ok', eventType: eventType || 'feedback' });
   } catch (err) {
     return jsonResponse({ status: 'error', message: String(err) });
   }
@@ -395,6 +395,30 @@ function doGet(e) {
         };
       }).reverse().slice(0, 150);
       return jsonResponse({ status: 'ok', submissions: submissions });
+    }
+
+    if (action === 'feedback_reports') {
+      var fbAdmin = (e && e.parameter && e.parameter.adminEmail) ? String(e.parameter.adminEmail).trim().toLowerCase() : '';
+      if (fbAdmin !== ADMIN_EMAIL) {
+        return jsonResponse({ status: 'error', message: 'unauthorized' });
+      }
+      var fbSheet = getFeedbackSheet();
+      var fbLast = fbSheet.getLastRow();
+      if (fbLast < 2) return jsonResponse({ status: 'ok', reports: [] });
+      var fbRows = fbSheet.getRange(2, 1, fbLast - 1, 9).getValues();
+      var reports = fbRows.map(function (r) {
+        return {
+          timestamp: String(r[0] || ''),
+          rating: Number(r[1] || 0),
+          category: String(r[2] || ''),
+          name: String(r[3] || 'অতিথি'),
+          comment: String(r[4] || ''),
+          city: String(r[5] || ''),
+          accountStatus: String(r[6] || ''),
+          appVersion: String(r[7] || '')
+        };
+      }).reverse().slice(0, 150);
+      return jsonResponse({ status: 'ok', reports: reports });
     }
 
     if (action !== 'leaderboard') {

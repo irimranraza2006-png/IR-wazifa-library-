@@ -150,7 +150,7 @@ class V28UpgradeVerificationTest {
             GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
         val root = JSONObject(jsonText)
-        assertEquals(29, root.getInt("version"))
+        assertEquals(41, root.getInt("version"))
         val collections = root.getJSONArray("collections")
         val ids = (0 until collections.length()).map { collections.getJSONObject(it).getString("id") }.toSet()
         listOf(
@@ -158,9 +158,9 @@ class V28UpgradeVerificationTest {
             "bahar_e_shariat_bn_vol2", "bahar_e_shariat_ur_vol2",
             "bahar_e_shariat_bn_vol3", "bahar_e_shariat_ur_vol3"
         ).forEach { expected ->
-            assertTrue("Missing $expected in catalog v29", expected in ids)
+            assertTrue("Missing $expected in catalog v41", expected in ids)
         }
-        assertFalse("Bundled catalog v29 must not contain ﷺ symbol", jsonText.contains("ﷺ"))
+        assertFalse("Bundled catalog v41 must not contain ﷺ symbol", jsonText.contains("ﷺ"))
     }
 
     @Test
@@ -178,9 +178,9 @@ class V28UpgradeVerificationTest {
         val repo = com.example.data.repository.RuhaniIlajRepository(context)
         repo.loadCatalog(forceReload = true)
         val loaded = repo.catalogFlow.value
-        assertEquals(29, loaded.version)
+        assertEquals(41, loaded.version)
         assertEquals(324, loaded.collections.size)
-        assertEquals(5690, loaded.totalItemCount)
+        assertEquals(5661, loaded.totalItemCount)
         assertEquals(null, loaded.errorMessage)
     }
 }

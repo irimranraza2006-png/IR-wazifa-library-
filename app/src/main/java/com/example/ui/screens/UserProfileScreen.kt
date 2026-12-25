@@ -5,9 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,15 +40,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Face3
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
@@ -136,6 +149,7 @@ fun UserProfileScreen(
     onOpenWomenQuiz: () -> Unit = {},
     onSignInGoogleCloud: (android.content.Context) -> Unit,
     onSignOutGoogleCloud: () -> Unit,
+    onSyncNowToCloud: () -> Unit = {},
     onEnableSheetSync: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit,
@@ -155,9 +169,20 @@ fun UserProfileScreen(
         mutableStateOf(settings.userEmail.ifBlank { cloudSyncState.user?.email.orEmpty() })
     }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var sistersHowItWorksExpanded by remember { mutableStateOf(false) }
     var showLeaderboardDialog by remember { mutableStateOf(false) }
     var showGenderSwitchDialog by remember { mutableStateOf(false) }
     var showAchievementShareCard by remember { mutableStateOf(false) }
+    var showAdminQuizManager by remember { mutableStateOf(false) }
+    var showAdminNoticeManager by remember { mutableStateOf(false) }
+    var showAdminFeedbackInbox by remember { mutableStateOf(false) }
+    val isDeveloperAdmin = remember(cloudSyncState.user?.email) {
+        cloudSyncState.user?.email?.equals(
+            com.example.data.model.IslamicContentBank.DEVELOPER_EMAIL,
+            ignoreCase = true
+        ) == true
+    }
 
     val hijriInfo = remember(settings) { HijriDateHelper.fromSettings(settings) }
     val resolvedLoc = remember(settings.prayerCityId, settings.gpsLatitude, settings.gpsLongitude, settings.gpsLocationLabel) {
@@ -266,40 +291,33 @@ fun UserProfileScreen(
                     )
                 }
                 Surface(
-                    onClick = {
-                        onSaveProfile(
-                            nameInput.trim(),
-                            avatarPath,
-                            genderMode,
-                            phoneInput.trim(),
-                            emailInput.trim()
-                        )
-                    },
+                    onClick = { showEditProfileDialog = true },
                     shape = CircleShape,
-                    color = colors.primaryAccent,
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("profile_save_btn")
+                        .testTag("profile_top_edit_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Save,
+                            imageVector = Icons.Filled.Edit,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = when (lang) {
-                                AppLanguage.BANGLA -> "সংরক্ষণ"
-                                AppLanguage.URDU -> "محفوظ"
-                                AppLanguage.ENGLISH -> "Save"
+                                AppLanguage.BANGLA -> "এডিট"
+                                AppLanguage.URDU -> "ترمیم"
+                                AppLanguage.ENGLISH -> "Edit"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = colors.primaryAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -311,10 +329,151 @@ fun UserProfileScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Hero Avatar & Name Card
+                if (isDeveloperAdmin) {
+                    item(key = "profile_admin_command_center") {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_admin_command_center"),
+                            cornerRadius = 22.dp,
+                            strongSurface = true,
+                            borderColor = colors.primaryAccent.copy(alpha = 0.50f),
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "ایڈمن کمانڈ سینٹر"
+                                                AppLanguage.ENGLISH -> "Admin Command Center"
+                                                AppLanguage.BANGLA -> "অ্যাডমিন কমান্ড সেন্টার"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = com.example.data.model.IslamicContentBank.DEVELOPER_EMAIL,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.secondaryAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { showAdminQuizManager = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_admin_quiz_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Quiz, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "کوئز مینیجر"
+                                                AppLanguage.ENGLISH -> "Quiz Manager"
+                                                AppLanguage.BANGLA -> "কুইজ ম্যানেজার"
+                                            },
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showAdminNoticeManager = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_admin_notice_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Campaign, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "لائیو نوٹس"
+                                                AppLanguage.ENGLISH -> "Live Notice"
+                                                AppLanguage.BANGLA -> "লাইভ নোটিশ"
+                                            },
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showAdminFeedbackInbox = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_admin_inbox_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Feedback, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "رپورٹس انباکس"
+                                                AppLanguage.ENGLISH -> "Reports Inbox"
+                                                AppLanguage.BANGLA -> "ভুল ও মতামত ইনবক্স"
+                                            },
+                                            color = colors.secondaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Clean Spiritual Identity Card (Replaces permanently open text fields)
                 item(key = "profile_hero") {
+                    val isFemaleMode = genderMode == UserGenderMode.FEMALE
+                    val modeBadgeColor = if (isFemaleMode) Color(0xFF984B62) else colors.primaryAccent
+                    val resolvedDisplayName = nameInput.trim().ifBlank {
+                        when (lang) {
+                            AppLanguage.BANGLA -> "অতিথি পাঠক"
+                            AppLanguage.URDU -> "مہمان قاری"
+                            AppLanguage.ENGLISH -> "Guest Reader"
+                        }
+                    }
+                    val syncTimeLabel = remember(settings.lastCloudSyncAtMs, lang) {
+                        if (settings.lastCloudSyncAtMs > 0L) {
+                            val fmt = SimpleDateFormat("dd MMM, hh:mm a", Locale.US)
+                            val formatted = fmt.format(Date(settings.lastCloudSyncAtMs))
+                            when (lang) {
+                                AppLanguage.BANGLA -> "শেষ ব্যাকআপ: $formatted"
+                                AppLanguage.URDU -> "آخری بیک اپ: $formatted"
+                                AppLanguage.ENGLISH -> "Last backup: $formatted"
+                            }
+                        } else {
+                            when (lang) {
+                                AppLanguage.BANGLA -> "এখনো ক্লাউড ব্যাকআপ হয়নি"
+                                AppLanguage.URDU -> "ابھی کلاؤڈ بیک اپ نہیں ہوا"
+                                AppLanguage.ENGLISH -> "Not yet backed up to cloud"
+                            }
+                        }
+                    }
                     LiquidGlassCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_identity_card"),
                         cornerRadius = 24.dp,
                         strongSurface = true,
                         borderColor = colors.primaryAccent.copy(alpha = 0.35f),
@@ -322,83 +481,583 @@ fun UserProfileScreen(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(contentAlignment = Alignment.BottomEnd) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(104.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(
-                                                    colors.primaryAccent.copy(alpha = 0.32f),
-                                                    colors.secondaryAccent.copy(alpha = 0.18f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.BottomEnd) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(92.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        colors.primaryAccent.copy(alpha = 0.32f),
+                                                        colors.secondaryAccent.copy(alpha = 0.18f)
+                                                    )
                                                 )
                                             )
+                                            .padding(4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        UserAvatarCircle(
+                                            avatarPath = avatarPath,
+                                            displayName = nameInput,
+                                            size = 84.dp,
+                                            genderMode = genderMode
                                         )
-                                        .padding(4.dp),
-                                    contentAlignment = Alignment.Center
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        shape = CircleShape,
+                                        color = colors.primaryAccent,
+                                        shadowElevation = 4.dp,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .padding(7.dp)
+                                            .testTag("profile_pick_photo_btn")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PhotoCamera,
+                                                contentDescription = "Change profile photo",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    UserAvatarCircle(
-                                        avatarPath = avatarPath,
-                                        displayName = nameInput,
-                                        size = 96.dp,
-                                        genderMode = genderMode
+                                    Text(
+                                        text = resolvedDisplayName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = modeBadgeColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                            border = BorderStroke(1.dp, modeBadgeColor.copy(alpha = 0.38f))
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    isFemaleMode && lang == AppLanguage.URDU -> "خواتین موڈ"
+                                                    isFemaleMode && lang == AppLanguage.ENGLISH -> "Female Mode"
+                                                    isFemaleMode -> "মহিলা মোড"
+                                                    lang == AppLanguage.URDU -> "مرد موڈ"
+                                                    lang == AppLanguage.ENGLISH -> "Male Mode"
+                                                    else -> "পুরুষ মোড"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isFemaleMode && colors.isDark) Color(0xFFDDA0B2) else modeBadgeColor,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = districtThanaLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+                                    val contactLine = listOf(phoneInput.trim(), emailInput.trim())
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • ")
+                                    Text(
+                                        text = contactLine.ifBlank {
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "নাম, ফোন বা ইমেইল যুক্ত করতে এডিট চাপুন"
+                                                AppLanguage.URDU -> "نام، فون یا ای میل شامل کرنے کے لیے ترمیم دبائیں"
+                                                AppLanguage.ENGLISH -> "Tap Edit to add name, phone, or email"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (contactLine.isNotBlank()) colors.bodyText else colors.mutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                            }
+
+                            HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Surface(
                                     onClick = {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
+                                        if (cloudSyncState.user != null) {
+                                            onSyncNowToCloud()
+                                        } else {
+                                            onSignInGoogleCloud(context)
+                                        }
                                     },
-                                    shape = CircleShape,
-                                    color = colors.primaryAccent,
-                                    shadowElevation = 4.dp,
+                                    enabled = !cloudSyncState.isBusy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (cloudSyncState.user != null) colors.doneAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f) else colors.glassSurface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (cloudSyncState.user != null) colors.doneAccent.copy(alpha = 0.40f) else colors.glassBorder
+                                    ),
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .padding(6.dp)
-                                        .testTag("profile_pick_photo_btn")
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_cloud_sync_now_btn")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (cloudSyncState.isBusy) {
+                                            CircularProgressIndicator(
+                                                color = colors.primaryAccent,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = if (cloudSyncState.user != null) Icons.Filled.CloudSync else Icons.Filled.CloudOff,
+                                                contentDescription = null,
+                                                tint = if (cloudSyncState.user != null) colors.doneAccent else colors.mutedText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (cloudSyncState.user != null) {
+                                                    when (lang) {
+                                                        AppLanguage.BANGLA -> "ব্যাকআপ সুরক্ষিত • এখন সিঙ্ক করুন"
+                                                        AppLanguage.URDU -> "بیک اپ محفوظ • ابھی سنک کریں"
+                                                        AppLanguage.ENGLISH -> "Backup Active • Sync Now"
+                                                    }
+                                                } else {
+                                                    when (lang) {
+                                                        AppLanguage.BANGLA -> "গুগল সিঙ্ক চালু করুন"
+                                                        AppLanguage.URDU -> "گوگل سنک آن کریں"
+                                                        AppLanguage.ENGLISH -> "Enable Cloud Backup"
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (cloudSyncState.user != null) colors.doneAccent else colors.titleText,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = syncTimeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showEditProfileDialog = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_edit_info_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "এডিট করুন"
+                                            AppLanguage.URDU -> "ترمیم کریں"
+                                            AppLanguage.ENGLISH -> "Edit Info"
+                                        },
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Sisters Private Corner promoted near top for Female users!
+                if (genderMode == UserGenderMode.FEMALE) {
+                    item(key = "profile_sisters_private_card") {
+                        val roseAccent = if (colors.isDark) Color(0xFFDDA0B2) else Color(0xFF984B62)
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_sisters_private_card"),
+                            cornerRadius = 22.dp,
+                            strongSurface = true,
+                            borderColor = roseAccent.copy(alpha = 0.48f),
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(roseAccent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Filled.PhotoCamera,
-                                            contentDescription = "Change profile photo",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
+                                            imageVector = Icons.Filled.Favorite,
+                                            contentDescription = null,
+                                            tint = roseAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "ذاتی خاموش وقفہ اور یاد دہانی"
+                                                AppLanguage.ENGLISH -> "Personal Quiet Pause & Notes"
+                                                AppLanguage.BANGLA -> "ব্যক্তিগত নীরব বিরতি ও স্মরণ"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "وقفہ موڈ آن ہونے پر الارم خاموش اور تسلسل محفوظ رہے گا"
+                                                AppLanguage.ENGLISH -> "When quiet pause is on, reminders mute and your streak stays safe"
+                                                AppLanguage.BANGLA -> "বিরতি চালু থাকলে রিমাইন্ডার নীরব ও আপনার ধারাবাহিকতা সুরক্ষিত থাকবে"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = { sistersHowItWorksExpanded = !sistersHowItWorksExpanded },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = roseAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                                    border = BorderStroke(1.dp, roseAccent.copy(alpha = 0.30f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("sisters_how_it_works_toggle")
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Info,
+                                                contentDescription = null,
+                                                tint = roseAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "یہ کیسے کام کرتا ہے؟"
+                                                    AppLanguage.ENGLISH -> "How does this feature work?"
+                                                    AppLanguage.BANGLA -> "এটি কীভাবে কাজ করে?"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = roseAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Icon(
+                                                imageVector = if (sistersHowItWorksExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                                contentDescription = null,
+                                                tint = roseAccent
+                                            )
+                                        }
+                                        AnimatedVisibility(
+                                            visible = sistersHowItWorksExpanded,
+                                            enter = expandVertically() + fadeIn(),
+                                            exit = shrinkVertically() + fadeOut()
+                                        ) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "• خاموش وقفہ آن کرنے پر نماز کے الارم نرمی سے خاموش رہتے ہیں اور آپ کا روزانہ کا اسٹریک محفوظ رہتا ہے۔\n• قرآنِ پاک کی آیات ادب کے ساتھ چھپی رہتی ہیں، جبکہ دعا، درود، استغفار اور فقہی مسائل کھلے رہتے ہیں۔\n• وقفہ ختم کرنے پر غسل کی یاد دہانی خودکار آن ہو جاتی ہے اور رمضان کے قضا روزے نجی طور پر محفوظ رہتے ہیں۔"
+                                                    AppLanguage.ENGLISH -> "• Turning on Quiet Pause mutes prayer alarms and safely protects your daily streak.\n• Quranic verses stay respectfully tucked while duas, Durood, dhikr, and fiqh guides remain accessible.\n• Ending pause automatically activates a gentle Ghusl reminder, and optional Ramadan Qaza fasts stay strictly private on your account."
+                                                    AppLanguage.BANGLA -> "• নীরব বিরতি চালু করলে নামাযের অ্যালার্ম নীরব থাকে এবং আপনার দৈনিক আমল স্ট্রিক অটুট থাকে।\n• তিলাওয়াতের কুরআনের আয়াত সম্মানজনকভাবে আড়াল থাকে; দোয়া, দরূদ, ইস্তিগফার ও মাসআলা পড়া যায়।\n• বিরতি বন্ধ করলে ফরয গোসলের স্মরণ নিজেই চালু হয় এবং রমযানের কাযা রোযার হিসাব গোপনে সংরক্ষিত থাকে।"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.bodyText,
+                                                modifier = Modifier.padding(top = 8.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "خاموش وقفہ موڈ"
+                                                AppLanguage.ENGLISH -> "Quiet Pause Mode"
+                                                AppLanguage.BANGLA -> "নীরব বিরতি মোড"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = if (sistersLog.pauseActive) {
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "شروع کی تاریخ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                    AppLanguage.ENGLISH -> "Started: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                    AppLanguage.BANGLA -> "শুরুর তারিখ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
+                                                }
+                                            } else {
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "بند ہے (آخری وقفہ: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                    AppLanguage.ENGLISH -> "Off (last pause: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                    AppLanguage.BANGLA -> "বন্ধ আছে (শেষ বিরতি: ${sistersLog.lastEndDate.ifBlank { "—" }})"
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.mutedText
+                                        )
+                                    }
+                                    Switch(
+                                        checked = sistersLog.pauseActive,
+                                        onCheckedChange = { enable ->
+                                            onUpdateSistersPrivateLog { cur ->
+                                                if (enable) {
+                                                    cur.copy(
+                                                        pauseActive = true,
+                                                        pauseStartDate = todayKey,
+                                                        pausedDates = cur.pausedDates + todayKey
+                                                    )
+                                                } else {
+                                                    cur.copy(
+                                                        pauseActive = false,
+                                                        lastEndDate = todayKey,
+                                                        ghuslReminderPending = true
+                                                    )
+                                                }
+                                            }
+                                            onShowMessage(
+                                                if (enable) when (lang) {
+                                                    AppLanguage.URDU -> "خاموش وقفہ موڈ آن ہو گیا"
+                                                    AppLanguage.ENGLISH -> "Quiet pause mode enabled"
+                                                    AppLanguage.BANGLA -> "নীরব বিরতি মোড চালু হয়েছে"
+                                                } else when (lang) {
+                                                    AppLanguage.URDU -> "وقفہ ختم — فرض غسل کا ریمائنڈر آن ہو گیا"
+                                                    AppLanguage.ENGLISH -> "Pause ended — obligatory ghusl reminder enabled"
+                                                    AppLanguage.BANGLA -> "বিরতি শেষ — ফরয গোসলের রিমাইন্ডার চালু হয়েছে"
+                                                }
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("profile_sisters_pause_switch")
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "فرض غسل باقی ہے"
+                                            AppLanguage.ENGLISH -> "Fard Ghusl Pending"
+                                            AppLanguage.BANGLA -> "ফরয গোসল বাকি আছে"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.titleText
+                                    )
+                                    Switch(
+                                        checked = sistersLog.ghuslReminderPending,
+                                        onCheckedChange = { pending ->
+                                            onUpdateSistersPrivateLog { it.copy(ghuslReminderPending = pending) }
+                                        },
+                                        modifier = Modifier.testTag("profile_sisters_ghusl_switch")
+                                    )
+                                }
+
+                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "رمضان کے قضا روزے (باقی: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)})"
+                                        AppLanguage.ENGLISH -> "Ramadan Qaza Fasts (left: ${sistersLog.ramadanQazaRemaining})"
+                                        AppLanguage.BANGLA -> "রমযানের কাযা রোযা (বাকি: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)}টি)"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = roseAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "کل قضا"
+                                            AppLanguage.ENGLISH -> "Total Qaza"
+                                            AppLanguage.BANGLA -> "মোট কাযা"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.bodyText
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                onUpdateSistersPrivateLog { cur ->
+                                                    val nextTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0)
+                                                    cur.copy(
+                                                        ramadanQazaFastsTotal = nextTotal,
+                                                        ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted.coerceAtMost(nextTotal)
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease total") }
+                                        Text(
+                                            formatDigits(sistersLog.ramadanQazaFastsTotal, lang),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.titleText
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                onUpdateSistersPrivateLog { cur ->
+                                                    cur.copy(ramadanQazaFastsTotal = cur.ramadanQazaFastsTotal + 1)
+                                                }
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) { Icon(Icons.Filled.Add, contentDescription = "Increase total") }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ادا ہو چکے"
+                                            AppLanguage.ENGLISH -> "Completed"
+                                            AppLanguage.BANGLA -> "আদায় হয়েছে"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.bodyText
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                onUpdateSistersPrivateLog { cur ->
+                                                    cur.copy(ramadanQazaFastsCompleted = (cur.ramadanQazaFastsCompleted - 1).coerceAtLeast(0))
+                                                }
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease completed") }
+                                        Text(
+                                            formatDigits(sistersLog.ramadanQazaFastsCompleted, lang),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.doneAccent
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                onUpdateSistersPrivateLog { cur ->
+                                                    val nextDone = (cur.ramadanQazaFastsCompleted + 1).coerceAtMost(cur.ramadanQazaFastsTotal)
+                                                    cur.copy(ramadanQazaFastsCompleted = nextDone)
+                                                }
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) { Icon(Icons.Filled.Add, contentDescription = "Increase completed") }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onOpenWomenLibrary,
+                                        colors = ButtonDefaults.buttonColors(containerColor = roseAccent, contentColor = Color.White),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_open_women_library_btn")
+                                    ) {
+                                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "خواتین کی کتب"
+                                                AppLanguage.ENGLISH -> "Women's Books"
+                                                AppLanguage.BANGLA -> "মহিলাদের কিতাব"
+                                            },
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenNamazAhkam,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, roseAccent.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_open_women_namaz_btn")
+                                    ) {
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.URDU -> "نماز کا طریقہ"
+                                                AppLanguage.ENGLISH -> "Namaz Method"
+                                                AppLanguage.BANGLA -> "নামাযের পদ্ধতি"
+                                            },
+                                            color = roseAccent,
+                                            maxLines = 1,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
                             }
-
-                            OutlinedTextField(
-                                value = nameInput,
-                                onValueChange = { nameInput = it.take(48) },
-                                singleLine = true,
-                                label = {
-                                    Text(
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "আপনার নাম"
-                                            AppLanguage.URDU -> "آپ کا نام"
-                                            AppLanguage.ENGLISH -> "Display Name"
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Person, contentDescription = null, tint = colors.primaryAccent)
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.glassBorder,
-                                    focusedTextColor = colors.titleText,
-                                    unfocusedTextColor = colors.titleText
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("profile_name_input")
-                            )
                         }
                     }
                 }
@@ -1094,398 +1753,6 @@ fun UserProfileScreen(
                     }
                 }
 
-                // Editable Personal Contact Info (Phone & Email)
-                item(key = "profile_personal_info_card") {
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_personal_info_card"),
-                        cornerRadius = 22.dp,
-                        contentPadding = PaddingValues(16.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "ব্যক্তিগত যোগাযোগ ও তথ্য"
-                                    AppLanguage.URDU -> "ذاتی رابطے کی معلومات"
-                                    AppLanguage.ENGLISH -> "Personal Info"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            OutlinedTextField(
-                                value = phoneInput,
-                                onValueChange = { phoneInput = it.take(24) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                label = {
-                                    Text(
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "ফোন নম্বর (ঐচ্ছিক)"
-                                            AppLanguage.URDU -> "فون نمبر (اختیاری)"
-                                            AppLanguage.ENGLISH -> "Phone Number (Optional)"
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Phone, contentDescription = null, tint = colors.primaryAccent)
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.glassBorder,
-                                    focusedTextColor = colors.titleText,
-                                    unfocusedTextColor = colors.titleText
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("profile_phone_input")
-                            )
-                            OutlinedTextField(
-                                value = emailInput,
-                                onValueChange = { emailInput = it.take(80) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                label = {
-                                    Text(
-                                        when (lang) {
-                                            AppLanguage.BANGLA -> "ইমেইল ঠিকানা (ঐচ্ছিক)"
-                                            AppLanguage.URDU -> "ای میل ایڈریس (اختیاری)"
-                                            AppLanguage.ENGLISH -> "Email Address (Optional)"
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Email, contentDescription = null, tint = colors.primaryAccent)
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = colors.primaryAccent,
-                                    unfocusedBorderColor = colors.glassBorder,
-                                    focusedTextColor = colors.titleText,
-                                    unfocusedTextColor = colors.titleText
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("profile_email_input")
-                            )
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "তথ্যগুলো কেবল আপনার ব্যক্তিগত প্রোফাইল ও ব্যাকআপের জন্য সংরক্ষিত থাকে।"
-                                    AppLanguage.URDU -> "یہ معلومات صرف آپ کے ذاتی پروفائل اور بیک اپ کے لیے محفوظ رہتی ہیں۔"
-                                    AppLanguage.ENGLISH -> "Saved privately for your personal profile and backup."
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText
-                            )
-                        }
-                    }
-                }
-
-                // Sisters Private Corner (Prominent & Directly Editable for Female Users!)
-                if (genderMode == UserGenderMode.FEMALE) {
-                    item(key = "profile_sisters_private_card") {
-                        val roseAccent = if (colors.isDark) Color(0xFFDDA0B2) else Color(0xFF984B62)
-                        LiquidGlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_sisters_private_card"),
-                            cornerRadius = 22.dp,
-                            borderColor = roseAccent.copy(alpha = 0.45f),
-                            contentPadding = PaddingValues(16.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(roseAccent.copy(alpha = 0.16f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Favorite,
-                                            contentDescription = null,
-                                            tint = roseAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.URDU -> "ذاتی خاموش وقفہ اور یاد دہانی"
-                                                AppLanguage.ENGLISH -> "Personal Quiet Pause & Notes"
-                                                AppLanguage.BANGLA -> "ব্যক্তিগত নীরব বিরতি ও স্মরণ"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.URDU -> "وقفہ موڈ آن ہونے پر الارم خاموش اور تسلسل محفوظ رہے گا"
-                                                AppLanguage.ENGLISH -> "When quiet pause is on, reminders mute and your streak stays safe"
-                                                AppLanguage.BANGLA -> "বিরতি চালু থাকলে রিমাইন্ডার নীরব ও আপনার ধারাবাহিকতা সুরক্ষিত থাকবে"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.URDU -> "خاموش وقفہ موڈ"
-                                                AppLanguage.ENGLISH -> "Quiet Pause Mode"
-                                                AppLanguage.BANGLA -> "নীরব বিরতি মোড"
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.titleText,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = if (sistersLog.pauseActive) {
-                                                when (lang) {
-                                                    AppLanguage.URDU -> "شروع کی تاریخ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
-                                                    AppLanguage.ENGLISH -> "Started: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
-                                                    AppLanguage.BANGLA -> "শুরুর তারিখ: ${sistersLog.pauseStartDate.ifBlank { todayKey }}"
-                                                }
-                                            } else {
-                                                when (lang) {
-                                                    AppLanguage.URDU -> "بند ہے (آخری وقفہ: ${sistersLog.lastEndDate.ifBlank { "—" }})"
-                                                    AppLanguage.ENGLISH -> "Off (last pause: ${sistersLog.lastEndDate.ifBlank { "—" }})"
-                                                    AppLanguage.BANGLA -> "বন্ধ আছে (শেষ বিরতি: ${sistersLog.lastEndDate.ifBlank { "—" }})"
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.mutedText
-                                        )
-                                    }
-                                    Switch(
-                                        checked = sistersLog.pauseActive,
-                                        onCheckedChange = { enable ->
-                                            onUpdateSistersPrivateLog { cur ->
-                                                if (enable) {
-                                                    cur.copy(
-                                                        pauseActive = true,
-                                                        pauseStartDate = todayKey,
-                                                        pausedDates = cur.pausedDates + todayKey
-                                                    )
-                                                } else {
-                                                    cur.copy(
-                                                        pauseActive = false,
-                                                        lastEndDate = todayKey,
-                                                        ghuslReminderPending = true
-                                                    )
-                                                }
-                                            }
-                                            onShowMessage(
-                                                if (enable) when (lang) {
-                                                    AppLanguage.URDU -> "خاموش وقفہ موڈ آن ہو گیا"
-                                                    AppLanguage.ENGLISH -> "Quiet pause mode enabled"
-                                                    AppLanguage.BANGLA -> "নীরব বিরতি মোড চালু হয়েছে"
-                                                } else when (lang) {
-                                                    AppLanguage.URDU -> "وقفہ ختم — فرض غسل کا ریمائنڈر آن ہو گیا"
-                                                    AppLanguage.ENGLISH -> "Pause ended — obligatory ghusl reminder enabled"
-                                                    AppLanguage.BANGLA -> "বিরতি শেষ — ফরয গোসলের রিমাইন্ডার চালু হয়েছে"
-                                                }
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("profile_sisters_pause_switch")
-                                    )
-                                }
-
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.URDU -> "آن ہونے پر قرآن کی آیات ادب سے مخفی رہتی ہیں؛ دعا، درود، استغفار، ذکر اور مسائل کھلے رہتے ہیں۔"
-                                        AppLanguage.ENGLISH -> "When active, Quranic recitation verses stay respectfully hidden while duas, Durood, istighfar, dhikr & rulings remain open."
-                                        AppLanguage.BANGLA -> "চালু থাকলে কুরআন তিলাওয়াতের আয়াত সম্মানজনকভাবে আড়াল থাকে; দোয়া, দরূদ, ইস্তিগফার, যিকির ও মাসআলা সম্পূর্ণ খোলা থাকে।"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.URDU -> "فرض غسل باقی ہے"
-                                            AppLanguage.ENGLISH -> "Fard Ghusl Pending"
-                                            AppLanguage.BANGLA -> "ফরয গোসল বাকি আছে"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.titleText
-                                    )
-                                    Switch(
-                                        checked = sistersLog.ghuslReminderPending,
-                                        onCheckedChange = { pending ->
-                                            onUpdateSistersPrivateLog { it.copy(ghuslReminderPending = pending) }
-                                        },
-                                        modifier = Modifier.testTag("profile_sisters_ghusl_switch")
-                                    )
-                                }
-
-                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
-
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.URDU -> "رمضان کے قضا روزے (باقی: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)})"
-                                        AppLanguage.ENGLISH -> "Ramadan Qaza Fasts (left: ${sistersLog.ramadanQazaRemaining})"
-                                        AppLanguage.BANGLA -> "রমযানের কাযা রোযা (বাকি: ${formatDigits(sistersLog.ramadanQazaRemaining, lang)}টি)"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = roseAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        when (lang) {
-                                            AppLanguage.URDU -> "کل قضا"
-                                            AppLanguage.ENGLISH -> "Total Qaza"
-                                            AppLanguage.BANGLA -> "মোট কাযা"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.bodyText
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = {
-                                                onUpdateSistersPrivateLog { cur ->
-                                                    val nextTotal = (cur.ramadanQazaFastsTotal - 1).coerceAtLeast(0)
-                                                    cur.copy(
-                                                        ramadanQazaFastsTotal = nextTotal,
-                                                        ramadanQazaFastsCompleted = cur.ramadanQazaFastsCompleted.coerceAtMost(nextTotal)
-                                                    )
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease total") }
-                                        Text(
-                                            formatDigits(sistersLog.ramadanQazaFastsTotal, lang),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.titleText
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                onUpdateSistersPrivateLog { cur ->
-                                                    cur.copy(ramadanQazaFastsTotal = cur.ramadanQazaFastsTotal + 1)
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) { Icon(Icons.Filled.Add, contentDescription = "Increase total") }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = when (lang) {
-                                            AppLanguage.URDU -> "ادا ہو چکے"
-                                            AppLanguage.ENGLISH -> "Completed"
-                                            AppLanguage.BANGLA -> "আদায় হয়েছে"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.bodyText
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = {
-                                                onUpdateSistersPrivateLog { cur ->
-                                                    cur.copy(ramadanQazaFastsCompleted = (cur.ramadanQazaFastsCompleted - 1).coerceAtLeast(0))
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) { Icon(Icons.Filled.Remove, contentDescription = "Decrease completed") }
-                                        Text(
-                                            formatDigits(sistersLog.ramadanQazaFastsCompleted, lang),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.doneAccent
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                onUpdateSistersPrivateLog { cur ->
-                                                    val nextDone = (cur.ramadanQazaFastsCompleted + 1).coerceAtMost(cur.ramadanQazaFastsTotal)
-                                                    cur.copy(ramadanQazaFastsCompleted = nextDone)
-                                                }
-                                            },
-                                            modifier = Modifier.size(48.dp)
-                                        ) { Icon(Icons.Filled.Add, contentDescription = "Increase completed") }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = onOpenWomenLibrary,
-                                        colors = ButtonDefaults.buttonColors(containerColor = roseAccent, contentColor = Color.White),
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("profile_open_women_library_btn")
-                                    ) {
-                                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            when (lang) {
-                                                AppLanguage.URDU -> "خواتین کی کتب"
-                                                AppLanguage.ENGLISH -> "Women's Books"
-                                                AppLanguage.BANGLA -> "মহিলাদের কিতাব"
-                                            },
-                                            maxLines = 1,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = onOpenNamazAhkam,
-                                        shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(1.dp, roseAccent.copy(alpha = 0.55f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("profile_open_women_namaz_btn")
-                                    ) {
-                                        Text(
-                                            when (lang) {
-                                                AppLanguage.URDU -> "نماز کا طریقہ"
-                                                AppLanguage.ENGLISH -> "Namaz Method"
-                                                AppLanguage.BANGLA -> "নামাযের পদ্ধতি"
-                                            },
-                                            color = roseAccent,
-                                            maxLines = 1,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Quick Shortcuts (Location & Reminders)
                 item(key = "profile_shortcuts_card") {
                     LiquidGlassCard(
@@ -1710,6 +1977,182 @@ fun UserProfileScreen(
             payload = payload,
             onDismiss = { showAchievementShareCard = false },
             onShowMessage = onShowMessage
+        )
+    }
+
+    if (showAdminQuizManager) {
+        val analyticsRepo = remember(context) {
+            com.example.data.repository.SheetAnalyticsRepository(context)
+        }
+        com.example.ui.components.AdminQuizManagerDialog(
+            adminEmail = com.example.data.model.IslamicContentBank.DEVELOPER_EMAIL,
+            analyticsRepository = analyticsRepo,
+            onShowMessage = onShowMessage,
+            onDismiss = { showAdminQuizManager = false }
+        )
+    }
+
+    if (showAdminNoticeManager) {
+        val analyticsRepo = remember(context) {
+            com.example.data.repository.SheetAnalyticsRepository(context)
+        }
+        com.example.ui.components.AdminNoticeManagerDialog(
+            adminEmail = com.example.data.model.IslamicContentBank.DEVELOPER_EMAIL,
+            analyticsRepository = analyticsRepo,
+            onShowMessage = onShowMessage,
+            onDismiss = { showAdminNoticeManager = false }
+        )
+    }
+
+    if (showEditProfileDialog) {
+        var draftName by remember(showEditProfileDialog) { mutableStateOf(nameInput) }
+        var draftPhone by remember(showEditProfileDialog) { mutableStateOf(phoneInput) }
+        var draftEmail by remember(showEditProfileDialog) { mutableStateOf(emailInput) }
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            modifier = Modifier.testTag("profile_edit_dialog"),
+            title = {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.BANGLA -> "প্রোফাইল তথ্য এডিট করুন"
+                        AppLanguage.URDU -> "پروفائل کی معلومات ترمیم کریں"
+                        AppLanguage.ENGLISH -> "Edit Profile Info"
+                    },
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val dialogFieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.primaryAccent,
+                        unfocusedBorderColor = colors.glassBorder,
+                        focusedTextColor = colors.titleText,
+                        unfocusedTextColor = colors.titleText,
+                        focusedLabelColor = colors.primaryAccent,
+                        unfocusedLabelColor = colors.mutedText,
+                        cursorColor = colors.primaryAccent
+                    )
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it.take(48) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "আপনার নাম"
+                                    AppLanguage.URDU -> "آپ کا نام"
+                                    AppLanguage.ENGLISH -> "Display Name"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_name_input")
+                    )
+                    OutlinedTextField(
+                        value = draftPhone,
+                        onValueChange = { draftPhone = it.take(24) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "ফোন নম্বর (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "فون نمبر (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Phone Number (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_phone_input")
+                    )
+                    OutlinedTextField(
+                        value = draftEmail,
+                        onValueChange = { draftEmail = it.take(80) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "ইমেইল ঠিকানা (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "ای میل ایڈریس (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Email Address (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_email_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        nameInput = draftName
+                        phoneInput = draftPhone
+                        emailInput = draftEmail
+                        onSaveProfile(
+                            draftName.trim(),
+                            avatarPath,
+                            genderMode,
+                            draftPhone.trim(),
+                            draftEmail.trim()
+                        )
+                        showEditProfileDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("profile_save_btn")
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "সংরক্ষণ"
+                            AppLanguage.URDU -> "محفوظ"
+                            AppLanguage.ENGLISH -> "Save"
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showEditProfileDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.BANGLA -> "বাতিল"
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    if (showAdminFeedbackInbox) {
+        val analyticsRepo = remember(context) {
+            com.example.data.repository.SheetAnalyticsRepository(context)
+        }
+        com.example.ui.components.AdminFeedbackInboxDialog(
+            adminEmail = com.example.data.model.IslamicContentBank.DEVELOPER_EMAIL,
+            analyticsRepository = analyticsRepo,
+            onShowMessage = onShowMessage,
+            onDismiss = { showAdminFeedbackInbox = false }
         )
     }
 }

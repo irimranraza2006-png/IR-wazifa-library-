@@ -250,6 +250,7 @@ fun RuhaniAiChatPane(
     catalogCollections: List<RuhaniCollectionMeta> = emptyList(),
     onOpenBookBySource: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
     onOpenQuranReference: (QuranReference) -> Unit = {},
+    onToggleStrictSourceLock: (Boolean) -> Unit = {},
     onShowMessage: (String) -> Unit,
     bottomNavClearance: Dp = 0.dp,
     modifier: Modifier = Modifier
@@ -479,6 +480,85 @@ fun RuhaniAiChatPane(
                             tint = colors.titleText,
                             modifier = Modifier.size(19.dp)
                         )
+                    }
+                }
+            }
+
+            // Compact Source-Lock & Scoped-History status strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val strictActive = settings.aiStrictSourceLock
+                val strictAccent = if (strictActive) colors.doneAccent else colors.mutedText
+                Surface(
+                    onClick = { onToggleStrictSourceLock(!strictActive) },
+                    shape = CircleShape,
+                    color = if (strictActive) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (strictActive) colors.doneAccent.copy(alpha = 0.50f) else colors.glassBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("ai_strict_source_lock_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (strictActive) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = strictAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> if (strictActive) "دلیل پر مبنی موڈ: آن" else "دلیل پر مبنی موڈ: آف"
+                                AppLanguage.ENGLISH -> if (strictActive) "Strict Source Lock: ON" else "Strict Source Lock: OFF"
+                                AppLanguage.BANGLA -> if (strictActive) "দলীল-ভিত্তিক মোড: চালু" else "দলীল-ভিত্তিক মোড"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (strictActive) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (strictActive) colors.doneAccent else colors.titleText
+                        )
+                    }
+                }
+
+                if (hideDrawerAndLibrary && chatState.messages.isNotEmpty()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryAccent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "چیٹ محفوظ ہے"
+                                    AppLanguage.ENGLISH -> "History saved"
+                                    AppLanguage.BANGLA -> "আলাপ সংরক্ষিত"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent
+                            )
+                        }
                     }
                 }
             }
@@ -2780,17 +2860,24 @@ private fun SourceVerificationPanel(
     val fonts = LocalAppFonts.current
     var showQuotes by remember { mutableStateOf(false) }
 
+    val cautionAmber = Color(0xFFD97706)
+    val hasUnverifiedNumbers = report.unverifiedNumericCitations.isNotEmpty()
     val statusColor = when (report.status) {
-        SourceVerificationStatus.VERIFIED_EXACT -> colors.doneAccent
+        SourceVerificationStatus.VERIFIED_EXACT -> if (hasUnverifiedNumbers) cautionAmber else colors.doneAccent
         SourceVerificationStatus.VERIFIED_SUMMARY -> colors.secondaryAccent
         SourceVerificationStatus.PARTIAL_SUPPORT -> colors.primaryAccent
-        SourceVerificationStatus.UNVERIFIED_CAUTION -> colors.mutedText
+        SourceVerificationStatus.UNVERIFIED_CAUTION -> cautionAmber
+    }
+    val statusIcon = if (report.status == SourceVerificationStatus.UNVERIFIED_CAUTION || hasUnverifiedNumbers) {
+        Icons.Filled.ErrorOutline
+    } else {
+        Icons.Filled.CheckCircle
     }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = statusColor.copy(alpha = if (colors.isDark) 0.12f else 0.07f),
-        border = BorderStroke(0.9.dp, statusColor.copy(alpha = 0.34f)),
+        color = statusColor.copy(alpha = if (colors.isDark) 0.13f else 0.08f),
+        border = BorderStroke(0.9.dp, statusColor.copy(alpha = 0.38f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp)
@@ -2808,7 +2895,7 @@ private fun SourceVerificationPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = statusIcon,
                     contentDescription = null,
                     tint = statusColor,
                     modifier = Modifier.size(16.dp)
@@ -2853,10 +2940,20 @@ private fun SourceVerificationPanel(
             Text(
                 text = report.cautionNote(lang),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.mutedText
+                color = if (report.status == SourceVerificationStatus.UNVERIFIED_CAUTION) colors.titleText else colors.mutedText
             )
 
-            // Numeric caution banner removed per user preference for clean, non-alarming answer UI.
+            if (hasUnverifiedNumbers) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.URDU -> "نوٹ: یہ حوالہ نمبر (${report.unverifiedNumericCitations.joinToString("، ")}) مقامی کتاب سے براہِ راست تصدیق نہیں ہو سکا۔"
+                        AppLanguage.ENGLISH -> "Note: Citation numbers (${report.unverifiedNumericCitations.joinToString(", ")}) were not directly matched in local books."
+                        AppLanguage.BANGLA -> "সতর্কতা: উল্লিখিত নম্বর (${report.unverifiedNumericCitations.joinToString(", ")}) স্থানীয় কিতাবে সরাসরি যাচাই হয়নি — মূল কিতাবে মিলিয়ে নিন।"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cautionAmber
+                )
+            }
 
             AnimatedVisibility(visible = showQuotes && report.citations.isNotEmpty()) {
                 Column(

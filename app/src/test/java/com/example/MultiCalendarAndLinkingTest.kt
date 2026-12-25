@@ -75,6 +75,24 @@ class MultiCalendarAndLinkingTest {
         val ghausUrs = occasions.first { it.month == 4 && it.day == 11 }
         assertTrue(ghausUrs.linkedBookIds.contains("rabiul_akhir_ghaus_e_pak_kay_halaat"))
 
+        val jafarSadiqUrs = occasions.first { it.month == 7 && it.day == 15 }
+        assertTrue(jafarSadiqUrs.isFatihaDay)
+        assertTrue(jafarSadiqUrs.headlineBn.contains("জাফর সাদিক"))
+        assertTrue(jafarSadiqUrs.fatihaNoteBn.contains("ফাতিহা"))
+
+        val kondon = occasions.first { it.month == 7 && it.day == 22 }
+        assertTrue(kondon.isFatihaDay)
+        assertTrue(kondon.linkedBookIds.contains("rajab_kondon_ki_niyaz"))
+
+        val monthsCovered = occasions.map { it.month }.toSet()
+        assertEquals((1..12).toSet(), monthsCovered)
+
+        val banner15Rajab = HijriDateAmalEngine.specialBannerForDate(
+            com.example.util.HijriDate(day = 15, month = 7, year = 1447),
+            AppLanguage.BANGLA
+        )
+        assertTrue(banner15Rajab?.contains("জাফর সাদিক") == true)
+
         val shajraLinks = HijriDateAmalEngine.shajraLinkedBooks
         assertTrue(shajraLinks.size >= 7)
     }

@@ -298,16 +298,32 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: RuhaniLibraryDatabase? = null
 
+        @Volatile
+        private var INSTANCE_CTX: Context? = null
+
         fun getInstance(context: Context): RuhaniLibraryDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    RuhaniLibraryDatabase::class.java,
-                    DB_NAME
-                )
-                    .fallbackToDestructiveMigration(true)
-                    .build()
-                    .also { INSTANCE = it }
+            val appCtx = context.applicationContext ?: context
+            val existing = INSTANCE
+            if (existing != null && existing.isOpen && INSTANCE_CTX === appCtx) {
+                return existing
+            }
+            return synchronized(this) {
+                val cur = INSTANCE
+                if (cur != null && cur.isOpen && INSTANCE_CTX === appCtx) {
+                    cur
+                } else {
+                    Room.databaseBuilder(
+                        appCtx,
+                        RuhaniLibraryDatabase::class.java,
+                        DB_NAME
+                    )
+                        .fallbackToDestructiveMigration(true)
+                        .build()
+                        .also {
+                            INSTANCE = it
+                            INSTANCE_CTX = appCtx
+                        }
+                }
             }
         }
 
@@ -316,7 +332,8 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
                 runCatching { INSTANCE?.close() }
                     .onFailure { err -> Log.w("RuhaniLibraryDB", "Failed to close DB instance", err) }
                 INSTANCE = null
-                val appCtx = context.applicationContext
+                INSTANCE_CTX = null
+                val appCtx = context.applicationContext ?: context
                 runCatching { appCtx.deleteDatabase(DB_NAME) }
                     .onFailure { err -> Log.w("RuhaniLibraryDB", "Failed to delete DB file", err) }
                 Room.databaseBuilder(
@@ -326,7 +343,10 @@ abstract class RuhaniLibraryDatabase : RoomDatabase() {
                 )
                     .fallbackToDestructiveMigration(true)
                     .build()
-                    .also { INSTANCE = it }
+                    .also {
+                        INSTANCE = it
+                        INSTANCE_CTX = appCtx
+                    }
             }
         }
     }

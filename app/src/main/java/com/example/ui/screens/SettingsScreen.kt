@@ -127,6 +127,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.MultiCategoryCustomAmalDialog
 import com.example.ui.components.RatingFeedbackDialog
 import com.example.ui.theme.FontCatalog
+import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import kotlin.math.roundToInt
@@ -226,6 +227,8 @@ fun SettingsScreen(
     onSetTapToTranslateQuran: (Boolean) -> Unit,
     onApplyReadingPreset: (String) -> Unit = {},
     onResetLayoutSizes: () -> Unit,
+    onResetAppearanceDefaults: () -> Unit = {},
+    onResetReminderDefaults: () -> Unit = {},
     onSaveMultiCategoryCustomAmal: (
         targets: List<Pair<String, String>>,
         title: String,
@@ -1683,6 +1686,31 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            TextButton(
+                                onClick = onResetAppearanceDefaults,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_reset_appearance_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RestartAlt,
+                                    contentDescription = null,
+                                    tint = colors.mutedText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "অ্যাপিয়ারেন্স ডিফল্ট রিসেট করুন"
+                                        AppLanguage.URDU -> "ظاہری شکل ڈیفالٹ پر بحال کریں"
+                                        AppLanguage.ENGLISH -> "Reset Appearance to Defaults"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.mutedText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -1724,6 +1752,57 @@ fun SettingsScreen(
                     )
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
+
+                    // Live Reading Preview Card reflecting Arabic font, size, line-height, body font & theme
+                    val previewFonts = LocalAppFonts.current
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_live_reading_preview_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "লাইভ পড়ার প্রিভিউ (${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp / ${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp)"
+                                    AppLanguage.URDU -> "لائیو پڑھنے کا پیش منظر (${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp)"
+                                    AppLanguage.ENGLISH -> "Live Reading Preview (${settings.arabicFontSizeSp.roundToInt()}sp / ${settings.bodyFontSizeSp.roundToInt()}sp)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا",
+                                    fontFamily = previewFonts.arabic,
+                                    fontSize = settings.arabicFontSizeSp.sp,
+                                    lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
+                                    color = colors.titleText,
+                                    textAlign = TextAlign.Right,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "নিশ্চয়ই কষ্টের সাথেই স্বস্তি রয়েছে।"
+                                    AppLanguage.URDU -> "بے شک مشکل کے ساتھ آسانی ہے۔"
+                                    AppLanguage.ENGLISH -> "Indeed, with hardship comes ease."
+                                },
+                                fontFamily = previewFonts.activeUi,
+                                fontSize = settings.bodyFontSizeSp.sp,
+                                lineHeight = (settings.bodyFontSizeSp * 1.45f).sp,
+                                color = colors.bodyText
+                            )
+                        }
+                    }
 
                     Text(
                         text = strings.quranReadingModeTitle,
@@ -3167,6 +3246,31 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        TextButton(
+                            onClick = onResetReminderDefaults,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_reset_reminders_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RestartAlt,
+                                contentDescription = null,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "রিমাইন্ডার ডিফল্ট রিসেট করুন"
+                                    AppLanguage.URDU -> "یاددہانیاں ڈیفالٹ پر بحال کریں"
+                                    AppLanguage.ENGLISH -> "Reset Reminders to Defaults"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.mutedText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -3589,49 +3693,116 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 2b. Offline Library Catalog v39
-                    val catalogMb = String.format(Locale.US, "%.1f MB", storageStats.syncedCatalogSizeBytes / (1024.0 * 1024.0))
+                    // 2b. Offline Library Catalog v41 & Storage Breakdown
+                    fun formatBytesReadable(bytes: Long): String {
+                        val mb = bytes / (1024.0 * 1024.0)
+                        return if (mb >= 0.1) {
+                            String.format(Locale.US, "%.1f MB", mb)
+                        } else {
+                            val kb = (bytes / 1024L).coerceAtLeast(0L)
+                            "$kb KB"
+                        }
+                    }
+                    val catalogMb = formatBytesReadable(storageStats.syncedCatalogSizeBytes)
+                    val dbSizeStr = formatBytesReadable(storageStats.databasesSizeBytes)
+                    val fontsSizeStr = formatBytesReadable(storageStats.customFontsSizeBytes)
+                    val aiSizeStr = formatBytesReadable(storageStats.aiAndChatSizeBytes)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = colors.glassSurface,
                         border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("storage_catalog_v39_row")
+                            .testTag("storage_catalog_v41_row")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "কিতাব ও ওজিফা লাইব্রেরি (v39)"
-                                        AppLanguage.URDU -> "کتب و وظائف لائبریری (v39)"
-                                        AppLanguage.ENGLISH -> "Books & Wazifa Library (v39)"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> if (storageStats.syncedCatalogSizeBytes > 0L) "সিংককৃত ক্যাটালগ: $catalogMb (সম্পূর্ণ অফলাইন)" else "প্রি-বান্ডল্ড ক্যাটালগ (সম্পূর্ণ অফলাইনে সচল)"
-                                        AppLanguage.URDU -> if (storageStats.syncedCatalogSizeBytes > 0L) "سنک شدہ کیٹلاگ: $catalogMb (مکمل آف لائن)" else "پری بنڈلڈ کیٹلاگ (آف لائن فعال)"
-                                        AppLanguage.ENGLISH -> if (storageStats.syncedCatalogSizeBytes > 0L) "Synced catalog: $catalogMb (100% offline)" else "Pre-bundled catalog (100% offline)"
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "কিতাব ও ওজিফা লাইব্রেরি (v41)"
+                                            AppLanguage.URDU -> "کتب و وظائف لائبریری (v41)"
+                                            AppLanguage.ENGLISH -> "Books & Wazifa Library (v41)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> if (storageStats.syncedCatalogSizeBytes > 0L) "সিংককৃত ক্যাটালগ: $catalogMb (সম্পূর্ণ অফলাইন)" else "প্রি-বান্ডল্ড ক্যাটালগ (সম্পূর্ণ অফলাইনে সচল)"
+                                            AppLanguage.URDU -> if (storageStats.syncedCatalogSizeBytes > 0L) "سنک شدہ کیٹلاگ: $catalogMb (مکمل آف لائن)" else "پری بنڈلڈ کیٹلاگ (آف لائن فعال)"
+                                            AppLanguage.ENGLISH -> if (storageStats.syncedCatalogSizeBytes > 0L) "Synced catalog: $catalogMb (100% offline)" else "Pre-bundled catalog (100% offline)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                            listOf(
+                                Triple(
+                                    when (lang) {
+                                        AppLanguage.BANGLA -> "কুরআন, হাদীস ও আমল ডাটাবেস"
+                                        AppLanguage.URDU -> "قرآن، حدیث و اعمال ڈیٹا بیس"
+                                        AppLanguage.ENGLISH -> "Quran, Hadith & Amal Database"
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText
+                                    dbSizeStr,
+                                    "storage_breakdown_db"
+                                ),
+                                Triple(
+                                    when (lang) {
+                                        AppLanguage.BANGLA -> "কাস্টম ও আরবি ফন্ট ফাইল"
+                                        AppLanguage.URDU -> "کسٹم اور عربی فونٹ فائلیں"
+                                        AppLanguage.ENGLISH -> "Custom & Arabic Font Files"
+                                    },
+                                    fontsSizeStr,
+                                    "storage_breakdown_fonts"
+                                ),
+                                Triple(
+                                    when (lang) {
+                                        AppLanguage.BANGLA -> "AI চ্যাট ও মেমোরি হিস্ট্রি"
+                                        AppLanguage.URDU -> "AI چیٹ اور میموری ہسٹری"
+                                        AppLanguage.ENGLISH -> "AI Chat & Memory History"
+                                    },
+                                    aiSizeStr,
+                                    "storage_breakdown_ai"
                                 )
+                            ).forEach { (label, value, tag) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(tag),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                    Text(
+                                        text = value,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -3819,6 +3990,37 @@ fun SettingsScreen(
                                     analyticsRepository = analyticsRepo,
                                     onShowMessage = onShowMessage,
                                     onDismiss = { showAdminNoticeManager = false }
+                                )
+                            }
+                            var showAdminFeedbackInbox by remember { mutableStateOf(false) }
+                            OutlinedButton(
+                                onClick = { showAdminFeedbackInbox = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_open_admin_inbox_btn")
+                            ) {
+                                Text(
+                                    when (lang) {
+                                        AppLanguage.URDU -> "صارفین کی رائے اور غلطی رپورٹس انباکس"
+                                        AppLanguage.ENGLISH -> "Feedback & Book Error Reports Inbox"
+                                        AppLanguage.BANGLA -> "ব্যবহারকারীর মতামত ও ভুল রিপোর্ট ইনবক্স"
+                                    },
+                                    color = colors.secondaryAccent,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (showAdminFeedbackInbox) {
+                                val analyticsRepo = remember(context) {
+                                    com.example.data.repository.SheetAnalyticsRepository(context)
+                                }
+                                com.example.ui.components.AdminFeedbackInboxDialog(
+                                    adminEmail = IslamicContentBank.DEVELOPER_EMAIL,
+                                    analyticsRepository = analyticsRepo,
+                                    onShowMessage = onShowMessage,
+                                    onDismiss = { showAdminFeedbackInbox = false }
                                 )
                             }
                         }

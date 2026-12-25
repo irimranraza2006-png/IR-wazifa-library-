@@ -174,6 +174,8 @@ data class ShajrahUiState(
     val ruhaniInitialSerial: Int? = null,
     val isSyncingRuhani: Boolean = false,
     val showFreeTasbih: Boolean = false,
+    val freeTasbihInitialId: String? = null,
+    val freeTasbihInitialTarget: Int? = null,
     val activeCounterAmalId: String? = null,
     val quickCounterAmal: AmalItem? = null,
     val focusSurahAmalId: String? = null,
@@ -204,7 +206,10 @@ data class ShajrahUiState(
 
 data class OfflineStorageStats(
     val cacheSizeBytes: Long = 0L,
-    val syncedCatalogSizeBytes: Long = 0L
+    val syncedCatalogSizeBytes: Long = 0L,
+    val databasesSizeBytes: Long = 0L,
+    val customFontsSizeBytes: Long = 0L,
+    val aiAndChatSizeBytes: Long = 0L
 )
 
 private data class NavUiState(
@@ -229,6 +234,8 @@ private data class NavUiState(
     val ruhaniInitialSerial: Int? = null,
     val isSyncingRuhani: Boolean = false,
     val showFreeTasbih: Boolean = false,
+    val freeTasbihInitialId: String? = null,
+    val freeTasbihInitialTarget: Int? = null,
     val activeCounterAmalId: String? = null,
     val quickCounterAmal: AmalItem? = null,
     val focusSurahAmalId: String? = null,
@@ -338,11 +345,23 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val cacheSize = computeDirectorySize(context.cacheDir)
-            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v39.json.gz")
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v41.json.gz")
             val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
+            val dbDir = context.getDatabasePath("shajrah_db").parentFile
+            val dbSize = computeDirectorySize(dbDir)
+            val fontsDir = java.io.File(context.filesDir, "custom_fonts")
+            val fontsSize = computeDirectorySize(fontsDir)
+            val aiChatSize = listOf(
+                java.io.File(context.filesDir, "ruhani_scoped_ai_chats_v1.json"),
+                java.io.File(context.filesDir, "ruhani_ai_chats_v2.json"),
+                java.io.File(context.filesDir, "ruhani_ai_memories_v1.json")
+            ).sumOf { if (it.exists()) it.length() else 0L }
             _storageStats.value = OfflineStorageStats(
                 cacheSizeBytes = cacheSize,
-                syncedCatalogSizeBytes = catalogSize
+                syncedCatalogSizeBytes = catalogSize,
+                databasesSizeBytes = dbSize,
+                customFontsSizeBytes = fontsSize,
+                aiAndChatSizeBytes = aiChatSize
             )
         }
     }
@@ -456,6 +475,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             ruhaniInitialSerial = nav.ruhaniInitialSerial,
             isSyncingRuhani = nav.isSyncingRuhani,
             showFreeTasbih = nav.showFreeTasbih,
+            freeTasbihInitialId = nav.freeTasbihInitialId,
+            freeTasbihInitialTarget = nav.freeTasbihInitialTarget,
             activeCounterAmalId = nav.activeCounterAmalId,
             quickCounterAmal = nav.quickCounterAmal,
             focusSurahAmalId = nav.focusSurahAmalId,
@@ -866,6 +887,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         catalog = genderCatalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
+                        strictSourceLock = currentSettings.aiStrictSourceLock,
                         candidateSearcher = { q, extras ->
                             filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
                         }
@@ -906,6 +928,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     routineSummary = routineSummary,
                     userGenderHint = genderHint,
                     extraReferenceBlock = crossBookRef,
+                    strictSourceLock = currentSettings.aiStrictSourceLock,
                     candidateSearcher = { q, extras ->
                         filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
                     },
@@ -948,6 +971,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         catalog = genderCatalog,
                         appLanguage = lang,
                         extraOfflineSnippet = crossBookRef,
+                        strictSourceLock = currentSettings.aiStrictSourceLock,
                         candidateSearcher = { q, extras ->
                             filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
                         }
@@ -1214,10 +1238,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (text.isEmpty() || _scopedAiChat.value.isGenerating) return
 
         val catalog = uiState.value.ruhaniCatalog
-        val lang = uiState.value.settings.language
+        val currentSettings = uiState.value.settings
+        val lang = currentSettings.language
         val priorHistory = scopedMessagesByKey[scope.key].orEmpty()
         val currentStyle = _scopedAiChat.value.responseStyle
-        val onlineNow = uiState.value.settings.aiCloudEnabled && ruhaniAiChatService.isOnlineAiReady()
+        val onlineNow = currentSettings.aiCloudEnabled && ruhaniAiChatService.isOnlineAiReady()
 
         val userMsg = RuhaniChatMessage(
             id = "su_${UUID.randomUUID()}",
@@ -1243,6 +1268,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
         scopedAiChatJob?.cancel()
         scopedAiChatJob = viewModelScope.launch {
+            val supportingScriptureRef = withContext(Dispatchers.IO) {
+                buildSupportingQuranHadithBlock(text)
+            }
             if (!onlineNow) {
                 val offlineReply = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
@@ -1251,6 +1279,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         appLanguage = lang,
                         scopeTitle = scope.title,
                         isStrictlyScoped = true,
+                        extraOfflineSnippet = supportingScriptureRef,
+                        strictSourceLock = currentSettings.aiStrictSourceLock,
                         candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) }
                     )
                 }
@@ -1268,6 +1298,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 if (_scopedAiChat.value.activeSessionId == scope.key) {
                     _scopedAiChat.value = _scopedAiChat.value.copy(isGenerating = false)
                 }
+                persistScopedAiChats()
                 return@launch
             }
 
@@ -1283,6 +1314,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     scopeBookCount = scope.allowedCollectionIds.size.coerceAtLeast(1),
                     scopeContextHint = scope.contextHint,
                     isStrictlyScoped = true,
+                    extraReferenceBlock = supportingScriptureRef,
+                    strictSourceLock = currentSettings.aiStrictSourceLock,
                     candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) },
                     onPartialUpdate = { partial ->
                         updateScopedAssistantMessage(scope.key, assistantId) { msg ->
@@ -1319,6 +1352,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         appLanguage = lang,
                         scopeTitle = scope.title,
                         isStrictlyScoped = true,
+                        extraOfflineSnippet = supportingScriptureRef,
+                        strictSourceLock = currentSettings.aiStrictSourceLock,
                         candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) }
                     )
                 }
@@ -1341,6 +1376,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
                     )
                 }
+                persistScopedAiChats()
             }
         }
     }
@@ -1355,6 +1391,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (_scopedAiChat.value.activeSessionId == scopeKey) {
             _scopedAiChat.value = _scopedAiChat.value.copy(messages = updated, isGenerating = false)
         }
+        viewModelScope.launch { persistScopedAiChats() }
     }
 
     fun retryLastScopedAiMessage(scope: RuhaniAiScope) {
@@ -1378,6 +1415,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         if (_scopedAiChat.value.activeSessionId == scopeKey) {
             _scopedAiChat.value = _scopedAiChat.value.copy(messages = emptyList(), isGenerating = false)
         }
+        viewModelScope.launch { persistScopedAiChats() }
     }
 
     fun clearRuhaniAiChat() {
@@ -1522,6 +1560,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun initializeAiChatAndMemories() {
         val (loadedSessions, _) = loadPersistedAiSessions()
         val loadedMemories = loadPersistedAiMemories()
+        val loadedScoped = loadPersistedScopedAiChats()
+        scopedMessagesByKey.clear()
+        scopedMessagesByKey.putAll(loadedScoped)
         aiSessionsById.clear()
         loadedSessions.filter { it.messages.isNotEmpty() }.forEach { s ->
             aiSessionsById[s.id] = s
@@ -1694,6 +1735,70 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             }
             java.io.File(getApplication<Application>().filesDir, "ruhani_ai_sessions_v2.json")
                 .writeText(root.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private suspend fun loadPersistedScopedAiChats(): Map<String, List<RuhaniChatMessage>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = java.io.File(getApplication<Application>().filesDir, "ruhani_scoped_ai_chats_v1.json")
+            if (!file.exists()) return@runCatching emptyMap()
+            val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val scopeKey = keys.next()
+                    val arr = root.optJSONArray(scopeKey) ?: continue
+                    val msgs = decodeMessagesJson(arr).filter { it.text.isNotBlank() }
+                    if (msgs.isNotEmpty()) {
+                        put(scopeKey, msgs.takeLast(30))
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private suspend fun persistScopedAiChats() = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = java.io.File(getApplication<Application>().filesDir, "ruhani_scoped_ai_chats_v1.json")
+            val root = org.json.JSONObject()
+            scopedMessagesByKey.entries
+                .filter { it.value.any { m -> !m.isStreaming && m.text.isNotBlank() } }
+                .take(20)
+                .forEach { (scopeKey, msgs) ->
+                    val trimmed = msgs.filter { !it.isStreaming && it.text.isNotBlank() }.takeLast(30)
+                    if (trimmed.isNotEmpty()) {
+                        root.put(
+                            scopeKey,
+                            org.json.JSONArray().apply {
+                                trimmed.forEach { m ->
+                                    put(
+                                        org.json.JSONObject().apply {
+                                            put("id", m.id)
+                                            put("role", m.role.name)
+                                            put("text", m.text)
+                                            put("recIds", org.json.JSONArray(m.recommendedItemIds))
+                                            if (m.recommendedWaqts.isNotEmpty()) {
+                                                put(
+                                                    "recWaqts",
+                                                    org.json.JSONObject().apply {
+                                                        m.recommendedWaqts.forEach { (k, v) ->
+                                                            put(k, org.json.JSONArray(v))
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            put("followUps", org.json.JSONArray(m.followUpSuggestions))
+                                            put("sourceMode", m.sourceMode.name)
+                                            if (!m.errorDetail.isNullOrBlank()) put("errorDetail", m.errorDetail)
+                                            put("ts", m.timestampMs)
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            file.writeText(root.toString(), Charsets.UTF_8)
         }
     }
 
@@ -2034,12 +2139,20 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         _snackbarMessages.tryEmit(message)
     }
 
-    fun openFreeTasbih() {
-        navState.value = navState.value.copy(showFreeTasbih = true)
+    fun openFreeTasbih(initialTasbihId: String? = null, initialTarget: Int? = null) {
+        navState.value = navState.value.copy(
+            showFreeTasbih = true,
+            freeTasbihInitialId = initialTasbihId,
+            freeTasbihInitialTarget = initialTarget
+        )
     }
 
     fun closeFreeTasbih() {
-        navState.value = navState.value.copy(showFreeTasbih = false)
+        navState.value = navState.value.copy(
+            showFreeTasbih = false,
+            freeTasbihInitialId = null,
+            freeTasbihInitialTarget = null
+        )
     }
 
     fun updateFreeTasbih(count: Int, target: Int, dhikrIndex: Int) {
@@ -2714,6 +2827,34 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.resetLayoutSizes() }
     }
 
+    fun resetAppearanceDefaults() {
+        viewModelScope.launch {
+            repository.settingsStore.resetAppearanceDefaults()
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.URDU -> "ظاہری شکل اور تھیم ڈیفالٹ پر بحال"
+                    AppLanguage.ENGLISH -> "Appearance & theme restored to defaults"
+                    else -> "অ্যাপিয়ারেন্স ও থিম ডিফল্টে রিসেট হয়েছে"
+                }
+            )
+        }
+    }
+
+    fun resetReminderDefaults() {
+        viewModelScope.launch {
+            repository.settingsStore.resetReminderDefaults()
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.URDU -> "ریمائنڈر کی ترتیبات ڈیفالٹ پر بحال"
+                    AppLanguage.ENGLISH -> "Reminder settings restored to defaults"
+                    else -> "রিমাইন্ডার সেটিংস ডিফল্টে রিসেট হয়েছে"
+                }
+            )
+        }
+    }
+
     fun selectFont(slot: FontSlot, key: String) {
         viewModelScope.launch { repository.settingsStore.selectFont(slot, key) }
     }
@@ -3359,11 +3500,38 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     .map { it.first }
             }
 
-            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && hadithHits.isEmpty() && !asksAboutHadith && !wantsShajra && matchedMonths.isEmpty()) {
+            val quranQueryToken = extractQuranSearchKeyword(normClean, tokens)
+            val currentSettings = uiState.value.settings
+            val quranHits = if (quranQueryToken != null) {
+                runCatching {
+                    quranRepository.searchQuranAndTafsir(
+                        query = quranQueryToken,
+                        quranLang = currentSettings.language,
+                        tafsirLang = currentSettings.tafsirLanguage,
+                        maxResults = 3
+                    )
+                }.getOrDefault(emptyList())
+            } else emptyList()
+
+            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && hadithHits.isEmpty() && quranHits.isEmpty() && !asksAboutHadith && !wantsShajra && matchedMonths.isEmpty()) {
                 return@runCatching ""
             }
             buildString {
+                if (quranHits.isNotEmpty()) {
+                    append("কুরআনুল কারীম ও তাফসীর সিরাতুল জিনান (যাচাইকৃত):\n")
+                    quranHits.forEach { qHit ->
+                        val sName = com.example.data.model.QuranReferenceExtractor.surahNameBn(qHit.surahNumber)
+                            ?: "সূরা #${qHit.surahNumber}"
+                        append("• [সূরা $sName (${qHit.surahNumber}:${qHit.ayahNumber})]\n")
+                        if (qHit.arabicText.isNotBlank()) append("  মূল আয়াত: ${qHit.arabicText.take(360)}\n")
+                        if (qHit.translationText.isNotBlank()) append("  কানযুল ঈমান: ${qHit.translationText.take(320)}\n")
+                        qHit.tafsirSnippet?.takeIf { it.isNotBlank() }?.let { tafsir ->
+                            append("  তাফসীর: ${tafsir.take(320)}\n")
+                        }
+                    }
+                }
                 if (hadithHits.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
                     append("যাচাইকৃত হাদিস লাইব্রেরি এন্ট্রি (সরাসরি ইম্পোর্টকৃত):\n")
                     hadithHits.forEach { h ->
                         val volPage = listOfNotNull(
@@ -3374,6 +3542,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                             append(h.collectionNameBn.ifBlank { h.collectionId })
                             if (h.hadithNumber.isNotBlank()) append(", হাদিস নং ${h.hadithNumber}")
                             if (volPage.isNotBlank()) append(", $volPage")
+                            if (h.narrator.isNotBlank()) append(", রাবী: ${h.narrator}")
                             if (h.chapterId.isNotBlank()) append(", অধ্যায়: ${h.chapterId}")
                             if (h.babId.isNotBlank()) append(", বাব: ${h.babId}")
                             if (h.grading.isNotBlank()) append(", তাহকীক: ${h.grading}${h.gradingSource.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}")
@@ -3387,6 +3556,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 } else if (asksAboutHadith) {
+                    if (isNotEmpty()) append("\n")
                     append("হাদিস লাইব্রেরি স্ট্যাটাস: এই ডিভাইসে এখনো কোনো যাচাইকৃত মূল হাদিস গ্রন্থ ইম্পোর্ট করা হয়নি। তাই নিশ্চিত না হয়ে কোনো হাদিস নম্বর, সনদ বা তাহকীক/গ্রেডিং বানিয়ে লিখবেন না; প্রয়োজন হলে বিনীতভাবে তা জানিয়ে দিন।\n")
                 }
                 if (taharahHits.isNotEmpty()) {
@@ -3425,6 +3595,69 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     append("• মূল আমল: ${guide.noteBn}\n")
                     guide.specialDaysBn.forEach { (day, label) ->
                         append("• তারিখ $day: $label\n")
+                    }
+                }
+            }.trim()
+        }.getOrDefault("")
+    }
+
+    private fun extractQuranSearchKeyword(normClean: String, tokens: List<String>): String? {
+        val stopWords = setOf(
+            "কুরআন", "কোরআন", "কুরআনে", "আয়াত", "আয়াত", "সূরা", "সুরা", "তাফসীর", "তাফসির",
+            "হাদিস", "হাদীস", "সম্পর্কে", "বলুন", "বলেন", "কী", "কি", "কিভাবে", "কীভাবে", "হয়", "হবে",
+            "কেন", "কোন", "কত", "নম্বর", "থেকে", "এবং", "জানতে", "চাই", "আমল", "দোয়া", "দোয়া",
+            "বই", "কিতাব", "জন্য", "নিয়ম", "নিয়ম", "পদ্ধতি", "ফজিলত", "ফযীলত", "করে", "করব",
+            "quran", "ayah", "surah", "tafsir", "hadith", "about", "what", "does", "say", "the", "and"
+        )
+        val meaningful = tokens.filter { it.length >= 3 && it !in stopWords }
+        if (meaningful.isEmpty()) return null
+        if (meaningful.size == 1) return meaningful.first()
+        // Pick longest specific content token so substring search matches reliably in Kanz-ul-Iman & Tafsir
+        return meaningful.maxByOrNull { it.length }
+    }
+
+    private suspend fun buildSupportingQuranHadithBlock(query: String): String {
+        val clean = query.trim()
+        if (clean.length < 3) return ""
+        val normClean = clean.lowercase()
+            .replace("য়", "য়")
+            .replace("ড়", "ড়")
+            .replace("ঢ়", "ঢ়")
+        val tokens = normClean
+            .replace(Regex("[?,!।:;\"'()\\[\\]\\-]+"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 2 }
+        return runCatching {
+            val hadithHits = runCatching {
+                hadithLibraryRepository.searchVerifiedEntriesForAi(clean, limit = 3)
+            }.getOrDefault(emptyList())
+            val quranToken = extractQuranSearchKeyword(normClean, tokens)
+            val quranHits = if (quranToken != null) {
+                runCatching {
+                    quranRepository.searchQuranAndTafsir(
+                        query = quranToken,
+                        quranLang = uiState.value.settings.language,
+                        tafsirLang = uiState.value.settings.tafsirLanguage,
+                        maxResults = 2
+                    )
+                }.getOrDefault(emptyList())
+            } else emptyList()
+            if (hadithHits.isEmpty() && quranHits.isEmpty()) return@runCatching ""
+            buildString {
+                if (quranHits.isNotEmpty()) {
+                    append("সহায়ক কুরআন ও তাফসীর সিরাতুল জিনান সূত্র:\n")
+                    quranHits.forEach { qHit ->
+                        val sName = com.example.data.model.QuranReferenceExtractor.surahNameBn(qHit.surahNumber)
+                            ?: "সূরা #${qHit.surahNumber}"
+                        append("• [সূরা $sName (${qHit.surahNumber}:${qHit.ayahNumber})]: ${qHit.arabicText.take(260)} | ${qHit.translationText.take(240)}\n")
+                    }
+                }
+                if (hadithHits.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append("সহায়ক হাদিস লাইব্রেরি সূত্র:\n")
+                    hadithHits.forEach { h ->
+                        val tr = h.banglaTranslation.ifBlank { h.urduTranslation }.ifBlank { h.sharh }
+                        append("• [${h.collectionNameBn} #${h.hadithNumber}]: ${h.arabicText.take(240)} | ${tr.take(260)}\n")
                     }
                 }
             }.trim()
@@ -3576,6 +3809,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAiStrictSourceLock(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsStore.setAiStrictSourceLock(enabled)
+        }
+    }
+
     fun clearAllAiDataFromPrivacyDashboard() {
         aiChatJob?.cancel()
         aiChatJob = null
@@ -3600,9 +3839,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             persistAiChatSessions()
             persistAiMemories(emptyList())
+            persistScopedAiChats()
             runCatching {
                 val legacyFile = java.io.File(getApplication<Application>().filesDir, "ruhani_ai_chat_history.json")
                 if (legacyFile.exists()) legacyFile.delete()
+                val scopedFile = java.io.File(getApplication<Application>().filesDir, "ruhani_scoped_ai_chats_v1.json")
+                if (scopedFile.exists()) scopedFile.delete()
             }
         }
         val lang = uiState.value.settings.language
@@ -3786,10 +4028,49 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateChillaDayNote(chillaId: String, dayNumber: Int, note: String) {
+        viewModelScope.launch {
+            repository.settingsStore.updateChillaDayNote(chillaId, dayNumber, note)
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.URDU -> "چلہ دن ${formatDigits(dayNumber, lang)} کا نوٹ محفوظ ہو گیا"
+                    AppLanguage.ENGLISH -> "Day $dayNumber reflection note saved"
+                    else -> "চিল্লার ${formatDigits(dayNumber, lang)}তম দিনের নোট সংরক্ষিত হয়েছে"
+                }
+            )
+        }
+    }
+
     fun addPersonalDua(title: String, forWhom: String, note: String) {
         viewModelScope.launch {
             repository.settingsStore.addPersonalDua(title, forWhom, note)
             _snackbarMessages.tryEmit("ব্যক্তিগত দোয়া সংরক্ষিত হয়েছে")
+        }
+    }
+
+    fun addRuhaniItemToPersonalDua(item: RuhaniIlajItem) {
+        viewModelScope.launch {
+            val noteText = buildString {
+                if (item.arabic.isNotBlank()) append(item.arabic.take(220))
+                if (item.body.isNotBlank()) {
+                    if (isNotEmpty()) append("\n")
+                    append(item.body.take(180))
+                }
+            }
+            repository.settingsStore.addPersonalDua(
+                title = item.title,
+                forWhom = item.source.ifBlank { item.collectionId },
+                note = noteText
+            )
+            val lang = uiState.value.settings.language
+            _snackbarMessages.tryEmit(
+                when (lang) {
+                    AppLanguage.URDU -> "ذاتی دعا بورڈ میں شامل ہو گیا: ${item.title}"
+                    AppLanguage.ENGLISH -> "Added to Personal Dua Board: ${item.title}"
+                    else -> "ব্যক্তিগত দোয়া বোর্ডে যোগ হয়েছে: ${item.title}"
+                }
+            )
         }
     }
 

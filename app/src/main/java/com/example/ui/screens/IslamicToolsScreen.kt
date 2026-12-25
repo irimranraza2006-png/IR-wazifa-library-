@@ -112,6 +112,13 @@ enum class IslamicToolSubView {
     TAHARAH_KITAB
 }
 
+private enum class ToolsCategoryFilter {
+    ALL,
+    WORSHIP,
+    CALCULATORS,
+    GUIDES
+}
+
 @Composable
 fun IslamicToolsScreen(
     profiles: List<ProfileData>,
@@ -134,6 +141,7 @@ fun IslamicToolsScreen(
     onAddChilla: (String, Int, Int, String) -> Unit,
     onToggleChillaToday: (String) -> Unit,
     onDeleteChilla: (String) -> Unit,
+    onUpdateChillaDayNote: (String, Int, String) -> Unit = { _, _, _ -> },
     onAddPersonalDua: (String, String, String) -> Unit,
     onTogglePersonalDuaToday: (String) -> Unit,
     onDeletePersonalDua: (String) -> Unit,
@@ -166,6 +174,7 @@ fun IslamicToolsScreen(
     val context = LocalContext.current
 
     var activeSubView by remember { mutableStateOf(IslamicToolSubView.NONE) }
+    var selectedCategory by remember { mutableStateOf(ToolsCategoryFilter.ALL) }
     var showVisualGuideDialog by remember { mutableStateOf(false) }
     var showRamadanTrackerDialog by remember { mutableStateOf(false) }
 
@@ -232,7 +241,8 @@ fun IslamicToolsScreen(
                     items = chillaItems,
                     onAdd = onAddChilla,
                     onToggleToday = onToggleChillaToday,
-                    onDelete = onDeleteChilla
+                    onDelete = onDeleteChilla,
+                    onUpdateDayNote = onUpdateChillaDayNote
                 )
                 IslamicToolSubView.PERSONAL_DUA -> PersonalDuaBoardSubView(
                     items = personalDuas,
@@ -359,9 +369,68 @@ fun IslamicToolsScreen(
                 }
             }
 
-            // Clean spacing below header (Search bar, filter chips, and 5-waqt strip removed for uncluttered tools grid)
+            // Clean 4-pill category filter strip for fast focus
+            item(key = "tools_category_tabs") {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_category_tabs_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(ToolsCategoryFilter.entries) { cat ->
+                        val selected = selectedCategory == cat
+                        val label = when (cat) {
+                            ToolsCategoryFilter.ALL -> when (lang) {
+                                AppLanguage.BANGLA -> "সবগুলো"
+                                AppLanguage.URDU -> "سب"
+                                AppLanguage.ENGLISH -> "All"
+                            }
+                            ToolsCategoryFilter.WORSHIP -> when (lang) {
+                                AppLanguage.BANGLA -> "আমল ও আযকার"
+                                AppLanguage.URDU -> "اعمال و اذکار"
+                                AppLanguage.ENGLISH -> "Worship"
+                            }
+                            ToolsCategoryFilter.CALCULATORS -> when (lang) {
+                                AppLanguage.BANGLA -> "কাযা ও হিসাব"
+                                AppLanguage.URDU -> "قضا و حساب"
+                                AppLanguage.ENGLISH -> "Qaza & Calc"
+                            }
+                            ToolsCategoryFilter.GUIDES -> when (lang) {
+                                AppLanguage.BANGLA -> "গাইড ও কিতাব"
+                                AppLanguage.URDU -> "گائیڈ و کتب"
+                                AppLanguage.ENGLISH -> "Guides"
+                            }
+                        }
+                        Surface(
+                            onClick = { selectedCategory = cat },
+                            shape = CircleShape,
+                            color = if (selected) colors.primaryAccent else colors.glassSurfaceStrong,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("tools_cat_tab_${cat.name}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) Color.White else colors.titleText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // Contextual Tool Recommendation (real prayer-time-driven Jummah, Makruh, Nafl, Fasting, Hijri month)
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP) {
             item(key = "tools_contextual_highlight") {
                 val nowCal = remember { java.util.Calendar.getInstance() }
                 val nowMinutes = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
@@ -375,17 +444,21 @@ fun IslamicToolsScreen(
                         nowCal
                     )
                 }
+                val isFemaleTools = settings.userGenderMode == com.example.data.model.UserGenderMode.FEMALE
+                val isPausedTools = isFemaleTools && settings.sistersPrivateLog.pauseActive
                 val specialNote = remember(hijri, lang) {
-                    com.example.util.HijriDateHelper.specialIslamicDayNote(hijri, lang)
+                    com.example.util.HijriDateAmalEngine.specialBannerForDate(hijri, lang)
                 }
-                val rec = remember(dayOfWeek, nowMinutes, prayerTimes, hijri, specialNote) {
+                val rec = remember(dayOfWeek, nowMinutes, prayerTimes, hijri, specialNote, isFemaleTools, isPausedTools) {
                     com.example.util.TimeAwareAmalEngine.buildRightNowRecommendation(
                         dayOfWeek = dayOfWeek,
                         nowMinutes = nowMinutes,
                         prayerTimes = prayerTimes,
                         hijriDay = hijri.day,
                         hijriMonth = hijri.month,
-                        specialDayHeadline = specialNote
+                        specialDayHeadline = specialNote,
+                        isFemale = isFemaleTools,
+                        isExcusedPause = isPausedTools
                     )
                 }
 
@@ -453,9 +526,10 @@ fun IslamicToolsScreen(
                     }
                 }
             }
+            }
 
             // Qaza Payoff Planner Card (shown when user has tracked remaining Qaza prayers)
-            if (qazaCounts.total > 0) {
+            if (qazaCounts.total > 0 && (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.CALCULATORS)) {
                 item(key = "tools_qaza_planner") {
                     val dailyWaqtDays = ((qazaCounts.total + 5) / 6).coerceAtLeast(1)
                     Surface(
@@ -518,6 +592,7 @@ fun IslamicToolsScreen(
             }
 
             // Unified Saved Hub Banner
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.GUIDES) {
             item(key = "unified_saved_hub_card") {
                 LiquidGlassCard(
                     modifier = Modifier
@@ -638,8 +713,10 @@ fun IslamicToolsScreen(
                     }
                 }
             }
+            }
 
             // Ramadan & Fasting Tracker Card
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP) {
             item(key = "tools_ramadan_tracker_card") {
                 val ramadanAccent = colors.doneAccent
                 val fastsDone = settings.ramadanFastsDone.size
@@ -703,8 +780,10 @@ fun IslamicToolsScreen(
                     }
                 }
             }
+            }
 
             // Group 1: Daily Worship
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP) {
             item(key = "tools_group_worship") {
                 ToolsSectionHeader(
                     title = when (lang) {
@@ -801,8 +880,10 @@ fun IslamicToolsScreen(
                     )
                 }
             }
+            }
 
             // Group 2: Calculators & Learning
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.CALCULATORS) {
             item(key = "tools_group_learning") {
                 ToolsSectionHeader(
                     title = when (lang) {
@@ -856,7 +937,9 @@ fun IslamicToolsScreen(
                     )
                 }
             }
+            }
 
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.CALCULATORS || selectedCategory == ToolsCategoryFilter.GUIDES) {
             item(key = "tools_grid_row_4") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -903,8 +986,10 @@ fun IslamicToolsScreen(
                     )
                 }
             }
+            }
 
             // Group 3: Purification & Export
+            if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.GUIDES) {
             item(key = "tools_group_collection") {
                 ToolsSectionHeader(
                     title = when (lang) {
@@ -980,9 +1065,10 @@ fun IslamicToolsScreen(
                     )
                 }
             }
+            }
 
             // Discreet inner section strictly for Sisters mode (NEVER shown on Home)
-            if (settings.userGenderMode == UserGenderMode.FEMALE) {
+            if (settings.userGenderMode == UserGenderMode.FEMALE && (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.WORSHIP)) {
                 item(key = "tools_sisters_private_card") {
                     LiquidGlassCard(
                         modifier = Modifier

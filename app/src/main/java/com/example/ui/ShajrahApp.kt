@@ -142,6 +142,8 @@ fun ShajrahApp(
     initialNaykAamalDateKey: String? = null,
     initialNaykAamalWaqtKey: String? = null,
     initialWaqtProfileId: String? = null,
+    openHijriPopupOnStart: Boolean = false,
+    openHijriTomorrowOnStart: Boolean = false,
     notificationLaunchToken: Int = 0,
     viewModel: ShajrahViewModel = viewModel()
 ) {
@@ -491,6 +493,7 @@ fun ShajrahApp(
                                 onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
                                 onClearScopedAiChat = viewModel::clearScopedAiChat,
                                 onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
+                                onToggleStrictSourceLock = viewModel::setAiStrictSourceLock,
                                 onLoadBookItems = viewModel::loadRuhaniBookItems,
                                 onSearchItems = viewModel::searchRuhaniItems,
                                 onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
@@ -503,6 +506,7 @@ fun ShajrahApp(
                                 onStepArabicSize = viewModel::stepArabicFontSize,
                                 onSetBodySize = viewModel::setBodyFontSize,
                                 onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
+                                onAddToPersonalDua = viewModel::addRuhaniItemToPersonalDua,
                                 onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
                                 onOpenQuranReference = { ref ->
                                     viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
@@ -620,6 +624,7 @@ fun ShajrahApp(
                                 },
                                 onSignInGoogleCloud = { ctx: android.content.Context -> viewModel.signInWithGoogleCloud(ctx) },
                                 onSignOutGoogleCloud = viewModel::signOutGoogleCloud,
+                                onSyncNowToCloud = viewModel::syncNowToCloud,
                                 onEnableSheetSync = viewModel::acceptConsentAndSyncSheet,
                                 onShowMessage = viewModel::showMessage,
                                 onBack = viewModel::closeUserProfile
@@ -755,7 +760,13 @@ fun ShajrahApp(
                                         onOpenRuhaniAiChat = { q ->
                                             viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                         },
-                                        onOpenFreeTasbih = viewModel::openFreeTasbih,
+                                        onOpenFreeTasbih = { viewModel.openFreeTasbih() },
+                                        onOpenFreeTasbihPreset = { tasbihId, target ->
+                                            viewModel.openFreeTasbih(initialTasbihId = tasbihId, initialTarget = target)
+                                        },
+                                        openHijriPopupOnStart = openHijriPopupOnStart,
+                                        openHijriTomorrowOnStart = openHijriTomorrowOnStart,
+                                        hijriLaunchToken = notificationLaunchToken,
                                         onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
                                         onOpenStats = viewModel::openStatsScreen,
                                         onOpenSurahKahf = viewModel::openSurahKahf,
@@ -910,6 +921,8 @@ fun ShajrahApp(
                         count = uiState.settings.freeTasbihCount,
                         target = uiState.settings.freeTasbihTarget,
                         dhikrIndex = uiState.settings.freeTasbihDhikrIndex,
+                        initialTasbihId = uiState.freeTasbihInitialId,
+                        initialTargetOverride = uiState.freeTasbihInitialTarget,
                         onUpdateState = viewModel::updateFreeTasbih,
                         onDismiss = viewModel::closeFreeTasbih
                     )
@@ -1366,6 +1379,7 @@ private fun HadithLibraryRoute(
         onSaveStudyNote = viewModel::saveStudyNote,
         pendingBookmarkTarget = pendingBookmarkTarget,
         onPendingBookmarkConsumed = viewModel::consumePendingHadithBookmark,
+        onShowMessage = viewModel::showMessage,
         isEmbeddedTab = isEmbeddedTab,
         onClose = {
             if (isEmbeddedTab) viewModel.selectTab(MainTab.HOME) else viewModel.closeHadithLibrary()
@@ -1415,6 +1429,7 @@ private fun LibraryTabRoute(
         onRetryScopedAiMessage = viewModel::retryLastScopedAiMessage,
         onClearScopedAiChat = viewModel::clearScopedAiChat,
         onSelectScopedAiResponseStyle = viewModel::setScopedAiResponseStyle,
+        onToggleStrictSourceLock = viewModel::setAiStrictSourceLock,
         onLoadBookItems = viewModel::loadRuhaniBookItems,
         onSearchItems = viewModel::searchRuhaniItems,
         onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
@@ -1427,6 +1442,7 @@ private fun LibraryTabRoute(
         onStepArabicSize = viewModel::stepArabicFontSize,
         onSetBodySize = viewModel::setBodyFontSize,
         onStartChillaFromItem = viewModel::startChillaFromRuhaniItem,
+        onAddToPersonalDua = viewModel::addRuhaniItemToPersonalDua,
         onOpenQuickCounter = viewModel::openQuickRuhaniCounter,
         onOpenQuranReference = { ref ->
             viewModel.openQuranSurahAyah(ref.surahId, ref.ayahStart, withTranslation = true)
@@ -1480,6 +1496,7 @@ private fun ToolsTabRoute(
         onAddChilla = viewModel::addChillaItem,
         onToggleChillaToday = viewModel::toggleChillaToday,
         onDeleteChilla = viewModel::deleteChillaItem,
+        onUpdateChillaDayNote = viewModel::updateChillaDayNote,
         onAddPersonalDua = viewModel::addPersonalDua,
         onTogglePersonalDuaToday = viewModel::togglePersonalDuaPrayed,
         onDeletePersonalDua = viewModel::deletePersonalDua,
@@ -1556,6 +1573,8 @@ private fun SettingsTabRoute(
         onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
         onApplyReadingPreset = viewModel::applyReadingPreset,
         onResetLayoutSizes = viewModel::resetLayoutSizes,
+        onResetAppearanceDefaults = viewModel::resetAppearanceDefaults,
+        onResetReminderDefaults = viewModel::resetReminderDefaults,
         onSaveMultiCategoryCustomAmal = viewModel::saveMultiCategoryCustomAmal,
         onDeleteCustomAmal = viewModel::deleteCustomAmal,
         onSetHaptic = viewModel::setHapticEnabled,

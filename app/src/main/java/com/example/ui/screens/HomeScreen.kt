@@ -176,6 +176,10 @@ fun HomeScreen(
     onOpenRuhaniIlaj: () -> Unit = {},
     onOpenRuhaniAiChat: (String) -> Unit = {},
     onOpenFreeTasbih: () -> Unit = {},
+    onOpenFreeTasbihPreset: (tasbihId: String, target: Int) -> Unit = { _, _ -> },
+    openHijriPopupOnStart: Boolean = false,
+    openHijriTomorrowOnStart: Boolean = false,
+    hijriLaunchToken: Int = 0,
     onOpenQiblaAndPrayer: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenSurahKahf: () -> Unit = {},
@@ -209,13 +213,22 @@ fun HomeScreen(
     val strings = LocalStrings.current
     val fonts = LocalAppFonts.current
     val language = uiState.settings.language
+    val isFemaleMode = uiState.settings.userGenderMode == UserGenderMode.FEMALE
+    val isFemalePausedHome = isFemaleMode && uiState.settings.sistersPrivateLog.pauseActive
 
     var moodSharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
-    var showHijriTomorrowTab by remember { mutableStateOf(false) }
+    var showHijriTomorrowTab by remember { mutableStateOf(openHijriTomorrowOnStart) }
     var showHijriPopupDialog by remember { mutableStateOf(false) }
     var showFullYearUrsDialog by remember { mutableStateOf(false) }
     var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
     var activeAdminNotice by remember { mutableStateOf<com.example.data.repository.AdminNoticeItem?>(null) }
+
+    LaunchedEffect(openHijriPopupOnStart, openHijriTomorrowOnStart, hijriLaunchToken) {
+        if (openHijriPopupOnStart) {
+            showHijriTomorrowTab = openHijriTomorrowOnStart
+            showHijriPopupDialog = true
+        }
+    }
 
     LaunchedEffect(Unit) {
         activeAdminNotice = runCatching { onFetchActiveNotice() }
@@ -289,8 +302,14 @@ fun HomeScreen(
     val bdSyncBadge = remember(uiState.settings, language, uiState.hijriSyncRevision) {
         HijriDateHelper.bangladeshSyncBadge(uiState.settings, language)
     }
-    val specialDayNote = remember(hijriDate, language) {
-        HijriDateHelper.specialIslamicDayNote(hijriDate, language)
+    val specialDayNote = remember(hijriDate, language, isFemalePausedHome) {
+        val ursBanner = HijriDateAmalEngine.specialBannerForDate(hijriDate, language)
+        val ayyamNote = if (!isFemalePausedHome) HijriDateHelper.specialIslamicDayNote(hijriDate, language) else null
+        when {
+            ursBanner != null && ayyamNote != null && !ursBanner.contains(ayyamNote.take(10)) && !ayyamNote.contains(ursBanner.take(10)) ->
+                "$ursBanner • $ayyamNote"
+            else -> ursBanner ?: ayyamNote
+        }
     }
     val fallbackHijriPlans = remember(
         nowCalendar,
@@ -665,6 +684,38 @@ fun HomeScreen(
                                 }
                             }
                             Surface(
+                                onClick = { onOpenRuhaniAiChat("") },
+                                shape = CircleShape,
+                                color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.88f else 0.94f),
+                                border = BorderStroke(
+                                    1.8.dp,
+                                    Brush.sweepGradient(
+                                        colors = listOf(
+                                            colors.primaryAccent,
+                                            colors.secondaryAccent,
+                                            colors.doneAccent,
+                                            colors.primaryAccent
+                                        )
+                                    )
+                                ),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_floating_ai_ring_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = when (language) {
+                                            AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
+                                            AppLanguage.URDU -> "روحانی AI کھولیں"
+                                            AppLanguage.ENGLISH -> "Open Ruhani AI"
+                                        },
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Surface(
                                 onClick = onOpenSettings,
                                 shape = CircleShape,
                                 color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.85f else 0.92f),
@@ -693,7 +744,7 @@ fun HomeScreen(
                 val heroShape = RoundedCornerShape(heroCorner)
                 val heroPaddingH = lerp(16.dp, 14.dp, heroFold)
                 val heroPaddingV = lerp(15.dp, 10.dp, heroFold)
-                val ringSize = lerp(78.dp, 54.dp, heroFold)
+                val ringSize = lerp(70.dp, 52.dp, heroFold)
                 val progressText = "${formatDigits(todayCompleted, language)}/${formatDigits(todayTotal, language)}"
                 val progressFontSize = if (progressText.length >= 6) {
                     lerp(10.5.sp, 9.sp, heroFold)
@@ -855,9 +906,9 @@ fun HomeScreen(
                                     ) {
                                         Text(
                                             text = when (language) {
-                                                AppLanguage.URDU -> "سفر"
-                                                AppLanguage.ENGLISH -> "Safar"
-                                                else -> "সফর"
+                                                AppLanguage.URDU -> "مسافر"
+                                                AppLanguage.ENGLISH -> "Musafir"
+                                                else -> "মুসাফির"
                                             },
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = Color.White,
@@ -905,7 +956,9 @@ fun HomeScreen(
 
                         // CORE ROW (always visible — smoothly compacts from full to ~half height)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = lerp(8.dp, 0.dp, heroFold)),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -1040,42 +1093,71 @@ fun HomeScreen(
 
                             Spacer(modifier = Modifier.width(10.dp))
 
-                            Box(
-                                modifier = Modifier.clickable { onOpenStats() },
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                CircularProgressRing(
-                                    progress = todayProgressRatio,
-                                    modifier = Modifier.size(ringSize),
-                                    strokeWidth = lerp(5.5.dp, 4.5.dp, heroFold),
-                                    trackColor = Color.White.copy(alpha = 0.16f),
-                                    progressColor = cyanGleam,
-                                    secondaryColor = goldAccent
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                if (heroFold > 0.55f) {
+                                    Surface(
+                                        onClick = { onOpenRuhaniAiChat("") },
+                                        shape = CircleShape,
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.2.dp, cyanGleam.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("home_scrolled_ai_btn")
                                     ) {
-                                        Text(
-                                            text = progressText,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = progressFontSize),
-                                            color = Color.White,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Clip
-                                        )
-                                        if (heroFold < 0.72f) {
-                                            Text(
-                                                text = when (language) {
-                                                    AppLanguage.BANGLA -> "আমল"
-                                                    AppLanguage.URDU -> "عمل"
-                                                    AppLanguage.ENGLISH -> "Done"
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = when (language) {
+                                                    AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
+                                                    AppLanguage.URDU -> "روحانی AI کھولیں"
+                                                    AppLanguage.ENGLISH -> "Open Ruhani AI"
                                                 },
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                color = paletteGlow.copy(alpha = (1f - heroFold * 1.4f).coerceIn(0f, 1f)),
-                                                maxLines = 1
+                                                tint = cyanGleam,
+                                                modifier = Modifier.size(20.dp)
                                             )
+                                        }
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.clickable { onOpenStats() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressRing(
+                                        progress = todayProgressRatio,
+                                        modifier = Modifier.size(ringSize),
+                                        strokeWidth = lerp(5.5.dp, 4.5.dp, heroFold),
+                                        trackColor = Color.White.copy(alpha = 0.16f),
+                                        progressColor = cyanGleam,
+                                        secondaryColor = goldAccent
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = progressText,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = progressFontSize),
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Clip
+                                            )
+                                            if (heroFold < 0.72f) {
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.BANGLA -> "আমল"
+                                                        AppLanguage.URDU -> "عمل"
+                                                        AppLanguage.ENGLISH -> "Done"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    color = paletteGlow.copy(alpha = (1f - heroFold * 1.4f).coerceIn(0f, 1f)),
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1119,6 +1201,7 @@ fun HomeScreen(
                                     AppLanguage.BANGLA -> "${waqtDisplayName(activeWaqtProfile.id, language)}-এর আমল চালিয়ে যান"
                                 }
                             }
+                            val secondaryFadeAlpha = (1f - heroFold * 2.4f).coerceIn(0f, 1f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1130,7 +1213,7 @@ fun HomeScreen(
                                             placeable.placeRelative(0, 0)
                                         }
                                     }
-                                    .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
+                                    .graphicsLayer { alpha = secondaryFadeAlpha }
                             ) {
                                 Surface(
                                     onClick = { onOpenProfile(activeWaqtProfile.id) },
@@ -1147,7 +1230,7 @@ fun HomeScreen(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 10.dp)
+                                        .padding(top = 6.dp)
                                         .heightIn(min = 48.dp)
                                         .testTag("home_hero_next_amal_btn")
                                 ) {
@@ -1294,13 +1377,20 @@ fun HomeScreen(
             if (specialDayNote != null) {
                 item(key = "home_special_day_banner") {
                     Surface(
+                        onClick = {
+                            showHijriTomorrowTab = false
+                            showHijriPopupDialog = true
+                        },
                         shape = RoundedCornerShape(14.dp),
                         color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
                         border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.38f)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("home_special_day_banner")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1314,7 +1404,14 @@ fun HomeScreen(
                                 text = specialDayNote,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1322,8 +1419,6 @@ fun HomeScreen(
             }
 
             // Previous missed Fard prayer alert with verified Ahl-e-Sunnat Hadith (skipped during Female pause)
-            val isFemalePausedHome = uiState.settings.userGenderMode == UserGenderMode.FEMALE &&
-                uiState.settings.sistersPrivateLog.pauseActive
             val homeMissedPrevious = PrayerQazaMotivationHelper.findMissedPreviousWaqt(
                 currentWaqtId = activePrayerWaqtId,
                 todayLogsByWaqt = todayNamazLogs.associateBy { it.waqtId },
@@ -1718,7 +1813,10 @@ fun HomeScreen(
             }
 
             // Live Admin Notice / Jumuah Reminder Banner
-            val visibleNotice = activeAdminNotice?.takeIf { it.id != uiState.settings.dismissedAdminNoticeId }
+            val visibleNotice = activeAdminNotice?.takeIf {
+                it.id != uiState.settings.dismissedAdminNoticeId &&
+                    it.matchesGenderMode(uiState.settings.userGenderMode)
+            }
             if (visibleNotice != null) {
                 item(key = "home_admin_notice_banner") {
                     val noticeAccent = colors.primaryAccent
@@ -1747,7 +1845,7 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "${visibleNotice.category} • ${visibleNotice.title}",
+                                    text = "${visibleNotice.displayCategory} • ${visibleNotice.title}",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                     color = noticeAccent
                                 )
@@ -2076,7 +2174,9 @@ fun HomeScreen(
                 phase = jummahPhase,
                 nowMinutes = nowMinutesOfDay,
                 prayerTimes = prayerTimes,
-                dayOfWeek = dayOfWeekNow
+                dayOfWeek = dayOfWeekNow,
+                isFemale = isFemaleMode,
+                isExcusedPause = isFemalePausedHome
             )
             val rightNowRec = TimeAwareAmalEngine.buildRightNowRecommendation(
                 dayOfWeek = dayOfWeekNow,
@@ -2084,14 +2184,20 @@ fun HomeScreen(
                 prayerTimes = prayerTimes,
                 hijriDay = hijriDate.day,
                 hijriMonth = hijriDate.month,
-                specialDayHeadline = specialDayNote
+                specialDayHeadline = specialDayNote,
+                isFemale = isFemaleMode,
+                isExcusedPause = isFemalePausedHome
             )
-            val activeFastingHint = TimeAwareAmalEngine.detectFastingReminder(
-                dayOfWeek = dayOfWeekNow,
-                nowMinutes = nowMinutesOfDay,
-                prayerTimes = prayerTimes,
-                hijriDay = hijriDate.day
-            )
+            val activeFastingHint = if (isFemalePausedHome) {
+                null
+            } else {
+                TimeAwareAmalEngine.detectFastingReminder(
+                    dayOfWeek = dayOfWeekNow,
+                    nowMinutes = nowMinutesOfDay,
+                    prayerTimes = prayerTimes,
+                    hijriDay = hijriDate.day
+                )
+            }
 
             // Show compact Right Now banner when it adds distinct value (Makruh, Nafl, Fasting, Occasion, or Adhkar)
             if (rightNowRec.kind != RightNowKind.JUMMAH) {
@@ -2113,7 +2219,10 @@ fun HomeScreen(
                     Surface(
                         onClick = {
                             when (rightNowRec.kind) {
-                                RightNowKind.OCCASION -> onOpenRuhaniIlaj()
+                                RightNowKind.OCCASION -> {
+                                    showHijriTomorrowTab = false
+                                    showHijriPopupDialog = true
+                                }
                                 RightNowKind.ADHKAR -> onOpenFreeTasbih()
                                 else -> onOpenQiblaAndPrayer()
                             }
@@ -2348,6 +2457,86 @@ fun HomeScreen(
                                                 color = if (checked) phaseAccent else colors.titleText,
                                                 fontWeight = FontWeight.SemiBold
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (jummahPhaseUi.fazilatHighlights.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.URDU -> "جمعہ کے مسنون فضائل و تعداد (ٹیپ کر کے شروع کریں)"
+                                            AppLanguage.ENGLISH -> "Jummah Rewards & Counts (Tap to start)"
+                                            AppLanguage.BANGLA -> "জুমআর ফযীলত ও সওয়াবের হিসাব (ট্যাপ করে শুরু করুন)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = phaseAccent
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        jummahPhaseUi.fazilatHighlights.forEach { fazilat ->
+                                            val tappable = fazilat.tasbihTarget != null || fazilat.openSurahKahf
+                                            Surface(
+                                                onClick = {
+                                                    when {
+                                                        fazilat.openSurahKahf && !isFemalePausedHome -> onOpenSurahKahf()
+                                                        fazilat.tasbihTarget != null -> onOpenFreeTasbihPreset("preset_durood", fazilat.tasbihTarget)
+                                                        else -> onOpenProfile("juma")
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = phaseAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                                                border = BorderStroke(0.9.dp, phaseAccent.copy(alpha = 0.35f)),
+                                                modifier = Modifier
+                                                    .widthIn(min = 210.dp, max = 250.dp)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("jummah_fazilat_${fazilat.id}")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = fazilat.badge(language),
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                            color = phaseAccent,
+                                                            maxLines = 1
+                                                        )
+                                                        if (tappable) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                                contentDescription = null,
+                                                                tint = phaseAccent,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = fazilat.reward(language),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.titleText,
+                                                        maxLines = 3,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = fazilat.source(language),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                        color = colors.mutedText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2609,44 +2798,6 @@ fun HomeScreen(
 
         }
         }
-
-        // Light floating circular AI ring button near thumb reach (replaces long text bar)
-        Surface(
-            onClick = { onOpenRuhaniAiChat("") },
-            shape = CircleShape,
-            color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
-            border = BorderStroke(
-                2.5.dp,
-                Brush.sweepGradient(
-                    colors = listOf(
-                        colors.primaryAccent,
-                        colors.secondaryAccent,
-                        colors.doneAccent,
-                        colors.primaryAccent
-                    )
-                )
-            ),
-            shadowElevation = 6.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 16.dp, bottom = 92.dp)
-                .size(56.dp)
-                .testTag("home_floating_ai_ring_btn")
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = when (language) {
-                        AppLanguage.BANGLA -> "রূহানী এআই খুলুন"
-                        AppLanguage.URDU -> "روحانی AI کھولیں"
-                        AppLanguage.ENGLISH -> "Open Ruhani AI"
-                    },
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
     }
 
     if (showHijriPopupDialog) {
@@ -2697,6 +2848,10 @@ fun HomeScreen(
                 dismissPopup()
                 showFullYearUrsDialog = true
             },
+            onOpenFatihaGuide = {
+                dismissPopup()
+                onOpenRuhaniBookAt("panj_surah", 171)
+            },
             onDismiss = dismissPopup
         )
     }
@@ -2717,6 +2872,10 @@ fun HomeScreen(
             onOpenBookQuery = { q ->
                 showFullYearUrsDialog = false
                 onOpenRuhaniSearch(q)
+            },
+            onOpenFatihaGuide = {
+                showFullYearUrsDialog = false
+                onOpenRuhaniBookAt("panj_surah", 171)
             },
             onDismiss = { showFullYearUrsDialog = false }
         )

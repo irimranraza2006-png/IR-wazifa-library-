@@ -135,7 +135,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                                 showHijriAmalNotification(
                                     context = appContext,
                                     settings = settings,
-                                    isTomorrow = waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW
+                                    isTomorrow = waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW,
+                                    isExcusedPause = isExcusedPause
                                 )
                             }
                         }
@@ -199,7 +200,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
     private suspend fun showHijriAmalNotification(
         context: Context,
         settings: AppSettings,
-        isTomorrow: Boolean
+        isTomorrow: Boolean,
+        isExcusedPause: Boolean
     ) {
         HijriDateHelper.ensureLoaded(context)
         val ruhaniRepo = RuhaniIlajRepository(context)
@@ -219,7 +221,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             language = lang,
             calendar = cal,
             isTomorrow = isTomorrow,
-            candidateItems = candidates
+            candidateItems = candidates,
+            isExcusedPause = isExcusedPause
         )
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -229,6 +232,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val notificationId = if (isTomorrow) 2008 else 2007
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_HIJRI_POPUP, true)
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_HIJRI_TOMORROW, isTomorrow)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -237,15 +242,26 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val priority = if (plan.isSpecialOccasion || plan.isFatihaDay) {
+            NotificationCompat.PRIORITY_HIGH
+        } else {
+            NotificationCompat.PRIORITY_DEFAULT
+        }
+        val contentPreview = if (plan.isFatihaDay && plan.fatihaNote.isNotBlank()) {
+            plan.fatihaNote
+        } else {
+            plan.summary
+        }
+
         notifySafe(
             nm,
             notificationId,
             NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(plan.headline)
-                .setContentText(plan.summary)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(plan.notificationBody(lang)))
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentText(contentPreview)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(plan.notificationBody(lang, isExcusedPause)))
+                .setPriority(priority)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
@@ -310,14 +326,19 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             ""
         }
 
-        val coreBody = if (isExcusedPause) {
-            when (language) {
+        val isFemale = settings.userGenderMode == UserGenderMode.FEMALE
+        val coreBody = when {
+            isExcusedPause -> when (language) {
                 AppLanguage.BANGLA -> "এই ওয়াক্তে শান্তভাবে যিকির, দরূদ শরীফ (صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ), أَسْتَغْفِرُ اللَّه বা দ্বীনি পাঠের মাধ্যমে সময়টুকু কাজে লাগান।"
                 AppLanguage.URDU -> "اس وقت ذکر، درود شریف، استغفار اور دینی مطالعہ کے ذریعے وقت کو بابرکت بنائیں۔"
                 AppLanguage.ENGLISH -> "Spend this prayer duration in Zikr, Durood Sharif, Istighfar, and beneficial reading."
             }
-        } else {
-            baseBody
+            isFemale && waqtId == "juma" -> when (language) {
+                AppLanguage.BANGLA -> "পবিত্র জুমআর দিন! পুরুষদের জুমআ শেষে ঘরে যোহর আদায়, সূরা আল-কাহফ তিলাওয়াত ও বেশি করে দরূদ শরীফ পাঠ করুন।"
+                AppLanguage.URDU -> "جمعۃ المبارک! گھر میں ظہر کی نماز، سورۂ کہف کی تلاوت اور کثرت سے درود شریف کا اہتمام کریں۔"
+                AppLanguage.ENGLISH -> "Blessed Friday! Pray Zuhr at home after local Jummah, recite Surah Al-Kahf, and send abundant Durood."
+            }
+            else -> baseBody
         }
         val body = coreBody + summarySuffix
 
@@ -982,6 +1003,8 @@ object WazifaReminderScheduler {
     const val EXTRA_OPEN_NAYK_AAMAL = "extra_open_nayk_aamal"
     const val EXTRA_NAYK_AAMAL_DATE = "extra_nayk_aamal_date"
     const val EXTRA_NAYK_AAMAL_WAQT = "extra_nayk_aamal_waqt"
+    const val EXTRA_OPEN_HIJRI_POPUP = "extra_open_hijri_popup"
+    const val EXTRA_OPEN_HIJRI_TOMORROW = "extra_open_hijri_tomorrow"
 
     fun ensureAllChannels(context: Context, language: AppLanguage) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

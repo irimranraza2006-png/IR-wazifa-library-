@@ -528,7 +528,12 @@ class HadithLibraryRepository(
             val colId = o.optString("collectionId", "")
             val colMeta = metaMap[colId]
             val srcNote = o.optString("sourceNote", "")
+            val bnText = o.optString("banglaTranslation", "")
+            val urText = o.optString("urduTranslation", "")
+            val arText = o.optString("arabicText", "")
             val isNote = colMeta?.isStudyNote == true
+            val extractedNarrator = extractNarratorFromHadith(arText, bnText, urText)
+            val extractedGrading = extractGradingFromHadith(bnText, urText, srcNote)
             entities.add(
                 HadithEntryEntity(
                     hadithId = id,
@@ -536,14 +541,15 @@ class HadithLibraryRepository(
                     collectionNameBn = colMeta?.titleBn ?: colId,
                     compiler = colMeta?.compilerBn.orEmpty(),
                     publisher = "মাকতাবাতুল মদীনা (দাওয়াতে ইসলামী)",
-                    edition = if (isNote) "অধ্যয়ন নোট" else "পূর্ণাঙ্গ সংস্করণ",
-                    arabicText = o.optString("arabicText", ""),
-                    banglaTranslation = o.optString("banglaTranslation", ""),
-                    urduTranslation = o.optString("urduTranslation", ""),
-                    narrator = "",
+                    edition = if (isNote) "অধ্যয়ন সারসংক্ষেপ" else "পূর্ণাঙ্গ হাদিস",
+                    arabicText = arText,
+                    banglaTranslation = bnText,
+                    urduTranslation = urText,
+                    narrator = extractedNarrator,
                     chapterId = o.optString("chapterId", ""),
                     babId = o.optString("babId", ""),
                     hadithNumber = o.optString("hadithNumber", "${i + 1}"),
+                    grading = extractedGrading,
                     reference = srcNote,
                     verifiedLicense = true
                 )
@@ -744,6 +750,72 @@ class HadithLibraryRepository(
                     )
                 )
             }
+        }
+    }
+
+    companion object {
+        private val BN_NARRATOR_REGEX = Regex(
+            "(?:হযরত|হজরত|সাইয়্যিদুনা|সাইয়্যিদুনা)\\s+([^\\n:,।]{3,55}?)\\s*(?:থেকে বর্ণিত|বর্ণনা করেন|রাদিয়াল্লাহু|রাদিয়াল্লাহু|رَضِيَ)"
+        )
+        private val UR_NARRATOR_REGEX = Regex(
+            "(?:حضرت|سیدنا)\\s+([^\\n:،]{3,55}?)\\s*(?:سے روایت|بیان کرتے|فرماتے|رَضِيَ)"
+        )
+        private val AR_NARRATOR_REGEX = Regex(
+            "(?:عَنْ|حَدَّثَنَا|أَخْبَرَنَا)\\s+([\\p{InArabic}\\s]{4,50}?)(?:قَالَ|أَنَّ|سَمِعْتُ|يَقُولُ|$)"
+        )
+        private val GRADING_KEYWORDS = listOf(
+            "সহীহ" to "সহীহ (Sahih)",
+            "সহিহ" to "সহীহ (Sahih)",
+            "বুখারী" to "সহীহ / বুখারী সূত্রে",
+            "মুসলিম" to "সহীহ / মুসলিম সূত্রে",
+            "হাসান" to "হাসান (Hasan)",
+            "মুতাওয়াতির" to "মুতাওয়াতির",
+            "মিশকাত" to "মিশকাত শরীফ",
+            "তিরমিযী" to "সুনান / তিরমিযী",
+            "আবু দাউদ" to "সুনান / আবু দাউদ",
+            "ইবনে মাজাহ" to "সুনান / ইবনে মাজাহ",
+            "নাসাঈ" to "সুনান / নাসাঈ",
+            "صحیح" to "صحیح (Sahih)",
+            "حسن" to "حسن (Hasan)",
+            "Sahih" to "Sahih",
+            "Hasan" to "Hasan",
+            "Da'if" to "Da'if"
+        )
+
+        internal fun extractNarratorFromHadith(
+            arabicText: String,
+            banglaText: String,
+            urduText: String
+        ): String {
+            val bnMatch = BN_NARRATOR_REGEX.find(banglaText)?.groupValues?.getOrNull(1)?.trim()
+                ?.trimEnd(',', '।', ':', '-', ' ')
+            if (!bnMatch.isNullOrBlank() && bnMatch.length >= 3) {
+                return bnMatch.take(64)
+            }
+            val urMatch = UR_NARRATOR_REGEX.find(urduText)?.groupValues?.getOrNull(1)?.trim()
+                ?.trimEnd('،', ':', '-', ' ')
+            if (!urMatch.isNullOrBlank() && urMatch.length >= 3) {
+                return urMatch.take(64)
+            }
+            val arMatch = AR_NARRATOR_REGEX.find(arabicText)?.groupValues?.getOrNull(1)?.trim()
+            if (!arMatch.isNullOrBlank() && arMatch.length >= 3) {
+                return arMatch.take(64)
+            }
+            return ""
+        }
+
+        internal fun extractGradingFromHadith(
+            banglaText: String,
+            urduText: String,
+            sourceNote: String
+        ): String {
+            val combined = "$banglaText\n$urduText\n$sourceNote"
+            for ((needle, label) in GRADING_KEYWORDS) {
+                if (combined.contains(needle, ignoreCase = true)) {
+                    return label
+                }
+            }
+            return if (sourceNote.isNotBlank()) "যাচাইকৃত উৎস" else ""
         }
     }
 }

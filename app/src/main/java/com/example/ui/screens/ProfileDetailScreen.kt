@@ -71,7 +71,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,6 +172,7 @@ fun ProfileDetailScreen(
     BackHandler(enabled = focusModeActive) { focusModeActive = false }
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     val completedCount = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
     val totalTrackable = profile.trackableAmals.size.coerceAtLeast(1)
@@ -605,6 +608,99 @@ fun ProfileDetailScreen(
                 }
             }
 
+            // Quick Section Jump Chips when multiple sections exist
+            if (profile.sections.size > 1) {
+                val guideTextForIdx = profile.guidelines.get(language)
+                val pinnedAmalsForIdx = profile.allAmals.filter { it.id in settings.pinnedAmalIds }
+                val showNamazTrackingForIdx = profile.id in HanafiPrayerSpecs.ALL.keys
+                val isFemalePausedForIdx = settings.userGenderMode == UserGenderMode.FEMALE &&
+                    settings.sistersPrivateLog.pauseActive
+                val missedPrevForIdx = if (showNamazTrackingForIdx) {
+                    PrayerQazaMotivationHelper.findMissedPreviousWaqt(
+                        currentWaqtId = profile.id,
+                        todayLogsByWaqt = todayNamazLogsByWaqt,
+                        isFemalePaused = isFemalePausedForIdx
+                    )
+                } else null
+                val sectionIndexMap = buildMap<String, Int> {
+                    var idx = 0
+                    if (profile.trackableAmals.isNotEmpty() && remainingCount > 0) idx++
+                    idx++ // wazifa_lang_strip
+                    idx++ // section_jump_strip
+                    if (profile.trackableAmals.isNotEmpty() && completedCount >= profile.trackableAmals.size) idx++
+                    if (pinnedAmalsForIdx.isNotEmpty()) idx += 1 + pinnedAmalsForIdx.size
+                    if (guideTextForIdx.isNotBlank()) idx++
+                    if (showNamazTrackingForIdx) {
+                        if (missedPrevForIdx != null) idx++
+                        idx++
+                    }
+                    profile.sections.forEach { sec ->
+                        put(sec.id, idx)
+                        val secPending = sec.amals.count { it.id == highlightAmalId || progressMap[it.id]?.completed != true }
+                        val secCompleted = sec.amals.count { it.id != highlightAmalId && progressMap[it.id]?.completed == true }
+                        idx += 1 + secPending
+                        if (secCompleted > 0) {
+                            idx += 1 + (if (expandedCompletedSections[sec.id] == true) secCompleted else 0)
+                        }
+                    }
+                }
+                item(key = "section_jump_strip") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 2.dp)
+                            .testTag("profile_section_jump_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        profile.sections.forEach { sec ->
+                            val targetIdx = sectionIndexMap[sec.id] ?: 0
+                            val secAllDone = sec.amals.isNotEmpty() && sec.amals.all { progressMap[it.id]?.completed == true }
+                            Surface(
+                                onClick = {
+                                    scope.launch { listState.animateScrollToItem(targetIdx) }
+                                },
+                                shape = CircleShape,
+                                color = if (secAllDone) {
+                                    colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+                                } else {
+                                    colors.glassSurface
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (secAllDone) colors.doneAccent.copy(alpha = 0.42f) else colors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_jump_chip_${sec.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (secAllDone) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = colors.doneAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = sec.title.get(language),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (secAllDone) colors.doneAccent else colors.bodyText,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Calm Waqt Completion Summary when all trackable amals are done
             if (profile.trackableAmals.isNotEmpty() && completedCount >= profile.trackableAmals.size) {
                 item(key = "waqt_completed_summary") {
@@ -834,14 +930,8 @@ fun ProfileDetailScreen(
                 val completedAmals = section.amals.filter {
                     it.id != highlightAmalId && progressMap[it.id]?.completed == true
                 }
-                val showCompletedSeparately = pendingAmals.isNotEmpty() && completedAmals.isNotEmpty()
-                val visibleAmals = if (!showCompletedSeparately) {
-                    section.amals
-                } else if (expandedCompletedSections[section.id] == true) {
-                    pendingAmals
-                } else {
-                    pendingAmals
-                }
+                val showCompletedSeparately = completedAmals.isNotEmpty()
+                val visibleAmals = pendingAmals
 
                 items(visibleAmals, key = { it.id }) { amal ->
                     AmalGlassCard(
@@ -872,6 +962,7 @@ fun ProfileDetailScreen(
 
                 if (showCompletedSeparately) {
                     val isExpanded = expandedCompletedSections[section.id] == true
+                    val allSectionDone = pendingAmals.isEmpty()
                     item(key = "completed_toggle_${section.id}") {
                         Surface(
                             onClick = { expandedCompletedSections[section.id] = !isExpanded },
@@ -897,10 +988,18 @@ fun ProfileDetailScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = when (language) {
-                                        com.example.data.model.AppLanguage.URDU -> "مکمل شدہ (${formatDigits(completedAmals.size, language)})"
-                                        com.example.data.model.AppLanguage.ENGLISH -> "Completed (${completedAmals.size})"
-                                        else -> "সম্পন্ন হয়েছে (${formatDigits(completedAmals.size, language)}টি)"
+                                    text = if (allSectionDone) {
+                                        when (language) {
+                                            com.example.data.model.AppLanguage.URDU -> "اس باب کے تمام اعمال مکمل (${formatDigits(completedAmals.size, language)})"
+                                            com.example.data.model.AppLanguage.ENGLISH -> "All ${completedAmals.size} completed in this section"
+                                            else -> "এই অধ্যায়ের সবগুলো আমল সম্পন্ন (${formatDigits(completedAmals.size, language)}টি)"
+                                        }
+                                    } else {
+                                        when (language) {
+                                            com.example.data.model.AppLanguage.URDU -> "مکمل شدہ (${formatDigits(completedAmals.size, language)})"
+                                            com.example.data.model.AppLanguage.ENGLISH -> "Completed (${completedAmals.size})"
+                                            else -> "সম্পন্ন হয়েছে (${formatDigits(completedAmals.size, language)}টি)"
+                                        }
                                     },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.doneAccent,

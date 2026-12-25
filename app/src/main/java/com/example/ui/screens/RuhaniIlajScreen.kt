@@ -277,6 +277,7 @@ fun RuhaniIlajScreen(
     onRetryScopedAiMessage: (RuhaniAiScope) -> Unit = {},
     onClearScopedAiChat: (String) -> Unit = {},
     onSelectScopedAiResponseStyle: (RuhaniAiResponseStyle) -> Unit = {},
+    onToggleStrictSourceLock: (Boolean) -> Unit = {},
     onLoadBookItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     onSearchItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     onLoadItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem> = { emptyList() },
@@ -289,6 +290,7 @@ fun RuhaniIlajScreen(
     onStepArabicSize: (Float) -> Unit = {},
     onSetBodySize: (Float) -> Unit = {},
     onStartChillaFromItem: (RuhaniIlajItem) -> Unit = {},
+    onAddToPersonalDua: (RuhaniIlajItem) -> Unit = {},
     onOpenQuickCounter: (RuhaniIlajItem) -> Unit,
     onOpenQuranReference: (QuranReference) -> Unit = {},
     onSaveSocialHandle: (String) -> Unit = {},
@@ -377,6 +379,7 @@ fun RuhaniIlajScreen(
     var sheetItems by remember { mutableStateOf<List<RuhaniIlajItem>?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var noteEditingItem by remember { mutableStateOf<RuhaniIlajItem?>(null) }
+    var reportTargetItem by remember { mutableStateOf<RuhaniIlajItem?>(null) }
     var focusReaderItems by remember { mutableStateOf<List<RuhaniIlajItem>>(emptyList()) }
     var focusReaderIndex by remember { mutableStateOf(-1) }
     fun openFocusReader(list: List<RuhaniIlajItem>, index: Int) {
@@ -1000,6 +1003,7 @@ fun RuhaniIlajScreen(
                             openBook(colId, fromMonth = selectedMonthNumber)
                         },
                         onOpenQuranReference = onOpenQuranReference,
+                        onToggleStrictSourceLock = onToggleStrictSourceLock,
                         onShowMessage = onShowMessage,
                         bottomNavClearance = if (isEmbeddedTab) 86.dp else 0.dp,
                         modifier = Modifier.weight(1f)
@@ -1053,6 +1057,7 @@ fun RuhaniIlajScreen(
                             openBook(colId)
                         },
                         onOpenQuranReference = onOpenQuranReference,
+                        onToggleStrictSourceLock = onToggleStrictSourceLock,
                         onShowMessage = onShowMessage,
                         bottomNavClearance = if (isEmbeddedTab) 86.dp else 0.dp,
                         modifier = Modifier.weight(1f)
@@ -1597,6 +1602,7 @@ fun RuhaniIlajScreen(
                                         noteEditingItem = item
                                     },
                                     onStartChilla = { onStartChillaFromItem(item) },
+                                    onAddToDuaBoard = { onAddToPersonalDua(item) },
                                     onCopy = {
                                         onSaveBookLastRead(item.collectionId, item.id)
                                         val formatted = formatRuhaniShareText(item)
@@ -1611,7 +1617,8 @@ fun RuhaniIlajScreen(
                                             body = item.body,
                                             source = item.source
                                         )
-                                    }
+                                    },
+                                    onReportIssue = { reportTargetItem = item }
                                 )
                             }
                         }
@@ -1666,6 +1673,7 @@ fun RuhaniIlajScreen(
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
                                 onStartChilla = { onStartChillaFromItem(item) },
+                                onAddToDuaBoard = { onAddToPersonalDua(item) },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -1679,7 +1687,8 @@ fun RuhaniIlajScreen(
                                         body = item.body,
                                         source = item.source
                                     )
-                                }
+                                },
+                                onReportIssue = { reportTargetItem = item }
                             )
                         }
                     }
@@ -1763,6 +1772,7 @@ fun RuhaniIlajScreen(
                                 onToggleBookmark = { onToggleRuhaniBookmark(item.id) },
                                 onOpenNoteEditor = { noteEditingItem = item },
                                 onStartChilla = { onStartChillaFromItem(item) },
+                                onAddToDuaBoard = { onAddToPersonalDua(item) },
                                 onCopy = {
                                     val formatted = formatRuhaniShareText(item)
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -1776,7 +1786,8 @@ fun RuhaniIlajScreen(
                                         body = item.body,
                                         source = item.source
                                     )
-                                }
+                                },
+                                onReportIssue = { reportTargetItem = item }
                             )
                         }
                     }
@@ -3082,6 +3093,21 @@ fun RuhaniIlajScreen(
         )
     }
 
+    reportTargetItem?.let { item ->
+        val resolvedBookTitle = catalog.collections.firstOrNull { it.id == item.collectionId }?.title
+            ?.ifBlank { null } ?: item.source
+        com.example.ui.components.BookErrorReportDialog(
+            language = lang,
+            bookTitle = resolvedBookTitle,
+            entryTitle = item.title,
+            entryId = item.id,
+            snippet = item.body.ifBlank { item.arabic }.take(140),
+            settings = settings,
+            onShowMessage = onShowMessage,
+            onDismiss = { reportTargetItem = null }
+        )
+    }
+
     // Personal Note Editor Dialog
     noteEditingItem?.let { item ->
         var noteDraft by remember(item.id) { mutableStateOf(ruhaniNotes[item.id].orEmpty()) }
@@ -3445,8 +3471,10 @@ private fun RuhaniIlajCard(
     onToggleBookmark: () -> Unit = {},
     onOpenNoteEditor: () -> Unit = {},
     onStartChilla: () -> Unit = {},
+    onAddToDuaBoard: () -> Unit = {},
     onCopy: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onReportIssue: () -> Unit = {}
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -3932,6 +3960,52 @@ private fun RuhaniIlajCard(
                                         }
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "দোয়া বোর্ডে যোগ করুন"
+                                                AppLanguage.URDU -> "ذاتی دعا بورڈ میں شامل کریں"
+                                                AppLanguage.ENGLISH -> "Add to Dua Board"
+                                            }
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Favorite,
+                                            contentDescription = null,
+                                            tint = colors.secondaryAccent
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onAddToDuaBoard()
+                                    },
+                                    modifier = Modifier.testTag("ruhani_add_dua_board_${item.id}")
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when (lang) {
+                                                AppLanguage.BANGLA -> "ভুল রিপোর্ট করুন"
+                                                AppLanguage.URDU -> "غلطی کی رپورٹ کریں"
+                                                AppLanguage.ENGLISH -> "Report an Issue"
+                                            }
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Flag,
+                                            contentDescription = null,
+                                            tint = Color(0xFFD97706)
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onReportIssue()
+                                    },
+                                    modifier = Modifier.testTag("ruhani_report_btn_${item.id}")
+                                )
                             }
                         }
                     }

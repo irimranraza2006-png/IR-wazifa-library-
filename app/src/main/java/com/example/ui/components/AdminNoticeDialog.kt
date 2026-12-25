@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
@@ -45,10 +48,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AppLanguage
 import com.example.data.repository.AdminNoticeItem
+import com.example.data.repository.NoticeAudience
 import com.example.data.repository.SheetAnalyticsRepository
+import com.example.data.repository.formatNoticeCategoryWithAudience
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import kotlinx.coroutines.launch
+
+private data class NoticePresetTemplate(
+    val chipLabel: String,
+    val title: String,
+    val body: String,
+    val categoryIndex: Int
+)
 
 @Composable
 fun AdminNoticeManagerDialog(
@@ -75,6 +87,90 @@ fun AdminNoticeManagerDialog(
         }
     }
     var selectedCategory by remember(categories) { mutableStateOf(categories.first()) }
+    var selectedAudience by remember { mutableStateOf(NoticeAudience.ALL) }
+
+    val templates = remember(lang) {
+        when (lang) {
+            AppLanguage.URDU -> listOf(
+                NoticePresetTemplate(
+                    "جمعہ عمل",
+                    "آج جمعہ مبارک کے خاص اعمال",
+                    "غسل فرمائیں، سورہ کہف کی تلاوت کریں اور کم از کم ۳۰۰ سے ۱۰۰۰ مرتبہ درود شریف کا ورد رکھیں۔",
+                    0
+                ),
+                NoticePresetTemplate(
+                    "عرس / فاتحہ",
+                    "ماہِ رواں کی فاتحہ اور ایصالِ ثواب",
+                    "آج بزرگوں کی نسبت سے فاتحہ اور ختمِ قادریہ کا اہتمام فرمائیں اور تمام مرحومین کے لیے دعا کریں۔",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "شبِ برات/معراج",
+                    "آج کی بابرکت رات کے نوافل",
+                    "نوافل، استغفار، درود پاک اور کثرت سے دعاؤں کا اہتمام فرمائیں۔",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "نئی کتاب اپڈیٹ",
+                    "ایپ میں نئی کتاب و فیچر شامل",
+                    "روحانی علاج لائبریری میں نئے اوراد اور مسائل کا اضافہ کر دیا گیا ہے، لائبریری سیکشن چیک کریں۔",
+                    3
+                )
+            )
+            AppLanguage.ENGLISH -> listOf(
+                NoticePresetTemplate(
+                    "Jumu'ah Amal",
+                    "Blessed Friday Special Wird",
+                    "Take Sunnah Ghusl, recite Surah Al-Kahf, and send abundant Durood Sharif today.",
+                    0
+                ),
+                NoticePresetTemplate(
+                    "Urs / Fatihah",
+                    "Today's Spiritual Fatihah & Isal-e-Sawab",
+                    "Observe Fatihah, recite Qadiriyya Shajrah, and remember pious elders in your duas today.",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "Blessed Night",
+                    "Tonight's Nafl & Istighfar Reminder",
+                    "Dedicate quiet time tonight for Tahajjud, sincere Istighfar, and Durood Sharif.",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "App Update",
+                    "New Books & Verified Content Added",
+                    "Fresh books and corrected Hadith chapters are now ready inside the Library tab.",
+                    3
+                )
+            )
+            AppLanguage.BANGLA -> listOf(
+                NoticePresetTemplate(
+                    "জুমার আমল",
+                    "আজ জুমাবার — বিশেষ দরূদ ও সূরা কাহাফ",
+                    "সুন্নাত অনুযায়ী গোসল সেরে পবিত্র হয়ে সূরা কাহাফ তিলাওয়াত করুন এবং বেশি বেশি দরূদ শরীফ ও শাজারায়ে আলীয়া কাদেরীয়া পাঠ করুন।",
+                    0
+                ),
+                NoticePresetTemplate(
+                    "উরস ও ফাতিহা",
+                    "আজকের পবিত্র ফাতিহা ও ঈসালে সাওয়াব",
+                    "আজকের তারিখে আউলিয়ায়ে কিরামের স্মরণে কুরআন খতম, সূরা ফাতিহা ও শাজারা পাঠ করে বিশেষ দোয়া করুন।",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "পবিত্র রজনী",
+                    "আজকের বরকতময় রাতের নফল ও ইস্তিগফার",
+                    "রাতে নফল নামায, ইস্তিগফার, দরূদ শরীফ এবং আন্তরিক দোয়ায় মশগুল থাকার আহ্বান।",
+                    1
+                ),
+                NoticePresetTemplate(
+                    "অ্যাপ আপডেট",
+                    "লাইব্রেরিতে নতুন কিতাব ও সংশোধিত কনটেন্ট",
+                    "রূহানী ইলাজ ও হাদিস লাইব্রেরিতে নতুন সূচিপত্র ও নির্ভুল তথ্য যুক্ত করা হয়েছে। এখনই পড়ুন!",
+                    3
+                )
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         currentNotice = analyticsRepository.fetchActiveNotice()
@@ -98,6 +194,7 @@ fun AdminNoticeManagerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -147,11 +244,28 @@ fun AdminNoticeManagerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val audLabel = when (currentNotice!!.audience()) {
+                                    NoticeAudience.MALE -> when (lang) {
+                                        AppLanguage.URDU -> "مرد حضرات"
+                                        AppLanguage.ENGLISH -> "Male Mode"
+                                        AppLanguage.BANGLA -> "পুরুষ মোড"
+                                    }
+                                    NoticeAudience.FEMALE -> when (lang) {
+                                        AppLanguage.URDU -> "خواتین"
+                                        AppLanguage.ENGLISH -> "Female Mode"
+                                        AppLanguage.BANGLA -> "মহিলা মোড"
+                                    }
+                                    NoticeAudience.ALL -> when (lang) {
+                                        AppLanguage.URDU -> "سب صارفین"
+                                        AppLanguage.ENGLISH -> "Everyone"
+                                        AppLanguage.BANGLA -> "সবাই"
+                                    }
+                                }
                                 Text(
                                     text = when (lang) {
-                                        AppLanguage.URDU -> "فی الحال فعال: ${currentNotice!!.category}"
-                                        AppLanguage.ENGLISH -> "Currently active: ${currentNotice!!.category}"
-                                        AppLanguage.BANGLA -> "বর্তমানে চালু: ${currentNotice!!.category}"
+                                        AppLanguage.URDU -> "فی الحال فعال: ${currentNotice!!.displayCategory} ($audLabel)"
+                                        AppLanguage.ENGLISH -> "Currently active: ${currentNotice!!.displayCategory} ($audLabel)"
+                                        AppLanguage.BANGLA -> "বর্তমানে চালু: ${currentNotice!!.displayCategory} ($audLabel)"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.primaryAccent
@@ -197,6 +311,102 @@ fun AdminNoticeManagerDialog(
                                 modifier = Modifier.size(48.dp).testTag("admin_notice_clear_btn")
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = "Clear", tint = Color(0xFFDC2626))
+                            }
+                        }
+                    }
+                }
+
+                // Pre-built Templates Row
+                Text(
+                    text = when (lang) {
+                        AppLanguage.URDU -> "تیار شدہ ٹیمپلیٹس (1 ٹیپ):"
+                        AppLanguage.ENGLISH -> "Quick Notice Templates:"
+                        AppLanguage.BANGLA -> "রেডি টেমপ্লেট (১-ট্যাপে বসান):"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.secondaryAccent
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    templates.forEachIndexed { idx, tpl ->
+                        Surface(
+                            onClick = {
+                                titleInput = tpl.title
+                                bodyInput = tpl.body
+                                selectedCategory = categories.getOrElse(tpl.categoryIndex) { categories.first() }
+                            },
+                            shape = CircleShape,
+                            color = colors.secondaryAccent.copy(alpha = 0.13f),
+                            border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.42f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_notice_template_$idx")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = tpl.chipLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.secondaryAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Target Audience Selector
+                Text(
+                    text = when (lang) {
+                        AppLanguage.URDU -> "کس کے لیے؟"
+                        AppLanguage.ENGLISH -> "Target Audience:"
+                        AppLanguage.BANGLA -> "যাদের কাছে যাবে:"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.titleText
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        NoticeAudience.ALL to when (lang) {
+                            AppLanguage.URDU -> "سب صارفین"
+                            AppLanguage.ENGLISH -> "Everyone"
+                            AppLanguage.BANGLA -> "সবাই"
+                        },
+                        NoticeAudience.MALE to when (lang) {
+                            AppLanguage.URDU -> "صرف مرد"
+                            AppLanguage.ENGLISH -> "Male Mode"
+                            AppLanguage.BANGLA -> "পুরুষ মোড"
+                        },
+                        NoticeAudience.FEMALE to when (lang) {
+                            AppLanguage.URDU -> "صرف خواتین"
+                            AppLanguage.ENGLISH -> "Female Mode"
+                            AppLanguage.BANGLA -> "মহিলা মোড"
+                        }
+                    ).forEach { (aud, label) ->
+                        val active = selectedAudience == aud
+                        Surface(
+                            onClick = { selectedAudience = aud },
+                            shape = CircleShape,
+                            color = if (active) colors.doneAccent else colors.glassSurface,
+                            border = BorderStroke(1.dp, if (active) colors.doneAccent else colors.glassBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_notice_audience_${aud.key}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) Color.White else colors.titleText,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -311,7 +521,8 @@ fun AdminNoticeManagerDialog(
                                     adminEmail = adminEmail,
                                     title = titleInput,
                                     body = bodyInput,
-                                    category = selectedCategory
+                                    category = selectedCategory,
+                                    audience = selectedAudience
                                 )
                                 isBusy = false
                                 if (ok) {
@@ -319,7 +530,9 @@ fun AdminNoticeManagerDialog(
                                         id = "local_${System.currentTimeMillis()}",
                                         title = titleInput.trim(),
                                         body = bodyInput.trim(),
-                                        category = selectedCategory
+                                        category = formatNoticeCategoryWithAudience(selectedCategory, selectedAudience),
+                                        targetAudience = selectedAudience.key,
+                                        displayCategory = selectedCategory
                                     )
                                     titleInput = ""
                                     bodyInput = ""

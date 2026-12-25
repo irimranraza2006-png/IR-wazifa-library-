@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -136,6 +137,7 @@ fun HadithLibraryScreen(
     onSaveStudyNote: (noteKey: String, note: String) -> Unit = { _, _ -> },
     pendingBookmarkTarget: HadithBookmarkEntity? = null,
     onPendingBookmarkConsumed: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     isEmbeddedTab: Boolean = false,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -169,6 +171,8 @@ fun HadithLibraryScreen(
     var packPendingDelete by remember { mutableStateOf<HadithCollectionMeta?>(null) }
     var noteTargetEntry by remember { mutableStateOf<HadithEntryEntity?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    var reportTargetEntry by remember { mutableStateOf<HadithEntryEntity?>(null) }
+    var entryFilterMode by remember { mutableStateOf(HadithEntryFilter.ALL) }
 
     LaunchedEffect(pendingBookmarkTarget, collections) {
         val target = pendingBookmarkTarget ?: return@LaunchedEffect
@@ -204,6 +208,7 @@ fun HadithLibraryScreen(
         inBookQuery = ""
         inBookResults = emptyList()
         hasInBookSearched = false
+        entryFilterMode = HadithEntryFilter.ALL
         if (skipNextDynamicReset) {
             skipNextDynamicReset = false
         } else {
@@ -232,6 +237,20 @@ fun HadithLibraryScreen(
         IslamicShareCardDialog(
             payload = shareCardPayload!!,
             onDismiss = { shareCardPayload = null }
+        )
+    }
+
+    reportTargetEntry?.let { entry ->
+        val numLbl = entry.hadithNumber.trimStart('0').ifBlank { entry.hadithNumber }
+        com.example.ui.components.BookErrorReportDialog(
+            language = appLang,
+            bookTitle = entry.collectionNameBn,
+            entryTitle = "হাদিস #$numLbl",
+            entryId = entry.hadithId,
+            snippet = entry.banglaTranslation.ifBlank { entry.arabicText }.take(140),
+            settings = settings,
+            onShowMessage = onShowMessage,
+            onDismiss = { reportTargetEntry = null }
         )
     }
 
@@ -726,6 +745,7 @@ fun HadithLibraryScreen(
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
                             onShareCard = { payload -> shareCardPayload = payload },
+                            onReportIssue = { reportTargetEntry = entry },
                             onTranslateEntry = onTranslateEntry
                         )
                     }
@@ -747,6 +767,9 @@ fun HadithLibraryScreen(
                 val hasMissingRows = entries.any {
                     it.arabicText.isBlank() && it.banglaTranslation.isBlank() && it.urduTranslation.isBlank() && it.sharh.isBlank()
                 }
+                val filteredEntries = remember(entries, entryFilterMode) {
+                    applyHadithEntryFilter(entries, entryFilterMode)
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -755,11 +778,20 @@ fun HadithLibraryScreen(
                         InfoBannerCard(
                             title = "${col.localizedTitle(appLang)} • ${sec.volume.ifBlank { sec.chapterId }}",
                             note = when (appLang) {
-                                AppLanguage.URDU -> "${entries.size} احادیث"
-                                AppLanguage.ENGLISH -> "${entries.size} Hadiths • Arabic text & translation"
-                                AppLanguage.BANGLA -> "${entries.size}টি হাদিস • আরবি মূল ও অনুবাদ"
+                                AppLanguage.URDU -> "${filteredEntries.size}/${entries.size} احادیث"
+                                AppLanguage.ENGLISH -> "${filteredEntries.size}/${entries.size} Hadiths • Arabic text & translation"
+                                AppLanguage.BANGLA -> "${filteredEntries.size}/${entries.size}টি হাদিস • আরবি মূল ও অনুবাদ"
                             }
                         )
+                    }
+                    if (entries.size > 1) {
+                        item(key = "hadith_filter_dynamic") {
+                            HadithEntryFilterRow(
+                                activeFilter = entryFilterMode,
+                                onSelectFilter = { entryFilterMode = it },
+                                appLang = appLang
+                            )
+                        }
                     }
                     if (hasMissingRows && col.isDownloadable) {
                         item(key = "missing_text_banner_${sec.chapterId}") {
@@ -813,7 +845,7 @@ fun HadithLibraryScreen(
                             }
                         }
                     }
-                    items(entries, key = { it.hadithId }) { entry ->
+                    items(filteredEntries, key = { it.hadithId }) { entry ->
                         HadithEntryCard(
                             entry = entry,
                             preferredLang = translationLang,
@@ -831,6 +863,7 @@ fun HadithLibraryScreen(
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
                             onShareCard = { payload -> shareCardPayload = payload },
+                            onReportIssue = { reportTargetEntry = entry },
                             onTranslateEntry = onTranslateEntry
                         )
                     }
@@ -842,6 +875,9 @@ fun HadithLibraryScreen(
                 val entries by remember(col.collectionId, collectionLoadLimit) {
                     observeEntriesForCollectionPaged(col.collectionId, collectionLoadLimit)
                 }.collectAsState(initial = emptyList())
+                val filteredEntries = remember(entries, entryFilterMode) {
+                    applyHadithEntryFilter(entries, entryFilterMode)
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -849,9 +885,9 @@ fun HadithLibraryScreen(
                     item {
                         InfoBannerCard(
                             title = when (appLang) {
-                                AppLanguage.URDU -> "${col.localizedTitle(appLang)} (${entries.size}/$totalCount)"
-                                AppLanguage.ENGLISH -> "${col.localizedTitle(appLang)} (${entries.size}/$totalCount loaded)"
-                                AppLanguage.BANGLA -> "${col.localizedTitle(appLang)} (${entries.size}/${totalCount}টি লোডকৃত)"
+                                AppLanguage.URDU -> "${col.localizedTitle(appLang)} (${filteredEntries.size}/$totalCount)"
+                                AppLanguage.ENGLISH -> "${col.localizedTitle(appLang)} (${filteredEntries.size}/$totalCount loaded)"
+                                AppLanguage.BANGLA -> "${col.localizedTitle(appLang)} (${filteredEntries.size}/${totalCount}টি লোডকৃত)"
                             },
                             note = when (appLang) {
                                 AppLanguage.URDU -> "اصل عربی + اردو، بنگلہ اور انگریزی ترجمہ • حوالہ: fawazahmed0/hadith-api (اوپن سورس CDN — مکتبۃ المدینہ کا آفیشل ایڈیشن نہیں)۔"
@@ -860,7 +896,16 @@ fun HadithLibraryScreen(
                             }
                         )
                     }
-                    items(entries, key = { it.hadithId }) { entry ->
+                    if (entries.size > 1) {
+                        item(key = "hadith_filter_all") {
+                            HadithEntryFilterRow(
+                                activeFilter = entryFilterMode,
+                                onSelectFilter = { entryFilterMode = it },
+                                appLang = appLang
+                            )
+                        }
+                    }
+                    items(filteredEntries, key = { it.hadithId }) { entry ->
                         HadithEntryCard(
                             entry = entry,
                             preferredLang = translationLang,
@@ -878,6 +923,7 @@ fun HadithLibraryScreen(
                                 onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                             },
                             onShareCard = { payload -> shareCardPayload = payload },
+                            onReportIssue = { reportTargetEntry = entry },
                             onTranslateEntry = onTranslateEntry
                         )
                     }
@@ -988,7 +1034,17 @@ fun HadithLibraryScreen(
                             }
                         }
                     } else {
-                        items(entries, key = { it.hadithId }) { entry ->
+                        val filteredEntries = applyHadithEntryFilter(entries, entryFilterMode)
+                        if (entries.size > 1) {
+                            item(key = "hadith_filter_bab") {
+                                HadithEntryFilterRow(
+                                    activeFilter = entryFilterMode,
+                                    onSelectFilter = { entryFilterMode = it },
+                                    appLang = appLang
+                                )
+                            }
+                        }
+                        items(filteredEntries, key = { it.hadithId }) { entry ->
                             HadithEntryCard(
                                 entry = entry,
                                 preferredLang = translationLang,
@@ -1006,6 +1062,7 @@ fun HadithLibraryScreen(
                                     onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                                 },
                                 onShareCard = { payload -> shareCardPayload = payload },
+                                onReportIssue = { reportTargetEntry = entry },
                                 onTranslateEntry = onTranslateEntry
                             )
                         }
@@ -1160,6 +1217,7 @@ fun HadithLibraryScreen(
                                         onToggleBookmark(entry.hadithId, entry.collectionId, entry.chapterId, entry.babId, entry.hadithNumber)
                                     },
                                     onShareCard = { payload -> shareCardPayload = payload },
+                                    onReportIssue = { reportTargetEntry = entry },
                                     onTranslateEntry = onTranslateEntry
                                 )
                             }
@@ -1804,6 +1862,7 @@ private fun HadithEntryCard(
     onEditNote: (() -> Unit)? = null,
     onToggleBookmark: () -> Unit,
     onShareCard: (ShareCardPayload) -> Unit = {},
+    onReportIssue: (() -> Unit)? = null,
     onTranslateEntry: (suspend (HadithEntryEntity, AppLanguage) -> String?)? = null
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -1989,6 +2048,31 @@ private fun HadithEntryCard(
                                     onEditNote()
                                 },
                                 modifier = Modifier.testTag("hadith_note_btn_${entry.hadithId}")
+                            )
+                        }
+                        if (onReportIssue != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (appLang) {
+                                            AppLanguage.URDU -> "غلطی کی رپورٹ کریں"
+                                            AppLanguage.ENGLISH -> "Report an Issue"
+                                            AppLanguage.BANGLA -> "ভুল রিপোর্ট করুন"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Flag,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD97706)
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onReportIssue()
+                                },
+                                modifier = Modifier.testTag("hadith_report_btn_${entry.hadithId}")
                             )
                         }
                     }
@@ -2251,18 +2335,156 @@ private fun HadithEntryCard(
                 }
             }
 
-            if (entry.grading.isNotBlank()) {
-                val gradeLine = buildList {
-                    add(entry.grading)
+            if (entry.narrator.isNotBlank() || entry.grading.isNotBlank() || entry.reference.isNotBlank()) {
+                val gradeLabel = buildList {
+                    if (entry.grading.isNotBlank()) add(entry.grading)
                     if (entry.gradingSource.isNotBlank()) add(entry.gradingSource)
                 }.joinToString(" • ")
-                Text(
-                    text = gradeLine,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.mutedText
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (entry.narrator.isNotBlank()) {
+                        val narratorPrefix = when (appLang) {
+                            AppLanguage.URDU -> "راوی:"
+                            AppLanguage.ENGLISH -> "Narrator:"
+                            else -> "রাবী:"
+                        }
+                        HadithMetadataTagChip(
+                            text = "$narratorPrefix ${entry.narrator}",
+                            accent = colors.primaryAccent
+                        )
+                    }
+                    if (gradeLabel.isNotBlank()) {
+                        val gradePrefix = when (appLang) {
+                            AppLanguage.URDU -> "تحقیق:"
+                            AppLanguage.ENGLISH -> "Grade:"
+                            else -> "তাহকীক:"
+                        }
+                        HadithMetadataTagChip(
+                            text = "$gradePrefix $gradeLabel",
+                            accent = colors.doneAccent
+                        )
+                    }
+                    if (entry.reference.isNotBlank()) {
+                        val refPrefix = when (appLang) {
+                            AppLanguage.URDU -> "حوالہ:"
+                            AppLanguage.ENGLISH -> "Ref:"
+                            else -> "সূত্র:"
+                        }
+                        HadithMetadataTagChip(
+                            text = "$refPrefix ${entry.reference}",
+                            accent = colors.secondaryAccent
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+private enum class HadithEntryFilter {
+    ALL,
+    WITH_ARABIC_AND_TRANSLATION,
+    WITH_GRADING
+}
+
+private fun applyHadithEntryFilter(
+    entries: List<HadithEntryEntity>,
+    filter: HadithEntryFilter
+): List<HadithEntryEntity> = when (filter) {
+    HadithEntryFilter.ALL -> entries
+    HadithEntryFilter.WITH_ARABIC_AND_TRANSLATION -> entries.filter {
+        it.arabicText.isNotBlank() && (
+            it.banglaTranslation.isNotBlank() ||
+                it.urduTranslation.isNotBlank() ||
+                it.sharh.isNotBlank()
+            )
+    }
+    HadithEntryFilter.WITH_GRADING -> entries.filter {
+        it.grading.isNotBlank() || it.narrator.isNotBlank()
+    }
+}
+
+@Composable
+private fun HadithEntryFilterRow(
+    activeFilter: HadithEntryFilter,
+    onSelectFilter: (HadithEntryFilter) -> Unit,
+    appLang: AppLanguage
+) {
+    val colors = LocalLiquidGlassColors.current
+    val options = listOf(
+        HadithEntryFilter.ALL to when (appLang) {
+            AppLanguage.URDU -> "سب"
+            AppLanguage.ENGLISH -> "All"
+            AppLanguage.BANGLA -> "সব"
+        },
+        HadithEntryFilter.WITH_ARABIC_AND_TRANSLATION to when (appLang) {
+            AppLanguage.URDU -> "عربی + ترجمہ"
+            AppLanguage.ENGLISH -> "Arabic + Translation"
+            AppLanguage.BANGLA -> "আরবি + অনুবাদ"
+        },
+        HadithEntryFilter.WITH_GRADING to when (appLang) {
+            AppLanguage.URDU -> "راوی و تحقیق"
+            AppLanguage.ENGLISH -> "Narrator & Graded"
+            AppLanguage.BANGLA -> "রাবী ও তাহকীকযুক্ত"
+        }
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (filter, label) ->
+            val selected = activeFilter == filter
+            Surface(
+                onClick = { onSelectFilter(filter) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) colors.primaryAccent.copy(alpha = 0.16f) else colors.glassSurfaceStrong,
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) colors.primaryAccent.copy(alpha = 0.55f) else colors.glassBorder
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("hadith_filter_${filter.name.lowercase()}")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) colors.primaryAccent else colors.mutedText
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HadithMetadataTagChip(
+    text: String,
+    accent: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = accent,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 

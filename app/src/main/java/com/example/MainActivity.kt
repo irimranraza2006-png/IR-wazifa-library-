@@ -21,6 +21,8 @@ class MainActivity : ComponentActivity() {
     private var initialNaykDateKey by mutableStateOf<String?>(null)
     private var initialNaykWaqtKey by mutableStateOf<String?>(null)
     private var initialWaqtProfileId by mutableStateOf<String?>(null)
+    private var openHijriPopupOnStart by mutableStateOf(false)
+    private var openHijriTomorrowOnStart by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +42,8 @@ class MainActivity : ComponentActivity() {
                 initialNaykAamalDateKey = initialNaykDateKey,
                 initialNaykAamalWaqtKey = initialNaykWaqtKey,
                 initialWaqtProfileId = initialWaqtProfileId,
+                openHijriPopupOnStart = openHijriPopupOnStart,
+                openHijriTomorrowOnStart = openHijriTomorrowOnStart,
                 notificationLaunchToken = launchToken
             )
         }
@@ -56,6 +60,14 @@ class MainActivity : ComponentActivity() {
         val waqtId = targetIntent?.getStringExtra(WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE)
             ?.takeIf { it in ALLOWED_WAQT_PROFILES }
         initialWaqtProfileId = waqtId
+        openHijriPopupOnStart = targetIntent?.getBooleanExtra(
+            WazifaReminderScheduler.EXTRA_OPEN_HIJRI_POPUP,
+            false
+        ) == true
+        openHijriTomorrowOnStart = openHijriPopupOnStart && targetIntent?.getBooleanExtra(
+            WazifaReminderScheduler.EXTRA_OPEN_HIJRI_TOMORROW,
+            false
+        ) == true
         openNaykAamalOnStart = waqtId == null && targetIntent?.getBooleanExtra(
             WazifaReminderScheduler.EXTRA_OPEN_NAYK_AAMAL,
             false

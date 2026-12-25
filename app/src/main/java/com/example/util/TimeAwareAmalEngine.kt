@@ -42,6 +42,39 @@ data class JummahChecklistEntry(
     }
 }
 
+data class JummahFazilatEntry(
+    val id: String,
+    val badgeBn: String,
+    val badgeUr: String,
+    val badgeEn: String,
+    val rewardBn: String,
+    val rewardUr: String,
+    val rewardEn: String,
+    val sourceBn: String,
+    val sourceUr: String,
+    val sourceEn: String,
+    val tasbihTarget: Int? = null,
+    val openSurahKahf: Boolean = false
+) {
+    fun badge(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> badgeUr
+        AppLanguage.ENGLISH -> badgeEn
+        AppLanguage.BANGLA -> badgeBn
+    }
+
+    fun reward(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> rewardUr
+        AppLanguage.ENGLISH -> rewardEn
+        AppLanguage.BANGLA -> rewardBn
+    }
+
+    fun source(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> sourceUr
+        AppLanguage.ENGLISH -> sourceEn
+        AppLanguage.BANGLA -> sourceBn
+    }
+}
+
 data class JummahPhaseUi(
     val phase: JummahPhase,
     val titleBn: String,
@@ -55,7 +88,8 @@ data class JummahPhaseUi(
     val badgeEn: String,
     val showSurahKahfPrimary: Boolean,
     val remainingMinutes: Int? = null,
-    val checklist: List<JummahChecklistEntry>
+    val checklist: List<JummahChecklistEntry>,
+    val fazilatHighlights: List<JummahFazilatEntry> = emptyList()
 ) {
     fun title(lang: AppLanguage): String = when (lang) {
         AppLanguage.URDU -> titleUr
@@ -172,156 +206,410 @@ object TimeAwareAmalEngine {
         }
     }
 
+    private val durood80UmmiEntry = JummahFazilatEntry(
+        id = "fazilat_durood_80_ummi",
+        badgeBn = "৮০× দরূদে উম্মী",
+        badgeUr = "۸۰× درودِ امی",
+        badgeEn = "80× Durood-e-Ummi",
+        rewardBn = "জুমআয় আসরের পর জায়নামাযে বসে ৮০ বার দরূদে উম্মী পাঠে ৮০ বছরের গুনাহ মাফ ও ৮০ বছরের ইবাদতের সওয়াব লিখিত হয়।",
+        rewardUr = "جمعہ کے دن عصر کے بعد مصلیٰ پر ۸۰ بار درودِ امی پڑھنے سے ۸۰ سال کے گناہ معاف اور ۸۰ سال کی عبادت کا ثواب ملتا ہے۔",
+        rewardEn = "Reciting Durood-e-Ummi 80× after Friday Asr brings forgiveness of 80 years of sins and reward of 80 years of worship.",
+        sourceBn = "আফযালুস সালাওয়াত / আল-কাওলুল বাদী",
+        sourceUr = "افضل الصلوات / القول البدیع",
+        sourceEn = "Al-Qawl al-Badi'",
+        tasbihTarget = 80
+    )
+
+    private val durood100Entry = JummahFazilatEntry(
+        id = "fazilat_durood_100",
+        badgeBn = "১০০× দরূদ শরীফ",
+        badgeUr = "۱۰۰× درود شریف",
+        badgeEn = "100× Durood Sharif",
+        rewardBn = "জুমআর দিনে ও রাতে কমপক্ষে ১০০ বার দরূদ পাঠে প্রিয়নবী ﷺ-এর খেদমতে সরাসরি সালাম পেশ করা হয় ও দোয়া কবুলের আশা বাড়ে।",
+        rewardUr = "جمعہ کے دن و رات میں کم از کم ۱۰۰ مرتبہ درود پڑھنے سے حضور ﷺ کی بارگاہ میں سلام پیش ہوتا ہے۔",
+        rewardEn = "Sending at least 100× Durood on Jummah reaches the Noble Prophet ﷺ directly and draws immense mercy.",
+        sourceBn = "সুনানে আবু দাউদ ও ইবনে মাজাহ",
+        sourceUr = "سنن ابی داؤد و ابن ماجہ",
+        sourceEn = "Sunan Abu Dawud & Ibn Majah",
+        tasbihTarget = 100
+    )
+
+    private val durood300Entry = JummahFazilatEntry(
+        id = "fazilat_durood_300",
+        badgeBn = "৩০০× দরূদে রযভীয়া",
+        badgeUr = "۳۰۰× درودِ رضویہ",
+        badgeEn = "300× Durood Sharif",
+        rewardBn = "বেশি বেশি দরূদ (৩০০/১০০০×) কিয়ামতের দিন নবী কারীম ﷺ-এর সবচেয়ে নৈকট্য লাভ ও পেরেশানি দূর হওয়ার ওয়াসিলা।",
+        rewardUr = "کثرتِ درود (۳۰۰/۱۰۰۰×) قیامت کے دن قربِ مصطفیٰ ﷺ اور مشکلات کے حل کا عظیم ذریعہ ہے۔",
+        rewardEn = "Abundant Durood (300×/1000×) brings nearness to the Prophet ﷺ on Judgment Day and relieves hardships.",
+        sourceBn = "জামে তিরমিযী • হাদীস ৪৮৪",
+        sourceUr = "جامع ترمذی • حدیث ۴۸۴",
+        sourceEn = "Jami' at-Tirmidhi 484",
+        tasbihTarget = 300
+    )
+
+    private val durood1000Entry = JummahFazilatEntry(
+        id = "fazilat_durood_1000",
+        badgeBn = "১০০০× দরূদে পাক",
+        badgeUr = "۱۰۰۰× درودِ پاک",
+        badgeEn = "1000× Durood Sharif",
+        rewardBn = "হাদীসের বর্ণনানুযায়ী দৈনিক ১,০০০ বার দরূদ শরীফ পাঠকারী জান্নাতে নিজ ঠিকানা না দেখা পর্যন্ত ইন্তেকাল করেন না।",
+        rewardUr = "بشارتِ نبوی کے مطابق کثرتِ درود (۱۰۰۰×) پڑھنے والے کو جنت کی بشارت و سکونِ قلب عطا ہوتا ہے۔",
+        rewardEn = "Sending 1000× Durood brings glad tidings of Paradise and extraordinary spiritual tranquility.",
+        sourceBn = "তারগীব ও ফাযায়েলে দরূদ",
+        sourceUr = "الترغیب و فضائلِ درود",
+        sourceEn = "Al-Targhib / Fazail-e-Durood",
+        tasbihTarget = 1000
+    )
+
+    private val kahfFazilatEntry = JummahFazilatEntry(
+        id = "fazilat_kahf",
+        badgeBn = "সূরা আল-কাহফ",
+        badgeUr = "سورۃ الکہف",
+        badgeEn = "Surah Al-Kahf",
+        rewardBn = "জুমআর দিনে সূরা কাহফ তিলাওয়াত করলে এক জুমআ থেকে পরবর্তী জুমআ পর্যন্ত নূর দ্বারা আলোকিত রাখা হয়।",
+        rewardUr = "جمعہ کے دن سورۃ الکہف کی تلاوت سے دو جمعوں کے درمیان نور روشن رہتا ہے۔",
+        rewardEn = "Reciting Surah Al-Kahf on Friday illuminates the believer with light from one Jummah to the next.",
+        sourceBn = "সুনানুল কুবরা বাইহাকী ও মুসতাদরাক হাকিম",
+        sourceUr = "سنن الکبریٰ بیہقی و مستدرک حاکم",
+        sourceEn = "Al-Bayhaqi & Al-Hakim",
+        openSurahKahf = true
+    )
+
+    private val sevenFatihaFazilatEntry = JummahFazilatEntry(
+        id = "fazilat_7x_fatiha",
+        badgeBn = "৭× ফাতিহা ও কুল সূরা",
+        badgeUr = "۷× فاتحہ و معوذتین",
+        badgeEn = "7× Fatihah & Quls",
+        rewardBn = "সালামের পর কথা না বলে ৭ বার সূরা ফাতিহা, ইখলাস, ফালাক ও নাস পড়লে পরবর্তী জুমআ পর্যন্ত দ্বীন-দুনিয়া নিরাপদ থাকে।",
+        rewardUr = "نماز کے فوراً بعد کلام کیے بغیر ۷ بار فاتحہ، اخلاص، فلق اور ناس پڑھنے سے آئندہ جمعہ تک حفاظت رہتی ہے۔",
+        rewardEn = "Reciting 7× Fatihah, Ikhlas, Falaq & Nas immediately after prayer protects one until the next Friday.",
+        sourceBn = "দুর্‌রে মানসূর ও তাফসীরে রূহুল বয়ান",
+        sourceUr = "درِ منثور و روح البیان",
+        sourceEn = "Ad-Durr al-Manthur"
+    )
+
+    private val saatulIjabahEntry = JummahFazilatEntry(
+        id = "fazilat_saatul_ijabah",
+        badgeBn = "দোয়া কবুলের মুহূর্ত",
+        badgeUr = "ساعتِ اجابت",
+        badgeEn = "Hour of Acceptance",
+        rewardBn = "জুমআর দিনে আসর থেকে মাগরিবের শেষ ভাগে এমন এক মুহূর্ত রয়েছে যাতে যেকোনো জায়েয দোয়া কবুল হয়।",
+        rewardUr = "جمعہ کے دن عصر تا مغرب قبولیتِ دعا کی خاص گھڑی ہے جس میں دعا رد نہیں ہوتی۔",
+        rewardEn = "Between Asr and Maghrib on Friday is a special moment when sincere supplications are answered.",
+        sourceBn = "সহীহ বুখারী ও সুনানে আবু দাউদ",
+        sourceUr = "صحیح بخاری و سنن ابی داؤد",
+        sourceEn = "Sahih al-Bukhari & Abu Dawud"
+    )
+
     fun buildJummahPhaseUi(
         phase: JummahPhase,
         nowMinutes: Int,
         prayerTimes: DailyPrayerTimes,
-        dayOfWeek: Int
+        dayOfWeek: Int,
+        isFemale: Boolean = false,
+        isExcusedPause: Boolean = false
     ): JummahPhaseUi? {
         if (phase == JummahPhase.NONE) return null
         val rem = jummahPhaseRemainingMinutes(phase, nowMinutes, prayerTimes, dayOfWeek)
+        val pauseSisters = isFemale && isExcusedPause
         return when (phase) {
             JummahPhase.SHAB_E_JUMMAH -> JummahPhaseUi(
                 phase = phase,
-                titleBn = "শবে জুমআ • দুরূদ ও ইস্তিগফার",
+                titleBn = "শবে জুমআ • দরূদ ও ইস্তিগফার",
                 titleUr = "شبِ جمعہ • درود و استغفار",
                 titleEn = "Shab-e-Jummah • Durood & Istighfar",
-                subtitleBn = "বৃহস্পতিবার মাগরিব থেকে ফজর পর্যন্ত — বেশি বেশি দুরূদ শরীফ ও নফল ইবাদত করুন। (গোসল/খুতবার প্রস্তুতি ফজরের পর)",
-                subtitleUr = "جمعرات مغرب سے فجر تک — کثرت سے درود شریف اور نوافل پڑھیں۔ (غسل اور خطبہ کی تیاری فجر کے بعد)",
-                subtitleEn = "Thu Maghrib to Fri Fajr — abundant Durood & night prayers (Ghusl/Khutbah checklist opens after Fajr).",
+                subtitleBn = if (pauseSisters) {
+                    "বৃহস্পতিবার মাগরিব থেকে ফজর — নফল সালাতের বদলে বেশি বেশি দরূদ শরীফ, যিকির ও ইস্তিগফার পড়ুন"
+                } else {
+                    "বৃহস্পতিবার মাগরিব থেকে ফজর পর্যন্ত — বেশি বেশি দুরূদ শরীফ ও নফল ইবাদত করুন। (গোসল/প্রস্তুতি ফজরের পর)"
+                },
+                subtitleUr = if (pauseSisters) {
+                    "جمعرات مغرب سے فجر تک — کثرت سے درود شریف، ذکر اور استغفار پڑھیں۔"
+                } else {
+                    "جمعرات مغرب سے فجر تک — کثرت سے درود شریف اور نوافل پڑھیں۔ (غسل اور تیاری فجر کے بعد)"
+                },
+                subtitleEn = if (pauseSisters) {
+                    "Thu Maghrib to Fri Fajr — abundant Durood, Zikr & Istighfar."
+                } else {
+                    "Thu Maghrib to Fri Fajr — abundant Durood & night prayers."
+                },
                 badgeBn = "ধাপ ১/৪",
                 badgeUr = "مرحلہ ۱/۴",
                 badgeEn = "Phase 1/4",
                 showSurahKahfPrimary = false,
                 remainingMinutes = rem,
-                checklist = listOf(
-                    JummahChecklistEntry(
-                        "juma_durood",
-                        "শবে জুমআয় কমপক্ষে ১০০ বার দুরূদ শরীফ",
-                        "شبِ جمعہ کم از کم ۱۰۰ مرتبہ درود شریف",
-                        "At least 100× Durood tonight"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_shab_nafl",
-                        "নফল নামায, তওবা ও ইস্তিগফার",
-                        "نوافل، توبہ اور استغفار",
-                        "Nafl salah, Tawbah & Istighfar"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_kahf",
-                        "সূরা আল-কাহফ (ঐচ্ছিক অগ্রিম তিলাওয়াত)",
-                        "سورۃ الکہف (رات میں تلاوت)",
-                        "Surah Al-Kahf (optional tonight)"
+                checklist = buildList {
+                    add(
+                        JummahChecklistEntry(
+                            "juma_durood",
+                            "শবে জুমআয় কমপক্ষে ১০০ বার দুরূদ শরীফ",
+                            "شبِ جمعہ کم از کم ۱۰۰ مرتبہ درود شریف",
+                            "At least 100× Durood tonight"
+                        )
                     )
-                )
+                    if (!pauseSisters) {
+                        add(
+                            JummahChecklistEntry(
+                                "juma_shab_nafl",
+                                "নফল নামায, তওবা ও ইস্তিগফার",
+                                "نوافل، توبہ اور استغفار",
+                                "Nafl salah, Tawbah & Istighfar"
+                            )
+                        )
+                    } else {
+                        add(
+                            JummahChecklistEntry(
+                                "juma_shab_nafl",
+                                "তওবা, ইস্তিগফার ও খাস মুনাজাত",
+                                "توبہ، استغفار اور مناجات",
+                                "Tawbah, Istighfar & heartfelt Dua"
+                            )
+                        )
+                    }
+                    add(
+                        JummahChecklistEntry(
+                            "juma_kahf",
+                            "সূরা আল-কাহফ (রাতের অগ্রিম পাঠ)",
+                            "سورۃ الکہف (رات میں تلاوت)",
+                            "Surah Al-Kahf (optional tonight)"
+                        )
+                    )
+                },
+                fazilatHighlights = listOf(durood100Entry, durood300Entry, durood80UmmiEntry)
             )
             JummahPhase.FRIDAY_MORNING -> JummahPhaseUi(
                 phase = phase,
-                titleBn = "জুমআর সকালের প্রস্তুতি",
-                titleUr = "جمعہ کی صبح کی تیاری",
-                titleEn = "Friday Morning Prep",
-                subtitleBn = "সুন্নাত গোসল, মিসওয়াক, সুগন্ধি, সূরা কাহফ ও আগে আগে মসজিদে যাওয়ার উত্তম সময়",
-                subtitleUr = "سنت غسل، مسواک، خوشبو، سورۃ الکہف اور مسجد میں جلد حاضری کا بہترین وقت",
-                subtitleEn = "Ghusl, miswak, perfume, Surah Al-Kahf & arriving early to Masjid",
+                titleBn = if (isFemale) "জুমআর সকালের বরকত ও প্রস্তুতি" else "জুমআর সকালের প্রস্তুতি",
+                titleUr = if (isFemale) "جمعہ کی صبح کے اعمال" else "جمعہ کی صبح کی تیاری",
+                titleEn = if (isFemale) "Friday Morning Blessings" else "Friday Morning Prep",
+                subtitleBn = when {
+                    pauseSisters -> "সুন্নাত গোসল ও পরিচ্ছন্নতা, বেশি বেশি দরূদ শরীফ এবং সূরা কাহাফের ফযীলত স্মরণ করুন"
+                    isFemale -> "জুমআর দিন গোসল, নখ কাটা, সূরা কাহফ তিলাওয়াত এবং দরূদ শরীফ পাঠের উত্তম সময়"
+                    else -> "সুন্নাত গোসল, মিসওয়াক, সুগন্ধি, সূরা কাহফ ও আগে আগে মসজিদে যাওয়ার উত্তম সময়"
+                },
+                subtitleUr = when {
+                    pauseSisters -> "صفائی، کثرتِ درود شریف اور دعا کا بہترین وقت"
+                    isFemale -> "غسلِ جمعہ، سورۃ الکہف کی تلاوت اور کثرتِ درود شریف کا بہترین وقت"
+                    else -> "سنت غسل، مسواک، خوشبو، سورۃ الکہف اور مسجد میں جلد حاضری کا بہترین وقت"
+                },
+                subtitleEn = when {
+                    pauseSisters -> "Cleanliness, abundant Durood & peaceful remembrance"
+                    isFemale -> "Friday Ghusl, clean dress, Surah Al-Kahf & abundant Durood"
+                    else -> "Ghusl, miswak, perfume, Surah Al-Kahf & arriving early to Masjid"
+                },
                 badgeBn = "ধাপ ২/৪",
-                badgeUr = "مرحلہ ۲/۴",
+                badgeUr = "مرحلہ ۲/৪",
                 badgeEn = "Phase 2/4",
-                showSurahKahfPrimary = true,
+                showSurahKahfPrimary = !pauseSisters,
                 remainingMinutes = rem,
-                checklist = listOf(
-                    JummahChecklistEntry(
-                        "juma_ghusl",
-                        "গোসল, নখ কাটা, মিসওয়াক ও পরিষ্কার পোশাক",
-                        "غسل، ناخن کاٹنا، مسواک اور صاف لباس",
-                        "Ghusl, nails, miswak & clean clothes"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_kahf",
-                        "সূরা আল-কাহফ তিলাওয়াত করুন",
-                        "سورۃ الکہف کی تلاوت",
-                        "Recite Surah Al-Kahf"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_early",
-                        "সুগন্ধি লাগিয়ে আগেই মসজিদে উপস্থিত হওয়া",
-                        "خوشبو لگا کر جلد مسجد جائیں",
-                        "Apply perfume & go early to Masjid"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_durood",
-                        "বেশি বেশি দুরূদ শরীফ পাঠ",
-                        "کثرت سے درود شریف",
-                        "Send abundant Durood"
+                checklist = buildList {
+                    add(
+                        JummahChecklistEntry(
+                            "juma_ghusl",
+                            "গোসল, নখ কাটা, মিসওয়াক ও পরিষ্কার পোশাক",
+                            "غسل، ناخن کاٹنا، مسواک اور صاف لباس",
+                            "Ghusl, nails, miswak & clean clothes"
+                        )
                     )
-                )
+                    if (!pauseSisters) {
+                        add(
+                            JummahChecklistEntry(
+                                "juma_kahf",
+                                "সূরা আল-কাহফ তিলাওয়াত করুন",
+                                "سورۃ الکہف کی تلاوت",
+                                "Recite Surah Al-Kahf"
+                            )
+                        )
+                    }
+                    if (!isFemale) {
+                        add(
+                            JummahChecklistEntry(
+                                "juma_early",
+                                "সুগন্ধি লাগিয়ে আগেই মসজিদে উপস্থিত হওয়া",
+                                "خوشبو لگا کر جلد مسجد جائیں",
+                                "Apply perfume & go early to Masjid"
+                            )
+                        )
+                    }
+                    add(
+                        JummahChecklistEntry(
+                            "juma_durood",
+                            "বেশি বেশি দুরূদ শরীফ পাঠ",
+                            "کثرت سے درود شریف",
+                            "Send abundant Durood"
+                        )
+                    )
+                },
+                fazilatHighlights = listOf(kahfFazilatEntry, durood100Entry, durood80UmmiEntry)
             )
             JummahPhase.JUMMAH_WINDOW -> JummahPhaseUi(
                 phase = phase,
-                titleBn = "জুমআর ওয়াক্ত • খুতবা ও নামায",
-                titleUr = "وقتِ جمعہ • خطبہ اور نماز",
-                titleEn = "Jummah Window • Khutbah & Salah",
-                subtitleBn = "মনোযোগ দিয়ে খুতবা শুনুন, জুমআ আদায় করুন এবং সালামের পর ৭ বার ফাতিহা ও কুল সূরাসমূহ পাঠ করুন",
-                subtitleUr = "توجہ سے خطبہ سنیں، نمازِ جمعہ ادا کریں اور سلام کے بعد ۷ بار فاتحہ و معوذتین پڑھیں",
-                subtitleEn = "Listen attentively to Khutbah, pray Jummah & recite 7× Fatihah/Ikhlas/Falaq/Nas after salam",
+                titleBn = when {
+                    pauseSisters -> "জুমআর ওয়াক্ত • দরূদ ও যিকির"
+                    isFemale -> "জুমআর ওয়াক্ত • ঘরে যোহর ও আমল"
+                    else -> "জুমআর ওয়াক্ত • খুতবা ও নামায"
+                },
+                titleUr = when {
+                    pauseSisters -> "وقتِ جمعہ • درود و ذکر"
+                    isFemale -> "وقتِ جمعہ • گھر میں ظہر و اعمال"
+                    else -> "وقتِ جمعہ • خطبہ اور نماز"
+                },
+                titleEn = when {
+                    pauseSisters -> "Jummah Hour • Durood & Zikr"
+                    isFemale -> "Jummah Hour • Zuhr & Amals at Home"
+                    else -> "Jummah Window • Khutbah & Salah"
+                },
+                subtitleBn = when {
+                    pauseSisters -> "এই মুবারক সময়ে মন দিয়ে দরূদ শরীফ, ৭ বার দোয়া ও যিকির পাঠ করুন"
+                    isFemale -> "মসজিদে জুমআর জামাত শেষ হলে ঘরে যোহর আদায় করে ৭ বার সূরা ফাতিহা ও কুল সূরা পাঠ করুন"
+                    else -> "মনোযোগ দিয়ে খুতবা শুনুন, জুমআ আদায় করুন এবং সালামের পর ৭ বার ফাতিহা ও কুল সূরাসমূহ পাঠ করুন"
+                },
+                subtitleUr = when {
+                    pauseSisters -> "اس بابرکت گھڑی میں درود شریف، ذکر اور دعا میں مشغول رہیں۔"
+                    isFemale -> "مسجد میں جمعہ کے بعد گھر میں ظہر ادا کر کے ۷ بار فاتحہ اور معوذتین پڑھیں۔"
+                    else -> "توجہ سے خطبہ سنیں، نمازِ جمعہ ادا کریں اور سلام کے بعد ۷ بار فاتحہ و معوذتین پڑھیں"
+                },
+                subtitleEn = when {
+                    pauseSisters -> "Spend this blessed Jummah hour in abundant Durood, Zikr & Dua."
+                    isFemale -> "Pray Zuhr at home after local Jummah finishes & recite 7× Fatihah and Quls."
+                    else -> "Listen attentively to Khutbah, pray Jummah & recite 7× Fatihah/Ikhlas/Falaq/Nas after salam"
+                },
                 badgeBn = "ধাপ ৩/৪",
-                badgeUr = "مرحلہ ۳/۴",
+                badgeUr = "مرحلہ ۳/৪",
                 badgeEn = "Phase 3/4",
-                showSurahKahfPrimary = true,
+                showSurahKahfPrimary = !pauseSisters,
                 remainingMinutes = rem,
-                checklist = listOf(
-                    JummahChecklistEntry(
-                        "juma_khutbah",
-                        "নীরব ও মনোযোগী হয়ে খুতবা ও জুমআ আদায়",
-                        "خاموشی سے خطبہ سننا اور نمازِ جمعہ",
-                        "Attentive Khutbah & Jummah Salah"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_7x_surah",
-                        "সালামের পর ৭× ফাতিহা, ইখলাস, ফালাক, নাস",
-                        "سلام کے بعد ۷× فاتحہ، اخلاص، فلق، ناس",
-                        "7× Fatihah, Ikhlas, Falaq & Nas post-salam"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_kahf",
-                        "সূরা কাহফ বাকি থাকলে এখনই পড়ুন",
-                        "سورۃ الکہف باقی ہو تو پڑھیں",
-                        "Read Surah Kahf if unread"
-                    )
-                )
+                checklist = buildList {
+                    when {
+                        pauseSisters -> {
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_durood",
+                                    "কমপক্ষে ১০০/৩০০ বার দরূদ শরীফ",
+                                    "کم از کم ۱۰۰/۳۰۰ بار درود شریف",
+                                    "100/300× Durood Sharif"
+                                )
+                            )
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_dua",
+                                    "রহমত ও মাগফিরাতের বিশেষ দোয়া",
+                                    "رحمت و مغفرت کی دعا",
+                                    "Sincere Dua for mercy"
+                                )
+                            )
+                        }
+                        isFemale -> {
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_zuhr_home",
+                                    "পুরুষদের জুমআর জামাত শেষে ঘরে যোহর আদায়",
+                                    "مسجد میں جمعہ کے بعد گھر میں ظہر",
+                                    "Pray Zuhr at home after Jummah"
+                                )
+                            )
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_7x_surah",
+                                    "সালামের পর ৭× ফাতিহা, ইখলাস, ফালাক, নাস",
+                                    "سلام کے بعد ۷× فاتحہ، اخلاص، فلق، ناس",
+                                    "7× Fatihah, Ikhlas, Falaq & Nas post-salam"
+                                )
+                            )
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_kahf",
+                                    "সূরা কাহফ বাকি থাকলে এখনই পড়ুন",
+                                    "سورۃ الکہف باقی ہو تو پڑھیں",
+                                    "Read Surah Kahf if unread"
+                                )
+                            )
+                        }
+                        else -> {
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_khutbah",
+                                    "নীরব ও মনোযোগী হয়ে খুতবা ও জুমআ আদায়",
+                                    "خاموشی سے خطبہ سننا اور نمازِ جمعہ",
+                                    "Attentive Khutbah & Jummah Salah"
+                                )
+                            )
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_7x_surah",
+                                    "সালামের পর ৭× ফাতিহা, ইখলাস, ফালাক, নাস",
+                                    "سلام کے بعد ۷× فاتحہ، اخلاص، فلق، ناس",
+                                    "7× Fatihah, Ikhlas, Falaq & Nas post-salam"
+                                )
+                            )
+                            add(
+                                JummahChecklistEntry(
+                                    "juma_kahf",
+                                    "সূরা কাহফ বাকি থাকলে এখনই পড়ুন",
+                                    "سورۃ الکہف باقی ہو تو پڑھیں",
+                                    "Read Surah Kahf if unread"
+                                )
+                            )
+                        }
+                    }
+                },
+                fazilatHighlights = listOf(sevenFatihaFazilatEntry, kahfFazilatEntry, durood80UmmiEntry)
             )
             JummahPhase.SAAT_UL_IJABAH -> JummahPhaseUi(
                 phase = phase,
-                titleBn = "সাআতুল ইজাবাহ • দোয়া কবুলের মুহূর্ত",
-                titleUr = "ساعتِ اجابت • قبولیتِ دعا کا وقت",
-                titleEn = "Sa'at-ul-Ijabah • Dua Acceptance Hour",
-                subtitleBn = "আসর থেকে মাগরিবের আগে বিশেষ দোয়া কবুলের সময় — দুরূদ শরীফ ও খাস মুনাজাতে মশগুল থাকুন",
-                subtitleUr = "عصر سے مغرب تک قبولیتِ دعا کا خاص وقت — درود شریف اور مناجات میں مشغول رہیں",
-                subtitleEn = "Special window from Asr to Maghrib — dedicate time to Durood & heartfelt Dua",
+                titleBn = "সাআতুল ইজাবাহ • দোয়া ও ৮০× দরূদে উম্মী",
+                titleUr = "ساعتِ اجابت • دعا اور ۸۰× درودِ امی",
+                titleEn = "Sa'at-ul-Ijabah • Dua & 80× Durood-e-Ummi",
+                subtitleBn = if (pauseSisters) {
+                    "আসর থেকে মাগরিবের আগে দোয়া কবুলের বিশেষ সময় — দরূদে উম্মী (৮০×) ও মুনাজাতে মশগুল থাকুন"
+                } else {
+                    "আসর থেকে মাগরিবের আগে দোয়া কবুলের বিশেষ সময় — আসরের পর ৮০× দরূদে উম্মী ও খাস মুনাজাত করুন"
+                },
+                subtitleUr = "عصر سے مغرب تک قبولیتِ دعا کا خاص وقت — ۸۰× درودِ امی اور مناجات میں مشغول رہیں",
+                subtitleEn = "Special window from Asr to Maghrib — recite 80× Durood-e-Ummi & heartfelt Dua",
                 badgeBn = "ধাপ ৪/৪",
                 badgeUr = "مرحلہ ۴/۴",
                 badgeEn = "Phase 4/4",
-                showSurahKahfPrimary = true,
+                showSurahKahfPrimary = !pauseSisters,
                 remainingMinutes = rem,
-                checklist = listOf(
-                    JummahChecklistEntry(
-                        "juma_dua",
-                        "মাগরিবের আগে বিশেষ দোয়া ও মুনাজাত",
-                        "مغرب سے پہلے خصوصی دعا و مناجات",
-                        "Special Dua before Maghrib"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_durood",
-                        "বেশি বেশি দুরূদ ও সালাম পাঠ",
-                        "کثرت سے درود و سلام",
-                        "Abundant Durood & Salam"
-                    ),
-                    JummahChecklistEntry(
-                        "juma_kahf",
-                        "সূরা কাহফ বাকি থাকলে মাগরিবের আগে সম্পন্ন করুন",
-                        "سورۃ الکہف باقی ہو تو مغرب سے پہلے مکمل کریں",
-                        "Finish Surah Kahf before Maghrib"
+                checklist = buildList {
+                    add(
+                        JummahChecklistEntry(
+                            "juma_80x_ummi",
+                            "আসরের পর ৮০ বার দরূদে উম্মী পাঠ",
+                            "عصر کے بعد ۸۰ بار درودِ امی",
+                            "80× Durood-e-Ummi after Asr"
+                        )
                     )
-                )
+                    add(
+                        JummahChecklistEntry(
+                            "juma_dua",
+                            "মাগরিবের আগে বিশেষ দোয়া ও মুনাজাত",
+                            "مغرب سے پہلے خصوصی دعا و مناجات",
+                            "Special Dua before Maghrib"
+                        )
+                    )
+                    add(
+                        JummahChecklistEntry(
+                            "juma_durood",
+                            "বেশি বেশি দুরূদ ও সালাম পাঠ",
+                            "کثرت سے درود و سلام",
+                            "Abundant Durood & Salam"
+                        )
+                    )
+                    if (!pauseSisters) {
+                        add(
+                            JummahChecklistEntry(
+                                "juma_kahf",
+                                "সূরা কাহফ বাকি থাকলে মাগরিবের আগে সম্পন্ন করুন",
+                                "سورۃ الکہف باقی ہو تو مغرب سے پہلے مکمل کریں",
+                                "Finish Surah Kahf before Maghrib"
+                            )
+                        )
+                    }
+                },
+                fazilatHighlights = listOf(durood80UmmiEntry, saatulIjabahEntry, durood1000Entry)
             )
             JummahPhase.NONE -> null
         }
@@ -435,7 +723,9 @@ object TimeAwareAmalEngine {
         prayerTimes: DailyPrayerTimes,
         hijriDay: Int,
         hijriMonth: Int,
-        specialDayHeadline: String? = null
+        specialDayHeadline: String? = null,
+        isFemale: Boolean = false,
+        isExcusedPause: Boolean = false
     ): RightNowRecommendation {
         val activeMakruh = run {
             val m = nowMinutes.coerceIn(0, 1439)
@@ -465,7 +755,7 @@ object TimeAwareAmalEngine {
             }
         }
 
-        if (activeMakruh != null) {
+        if (activeMakruh != null && !isExcusedPause) {
             val labelBn = when (activeMakruh.type) {
                 ForbiddenTimeType.SUNRISE -> "সূর্যোদয়ের মাকরূহ সময় চলছে — এখন নফল নামায পড়বেন না"
                 ForbiddenTimeType.ZAWAL -> "যাওয়ালের মাকরূহ সময় চলছে — এখন নফল নামায বিরত রাখুন"
@@ -502,16 +792,23 @@ object TimeAwareAmalEngine {
                 titleBn = "দোয়া কবুলের বিশেষ মুহূর্ত (সাআতুল ইজাবাহ)",
                 titleUr = "ساعتِ اجابت (قبولیتِ دعا)",
                 titleEn = "Sa'at-ul-Ijabah (Dua Hour)",
-                detailBn = "মাগরিবের ${formatDigits(rem, AppLanguage.BANGLA)} মি. বাকি — বিশেষ দোয়া ও দুরূদ পড়ুন",
-                detailUr = "مغرب میں ${formatDigits(rem, AppLanguage.URDU)} منٹ باقی — دعا و درود میں مشغول رہیں",
-                detailEn = "$rem min until Maghrib — focus on Dua & Durood",
+                detailBn = "মাগরিবের ${formatDigits(rem, AppLanguage.BANGLA)} মি. বাকি — ৮০× দরূদে উম্মী ও বিশেষ দোয়া পড়ুন",
+                detailUr = "مغرب میں ${formatDigits(rem, AppLanguage.URDU)} منٹ باقی — ۸۰× درودِ امی اور دعا میں مشغول رہیں",
+                detailEn = "$rem min until Maghrib — recite 80× Durood-e-Ummi & Dua",
                 remainingMinutes = rem,
                 jummahPhase = jummahPhase
             )
         }
 
         if (jummahPhase != JummahPhase.NONE) {
-            val ui = buildJummahPhaseUi(jummahPhase, nowMinutes, prayerTimes, dayOfWeek)
+            val ui = buildJummahPhaseUi(
+                phase = jummahPhase,
+                nowMinutes = nowMinutes,
+                prayerTimes = prayerTimes,
+                dayOfWeek = dayOfWeek,
+                isFemale = isFemale,
+                isExcusedPause = isExcusedPause
+            )
             if (ui != null) {
                 return RightNowRecommendation(
                     kind = RightNowKind.JUMMAH,
@@ -527,7 +824,7 @@ object TimeAwareAmalEngine {
             }
         }
 
-        val nafl = resolveActiveNaflWindow(nowMinutes, prayerTimes, activeMakruh = null)
+        val nafl = if (isExcusedPause) NaflWindow.NONE else resolveActiveNaflWindow(nowMinutes, prayerTimes, activeMakruh = null)
         if (nafl != NaflWindow.NONE) {
             return when (nafl) {
                 NaflWindow.ISHRAQ -> RightNowRecommendation(
@@ -574,7 +871,7 @@ object TimeAwareAmalEngine {
             }
         }
 
-        val fasting = detectFastingReminder(dayOfWeek, nowMinutes, prayerTimes, hijriDay)
+        val fasting = if (isExcusedPause) null else detectFastingReminder(dayOfWeek, nowMinutes, prayerTimes, hijriDay)
         if (fasting != null) {
             return RightNowRecommendation(
                 RightNowKind.FASTING,

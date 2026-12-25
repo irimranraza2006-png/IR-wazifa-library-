@@ -265,7 +265,7 @@ class V27QualityAndSeparationTest {
     @Test
     fun `imported hadith study note books are present, properly classified as summaries, and searchable`() = runBlocking {
         val catalog = loadBundledCatalog()
-        assertEquals(29, catalog.version)
+        assertEquals(41, catalog.version)
         val expectedNoteIds = setOf(
             "hadith_note_chahal_ahadees_bn",
             "hadith_note_chahal_ahadees_ur",

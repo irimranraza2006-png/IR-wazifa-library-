@@ -133,4 +133,50 @@ class TimeAwareAmalEngineTest {
         // Regular Tuesday noon -> no fasting reminder
         assertNull(TimeAwareAmalEngine.detectFastingReminder(Calendar.TUESDAY, 700, sampleTimes, hijriDay = 5))
     }
+
+    @Test
+    fun jummahPhaseIncludesFazilatHighlightsAndAdaptsToFemaleAndPauseModes() {
+        val saatUi = TimeAwareAmalEngine.buildJummahPhaseUi(
+            phase = JummahPhase.SAAT_UL_IJABAH,
+            nowMinutes = 1000,
+            prayerTimes = sampleTimes,
+            dayOfWeek = Calendar.FRIDAY
+        )
+        assertNotNull(saatUi)
+        assertTrue(saatUi!!.fazilatHighlights.any { it.tasbihTarget == 80 })
+        assertTrue(saatUi.fazilatHighlights.any { it.tasbihTarget == 1000 })
+
+        val femaleMorning = TimeAwareAmalEngine.buildJummahPhaseUi(
+            phase = JummahPhase.FRIDAY_MORNING,
+            nowMinutes = 540,
+            prayerTimes = sampleTimes,
+            dayOfWeek = Calendar.FRIDAY,
+            isFemale = true,
+            isExcusedPause = false
+        )
+        assertNotNull(femaleMorning)
+        assertFalse("Female morning checklist must not push going to Masjid", femaleMorning!!.checklist.any { it.id == "juma_early" })
+
+        val femaleWindow = TimeAwareAmalEngine.buildJummahPhaseUi(
+            phase = JummahPhase.JUMMAH_WINDOW,
+            nowMinutes = 780,
+            prayerTimes = sampleTimes,
+            dayOfWeek = Calendar.FRIDAY,
+            isFemale = true,
+            isExcusedPause = false
+        )
+        assertTrue(femaleWindow!!.checklist.any { it.id == "juma_zuhr_home" })
+
+        val pausedRec = TimeAwareAmalEngine.buildRightNowRecommendation(
+            dayOfWeek = Calendar.MONDAY,
+            nowMinutes = 600,
+            prayerTimes = sampleTimes,
+            hijriDay = 15,
+            hijriMonth = 7,
+            specialDayHeadline = "১৫ই রজব: ইমাম জাফর সাদিক",
+            isFemale = true,
+            isExcusedPause = true
+        )
+        assertEquals("Paused mode skips Nafl & Fasting and shows Occasion", RightNowKind.OCCASION, pausedRec.kind)
+    }
 }

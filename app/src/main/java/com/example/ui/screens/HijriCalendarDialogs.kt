@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -64,6 +66,7 @@ internal fun HijriDateAmalPopupDialog(
     onSharePlan: (HijriDateAmalPlan) -> Unit,
     onOpenInBooks: () -> Unit,
     onOpenFullCalendar: () -> Unit = {},
+    onOpenFatihaGuide: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -104,7 +107,8 @@ internal fun HijriDateAmalPopupDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp),
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -115,39 +119,45 @@ internal fun HijriDateAmalPopupDialog(
                         onClick = { onSelectDay(false) },
                         shape = CircleShape,
                         color = if (!showTomorrow) colors.primaryAccent else colors.glassSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.ENGLISH -> "Today"
-                                AppLanguage.URDU -> "آج"
-                                AppLanguage.BANGLA -> "আজ"
-                            },
-                            color = if (!showTomorrow) Color.White else colors.titleText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.ENGLISH -> "Today"
+                                    AppLanguage.URDU -> "آج"
+                                    AppLanguage.BANGLA -> "আজ"
+                                },
+                                color = if (!showTomorrow) Color.White else colors.titleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                     Surface(
                         onClick = { onSelectDay(true) },
                         shape = CircleShape,
                         color = if (showTomorrow) colors.secondaryAccent else colors.glassSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.ENGLISH -> "Tomorrow"
-                                AppLanguage.URDU -> "کل"
-                                AppLanguage.BANGLA -> "আগামীকাল"
-                            },
-                            color = if (showTomorrow) Color.White else colors.titleText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.ENGLISH -> "Tomorrow"
+                                    AppLanguage.URDU -> "کل"
+                                    AppLanguage.BANGLA -> "আগামীকাল"
+                                },
+                                color = if (showTomorrow) Color.White else colors.titleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -156,6 +166,55 @@ internal fun HijriDateAmalPopupDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.bodyText
                 )
+
+                if (plan.isFatihaDay && plan.fatihaNote.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = plan.fatihaNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Surface(
+                                onClick = onOpenFatihaGuide,
+                                shape = CircleShape,
+                                color = colors.secondaryAccent,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.URDU -> "فاتحہ کا مسنون طریقہ پڑھیں"
+                                            AppLanguage.ENGLISH -> "Read Fatiha Method"
+                                            AppLanguage.BANGLA -> "ফাতিহার পদ্ধতি পড়ুন (আ'লা হযরত)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 plan.recommendedItems.take(3).forEach { item ->
                     Surface(
@@ -283,6 +342,7 @@ internal fun AnnualUrsCalendarDialog(
     onOpenBookById: (String) -> Unit = {},
     onAskOnline: (String) -> Unit = {},
     onOpenBookQuery: (String) -> Unit = {},
+    onOpenFatihaGuide: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -482,9 +542,14 @@ internal fun AnnualUrsCalendarDialog(
                             AppLanguage.BANGLA -> "সব মাস"
                             AppLanguage.URDU -> "تمام"
                             AppLanguage.ENGLISH -> "All"
+                        },
+                        currentHijri.month to when (language) {
+                            AppLanguage.BANGLA -> "এই মাস (${currentHijri.monthName(language)})"
+                            AppLanguage.URDU -> "اس ماہ"
+                            AppLanguage.ENGLISH -> "This Month"
                         }
-                    ) + (1..12).map { m ->
-                        m to HijriDate(1447, m, 1).monthName(language)
+                    ) + (1..12).filter { it != currentHijri.month }.map { m ->
+                        m to HijriDate(day = 1, month = m, year = 1447).monthName(language)
                     }
                     chips.forEach { (m, lbl) ->
                         val active = selectedMonth == m
@@ -562,17 +627,38 @@ internal fun AnnualUrsCalendarDialog(
                                         color = if (isToday) colors.secondaryAccent else colors.primaryAccent,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (isToday) {
-                                        Text(
-                                            text = when (language) {
-                                                AppLanguage.BANGLA -> "আজ"
-                                                AppLanguage.URDU -> "آج"
-                                                AppLanguage.ENGLISH -> "Today"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.secondaryAccent,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (occ.isFatihaDay) {
+                                            Surface(
+                                                onClick = onOpenFatihaGuide,
+                                                shape = CircleShape,
+                                                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                                            ) {
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সওয়াব"
+                                                        AppLanguage.URDU -> "فاتحہ و ایصالِ ثواب"
+                                                        AppLanguage.ENGLISH -> "Fatiha Day"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    color = colors.secondaryAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        if (isToday) {
+                                            Text(
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "আজ"
+                                                    AppLanguage.URDU -> "آج"
+                                                    AppLanguage.ENGLISH -> "Today"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.secondaryAccent,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
                                     }
                                 }
                                 Text(
@@ -581,6 +667,16 @@ internal fun AnnualUrsCalendarDialog(
                                     color = colors.titleText,
                                     fontWeight = FontWeight.Medium
                                 )
+                                val fatihaLine = occ.fatihaFor(language)
+                                if (fatihaLine.isNotBlank()) {
+                                    Text(
+                                        text = fatihaLine,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 val actionLabel = when {
                                     linkedBooks.size == 1 -> when (language) {
                                         AppLanguage.BANGLA -> "বই খুলুন: ${linkedBooks.first().title} →"

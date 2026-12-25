@@ -137,7 +137,7 @@ val FREE_DHIKR_PRESETS: List<FreeDhikrPreset> = listOf(
     )
 )
 
-private val FREE_TASBIH_TARGETS = listOf(33, 99, 100, 1000, 0)
+private val FREE_TASBIH_TARGETS = listOf(33, 80, 99, 100, 300, 1000, 0)
 private val TASBIH_CATEGORY_KEYS = listOf("all", "fav", "zikr", "durood", "istighfar", "dua", "custom")
 
 private fun tasbihCategoryLabel(key: String, lang: AppLanguage): String = when (key) {
@@ -157,6 +157,8 @@ fun FreeTasbihSheet(
     count: Int,
     target: Int,
     dhikrIndex: Int,
+    initialTasbihId: String? = null,
+    initialTargetOverride: Int? = null,
     onUpdateState: (count: Int, target: Int, dhikrIndex: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -171,14 +173,22 @@ fun FreeTasbihSheet(
     val repo = remember(context) {
         TasbihRepository(ShajrahDatabase.getInstance(context).tasbihDao())
     }
-    LaunchedEffect(repo) { repo.ensureBuiltInsSeeded() }
+    var selectedTasbihId by remember { mutableStateOf<String?>(initialTasbihId) }
+    LaunchedEffect(repo, initialTasbihId, initialTargetOverride) {
+        repo.ensureBuiltInsSeeded()
+        if (!initialTasbihId.isNullOrBlank()) {
+            selectedTasbihId = initialTasbihId
+            if (initialTargetOverride != null && initialTargetOverride >= 0) {
+                repo.updateTarget(initialTasbihId, initialTargetOverride)
+            }
+        }
+    }
 
     val tasbihs by repo.observeAllTasbihs().collectAsState(initial = emptyList())
     val dailyLogs by repo.observeAllDailyLogs().collectAsState(initial = emptyList())
     val history by repo.observeHistory().collectAsState(initial = emptyList())
 
     var activeTab by remember { mutableIntStateOf(0) } // 0=Counter, 1=Library/CRUD, 2=Report/History
-    var selectedTasbihId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
     var fatimiAutoMode by remember { mutableStateOf(false) }

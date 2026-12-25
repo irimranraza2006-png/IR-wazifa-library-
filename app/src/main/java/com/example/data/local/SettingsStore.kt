@@ -49,6 +49,71 @@ class SettingsStore(private val context: Context) {
 
     companion object {
         const val UPLOADED_PREFIX = "uploaded:"
+
+        internal fun parseChillaItemsJson(raw: String?): List<ChillaTrackerItem> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val datesArr = o.optJSONArray("dates")
+                        val dates = buildSet {
+                            if (datesArr != null) {
+                                for (j in 0 until datesArr.length()) {
+                                    val d = datesArr.optString(j, "")
+                                    if (d.isNotBlank()) add(d)
+                                }
+                            }
+                        }
+                        val dayNotesObj = o.optJSONObject("dayNotes")
+                        val dayNotes = buildMap {
+                            if (dayNotesObj != null) {
+                                dayNotesObj.keys().forEach { k ->
+                                    val dayNum = k.toIntOrNull()
+                                    val text = dayNotesObj.optString(k, "").trim()
+                                    if (dayNum != null && dayNum > 0 && text.isNotEmpty()) {
+                                        put(dayNum, text)
+                                    }
+                                }
+                            }
+                        }
+                        add(
+                            ChillaTrackerItem(
+                                id = o.optString("id", "chilla_$i"),
+                                title = o.optString("title", ""),
+                                totalDays = o.optInt("days", 40),
+                                completedDates = dates,
+                                targetCountPerDay = o.optInt("count", 1),
+                                note = o.optString("note", ""),
+                                dayNotes = dayNotes
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        internal fun serializeChillaItemsJson(list: List<ChillaTrackerItem>): String =
+            JSONArray().apply {
+                list.forEach { item ->
+                    put(JSONObject().apply {
+                        put("id", item.id)
+                        put("title", item.title)
+                        put("days", item.totalDays)
+                        put("count", item.targetCountPerDay)
+                        put("note", item.note)
+                        put("dates", JSONArray().apply { item.completedDates.forEach { put(it) } })
+                        if (item.dayNotes.isNotEmpty()) {
+                            put("dayNotes", JSONObject().apply {
+                                item.dayNotes.entries.sortedBy { it.key }.forEach { (dayNum, txt) ->
+                                    if (txt.isNotBlank()) put(dayNum.toString(), txt.trim())
+                                }
+                            })
+                        }
+                    })
+                }
+            }.toString()
     }
 
     private object Keys {
@@ -171,6 +236,7 @@ class SettingsStore(private val context: Context) {
         val AI_CLOUD_ENABLED = booleanPreferencesKey("ai_cloud_enabled")
         val AI_INCLUDE_PROFILE_MEMORY = booleanPreferencesKey("ai_include_profile_memory")
         val AI_ALLOW_HISTORY_CONTEXT = booleanPreferencesKey("ai_allow_history_context")
+        val AI_STRICT_SOURCE_LOCK = booleanPreferencesKey("ai_strict_source_lock")
         val LAST_CONTENT_UPDATE_CHECK_MS = longPreferencesKey("last_content_update_check_ms")
         val NAMAZ_SUNNAH_TRACKING_ENABLED = booleanPreferencesKey("namaz_sunnah_tracking_enabled")
         val NAFL_DAILY_GOAL_RAKATS = intPreferencesKey("nafl_daily_goal_rakats")
@@ -338,6 +404,7 @@ class SettingsStore(private val context: Context) {
             aiCloudEnabled = prefs[Keys.AI_CLOUD_ENABLED] ?: true,
             aiIncludeProfileMemory = prefs[Keys.AI_INCLUDE_PROFILE_MEMORY] ?: true,
             aiAllowHistoryContext = prefs[Keys.AI_ALLOW_HISTORY_CONTEXT] ?: true,
+            aiStrictSourceLock = prefs[Keys.AI_STRICT_SOURCE_LOCK] ?: false,
             lastContentUpdateCheckMs = (prefs[Keys.LAST_CONTENT_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
             namazSunnahTrackingEnabled = prefs[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] ?: true,
             naflDailyGoalRakats = (prefs[Keys.NAFL_DAILY_GOAL_RAKATS] ?: 4).coerceIn(0, 40),
@@ -502,11 +569,55 @@ class SettingsStore(private val context: Context) {
     suspend fun resetLayoutSizes() {
         context.shajrahDataStore.edit {
             it[Keys.ARABIC_FONT_SIZE] = 26f
+            it[Keys.QURAN_ARABIC_FONT_SIZE] = 20f
+            it[Keys.QURAN_PINCH_ZOOM_ENABLED] = false
             it[Keys.BODY_FONT_SIZE] = 15.5f
             it[Keys.ARABIC_LINE_HEIGHT] = 1.75f
             it[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
             it[Keys.CARD_SIZE_SCALE] = 1.0f
             it[Keys.TEXT_BOX_SIZE_SCALE] = 1.0f
+            it[Keys.HADITH_ARABIC_FONT_SIZE] = 24f
+            it[Keys.HADITH_TRANSLATION_FONT_SIZE] = 14f
+        }
+    }
+
+    suspend fun resetAppearanceDefaults() {
+        context.shajrahDataStore.edit { prefs ->
+            val gender = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE])
+            prefs[Keys.THEME_MODE] = AppThemeMode.LIGHT.key
+            prefs[Keys.EYE_COMFORT_MODE] = EyeComfortMode.OFF.key
+            prefs[Keys.ACCENT_PALETTE] = if (gender == UserGenderMode.FEMALE) {
+                AppAccentPalette.ROSE.key
+            } else {
+                AppAccentPalette.SAPPHIRE.key
+            }
+            prefs[Keys.HOME_WAQT_CARD_STYLE] = HomeWaqtCardStyle.GRID.key
+            prefs[Keys.DYNAMIC_WAQT_ATMOSPHERE] = true
+            prefs[Keys.SHOW_HOME_STREAK] = true
+            prefs[Keys.SHOW_HOME_SEHRI_IFTAR] = true
+            prefs[Keys.SHOW_HOME_QUICK_TOOLS] = true
+            prefs[Keys.LIQUID_GLASS_BLUR] = true
+            prefs[Keys.BACKGROUND_ANIMATION] = true
+            prefs[Keys.CARD_DENSITY] = CardDensity.STANDARD.key
+        }
+    }
+
+    suspend fun resetReminderDefaults() {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.HAPTIC_ENABLED] = true
+            prefs[Keys.AMAL_COMPLETION_ALERT] = true
+            prefs[Keys.AMAL_SWIPE_AUTO_RESET] = false
+            prefs[Keys.DAILY_RESET_MODE] = DailyResetMode.MIDNIGHT.key
+            prefs[Keys.AZAN_SOUND_MODE] = AzanSoundMode.FULL_AZAN.key
+            prefs[Keys.POST_PRAYER_ZIKR_REMINDER_ENABLED] = false
+            prefs[Keys.TAHAJJUD_REMINDER_ENABLED] = false
+            prefs[Keys.MAKRUH_ALERT_ENABLED] = false
+            prefs[Keys.NIGHT_SURAHS_REMINDER_ENABLED] = false
+            prefs[Keys.EARLY_SLEEP_REMINDER_ENABLED] = false
+            prefs[Keys.HIJRI_AMAL_REMINDER_ENABLED] = true
+            prefs[Keys.WAQT_END_WARNING_ENABLED] = false
+            prefs[Keys.PRE_SUNRISE_ALERT_ENABLED] = false
+            prefs[Keys.ISHRAQ_ALERT_ENABLED] = false
         }
     }
 
@@ -730,6 +841,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.AI_CLOUD_ENABLED] = settings.aiCloudEnabled
             it[Keys.AI_INCLUDE_PROFILE_MEMORY] = settings.aiIncludeProfileMemory
             it[Keys.AI_ALLOW_HISTORY_CONTEXT] = settings.aiAllowHistoryContext
+            it[Keys.AI_STRICT_SOURCE_LOCK] = settings.aiStrictSourceLock
             it[Keys.NAMAZ_SUNNAH_TRACKING_ENABLED] = settings.namazSunnahTrackingEnabled
             it[Keys.NAFL_DAILY_GOAL_RAKATS] = settings.naflDailyGoalRakats.coerceIn(0, 40)
             it[Keys.NAMAZ_REPORT_DEFAULT_VIEW] = settings.namazReportDefaultView.takeIf { v -> v in setOf("daily", "weekly", "monthly") } ?: "daily"
@@ -1022,6 +1134,10 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.AI_ALLOW_HISTORY_CONTEXT] = enabled }
     }
 
+    suspend fun setAiStrictSourceLock(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AI_STRICT_SOURCE_LOCK] = enabled }
+    }
+
     suspend fun setLastContentUpdateCheckMs(timestampMs: Long) {
         context.shajrahDataStore.edit { it[Keys.LAST_CONTENT_UPDATE_CHECK_MS] = timestampMs.coerceAtLeast(0L) }
     }
@@ -1257,6 +1373,23 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun updateChillaDayNote(chillaId: String, dayNumber: Int, note: String) {
+        if (dayNumber <= 0) return
+        val cleaned = note.trim().take(240)
+        context.shajrahDataStore.edit { prefs ->
+            val list = parseChillaItems(prefs[Keys.CHILLA_ITEMS_JSON]).map { item ->
+                if (item.id == chillaId) {
+                    val nextMap = item.dayNotes.toMutableMap()
+                    if (cleaned.isEmpty()) nextMap.remove(dayNumber) else nextMap[dayNumber] = cleaned
+                    item.copy(dayNotes = nextMap)
+                } else {
+                    item
+                }
+            }
+            prefs[Keys.CHILLA_ITEMS_JSON] = serializeChillaItems(list)
+        }
+    }
+
     suspend fun addPersonalDua(title: String, forWhom: String, note: String) {
         val clean = title.trim()
         if (clean.isEmpty()) return
@@ -1415,50 +1548,11 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    private fun parseChillaItems(raw: String?): List<ChillaTrackerItem> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val datesArr = o.optJSONArray("dates")
-                    val dates = buildSet {
-                        if (datesArr != null) {
-                            for (j in 0 until datesArr.length()) {
-                                val d = datesArr.optString(j, "")
-                                if (d.isNotBlank()) add(d)
-                            }
-                        }
-                    }
-                    add(
-                        ChillaTrackerItem(
-                            id = o.optString("id", "chilla_$i"),
-                            title = o.optString("title", ""),
-                            totalDays = o.optInt("days", 40),
-                            completedDates = dates,
-                            targetCountPerDay = o.optInt("count", 1),
-                            note = o.optString("note", "")
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
+    private fun parseChillaItems(raw: String?): List<ChillaTrackerItem> =
+        parseChillaItemsJson(raw)
 
     private fun serializeChillaItems(list: List<ChillaTrackerItem>): String =
-        JSONArray().apply {
-            list.forEach { item ->
-                put(JSONObject().apply {
-                    put("id", item.id)
-                    put("title", item.title)
-                    put("days", item.totalDays)
-                    put("count", item.targetCountPerDay)
-                    put("note", item.note)
-                    put("dates", JSONArray().apply { item.completedDates.forEach { put(it) } })
-                })
-            }
-        }.toString()
+        serializeChillaItemsJson(list)
 
     private fun parsePersonalDuas(raw: String?): List<PersonalDuaItem> {
         if (raw.isNullOrBlank()) return emptyList()

@@ -201,7 +201,8 @@ class RuhaniAiChatService(private val context: Context) {
         scopeBookCount: Int = 0,
         scopeContextHint: String = "",
         isStrictlyScoped: Boolean = false,
-        userGenderHint: String = ""
+        userGenderHint: String = "",
+        strictSourceLock: Boolean = false
     ): Content {
         val defaultLangName = when (appLanguage) {
             AppLanguage.BANGLA -> "সাবলীল, বিশুদ্ধ ও আদবসম্মত বাংলা"
@@ -238,6 +239,9 @@ class RuhaniAiChatService(private val context: Context) {
                 if (routineSummary.isNotBlank()) {
                     append("\nব্যবহারকারীর দৈনিক ওয়াক্ত প্রসঙ্গ: $routineSummary")
                 }
+            }
+            if (strictSourceLock) {
+                append("\nদলীল-ভিত্তিক কঠোর মোড (STRICT SOURCE LOCK) সক্রিয়: কেবল প্রদত্ত [CATALOG_MATCHES]-এর যাচাইকৃত কিতাব, হাদিস বা কুরআনের উদ্ধৃতি থেকেই উত্তর দিন। নিজস্ব অনুমান বা সাধারণ জ্ঞান থেকে কোনো হুকুম, সংখ্যা বা সূত্র বানিয়ে লিখবেন না। প্রদত্ত অংশে সরাসরি দলীল না পেলে স্পষ্ট ও বিনীতভাবে জানান: 'উপলব্ধ যাচাইকৃত কিতাবে এই প্রশ্নের সরাসরি দলীল পাওয়া যায়নি।'")
             }
         }
 
@@ -383,6 +387,7 @@ class RuhaniAiChatService(private val context: Context) {
         isStrictlyScoped: Boolean = false,
         userGenderHint: String = "",
         extraReferenceBlock: String = "",
+        strictSourceLock: Boolean = false,
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         },
@@ -459,7 +464,8 @@ class RuhaniAiChatService(private val context: Context) {
             allowJuma = wantsJumaWaqt,
             scopeTitle = scopeTitle,
             isStrictlyScoped = isStrictlyScoped,
-            extraReferenceBlock = extraReferenceBlock
+            extraReferenceBlock = extraReferenceBlock,
+            strictSourceLock = strictSourceLock
         )
         val historyContents = buildFirebaseHistory(conversationHistory)
         val systemInstruction = buildSystemInstruction(
@@ -474,7 +480,8 @@ class RuhaniAiChatService(private val context: Context) {
             scopeBookCount = scopeBookCount,
             scopeContextHint = scopeContextHint,
             isStrictlyScoped = isStrictlyScoped,
-            userGenderHint = userGenderHint
+            userGenderHint = userGenderHint,
+            strictSourceLock = strictSourceLock
         )
         val defaultFollowUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
             when (appLanguage) {
@@ -909,7 +916,8 @@ class RuhaniAiChatService(private val context: Context) {
         allowJuma: Boolean = false,
         scopeTitle: String? = null,
         isStrictlyScoped: Boolean = false,
-        extraReferenceBlock: String = ""
+        extraReferenceBlock: String = "",
+        strictSourceLock: Boolean = false
     ): String {
         val dedupedItems = matchedItems
             .distinctBy { "${it.collectionId}:${it.serial}:${it.title.trim().lowercase()}" }
@@ -918,6 +926,8 @@ class RuhaniAiChatService(private val context: Context) {
         val catalogSection = if (dedupedItems.isEmpty() && extraReferenceBlock.isBlank()) {
             if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
                 "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বা টেনে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
+            } else if (strictSourceLock) {
+                "দলীল-ভিত্তিক কঠোর মোড চালু রয়েছে, কিন্তু স্থানীয় কিতাব, হাদিস বা তাফসীর ভাণ্ডারে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো উদ্ধৃতি পাওয়া যায়নি। অতএব সাধারণ ধারণা থেকে উত্তর দেবেন না; স্পষ্ট ও বিনীতভাবে জানিয়ে দিন যে উপলব্ধ যাচাইকৃত কিতাবে সরাসরি দলীল মেলেনি এবং যোগ্য আলেমের পরামর্শ নেওয়ার কথা বলুন।"
             } else {
                 "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ সাধারণ জ্ঞান থেকে সংক্ষেপে সঠিক উত্তর দিন অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন। কোনো হাদিস নম্বর বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।"
             }
@@ -1114,6 +1124,7 @@ class RuhaniAiChatService(private val context: Context) {
         scopeTitle: String? = null,
         isStrictlyScoped: Boolean = false,
         extraOfflineSnippet: String = "",
+        strictSourceLock: Boolean = false,
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         }
@@ -1165,6 +1176,12 @@ class RuhaniAiChatService(private val context: Context) {
                     AppLanguage.URDU -> "«$scopeTitle» میں اس سوال سے متعلق کوئی براہِ راست عمل نہیں ملا۔"
                     AppLanguage.ENGLISH -> "No matching entry was found inside \"$scopeTitle\" for this query."
                     AppLanguage.BANGLA -> "«$scopeTitle»-এর ভেতরে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি।"
+                }
+            } else if (strictSourceLock) {
+                when (appLanguage) {
+                    AppLanguage.URDU -> "دلیل پر مبنی سخت موڈ فعال ہے، اور آپ کی آف لائن کتابوں میں اس سوال کی براہِ راست سند نہیں ملی۔ براہِ کرم مزید واضح الفاظ میں تلاش کریں یا مستند عالمِ دین سے رجوع کریں۔"
+                    AppLanguage.ENGLISH -> "Strict Source Lock is active, and no direct verified proof was found in the bundled offline books for this question. Try exact book keywords or consult a qualified scholar."
+                    AppLanguage.BANGLA -> "দলীল-ভিত্তিক কঠোর মোড চালু রয়েছে, কিন্তু উপলব্ধ যাচাইকৃত কিতাব/হাদিস/তাফসীরে এই প্রশ্নের সরাসরি দলীল পাওয়া যায়নি। দয়া করে সুনির্দিষ্ট শব্দ লিখুন অথবা নির্ভরযোগ্য আলেমের পরামর্শ নিন।"
                 }
             } else {
                 when (appLanguage) {

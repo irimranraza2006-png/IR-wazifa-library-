@@ -171,6 +171,8 @@ object QuranReferenceExtractor {
 
     private val SURAH_BY_ID = SURAH_CATALOG.associateBy { it.id }
 
+    fun surahNameBn(surahId: Int): String? = SURAH_BY_ID[surahId]?.nameBn
+
     // Sorted longest alias first so "আলে ইমরান" matches before "ইমরান", "বনী ইসরাঈল" before "ইসরা", etc.
     private val ALIAS_PAIRS: List<Pair<String, SurahLookupEntry>> = SURAH_CATALOG
         .flatMap { entry -> entry.aliases.map { it.lowercase() to entry } }

@@ -70,7 +70,109 @@ import com.example.util.AdminQuizItem
 import com.example.util.DailyQuizEngine
 import com.example.util.QuizSubmissionItem
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
+
+internal object AdminBulkQuizParser {
+    private val DATE_FMT = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+    fun offsetDateKey(baseDateKey: String, offsetDays: Int): String {
+        val cal = Calendar.getInstance()
+        runCatching {
+            val parsed = DATE_FMT.parse(baseDateKey.trim())
+            if (parsed != null) cal.time = parsed
+        }
+        cal.add(Calendar.DAY_OF_YEAR, offsetDays)
+        return DATE_FMT.format(cal.time)
+    }
+
+    fun parse(
+        raw: String,
+        topic: String,
+        startDateKey: String,
+        spreadDaily: Boolean,
+        createdBy: String
+    ): List<AdminQuizItem> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
+        // Split by separator lines (---) or double blank lines or explicit Q:/প্রশ্ন: starts
+        val roughBlocks = if (trimmed.contains("\n---")) {
+            trimmed.split(Regex("""\n\s*-{3,}\s*\n"""))
+        } else {
+            val byBlank = trimmed.split(Regex("""\r?\n\s*\r?\n+"""))
+            if (byBlank.size > 1) byBlank else listOf(trimmed)
+        }
+
+        val parsed = mutableListOf<AdminQuizItem>()
+        val optionPrefix = Regex("""^(?:[A-Da-d]|[1-4]|[১-৪]|[a-dA-D])[.):ঃ]\s*""")
+        val qPrefix = Regex("""^(?:Q\d*|Question|প্রশ্ন|سوال)\s*[:ঃ.-]?\s*""", RegexOption.IGNORE_CASE)
+        val ansPrefix = Regex("""^(?:Ans(?:wer)?|Correct|উত্তর|সঠিক(?:\s*উত্তর)?|جواب|درست(?:\s*جواب)?)\s*[:ঃ.-]?\s*""", RegexOption.IGNORE_CASE)
+        val expPrefix = Regex("""^(?:Exp(?:lanation)?|Source|ব্যাখ্যা|দলীল|সূত্র|وضاحت)\s*[:ঃ.-]?\s*""", RegexOption.IGNORE_CASE)
+
+        roughBlocks.forEach { block ->
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.size < 3) return@forEach
+
+            var qText = ""
+            val opts = mutableListOf<String>()
+            var correctIdx = 0
+            var expl = ""
+
+            lines.forEach { line ->
+                when {
+                    ansPrefix.containsMatchIn(line) -> {
+                        val ansVal = ansPrefix.replace(line, "").trim()
+                        val upper = ansVal.uppercase(Locale.US)
+                        correctIdx = when {
+                            upper.startsWith("A") || ansVal.startsWith("1") || ansVal.startsWith("১") -> 0
+                            upper.startsWith("B") || ansVal.startsWith("2") || ansVal.startsWith("২") -> 1
+                            upper.startsWith("C") || ansVal.startsWith("3") || ansVal.startsWith("৩") -> 2
+                            upper.startsWith("D") || ansVal.startsWith("4") || ansVal.startsWith("৪") -> 3
+                            else -> {
+                                val matchedIdx = opts.indexOfFirst { it.contains(ansVal, ignoreCase = true) }
+                                if (matchedIdx >= 0) matchedIdx else 0
+                            }
+                        }
+                    }
+                    expPrefix.containsMatchIn(line) -> {
+                        expl = expPrefix.replace(line, "").trim()
+                    }
+                    optionPrefix.containsMatchIn(line) -> {
+                        opts += optionPrefix.replace(line, "").trim()
+                    }
+                    qText.isBlank() -> {
+                        qText = qPrefix.replace(line, "").trim()
+                    }
+                    opts.isEmpty() -> {
+                        qText = "$qText ${qPrefix.replace(line, "").trim()}".trim()
+                    }
+                    else -> {
+                        opts += line
+                    }
+                }
+            }
+
+            if (qText.isNotBlank() && opts.size >= 2) {
+                val itemIdx = parsed.size
+                val targetDate = if (spreadDaily) offsetDateKey(startDateKey, itemIdx) else startDateKey
+                parsed += AdminQuizItem(
+                    id = "adm_${UUID.randomUUID().toString().take(8)}",
+                    dateKey = targetDate,
+                    topic = topic.ifBlank { "দৈনিক কুইজ" },
+                    question = qText.take(260),
+                    options = opts.take(4),
+                    correctIndex = correctIdx.coerceIn(0, opts.take(4).lastIndex),
+                    explanation = expl.ifBlank { "মাশাআল্লাহ! সঠিক উত্তর যাচাই করে শিখে নিন।" }.take(400),
+                    createdBy = createdBy
+                )
+            }
+        }
+        return parsed
+    }
+}
 
 /**
  * Developer/Admin-only Quiz Publisher & User Submissions Manager.
@@ -108,6 +210,18 @@ fun AdminQuizManagerDialog(
     }
     var topicText by remember(lang) { mutableStateOf(defaultTopic) }
     var dateKey by remember { mutableStateOf(DailyQuizEngine.todayDateKey()) }
+    var isBulkMode by remember { mutableStateOf(false) }
+    var bulkRawText by remember { mutableStateOf("") }
+    var bulkSpreadDaily by remember { mutableStateOf(true) }
+    val parsedBulkItems = remember(bulkRawText, topicText, dateKey, bulkSpreadDaily, adminEmail) {
+        AdminBulkQuizParser.parse(
+            raw = bulkRawText,
+            topic = topicText.trim().ifBlank { defaultTopic },
+            startDateKey = dateKey.trim().ifBlank { DailyQuizEngine.todayDateKey() },
+            spreadDaily = bulkSpreadDaily,
+            createdBy = adminEmail
+        )
+    }
 
     fun reloadAll() {
         scope.launch {
@@ -314,6 +428,247 @@ fun AdminQuizManagerDialog(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+                                // Quick Date Presets
+                                val datePresets = remember(lang) {
+                                    listOf(
+                                        0 to when (lang) {
+                                            AppLanguage.URDU -> "آج"
+                                            AppLanguage.ENGLISH -> "Today"
+                                            AppLanguage.BANGLA -> "আজ"
+                                        },
+                                        1 to when (lang) {
+                                            AppLanguage.URDU -> "کل"
+                                            AppLanguage.ENGLISH -> "Tomorrow"
+                                            AppLanguage.BANGLA -> "আগামীকাল"
+                                        },
+                                        2 to when (lang) {
+                                            AppLanguage.URDU -> "+2 دن"
+                                            AppLanguage.ENGLISH -> "+2d"
+                                            AppLanguage.BANGLA -> "+২ দিন"
+                                        },
+                                        3 to when (lang) {
+                                            AppLanguage.URDU -> "+3 دن"
+                                            AppLanguage.ENGLISH -> "+3d"
+                                            AppLanguage.BANGLA -> "+৩ দিন"
+                                        },
+                                        7 to when (lang) {
+                                            AppLanguage.URDU -> "+7 دن"
+                                            AppLanguage.ENGLISH -> "+7d"
+                                            AppLanguage.BANGLA -> "+৭ দিন"
+                                        }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    datePresets.forEach { (offset, label) ->
+                                        val targetKey = AdminBulkQuizParser.offsetDateKey(DailyQuizEngine.todayDateKey(), offset)
+                                        val selected = dateKey == targetKey
+                                        Surface(
+                                            onClick = { dateKey = targetKey },
+                                            shape = CircleShape,
+                                            color = if (selected) colors.primaryAccent else colors.glassSurface,
+                                            border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("admin_quiz_date_preset_$offset")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                                Text(
+                                                    text = label,
+                                                    color = if (selected) Color.White else colors.titleText,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Single vs Bulk Import Mode Toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        false to when (lang) {
+                                            AppLanguage.URDU -> "واحد سوال"
+                                            AppLanguage.ENGLISH -> "Single Question"
+                                            AppLanguage.BANGLA -> "একক প্রশ্ন"
+                                        },
+                                        true to when (lang) {
+                                            AppLanguage.URDU -> "بلک امپورٹ"
+                                            AppLanguage.ENGLISH -> "Bulk Paste Import"
+                                            AppLanguage.BANGLA -> "বাল্ক পেস্ট ইম্পোর্ট"
+                                        }
+                                    ).forEach { (bulk, label) ->
+                                        val active = isBulkMode == bulk
+                                        Surface(
+                                            onClick = { isBulkMode = bulk },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (active) colors.secondaryAccent else colors.glassSurface,
+                                            border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag(if (bulk) "admin_quiz_mode_bulk" else "admin_quiz_mode_single")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                                Text(
+                                                    text = label,
+                                                    color = if (active) Color.White else colors.titleText,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (isBulkMode) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "فارمیٹ: خالی سطر سے ہر سوال الگ کریں:\nسوال...\nA) ...\nB) ...\nC) ...\nD) ...\nجواب: A\nوضاحت: ..."
+                                            AppLanguage.ENGLISH -> "Format (separate questions with blank line):\nQuestion?\nA) Option 1\nB) Option 2\nC) Option 3\nD) Option 4\nAns: A\nExp: Source/explanation"
+                                            AppLanguage.BANGLA -> "ফরম্যাট (প্রতিটি প্রশ্নের মাঝে এক লাইন ফাঁকা রাখুন):\nপ্রশ্ন...\nA) অপশন ১\nB) অপশন ২\nC) অপশন ৩\nD) অপশন ৪\nউত্তর: A\nব্যাখ্যা: দলীল বা সূত্র"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                    OutlinedTextField(
+                                        value = bulkRawText,
+                                        onValueChange = { bulkRawText = it },
+                                        label = {
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "یہاں متعدد سوالات پیسٹ کریں"
+                                                    AppLanguage.ENGLISH -> "Paste multiple quiz questions here"
+                                                    AppLanguage.BANGLA -> "এখানে একসাথে একাধিক কুইজ প্রশ্ন পেস্ট করুন"
+                                                }
+                                            )
+                                        },
+                                        minLines = 5,
+                                        maxLines = 10,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("admin_quiz_bulk_input")
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(
+                                            true to when (lang) {
+                                                AppLanguage.URDU -> "روزانہ 1 سوال شیڈول"
+                                                AppLanguage.ENGLISH -> "Schedule 1 per day"
+                                                AppLanguage.BANGLA -> "প্রতিদিন ১টি করে সূচি"
+                                            },
+                                            false to when (lang) {
+                                                AppLanguage.URDU -> "سب ایک ہی تاریخ میں"
+                                                AppLanguage.ENGLISH -> "All on same date"
+                                                AppLanguage.BANGLA -> "সবগুলো একই তারিখে"
+                                            }
+                                        ).forEach { (spread, label) ->
+                                            val sel = bulkSpreadDaily == spread
+                                            Surface(
+                                                onClick = { bulkSpreadDaily = spread },
+                                                shape = CircleShape,
+                                                color = if (sel) colors.primaryAccent else colors.glassSurface,
+                                                border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                                    Text(
+                                                        text = label,
+                                                        color = if (sel) Color.White else colors.titleText,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (parsedBulkItems.isNotEmpty()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.doneAccent.copy(alpha = 0.12f),
+                                            border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "شناخت شدہ سوالات: ${formatDigits(parsedBulkItems.size, lang)} (${parsedBulkItems.first().dateKey} سے)"
+                                                    AppLanguage.ENGLISH -> "Ready to publish: ${parsedBulkItems.size} questions (starting ${parsedBulkItems.first().dateKey})"
+                                                    AppLanguage.BANGLA -> "প্রস্তুত প্রশ্ন পাওয়া গেছে: ${formatDigits(parsedBulkItems.size, lang)}টি (${parsedBulkItems.first().dateKey} থেকে)"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.doneAccent,
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = {
+                                            if (parsedBulkItems.isEmpty()) return@Button
+                                            isPublishing = true
+                                            scope.launch {
+                                                var successCount = 0
+                                                for (item in parsedBulkItems) {
+                                                    if (analyticsRepository.publishAdminQuiz(adminEmail, item)) {
+                                                        successCount++
+                                                    }
+                                                }
+                                                isPublishing = false
+                                                if (successCount > 0) {
+                                                    bulkRawText = ""
+                                                    onShowMessage(
+                                                        when (lang) {
+                                                            AppLanguage.URDU -> "${formatDigits(successCount, lang)} کوئز کامیابی سے شائع ہو گئے!"
+                                                            AppLanguage.ENGLISH -> "Published $successCount/${parsedBulkItems.size} quizzes!"
+                                                            AppLanguage.BANGLA -> "মোট ${formatDigits(successCount, lang)}টি কুইজ সফলভাবে প্রকাশিত হয়েছে!"
+                                                        }
+                                                    )
+                                                    reloadAll()
+                                                } else {
+                                                    onShowMessage(
+                                                        when (lang) {
+                                                            AppLanguage.URDU -> "شائع کرنا ناکام رہا — Apps Script چیک کریں۔"
+                                                            AppLanguage.ENGLISH -> "Bulk publish failed — check Apps Script."
+                                                            AppLanguage.BANGLA -> "বাল্ক প্রকাশ ব্যর্থ হয়েছে — Apps Script চেক করুন।"
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        enabled = !isPublishing && parsedBulkItems.isNotEmpty(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp)
+                                            .testTag("admin_quiz_bulk_publish_btn")
+                                    ) {
+                                        if (isPublishing) {
+                                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                        } else {
+                                            Icon(Icons.Filled.AddCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                when (lang) {
+                                                    AppLanguage.URDU -> "سب شائع کریں (${formatDigits(parsedBulkItems.size, lang)})"
+                                                    AppLanguage.ENGLISH -> "Publish All (${parsedBulkItems.size})"
+                                                    AppLanguage.BANGLA -> "সবগুলো প্রকাশ করুন (${formatDigits(parsedBulkItems.size, lang)}টি)"
+                                                },
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                } else {
                                 OutlinedTextField(
                                     value = questionText,
                                     onValueChange = { questionText = it.take(260) },
@@ -480,6 +835,7 @@ fun AdminQuizManagerDialog(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
+                                }
                                 }
                             }
                         }

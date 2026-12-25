@@ -205,12 +205,14 @@ fun ChillaTrackerSubView(
     items: List<ChillaTrackerItem>,
     onAdd: (String, Int, Int, String) -> Unit,
     onToggleToday: (String) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    onUpdateDayNote: (String, Int, String) -> Unit = { _, _, _ -> }
 ) {
     val colors = LocalLiquidGlassColors.current
     val lang = LocalAppSettings.current.language
     val todayKey = remember { AmalStreakCalculator.todayDateKey() }
     var showAddDialog by remember { mutableStateOf(false) }
+    var activeNoteChilla by remember { mutableStateOf<ChillaTrackerItem?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -330,6 +332,33 @@ fun ChillaTrackerSubView(
                             )
                         }
                     }
+                    Surface(
+                        onClick = { activeNoteChilla = chilla },
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("chilla_day_notes_btn_${chilla.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "یومیہ نوٹس (${formatDigits(chilla.dayNotes.size, lang)})"
+                                    AppLanguage.ENGLISH -> "Day Notes (${chilla.dayNotes.size})"
+                                    AppLanguage.BANGLA -> "দিনের নোট (${formatDigits(chilla.dayNotes.size, lang)})"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -435,6 +464,152 @@ fun ChillaTrackerSubView(
                             AppLanguage.URDU -> "منسوخ"
                             AppLanguage.ENGLISH -> "Cancel"
                             AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    activeNoteChilla?.let { target ->
+        val latest = items.firstOrNull { it.id == target.id } ?: target
+        val maxDays = latest.totalDays.coerceAtLeast(1)
+        val initialDay = (latest.completedDaysCount + if (todayKey in latest.completedDates) 0 else 1).coerceIn(1, maxDays)
+        var selectedDay by remember(latest.id) { mutableIntStateOf(initialDay) }
+        var noteDraft by remember(latest.id, selectedDay) {
+            mutableStateOf(latest.dayNotes[selectedDay].orEmpty())
+        }
+        AlertDialog(
+            onDismissRequest = { activeNoteChilla = null },
+            modifier = Modifier.testTag("chilla_day_note_dialog"),
+            title = {
+                Text(
+                    text = "${latest.title} • ${when (lang) {
+                        AppLanguage.URDU -> "یومیہ نوٹ"
+                        AppLanguage.ENGLISH -> "Day Notes"
+                        AppLanguage.BANGLA -> "দিনের নোট"
+                    }}",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = { if (selectedDay > 1) selectedDay -= 1 },
+                            enabled = selectedDay > 1,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("chilla_day_prev_btn")
+                        ) {
+                            Icon(Icons.Filled.Remove, contentDescription = "Previous Day")
+                        }
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "دن ${formatDigits(selectedDay, lang)} / ${formatDigits(maxDays, lang)}"
+                                AppLanguage.ENGLISH -> "Day $selectedDay / $maxDays"
+                                AppLanguage.BANGLA -> "দিন ${formatDigits(selectedDay, lang)} / ${formatDigits(maxDays, lang)}"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(
+                            onClick = { if (selectedDay < maxDays) selectedDay += 1 },
+                            enabled = selectedDay < maxDays,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("chilla_day_next_btn")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Next Day")
+                        }
+                    }
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(300) },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.URDU -> "اس دن کی دعا یا تاثرات"
+                                    AppLanguage.ENGLISH -> "Reflection or dua note for this day"
+                                    AppLanguage.BANGLA -> "এই দিনের অনুভূতি বা দোয়া নোট"
+                                }
+                            )
+                        },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("chilla_day_note_input")
+                    )
+                    if (latest.dayNotes.isNotEmpty()) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "محفوظ نوٹس:"
+                                AppLanguage.ENGLISH -> "Saved Notes:"
+                                AppLanguage.BANGLA -> "সংরক্ষিত নোটসমূহ:"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            latest.dayNotes.entries.sortedBy { it.key }.take(5).forEach { (dayNum, txt) ->
+                                Surface(
+                                    onClick = { selectedDay = dayNum },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (dayNum == selectedDay) colors.primaryAccent.copy(alpha = 0.14f) else colors.glassSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "دن ${formatDigits(dayNum, lang)}: $txt"
+                                            AppLanguage.ENGLISH -> "Day $dayNum: $txt"
+                                            AppLanguage.BANGLA -> "দিন ${formatDigits(dayNum, lang)}: $txt"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.titleText,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateDayNote(latest.id, selectedDay, noteDraft.trim())
+                        activeNoteChilla = null
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("chilla_day_note_save_btn")
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "محفوظ کریں"
+                            AppLanguage.ENGLISH -> "Save Note"
+                            AppLanguage.BANGLA -> "সেভ করুন"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { activeNoteChilla = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "بند کریں"
+                            AppLanguage.ENGLISH -> "Close"
+                            AppLanguage.BANGLA -> "বন্ধ করুন"
                         }
                     )
                 }
