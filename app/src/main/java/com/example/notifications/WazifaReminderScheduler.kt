@@ -1345,11 +1345,13 @@ object WazifaReminderScheduler {
 
     private const val UPDATE_PREFS = "ir_wazifa_update_prefs"
     private const val KEY_LAST_NOTIFIED_UPDATE_CODE = "last_notified_update_code"
+    private const val UPDATE_CHANNEL_ID = "ir_wazifa_app_updates"
     private const val NOTIFICATION_ID_UPDATE = 2099
 
     /**
      * Fires a local update notification ONCE per release code, STRICTLY on older installs.
      * Users already on the latest versionCode or matching versionName never receive this alert.
+     * Uses its own dedicated channel so muting daily reminders never blocks update alerts.
      */
     fun showUpdateAvailableNotification(
         context: Context,
@@ -1359,19 +1361,38 @@ object WazifaReminderScheduler {
         if (updateInfo.latestVersionCode <= BuildConfig.VERSION_CODE) return
         if (updateInfo.latestVersionName.trim().equals(BuildConfig.VERSION_NAME.trim(), ignoreCase = true)) return
 
+        // On Android 13+, never burn KEY_LAST_NOTIFIED_UPDATE_CODE if notifications are blocked.
+        val enabled = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!enabled) return
+
         val prefs = context.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
         val lastNotified = prefs.getInt(KEY_LAST_NOTIFIED_UPDATE_CODE, 0)
         if (lastNotified >= updateInfo.latestVersionCode) return
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val strings = AppStrings.forLanguage(language)
+            val channelName = when (language) {
+                AppLanguage.BANGLA -> "অ্যাপ আপডেট"
+                AppLanguage.URDU -> "ایپ اپ ڈیٹس"
+                AppLanguage.ENGLISH -> "App Updates"
+            }
+            val channelDesc = when (language) {
+                AppLanguage.BANGLA -> "নতুন ভার্সন ও গুরুত্বপূর্ণ আপডেটের বিজ্ঞপ্তি"
+                AppLanguage.URDU -> "نئے ورژن اور اہم اپ ڈیٹس کی اطلاعات"
+                AppLanguage.ENGLISH -> "Alerts when a new APK version is released"
+            }
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                strings.reminderNotificationChannelName,
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = strings.reminderNotificationChannelDesc }
+                UPDATE_CHANNEL_ID,
+                channelName,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = channelDesc
+                enableVibration(true)
+            }
             nm.createNotificationChannel(channel)
+            if (nm.getNotificationChannel(UPDATE_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) {
+                return
+            }
         }
 
         val title = when (language) {
@@ -1399,12 +1420,12 @@ object WazifaReminderScheduler {
         val notified = runCatching {
             nm.notify(
                 NOTIFICATION_ID_UPDATE,
-                NotificationCompat.Builder(context, CHANNEL_ID)
+                NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle(title)
                     .setContentText(body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(pendingIntent)
                     .build()

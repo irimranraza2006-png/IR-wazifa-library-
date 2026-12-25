@@ -220,6 +220,10 @@ class SettingsStore(private val context: Context) {
         val USER_GENDER_MODE = stringPreferencesKey("user_gender_mode")
         val USER_PHONE_NUMBER = stringPreferencesKey("user_phone_number")
         val USER_EMAIL = stringPreferencesKey("user_email")
+        val USER_BIRTH_DATE = stringPreferencesKey("user_birth_date")
+        val USER_CITY = stringPreferencesKey("user_city")
+        val USER_PROFESSION = stringPreferencesKey("user_profession")
+        val USER_BIO = stringPreferencesKey("user_bio")
         val POST_PRAYER_ZIKR_REMINDER_ENABLED = booleanPreferencesKey("post_prayer_zikr_reminder_enabled")
         val TAHAJJUD_REMINDER_ENABLED = booleanPreferencesKey("tahajjud_reminder_enabled")
         val MAKRUH_ALERT_ENABLED = booleanPreferencesKey("makruh_alert_enabled")
@@ -388,6 +392,10 @@ class SettingsStore(private val context: Context) {
             userGenderMode = UserGenderMode.fromKey(prefs[Keys.USER_GENDER_MODE]),
             userPhoneNumber = prefs[Keys.USER_PHONE_NUMBER] ?: "",
             userEmail = prefs[Keys.USER_EMAIL] ?: "",
+            userBirthDate = prefs[Keys.USER_BIRTH_DATE] ?: "",
+            userCity = prefs[Keys.USER_CITY] ?: "",
+            userProfession = prefs[Keys.USER_PROFESSION] ?: "",
+            userBio = prefs[Keys.USER_BIO] ?: "",
             postPrayerZikrReminderEnabled = prefs[Keys.POST_PRAYER_ZIKR_REMINDER_ENABLED] ?: true,
             tahajjudReminderEnabled = prefs[Keys.TAHAJJUD_REMINDER_ENABLED] ?: false,
             makruhAlertEnabled = prefs[Keys.MAKRUH_ALERT_ENABLED] ?: false,
@@ -1078,7 +1086,11 @@ class SettingsStore(private val context: Context) {
         avatarPath: String? = null,
         genderMode: UserGenderMode? = null,
         phoneNumber: String? = null,
-        email: String? = null
+        email: String? = null,
+        birthDate: String? = null,
+        city: String? = null,
+        profession: String? = null,
+        bio: String? = null
     ) {
         context.shajrahDataStore.edit { prefs ->
             displayName?.let { prefs[Keys.USER_DISPLAY_NAME] = it.trim().take(48) }
@@ -1095,6 +1107,10 @@ class SettingsStore(private val context: Context) {
             }
             phoneNumber?.let { prefs[Keys.USER_PHONE_NUMBER] = it.trim().take(24) }
             email?.let { prefs[Keys.USER_EMAIL] = it.trim().take(80) }
+            birthDate?.let { prefs[Keys.USER_BIRTH_DATE] = it.trim().take(20) }
+            city?.let { prefs[Keys.USER_CITY] = it.trim().take(64) }
+            profession?.let { prefs[Keys.USER_PROFESSION] = it.trim().take(48) }
+            bio?.let { prefs[Keys.USER_BIO] = it.trim().take(160) }
         }
     }
 

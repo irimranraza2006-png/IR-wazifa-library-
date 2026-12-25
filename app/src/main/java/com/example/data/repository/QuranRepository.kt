@@ -45,6 +45,7 @@ class QuranRepository(private val context: Context) {
         private val VERSION_CODE_REGEX = Regex("""versionCode\s*=\s*(\d+)""", RegexOption.IGNORE_CASE)
         private val BUILD_NUMBER_REGEX = Regex("""build\s*#(\d+)""", RegexOption.IGNORE_CASE)
         private val TAG_PATCH_REGEX = Regex("""v?1\.5\.(\d+)""", RegexOption.IGNORE_CASE)
+        private val TAG_V28_PATCH_REGEX = Regex("""v?2\.8\.(\d+)""", RegexOption.IGNORE_CASE)
         private const val MAX_JUZ_CACHE = 6
         private const val MAX_TRANSLATION_CACHE = 6
         private const val MAX_TAFSIR_JILD_CACHE = 3
@@ -662,7 +663,8 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun checkFromVersionManifest(): AppUpdateInfo? = runCatching {
-        val raw = fetchUrlText(VERSION_JSON_URL) ?: return@runCatching null
+        val bustUrl = "$VERSION_JSON_URL?t=${System.currentTimeMillis() / 60_000L}"
+        val raw = fetchUrlText(bustUrl) ?: return@runCatching null
         val obj = JSONObject(raw)
         val remoteCode = obj.optInt("latestVersionCode", 0)
         val cleanVersionName = obj.optString("latestVersionName", "$remoteCode").removePrefix("v").trim()
@@ -778,7 +780,11 @@ class QuranRepository(private val context: Context) {
         BUILD_NUMBER_REGEX.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code ->
             return code
         }
-        // Tag pattern from workflow: v1.5.<run_number> where versionCode = 10 + run_number
+        // Tag pattern from workflow: v2.8.<run_number> where versionCode = 200 + run_number
+        TAG_V28_PATCH_REGEX.find(tagName)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { patch ->
+            return 200 + patch
+        }
+        // Legacy tag pattern: v1.5.<run_number> where versionCode = 10 + run_number
         TAG_PATCH_REGEX.find(tagName)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { patch ->
             return 10 + patch
         }
@@ -1046,7 +1052,9 @@ class QuranRepository(private val context: Context) {
             connectTimeout = 7_000
             readTimeout = 10_000
             requestMethod = "GET"
-            setRequestProperty("Cache-Control", "no-cache")
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+            setRequestProperty("Pragma", "no-cache")
             setRequestProperty("User-Agent", "IRWazifaLibrary/${BuildConfig.VERSION_NAME}")
             if (acceptHeader != null) {
                 setRequestProperty("Accept", acceptHeader)

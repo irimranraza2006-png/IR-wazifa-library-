@@ -2390,7 +2390,24 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private var lastUpdateCheckAtMs: Long = 0L
+
+    fun checkForUpdatesIfDue(minIntervalMs: Long = 6L * 60L * 60L * 1000L) {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckAtMs < minIntervalMs) return
+        lastUpdateCheckAtMs = now
+        viewModelScope.launch {
+            val update = quranRepository.checkForAppUpdate()
+            if (update != null) {
+                navState.value = navState.value.copy(availableUpdate = update)
+                val lang = runCatching { repository.settingsFlow.first().language }.getOrDefault(AppLanguage.BANGLA)
+                WazifaReminderScheduler.showUpdateAvailableNotification(getApplication(), update, lang)
+            }
+        }
+    }
+
     fun checkForUpdatesManually() {
+        lastUpdateCheckAtMs = System.currentTimeMillis()
         viewModelScope.launch {
             val update = quranRepository.checkForAppUpdate()
             if (update != null) {
@@ -3683,7 +3700,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         avatarPath: String? = null,
         genderMode: UserGenderMode? = null,
         phoneNumber: String? = null,
-        email: String? = null
+        email: String? = null,
+        birthDate: String? = null,
+        city: String? = null,
+        profession: String? = null,
+        bio: String? = null
     ) {
         viewModelScope.launch {
             repository.settingsStore.updateUserProfile(
@@ -3691,7 +3712,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 avatarPath = avatarPath,
                 genderMode = genderMode,
                 phoneNumber = phoneNumber,
-                email = email
+                email = email,
+                birthDate = birthDate,
+                city = city,
+                profession = profession,
+                bio = bio
             )
             val updated = repository.settingsFlow.first()
             WazifaReminderScheduler.syncAllReminders(getApplication(), updated)

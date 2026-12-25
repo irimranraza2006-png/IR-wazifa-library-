@@ -177,6 +177,17 @@ fun ShajrahApp(
         splashHoldActive = false
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.checkForUpdatesIfDue()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(openTasbihOnStart, notificationLaunchToken) {
         if (openTasbihOnStart) {
             viewModel.openFreeTasbih()
@@ -593,13 +604,17 @@ fun ShajrahApp(
                                 todayAmalDone = todayAmalDone,
                                 todayAmalTotal = todayAmalTotal,
                                 onRefreshLeaderboard = viewModel::refreshLeaderboard,
-                                onSaveProfile = { name, avatar, gender, phone, email ->
+                                onSaveProfile = { name, avatar, gender, phone, email, birthDate, city, profession, bio ->
                                     viewModel.updateUserProfile(
                                         displayName = name,
                                         avatarPath = avatar,
                                         genderMode = gender,
                                         phoneNumber = phone,
-                                        email = email
+                                        email = email,
+                                        birthDate = birthDate,
+                                        city = city,
+                                        profession = profession,
+                                        bio = bio
                                     )
                                 },
                                 onUpdateSistersPrivateLog = viewModel::updateSistersPrivateLog,

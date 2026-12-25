@@ -445,6 +445,10 @@ class ShajrahRepository(
                 put("userGenderMode", settings.userGenderMode.key)
                 put("userPhoneNumber", settings.userPhoneNumber)
                 put("userEmail", settings.userEmail)
+                put("userBirthDate", settings.userBirthDate)
+                put("userCity", settings.userCity)
+                put("userProfession", settings.userProfession)
+                put("userBio", settings.userBio)
                 put("postPrayerZikrReminderEnabled", settings.postPrayerZikrReminderEnabled)
                 put("tahajjudReminderEnabled", settings.tahajjudReminderEnabled)
                 put("makruhAlertEnabled", settings.makruhAlertEnabled)
@@ -641,6 +645,10 @@ class ShajrahRepository(
                     userGenderMode = com.example.data.model.UserGenderMode.fromKey(s.optString("userGenderMode", "male")),
                     userPhoneNumber = s.optString("userPhoneNumber", ""),
                     userEmail = s.optString("userEmail", ""),
+                    userBirthDate = s.optString("userBirthDate", existingSettings.userBirthDate),
+                    userCity = s.optString("userCity", existingSettings.userCity),
+                    userProfession = s.optString("userProfession", existingSettings.userProfession),
+                    userBio = s.optString("userBio", existingSettings.userBio),
                     postPrayerZikrReminderEnabled = s.optBoolean("postPrayerZikrReminderEnabled", true),
                     tahajjudReminderEnabled = s.optBoolean("tahajjudReminderEnabled", false),
                     makruhAlertEnabled = s.optBoolean("makruhAlertEnabled", false),
@@ -692,7 +700,11 @@ class ShajrahRepository(
                     displayName = restored.userDisplayName,
                     genderMode = restored.userGenderMode,
                     phoneNumber = restored.userPhoneNumber,
-                    email = restored.userEmail
+                    email = restored.userEmail,
+                    birthDate = restored.userBirthDate,
+                    city = restored.userCity,
+                    profession = restored.userProfession,
+                    bio = restored.userBio
                 )
                 settingsStore.updateNaykAamalReminder(
                     enabled = restored.naykAamalReminderEnabled,

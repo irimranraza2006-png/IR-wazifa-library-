@@ -69,6 +69,12 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -139,7 +145,11 @@ fun UserProfileScreen(
         avatarPath: String,
         genderMode: UserGenderMode,
         phoneNumber: String,
-        email: String
+        email: String,
+        birthDate: String,
+        city: String,
+        profession: String,
+        bio: String
     ) -> Unit,
     onUpdateSistersPrivateLog: ((SistersPrivateLog) -> SistersPrivateLog) -> Unit,
     onOpenLocationSettings: () -> Unit,
@@ -168,6 +178,10 @@ fun UserProfileScreen(
     var emailInput by remember(settings.userEmail, cloudSyncState.user?.email) {
         mutableStateOf(settings.userEmail.ifBlank { cloudSyncState.user?.email.orEmpty() })
     }
+    var birthDateInput by remember(settings.userBirthDate) { mutableStateOf(settings.userBirthDate) }
+    var cityInput by remember(settings.userCity) { mutableStateOf(settings.userCity) }
+    var professionInput by remember(settings.userProfession) { mutableStateOf(settings.userProfession) }
+    var bioInput by remember(settings.userBio) { mutableStateOf(settings.userBio) }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var sistersHowItWorksExpanded by remember { mutableStateOf(false) }
@@ -232,7 +246,17 @@ fun UserProfileScreen(
             language = lang,
             onCroppedSaved = { saved ->
                 avatarPath = saved
-                onSaveProfile(nameInput.trim(), saved, genderMode, phoneInput.trim(), emailInput.trim())
+                onSaveProfile(
+                    nameInput.trim(),
+                    saved,
+                    genderMode,
+                    phoneInput.trim(),
+                    emailInput.trim(),
+                    birthDateInput.trim(),
+                    cityInput.trim(),
+                    professionInput.trim(),
+                    bioInput.trim()
+                )
                 pendingCropUri = null
             },
             onDismiss = { pendingCropUri = null }
@@ -586,9 +610,9 @@ fun UserProfileScreen(
                                     Text(
                                         text = contactLine.ifBlank {
                                             when (lang) {
-                                                AppLanguage.BANGLA -> "নাম, ফোন বা ইমেইল যুক্ত করতে এডিট চাপুন"
-                                                AppLanguage.URDU -> "نام، فون یا ای میل شامل کرنے کے لیے ترمیم دبائیں"
-                                                AppLanguage.ENGLISH -> "Tap Edit to add name, phone, or email"
+                                                AppLanguage.BANGLA -> "নাম, জন্ম তারিখ, ঠিকানা ও বায়ো যুক্ত করতে এডিট চাপুন"
+                                                AppLanguage.URDU -> "نام، تاریخ پیدائش، پتہ اور تعارف شامل کرنے کے لیے ترمیم دبائیں"
+                                                AppLanguage.ENGLISH -> "Tap Edit to add name, birth date, city & bio"
                                             }
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -596,6 +620,61 @@ fun UserProfileScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+
+                            val hasExtraInfo = bioInput.isNotBlank() || birthDateInput.isNotBlank() || cityInput.isNotBlank() || professionInput.isNotBlank()
+                            if (hasExtraInfo) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.glassSurface.copy(alpha = 0.65f))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (bioInput.isNotBlank()) {
+                                        Text(
+                                            text = bioInput.trim(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.bodyText,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    val metaItems = buildList {
+                                        if (professionInput.isNotBlank()) add(Icons.Filled.Work to professionInput.trim())
+                                        if (cityInput.isNotBlank()) add(Icons.Filled.Home to cityInput.trim())
+                                        if (birthDateInput.isNotBlank()) add(Icons.Filled.Cake to birthDateInput.trim())
+                                    }
+                                    if (metaItems.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            metaItems.forEach { (iconVec, label) ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = iconVec,
+                                                        contentDescription = null,
+                                                        tint = colors.primaryAccent,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.mutedText,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -1486,132 +1565,193 @@ fun UserProfileScreen(
                         cornerRadius = 22.dp,
                         contentPadding = PaddingValues(16.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(modeColor.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (isFemale) Icons.Filled.Face3 else Icons.Filled.Face,
-                                    contentDescription = null,
-                                    tint = modeColor,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(modeColor.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFemale) Icons.Filled.Face3 else Icons.Filled.Face,
+                                        contentDescription = null,
+                                        tint = modeColor,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = activeTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = activeSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText
+                                    )
+                                }
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = activeTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = activeSubtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { showGenderSwitchDialog = true },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, modeColor.copy(alpha = 0.5f)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("profile_gender_edit_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = null,
-                                    tint = modeColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.URDU -> "تبدیل"
-                                        AppLanguage.ENGLISH -> "Change"
-                                        else -> "পরিবর্তন"
-                                    },
-                                    color = modeColor,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
-                        if (isFemale) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "এক নজরে মহিলাদের সকল সুবিধা:"
-                                    AppLanguage.URDU -> "ایک نظر میں خواتین کی تمام سہولیات:"
-                                    AppLanguage.ENGLISH -> "Sisters' Features at a Glance:"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
+
+                            // Direct 1-tap segmented switcher so switching between Male & Female is instant and never hidden
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .testTag("profile_sisters_quick_guide_row"),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.glassSurface)
+                                    .border(1.dp, colors.glassBorder, RoundedCornerShape(14.dp))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                val quickItems = listOf(
-                                    Triple("sisters_guide_nayk", when (lang) {
-                                        AppLanguage.BANGLA -> "৬৩ নেক আমল"
-                                        AppLanguage.URDU -> "۶۳ نیک اعمال"
-                                        AppLanguage.ENGLISH -> "63 Nayk Aamal"
-                                    }, onOpenNaykAamal),
-                                    Triple("sisters_guide_books", when (lang) {
-                                        AppLanguage.BANGLA -> "খাওয়াতীন ও কিতাব"
-                                        AppLanguage.URDU -> "خواتین کتب"
-                                        AppLanguage.ENGLISH -> "Khawateen & Books"
-                                    }, onOpenWomenLibrary),
-                                    Triple("sisters_guide_namaz", when (lang) {
-                                        AppLanguage.BANGLA -> "নামায গাইড"
-                                        AppLanguage.URDU -> "نماز گائیڈ"
-                                        AppLanguage.ENGLISH -> "Salah Guide"
-                                    }, onOpenNamazAhkam),
-                                    Triple("sisters_guide_quiz", when (lang) {
-                                        AppLanguage.BANGLA -> "মহিলা ফিকহ কুইজ"
-                                        AppLanguage.URDU -> "خواتین فقہ کوئز"
-                                        AppLanguage.ENGLISH -> "Fiqh Quiz"
-                                    }, onOpenWomenQuiz)
-                                )
-                                quickItems.forEach { (tag, label, action) ->
+                                listOf(
+                                    UserGenderMode.MALE to when (lang) {
+                                        AppLanguage.URDU -> "مرد (Male)"
+                                        AppLanguage.ENGLISH -> "Male"
+                                        else -> "পুরুষ মোড"
+                                    },
+                                    UserGenderMode.FEMALE to when (lang) {
+                                        AppLanguage.URDU -> "خواتین (Female)"
+                                        AppLanguage.ENGLISH -> "Female"
+                                        else -> "মহিলা মোড"
+                                    }
+                                ).forEach { (mode, label) ->
+                                    val isSelected = genderMode == mode
+                                    val pillColor = if (mode == UserGenderMode.FEMALE) Color(0xFF984B62) else colors.primaryAccent
                                     Surface(
-                                        onClick = action,
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = modeColor.copy(alpha = if (colors.isDark) 0.22f else 0.11f),
-                                        border = BorderStroke(1.dp, modeColor.copy(alpha = 0.35f)),
+                                        onClick = {
+                                            if (genderMode != mode) {
+                                                genderMode = mode
+                                                onSaveProfile(
+                                                    nameInput.trim(),
+                                                    avatarPath,
+                                                    mode,
+                                                    phoneInput.trim(),
+                                                    emailInput.trim(),
+                                                    birthDateInput.trim(),
+                                                    cityInput.trim(),
+                                                    professionInput.trim(),
+                                                    bioInput.trim()
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) pillColor else Color.Transparent,
                                         modifier = Modifier
+                                            .weight(1f)
                                             .heightIn(min = 48.dp)
-                                            .testTag(tag)
+                                            .testTag("profile_quick_gender_${mode.key}")
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
                                         ) {
+                                            Icon(
+                                                imageVector = if (mode == UserGenderMode.FEMALE) Icons.Filled.Face3 else Icons.Filled.Face,
+                                                contentDescription = null,
+                                                tint = if (isSelected) Color.White else colors.mutedText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (colors.isDark) Color(0xFFDDA0B2) else modeColor,
-                                                fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else colors.bodyText,
                                                 maxLines = 1
                                             )
+                                            if (isSelected) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isFemale) {
+                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.45f))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "এক নজরে মহিলাদের সকল সুবিধা:"
+                                            AppLanguage.URDU -> "ایک نظر میں خواتین کی تمام سہولیات:"
+                                            AppLanguage.ENGLISH -> "Sisters' Features at a Glance:"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .testTag("profile_sisters_quick_guide_row"),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val quickItems = listOf(
+                                            Triple("sisters_guide_nayk", when (lang) {
+                                                AppLanguage.BANGLA -> "৬৩ নেক আমল"
+                                                AppLanguage.URDU -> "۶۳ نیک اعمال"
+                                                AppLanguage.ENGLISH -> "63 Nayk Aamal"
+                                            }, onOpenNaykAamal),
+                                            Triple("sisters_guide_books", when (lang) {
+                                                AppLanguage.BANGLA -> "খাওয়াতীন ও কিতাব"
+                                                AppLanguage.URDU -> "خواتین کتب"
+                                                AppLanguage.ENGLISH -> "Khawateen & Books"
+                                            }, onOpenWomenLibrary),
+                                            Triple("sisters_guide_namaz", when (lang) {
+                                                AppLanguage.BANGLA -> "নামায গাইড"
+                                                AppLanguage.URDU -> "نماز گائیڈ"
+                                                AppLanguage.ENGLISH -> "Salah Guide"
+                                            }, onOpenNamazAhkam),
+                                            Triple("sisters_guide_quiz", when (lang) {
+                                                AppLanguage.BANGLA -> "মহিলা ফিকহ কুইজ"
+                                                AppLanguage.URDU -> "خواتین فقہ کوئز"
+                                                AppLanguage.ENGLISH -> "Fiqh Quiz"
+                                            }, onOpenWomenQuiz)
+                                        )
+                                        quickItems.forEach { (tag, label, action) ->
+                                            Surface(
+                                                onClick = action,
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = modeColor.copy(alpha = if (colors.isDark) 0.22f else 0.11f),
+                                                border = BorderStroke(1.dp, modeColor.copy(alpha = 0.35f)),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag(tag)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (colors.isDark) Color(0xFFDDA0B2) else modeColor,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1674,7 +1814,11 @@ fun UserProfileScreen(
                                                     avatarPath,
                                                     mode,
                                                     phoneInput.trim(),
-                                                    emailInput.trim()
+                                                    emailInput.trim(),
+                                                    birthDateInput.trim(),
+                                                    cityInput.trim(),
+                                                    professionInput.trim(),
+                                                    bioInput.trim()
                                                 )
                                                 showGenderSwitchDialog = false
                                             },
@@ -2006,24 +2150,55 @@ fun UserProfileScreen(
 
     if (showEditProfileDialog) {
         var draftName by remember(showEditProfileDialog) { mutableStateOf(nameInput) }
+        var draftGender by remember(showEditProfileDialog) { mutableStateOf(genderMode) }
+        var draftBio by remember(showEditProfileDialog) { mutableStateOf(bioInput) }
+        var draftBirthDate by remember(showEditProfileDialog) { mutableStateOf(birthDateInput) }
+        var draftCity by remember(showEditProfileDialog) { mutableStateOf(cityInput) }
+        var draftProfession by remember(showEditProfileDialog) { mutableStateOf(professionInput) }
         var draftPhone by remember(showEditProfileDialog) { mutableStateOf(phoneInput) }
         var draftEmail by remember(showEditProfileDialog) { mutableStateOf(emailInput) }
+
+        fun openBirthDatePicker() {
+            val cal = java.util.Calendar.getInstance()
+            val existingParts = draftBirthDate.split('/', '-').mapNotNull { it.trim().toIntOrNull() }
+            if (existingParts.size == 3 && existingParts[2] in 1920..cal.get(java.util.Calendar.YEAR)) {
+                cal.set(existingParts[2], (existingParts[1] - 1).coerceIn(0, 11), existingParts[0].coerceIn(1, 31))
+            } else {
+                cal.set(2000, 0, 1)
+            }
+            android.app.DatePickerDialog(
+                context,
+                { _, year, month, dayOfMonth ->
+                    draftBirthDate = "%02d/%02d/%04d".format(dayOfMonth, month + 1, year)
+                },
+                cal.get(java.util.Calendar.YEAR),
+                cal.get(java.util.Calendar.MONTH),
+                cal.get(java.util.Calendar.DAY_OF_MONTH)
+            ).show()
+        }
+
         AlertDialog(
             onDismissRequest = { showEditProfileDialog = false },
             modifier = Modifier.testTag("profile_edit_dialog"),
             title = {
                 Text(
                     text = when (lang) {
-                        AppLanguage.BANGLA -> "প্রোফাইল তথ্য এডিট করুন"
-                        AppLanguage.URDU -> "پروفائل کی معلومات ترمیم کریں"
-                        AppLanguage.ENGLISH -> "Edit Profile Info"
+                        AppLanguage.BANGLA -> "সম্পূর্ণ প্রোফাইল এডিট করুন"
+                        AppLanguage.URDU -> "مکمل پروفائل ترمیم کریں"
+                        AppLanguage.ENGLISH -> "Edit Full Profile"
                     },
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     val dialogFieldColors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.primaryAccent,
                         unfocusedBorderColor = colors.glassBorder,
@@ -2041,9 +2216,9 @@ fun UserProfileScreen(
                         label = {
                             Text(
                                 when (lang) {
-                                    AppLanguage.BANGLA -> "আপনার নাম"
-                                    AppLanguage.URDU -> "آپ کا نام"
-                                    AppLanguage.ENGLISH -> "Display Name"
+                                    AppLanguage.BANGLA -> "পূর্ণ নাম"
+                                    AppLanguage.URDU -> "مکمل نام"
+                                    AppLanguage.ENGLISH -> "Full Name"
                                 }
                             )
                         },
@@ -2052,6 +2227,161 @@ fun UserProfileScreen(
                             .fillMaxWidth()
                             .testTag("profile_name_input")
                     )
+
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "লিঙ্গ / ব্যক্তিগত মোড"
+                            AppLanguage.URDU -> "صنف / ذاتی موڈ"
+                            AppLanguage.ENGLISH -> "Gender / Personal Mode"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.mutedText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            UserGenderMode.MALE to when (lang) {
+                                AppLanguage.URDU -> "مرد"
+                                AppLanguage.ENGLISH -> "Male"
+                                else -> "পুরুষ"
+                            },
+                            UserGenderMode.FEMALE to when (lang) {
+                                AppLanguage.URDU -> "خواتین"
+                                AppLanguage.ENGLISH -> "Female"
+                                else -> "মহিলা"
+                            }
+                        ).forEach { (mode, lbl) ->
+                            val selected = draftGender == mode
+                            val c = if (mode == UserGenderMode.FEMALE) Color(0xFF984B62) else colors.primaryAccent
+                            Surface(
+                                onClick = { draftGender = mode },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) c else colors.glassSurface,
+                                border = BorderStroke(1.2.dp, if (selected) c else colors.glassBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("profile_edit_gender_${mode.key}")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (mode == UserGenderMode.FEMALE) Icons.Filled.Face3 else Icons.Filled.Face,
+                                        contentDescription = null,
+                                        tint = if (selected) Color.White else c,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = lbl,
+                                        color = if (selected) Color.White else colors.titleText,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = draftBio,
+                        onValueChange = { draftBio = it.take(160) },
+                        maxLines = 3,
+                        colors = dialogFieldColors,
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "সংক্ষিপ্ত পরিচিতি / বায়ো (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "مختصر تعارف / بائیو (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Short Bio / About (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_bio_input")
+                    )
+
+                    OutlinedTextField(
+                        value = draftBirthDate,
+                        onValueChange = { draftBirthDate = it.take(20) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        placeholder = { Text("DD/MM/YYYY") },
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "জন্ম তারিখ (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "تاریخ پیدائش (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Date of Birth (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Cake, contentDescription = null, tint = colors.primaryAccent) },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { openBirthDatePicker() },
+                                modifier = Modifier.testTag("profile_birthdate_picker_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DateRange,
+                                    contentDescription = "Pick date of birth",
+                                    tint = colors.primaryAccent
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_birthdate_input")
+                    )
+
+                    OutlinedTextField(
+                        value = draftCity,
+                        onValueChange = { draftCity = it.take(64) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "শহর / এলাকা / ঠিকানা (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "شہر / علاقہ / پتہ (اختیاری)"
+                                    AppLanguage.ENGLISH -> "City / Address (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_city_input")
+                    )
+
+                    OutlinedTextField(
+                        value = draftProfession,
+                        onValueChange = { draftProfession = it.take(48) },
+                        singleLine = true,
+                        colors = dialogFieldColors,
+                        label = {
+                            Text(
+                                when (lang) {
+                                    AppLanguage.BANGLA -> "পেশা / শিক্ষা (ঐচ্ছিক)"
+                                    AppLanguage.URDU -> "پیشہ / تعلیم (اختیاری)"
+                                    AppLanguage.ENGLISH -> "Profession / Education (Optional)"
+                                }
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Work, contentDescription = null, tint = colors.primaryAccent) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_profession_input")
+                    )
+
                     OutlinedTextField(
                         value = draftPhone,
                         onValueChange = { draftPhone = it.take(24) },
@@ -2072,6 +2402,7 @@ fun UserProfileScreen(
                             .fillMaxWidth()
                             .testTag("profile_phone_input")
                     )
+
                     OutlinedTextField(
                         value = draftEmail,
                         onValueChange = { draftEmail = it.take(80) },
@@ -2098,14 +2429,23 @@ fun UserProfileScreen(
                 Button(
                     onClick = {
                         nameInput = draftName
+                        genderMode = draftGender
+                        bioInput = draftBio
+                        birthDateInput = draftBirthDate
+                        cityInput = draftCity
+                        professionInput = draftProfession
                         phoneInput = draftPhone
                         emailInput = draftEmail
                         onSaveProfile(
                             draftName.trim(),
                             avatarPath,
-                            genderMode,
+                            draftGender,
                             draftPhone.trim(),
-                            draftEmail.trim()
+                            draftEmail.trim(),
+                            draftBirthDate.trim(),
+                            draftCity.trim(),
+                            draftProfession.trim(),
+                            draftBio.trim()
                         )
                         showEditProfileDialog = false
                     },
