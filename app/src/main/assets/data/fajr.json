@@ -283,7 +283,25 @@
             "bn": "সকালে পড়লে সন্ধ্যা পর্যন্ত ৭০ হাজার ফেরেশতা তার জন্য ক্ষমা প্রার্থনা (ইস্তিগফার) করবে এবং সেদিন মারা গেলে শহীদের মর্যাদা পাবে। সন্ধ্যায় পড়লে সকাল পর্যন্ত একই ফজিলত লাভ হবে।\n(সূত্র: তিরমিযী, খণ্ড ৪, পৃষ্ঠা ৪২৩, হাদীস ২৯৩১; আল-অযীফাতুল কারীমা, পৃষ্ঠা ১৭)",
             "ur": "صبح پڑھے تو شام تک ستر ہزار فرشتے اس کے لیے استغفار کریں اور اس دن مرے تو شہید ہو، اور شام کو پڑھے تو صبح تک یہی فضیلت ہے۔\n(ترمذی، ج 4، ص 423، حدیث 2931)",
             "en": "If recited in the morning, 70,000 angels seek forgiveness for the reciter until evening, and if they pass away that day they attain martyrdom; reciting in the evening grants the same virtue until morning.\n(Tirmidhi, Vol. 4, p. 423, Hadith 2931)"
-          }
+          },
+          "counterPresets": [
+            {
+              "label": {
+                "bn": "আউযু বিল্লাহ (৩ বার)",
+                "ur": "اعوذ باللہ (3 بار)",
+                "en": "A'udhu Billah (3x)"
+              },
+              "target": 3
+            },
+            {
+              "label": {
+                "bn": "সূরা আল-হাশর ২২–২৪ (১ বার)",
+                "ur": "سورۂ حشر 22–24 (1 بار)",
+                "en": "Surah Al-Hashr 22–24 (1x)"
+              },
+              "target": 1
+            }
+          ]
         },
         {
           "id": "fajr_m10_5",

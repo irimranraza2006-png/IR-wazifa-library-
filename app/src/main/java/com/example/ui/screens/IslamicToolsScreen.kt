@@ -335,9 +335,9 @@ fun IslamicToolsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (lang) {
-                                AppLanguage.BANGLA -> "ইসলামিক টুলস ও সংরক্ষণ"
-                                AppLanguage.URDU -> "اسلامی ٹولز اور محفوظات"
-                                AppLanguage.ENGLISH -> "Islamic Tools & Saved"
+                                AppLanguage.BANGLA -> "ইসলামিক টুলস"
+                                AppLanguage.URDU -> "اسلامی ٹولز"
+                                AppLanguage.ENGLISH -> "Islamic Tools"
                             },
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.titleText,
@@ -345,12 +345,14 @@ fun IslamicToolsScreen(
                         )
                         Text(
                             text = when (lang) {
-                                AppLanguage.BANGLA -> "আযকার, চিল্লা, কিবলা, কাযা-যাকাত ও একীভূত বুকমার্ক"
-                                AppLanguage.URDU -> "اذکار، چلہ، قبلہ، قضا و زکوٰۃ اور محفوظات"
-                                AppLanguage.ENGLISH -> "Adhkar, Chilla, Qibla, Qaza-Zakat & Unified Bookmarks"
+                                AppLanguage.BANGLA -> "আযকার, চিল্লা, কিবলা, হিসাব ও সংরক্ষণ"
+                                AppLanguage.URDU -> "اذکار، چلہ، قبلہ، حساب اور محفوظات"
+                                AppLanguage.ENGLISH -> "Adhkar, Chilla, Qibla, Calculators & Saved"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.mutedText
+                            color = colors.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Surface(
@@ -390,18 +392,18 @@ fun IslamicToolsScreen(
                                 AppLanguage.ENGLISH -> "All"
                             }
                             ToolsCategoryFilter.WORSHIP -> when (lang) {
-                                AppLanguage.BANGLA -> "আমল ও আযকার"
-                                AppLanguage.URDU -> "اعمال و اذکار"
+                                AppLanguage.BANGLA -> "ইবাদত"
+                                AppLanguage.URDU -> "عبادات"
                                 AppLanguage.ENGLISH -> "Worship"
                             }
                             ToolsCategoryFilter.CALCULATORS -> when (lang) {
-                                AppLanguage.BANGLA -> "কাযা ও হিসাব"
-                                AppLanguage.URDU -> "قضا و حساب"
-                                AppLanguage.ENGLISH -> "Qaza & Calc"
+                                AppLanguage.BANGLA -> "হিসাব"
+                                AppLanguage.URDU -> "حساب"
+                                AppLanguage.ENGLISH -> "Calculators"
                             }
                             ToolsCategoryFilter.GUIDES -> when (lang) {
-                                AppLanguage.BANGLA -> "গাইড ও কিতাব"
-                                AppLanguage.URDU -> "گائیڈ و کتب"
+                                AppLanguage.BANGLA -> "গাইড"
+                                AppLanguage.URDU -> "گائیڈ"
                                 AppLanguage.ENGLISH -> "Guides"
                             }
                         }
@@ -532,68 +534,7 @@ fun IslamicToolsScreen(
             }
             }
 
-            // Qaza Payoff Planner Card (shown when user has tracked remaining Qaza prayers)
-            if (qazaCounts.total > 0 && (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.CALCULATORS)) {
-                item(key = "tools_qaza_planner") {
-                    val dailyWaqtDays = ((qazaCounts.total + 5) / 6).coerceAtLeast(1)
-                    Surface(
-                        onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.glassSurfaceStrong,
-                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .testTag("tools_qaza_planner_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Schedule,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "কাযা পূরণ পরিকল্পনা (${formatDigits(qazaCounts.total, lang)} ওয়াক্ত বাকি)"
-                                        AppLanguage.URDU -> "قضا ادائیگی منصوبہ (${formatDigits(qazaCounts.total, lang)} وقت باقی)"
-                                        AppLanguage.ENGLISH -> "Qaza Payoff Plan (${qazaCounts.total} prayers left)"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "দৈনিক ১ দিনের কাযা আদায় করলে ~${formatDigits(dailyWaqtDays, lang)} দিনে পূর্ণ হবে ইনশাআল্লাহ"
-                                        AppLanguage.URDU -> "روزانہ ۱ دن کی قضا سے تقریباً ${formatDigits(dailyWaqtDays, lang)} دن میں مکمل ہوگی ان شاء اللہ"
-                                        AppLanguage.ENGLISH -> "At 1 day of Qaza/day, finishes in ~${dailyWaqtDays} days In Sha Allah"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            // (Redundant Qaza banner removed — live count is shown directly on the Qaza & Zakat card below)
 
             // Unified Saved Hub Banner
             if (selectedCategory == ToolsCategoryFilter.ALL || selectedCategory == ToolsCategoryFilter.GUIDES) {

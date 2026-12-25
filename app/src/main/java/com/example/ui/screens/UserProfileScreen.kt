@@ -1897,29 +1897,37 @@ fun UserProfileScreen(
                     }
                 }
 
-                // Quick Shortcuts (Location & Reminders)
+                // Quick Shortcuts (Location & Reminders) — Clean grouped rows
                 item(key = "profile_shortcuts_card") {
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 22.dp,
-                        contentPadding = PaddingValues(14.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 onClick = onOpenLocationSettings,
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.glassSurface,
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.Transparent,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 56.dp)
                                     .testTag("profile_location_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = colors.primaryAccent)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(20.dp))
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = when (lang) {
@@ -1931,27 +1939,40 @@ fun UserProfileScreen(
                                             color = colors.titleText,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = colors.mutedText)
+                                        Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = colors.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.mutedText)
                                 }
                             }
 
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = colors.glassBorder.copy(alpha = 0.45f)
+                            )
+
                             Surface(
                                 onClick = onOpenNaykAamal,
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.glassSurface,
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.Transparent,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 56.dp)
                                     .testTag("profile_nayk_aamal_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = colors.secondaryAccent)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = colors.secondaryAccent, modifier = Modifier.size(20.dp))
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = when (lang) {
@@ -1978,7 +1999,9 @@ fun UserProfileScreen(
                                                 }
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = colors.mutedText
+                                            color = colors.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.mutedText)

@@ -109,32 +109,48 @@ fun TasbihCounterSheet(
     val language = settings.language
     val context = LocalContext.current
 
-    val initialTarget = remember(amal.id) {
-        progress?.targetCount?.takeIf { it > 0 }
-            ?: amal.counterPresets.firstOrNull()?.target
-            ?: amal.countTarget.coerceAtLeast(1)
+    val stepSpecs = remember(amal.id, language) {
+        com.example.util.AmalStepHelper.resolveSteps(amal, language)
+    }
+    val isMultiStep = stepSpecs.size > 1
+    val initialTarget = remember(amal.id, isMultiStep) {
+        if (isMultiStep) {
+            stepSpecs.sumOf { it.target }
+        } else {
+            progress?.targetCount?.takeIf { it > 0 }
+                ?: amal.counterPresets.firstOrNull()?.target
+                ?: amal.countTarget.coerceAtLeast(1)
+        }
     }
 
     var selectedPresetIdx by remember(amal.id) {
         val idx = amal.counterPresets.indexOfFirst { it.target == initialTarget }
         mutableIntStateOf(if (idx >= 0) idx else 0)
     }
-    var targetCount by remember(amal.id) { mutableIntStateOf(initialTarget) }
+    var targetCount by remember(amal.id, isMultiStep) { mutableIntStateOf(initialTarget) }
     var currentCount by remember(amal.id, progress?.currentCount) {
         mutableIntStateOf(progress?.currentCount ?: 0)
     }
     var isFullScreenMode by remember(amal.id) { mutableStateOf(false) }
 
+    val activeStepState = remember(stepSpecs, currentCount) {
+        if (isMultiStep) com.example.util.AmalStepHelper.computeState(stepSpecs, currentCount) else null
+    }
     val ratio = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val reached = currentCount >= targetCount
 
     fun handleIncrement() {
-        val next = currentCount + 1
+        val prevCount = currentCount
+        val prevState = activeStepState
+        val next = prevCount + 1
         currentCount = next
         onUpdateCount(next, targetCount)
         if (settings.hapticEnabled) {
             val isComplete = next == targetCount
-            val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
+            val stepFinished = prevState != null && !isComplete &&
+                next >= prevState.steps.take(prevState.activeStepIndex + 1).sumOf { it.target } &&
+                prevCount < prevState.steps.take(prevState.activeStepIndex + 1).sumOf { it.target }
+            val isMilestone = !isComplete && (stepFinished || (targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)))
             performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
         }
     }
@@ -345,8 +361,39 @@ fun TasbihCounterSheet(
                 }
             }
 
-            // Optional Presets Selector
-            if (amal.counterPresets.isNotEmpty()) {
+            // Multi-step active step badge OR Optional Presets Selector
+            if (isMultiStep && activeStepState != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
+                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${activeStepState.activeStep.label}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${formatDigits(activeStepState.activeStepCurrent, language)}/${formatDigits(activeStepState.activeStepTarget, language)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else if (amal.counterPresets.isNotEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)

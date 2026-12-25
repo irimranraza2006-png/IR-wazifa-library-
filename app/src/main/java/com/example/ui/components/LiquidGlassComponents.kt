@@ -54,6 +54,22 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+internal fun rememberIsLowEndDevice(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.isLowRamDevice == true || Build.VERSION.SDK_INT <= Build.VERSION_CODES.R
+    }
+}
+
 @Composable
 fun LiquidGlassBackground(
     modifier: Modifier = Modifier,
@@ -61,8 +77,10 @@ fun LiquidGlassBackground(
 ) {
     val colors = LocalLiquidGlassColors.current
     val settings = LocalAppSettings.current
+    val isLowEnd = rememberIsLowEndDevice()
+    val animateOrbs = settings.backgroundAnimation && !isLowEnd
 
-    val orbProgress = if (settings.backgroundAnimation) {
+    val orbProgress = if (animateOrbs) {
         val infinite = rememberInfiniteTransition(label = "liquid_glass_orbs")
         val p by infinite.animateFloat(
             initialValue = 0f,
@@ -89,40 +107,37 @@ fun LiquidGlassBackground(
             .fillMaxSize()
             .background(bgBrush)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val orb1Center = Offset(
-                x = w * (0.18f + 0.12f * orbProgress),
-                y = h * (0.10f + 0.06f * (1f - orbProgress))
-            )
-            val orb2Center = Offset(
-                x = w * (0.84f - 0.10f * orbProgress),
-                y = h * (0.76f - 0.08f * orbProgress)
-            )
-
-            val r1 = w * 0.62f
-            val r2 = w * 0.60f
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.glowOrb1.copy(alpha = colors.glowOrb1.alpha * 0.72f), Color.Transparent),
-                    center = orb1Center,
-                    radius = r1
-                ),
-                center = orb1Center,
-                radius = r1
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.glowOrb2.copy(alpha = colors.glowOrb2.alpha * 0.68f), Color.Transparent),
-                    center = orb2Center,
-                    radius = r2
-                ),
-                center = orb2Center,
-                radius = r2
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val r1 = w * 0.62f
+                    val r2 = w * 0.60f
+                    val base1 = Offset(w * 0.24f, h * 0.13f)
+                    val base2 = Offset(w * 0.79f, h * 0.72f)
+                    val brush1 = Brush.radialGradient(
+                        colors = listOf(colors.glowOrb1.copy(alpha = colors.glowOrb1.alpha * 0.72f), Color.Transparent),
+                        center = base1,
+                        radius = r1
+                    )
+                    val brush2 = Brush.radialGradient(
+                        colors = listOf(colors.glowOrb2.copy(alpha = colors.glowOrb2.alpha * 0.68f), Color.Transparent),
+                        center = base2,
+                        radius = r2
+                    )
+                    onDrawBehind {
+                        val delta = if (animateOrbs) orbProgress - 0.5f else 0f
+                        translate(left = w * 0.10f * delta, top = -h * 0.05f * delta) {
+                            drawCircle(brush = brush1, center = base1, radius = r1)
+                        }
+                        translate(left = -w * 0.09f * delta, top = -h * 0.07f * delta) {
+                            drawCircle(brush = brush2, center = base2, radius = r2)
+                        }
+                    }
+                }
+        )
         content()
     }
 }
@@ -140,20 +155,10 @@ fun LiquidGlassCard(
 ) {
     val colors = LocalLiquidGlassColors.current
     val settings = LocalAppSettings.current
+    val isLowEnd = rememberIsLowEndDevice()
     val cardScaleFactor = settings.cardSizeScale.coerceIn(0.80f, 1.30f)
     val scaledCornerRadius = (cornerRadius.value * cardScaleFactor).coerceIn(12f, 36f).dp
-    val shape: Shape = RoundedCornerShape(scaledCornerRadius)
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.975f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-        ),
-        label = "card_press_scale"
-    )
+    val shape: Shape = remember(scaledCornerRadius) { RoundedCornerShape(scaledCornerRadius) }
 
     val fillTop = when {
         !settings.liquidGlassBlur -> if (colors.isDark) Color(0xFF111D35) else Color(0xFFFFFFFF)
@@ -172,42 +177,57 @@ fun LiquidGlassCard(
     }
 
     val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val scaledPadding = PaddingValues(
-        start = (contentPadding.calculateLeftPadding(layoutDir).value * cardScaleFactor).dp,
-        top = (contentPadding.calculateTopPadding().value * cardScaleFactor).dp,
-        end = (contentPadding.calculateRightPadding(layoutDir).value * cardScaleFactor).dp,
-        bottom = (contentPadding.calculateBottomPadding().value * cardScaleFactor).dp
-    )
-
-    val baseModifier = modifier
-        .then(
-            if (onClick != null) {
-                Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-            } else {
-                Modifier
-            }
+    val scaledPadding = remember(contentPadding, cardScaleFactor, layoutDir) {
+        PaddingValues(
+            start = (contentPadding.calculateLeftPadding(layoutDir).value * cardScaleFactor).dp,
+            top = (contentPadding.calculateTopPadding().value * cardScaleFactor).dp,
+            end = (contentPadding.calculateRightPadding(layoutDir).value * cardScaleFactor).dp,
+            bottom = (contentPadding.calculateBottomPadding().value * cardScaleFactor).dp
         )
-        .shadow(
-            elevation = if (colors.isDark) 4.dp else 2.dp,
+    }
+
+    val shadowModifier = if (isLowEnd || !settings.liquidGlassBlur) {
+        Modifier
+    } else {
+        Modifier.shadow(
+            elevation = if (colors.isDark) 3.dp else 1.5.dp,
             shape = shape,
             ambientColor = colors.shadowColor,
             spotColor = colors.shadowColor
         )
-        .clip(shape)
-        .background(surfaceBrush)
-        .border(BorderStroke(borderWidth, baseBorder), shape)
+    }
 
     val finalModifier = if (onClick != null) {
-        baseModifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = colors.primaryAccent),
-            onClick = onClick
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) 0.978f else 1f,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+            ),
+            label = "card_press_scale"
         )
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(shadowModifier)
+            .clip(shape)
+            .background(surfaceBrush)
+            .border(BorderStroke(borderWidth, baseBorder), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = colors.primaryAccent),
+                onClick = onClick
+            )
     } else {
-        baseModifier
+        modifier
+            .then(shadowModifier)
+            .clip(shape)
+            .background(surfaceBrush)
+            .border(BorderStroke(borderWidth, baseBorder), shape)
     }
 
     Box(

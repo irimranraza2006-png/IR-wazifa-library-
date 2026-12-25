@@ -94,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -101,6 +102,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -422,22 +424,37 @@ fun HomeScreen(
         }
     }
 
+    val isLowEndScroll = com.example.ui.components.rememberIsLowEndDevice()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val maxCollapsePx = remember(density, uiState.settings.showHomeQuickTools) {
         with(density) { (if (uiState.settings.showHomeQuickTools) 210.dp else 132.dp).toPx() }
     }
     var collapsePx by remember { mutableFloatStateOf(0f) }
-    val collapseFraction by remember(maxCollapsePx) {
+    val collapseFractionRaw by remember(maxCollapsePx) {
         derivedStateOf {
             if (maxCollapsePx <= 0f) 0f else (collapsePx / maxCollapsePx).coerceIn(0f, 1f)
         }
+    }
+    val lowEndCollapsed by remember {
+        derivedStateOf { collapseFractionRaw >= 0.35f }
+    }
+    val lowEndFoldAnim by animateFloatAsState(
+        targetValue = if (lowEndCollapsed) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "home_hero_fold_low_end"
+    )
+    // On budget phones (Vivo Y19/Y20), collapse uses a clean GPU-friendly animated toggle instead of per-pixel layout churn
+    val collapseFraction = if (isLowEndScroll) {
+        lowEndFoldAnim
+    } else {
+        (kotlin.math.round(collapseFractionRaw * 40f) / 40f)
     }
     // Separate smooth stages: greeting tucks away gently first, then Hero Panel folds to ~half-height and stays pinned
     val greetingFold = (collapseFraction / 0.38f).coerceIn(0f, 1f)
     val heroFold = ((collapseFraction - 0.14f) / 0.86f).coerceIn(0f, 1f)
 
-    val heroNestedScroll = remember(maxCollapsePx) {
+    val heroNestedScroll = remember(maxCollapsePx, isLowEndScroll) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val dy = available.y
@@ -445,7 +462,7 @@ fun HomeScreen(
                     val prev = collapsePx
                     collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
                     val consumed = prev - collapsePx // negative
-                    return Offset(0f, consumed)
+                    return if (isLowEndScroll) Offset.Zero else Offset(0f, consumed)
                 }
                 return Offset.Zero
             }
@@ -460,7 +477,7 @@ fun HomeScreen(
                     val prev = collapsePx
                     collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
                     val used = prev - collapsePx // positive
-                    return Offset(0f, used)
+                    return if (isLowEndScroll) Offset.Zero else Offset(0f, used)
                 }
                 return Offset.Zero
             }
@@ -735,14 +752,17 @@ fun HomeScreen(
                     lerp(11.sp, 9.sp, heroFold)
                 }
 
+                val isLowEndHero = com.example.ui.components.rememberIsLowEndDevice()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(
-                            elevation = if (colors.isDark) lerp(8.dp, 6.dp, heroFold) else lerp(5.dp, 4.dp, heroFold),
-                            shape = heroShape,
-                            ambientColor = colors.primaryAccent.copy(alpha = 0.22f),
-                            spotColor = colors.primaryAccent.copy(alpha = 0.28f)
+                        .then(
+                            if (isLowEndHero) Modifier else Modifier.shadow(
+                                elevation = if (colors.isDark) lerp(6.dp, 4.dp, heroFold) else lerp(4.dp, 2.dp, heroFold),
+                                shape = heroShape,
+                                ambientColor = colors.primaryAccent.copy(alpha = 0.20f),
+                                spotColor = colors.primaryAccent.copy(alpha = 0.24f)
+                            )
                         )
                         .clip(heroShape)
                         .border(
@@ -768,7 +788,8 @@ fun HomeScreen(
                         )
                         .testTag("home_today_focus_hub")
                 ) {
-                    val skyShift = if (uiState.settings.backgroundAnimation) {
+                    val animateHeroGlow = uiState.settings.backgroundAnimation && !isLowEndHero
+                    val skyShift = if (animateHeroGlow) {
                         val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "sky_glow")
                         inf.animateFloat(
                             initialValue = 0f,
@@ -782,41 +803,41 @@ fun HomeScreen(
                     } else {
                         0.3f
                     }
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = heroGradientColors,
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, size.height)
-                            )
-                        )
-                        val sunX = size.width * (0.78f + skyShift * 0.14f)
-                        val sunY = size.height * (0.14f + skyShift * 0.10f)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    goldAccent.copy(alpha = 0.24f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(sunX, sunY),
-                                radius = size.width * 0.50f
-                            ),
-                            radius = size.width * 0.50f,
-                            center = Offset(sunX, sunY)
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    paletteGlow.copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * (0.10f + skyShift * 0.08f), size.height * 0.85f),
-                                radius = size.width * 0.52f
-                            ),
-                            radius = size.width * 0.52f,
-                            center = Offset(size.width * (0.10f + skyShift * 0.08f), size.height * 0.85f)
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .drawWithCache {
+                                val baseBrush = Brush.linearGradient(
+                                    colors = heroGradientColors,
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
+                                )
+                                val sunCenter = Offset(size.width * 0.82f, size.height * 0.18f)
+                                val sunRadius = size.width * 0.50f
+                                val sunBrush = Brush.radialGradient(
+                                    colors = listOf(goldAccent.copy(alpha = 0.24f), Color.Transparent),
+                                    center = sunCenter,
+                                    radius = sunRadius
+                                )
+                                val glowCenter = Offset(size.width * 0.14f, size.height * 0.85f)
+                                val glowRadius = size.width * 0.52f
+                                val glowBrush = Brush.radialGradient(
+                                    colors = listOf(paletteGlow.copy(alpha = 0.22f), Color.Transparent),
+                                    center = glowCenter,
+                                    radius = glowRadius
+                                )
+                                onDrawBehind {
+                                    drawRect(brush = baseBrush)
+                                    val shift = if (animateHeroGlow) skyShift - 0.3f else 0f
+                                    translate(left = size.width * 0.10f * shift, top = size.height * 0.08f * shift) {
+                                        drawCircle(brush = sunBrush, radius = sunRadius, center = sunCenter)
+                                    }
+                                    translate(left = size.width * 0.07f * shift, top = 0f) {
+                                        drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
+                                    }
+                                }
+                            }
+                    )
 
                     IslamicPatternCanvas(
                         modifier = Modifier.matchParentSize(),

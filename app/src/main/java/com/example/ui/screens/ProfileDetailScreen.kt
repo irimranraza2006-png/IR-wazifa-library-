@@ -114,6 +114,7 @@ import com.example.data.model.UserGenderMode
 import com.example.ui.components.NamazWaqtTrackingCard
 import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.ui.components.performHapticTap
+import com.example.util.AmalStepHelper
 import com.example.util.PrayerQazaMotivationHelper
 import com.example.util.PrayerTimeCalculator
 import com.example.util.SurahLinkResolver
@@ -966,14 +967,28 @@ fun ProfileDetailScreen(
                     val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
                     val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
                     val dismissed = item.id in dismissedExpiredIds
-                    val done = progressMap[item.id]?.completed == true
+                    val p = progressMap[item.id]
+                    val steps = AmalStepHelper.resolveSteps(item, language)
+                    val done = if (steps.size > 1) {
+                        val reqTotal = steps.sumOf { it.target }
+                        p?.completed == true && (p.currentCount >= reqTotal)
+                    } else {
+                        p?.completed == true
+                    }
                     !done && !autoSkipped && !dismissed
                 }
                 val pendingAmals = section.amals.filter { item ->
                     val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
                     val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
                     val dismissed = item.id in dismissedExpiredIds
-                    val done = progressMap[item.id]?.completed == true
+                    val p = progressMap[item.id]
+                    val steps = AmalStepHelper.resolveSteps(item, language)
+                    val done = if (steps.size > 1) {
+                        val reqTotal = steps.sumOf { it.target }
+                        p?.completed == true && (p.currentCount >= reqTotal)
+                    } else {
+                        p?.completed == true
+                    }
                     val keepVisibleAfterDone = done && item.id in recentlyCompletedKeepIds && activeUnfinished.isNotEmpty()
                     item.id == highlightAmalId || (!autoSkipped && !dismissed && (!done || keepVisibleAfterDone))
                 }
@@ -1006,10 +1021,12 @@ fun ProfileDetailScreen(
                         onTogglePin = { onTogglePinAmal(amal.id) },
                         onOpenCounter = { onOpenCounter(amal.id) },
                         onQuickIncrement = { nextCount, target ->
-                            if (nextCount >= target && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
+                            val stepTotal = AmalStepHelper.effectiveTotalTarget(amal, language)
+                            val effectiveTarget = if (stepTotal > target && AmalStepHelper.resolveSteps(amal, language).isNotEmpty()) stepTotal else target
+                            if (nextCount >= effectiveTarget && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
                                 recentlyCompletedKeepIds.add(amal.id)
                             }
-                            onQuickIncrementCounter(amal.id, nextCount, target)
+                            onQuickIncrementCounter(amal.id, nextCount, effectiveTarget)
                         },
                         onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
                         onEditCustom = {
@@ -1243,9 +1260,29 @@ private fun AmalGlassCard(
     val context = LocalContext.current
     val language = settings.wazifaLanguage
 
-    val isDone = progress?.completed == true
-    val currentCount = progress?.currentCount ?: 0
-    val targetCount = progress?.targetCount?.takeIf { it > 0 } ?: amal.countTarget.coerceAtLeast(1)
+    val stepSpecs = remember(amal.id, language) { AmalStepHelper.resolveSteps(amal, language) }
+    val isMultiStep = stepSpecs.size > 1
+    var manualSelectedStepIdx by remember(amal.id) { mutableStateOf<Int?>(null) }
+    var showAllStepBlocks by remember(amal.id) { mutableStateOf(false) }
+    var lastCompletedStepHint by remember(amal.id) { mutableStateOf<String?>(null) }
+
+    val rawCurrentCount = progress?.currentCount ?: 0
+    val effectiveTotalTarget = if (isMultiStep) {
+        stepSpecs.sumOf { it.target }
+    } else {
+        progress?.targetCount?.takeIf { it > 0 } ?: amal.countTarget.coerceAtLeast(1)
+    }
+    val stepState = remember(stepSpecs, rawCurrentCount, manualSelectedStepIdx) {
+        if (isMultiStep) AmalStepHelper.computeState(stepSpecs, rawCurrentCount, manualSelectedStepIdx) else null
+    }
+    val isDone = if (isMultiStep) {
+        (progress?.completed == true && rawCurrentCount >= effectiveTotalTarget) ||
+            (stepState?.allStepsDone == true && rawCurrentCount >= effectiveTotalTarget)
+    } else {
+        progress?.completed == true
+    }
+    val currentCount = rawCurrentCount
+    val targetCount = effectiveTotalTarget
 
     var showTranslation by remember(amal.id, settings.defaultShowTranslation) {
         mutableStateOf(settings.defaultShowTranslation || amal.isInfoOnly)
@@ -1554,11 +1591,177 @@ private fun AmalGlassCard(
                 }
             }
 
-            // Standard Arabic Blocks (Always RTL, scaled by textBoxSizeScale)
+            // Sequential Multi-Step Switcher Bar (for multi-Surah, multi-Dua, multi-Wazifa, multi-phase Tasbih cards)
+            if (isMultiStep && stepState != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("amal_multi_step_bar_${amal.id}"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val doneStepsCount = stepState.steps.indices.count {
+                            stepState.stepCurrentCounts[it] >= stepState.steps[it].target
+                        }
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "ধাপ ${formatDigits(stepState.activeStepIndex + 1, language)} / ${formatDigits(stepState.steps.size, language)} (সম্পন্ন ${formatDigits(doneStepsCount, language)})"
+                                AppLanguage.URDU -> "مرحلہ ${formatDigits(stepState.activeStepIndex + 1, language)} / ${formatDigits(stepState.steps.size, language)} (مکمل ${formatDigits(doneStepsCount, language)})"
+                                AppLanguage.ENGLISH -> "Step ${stepState.activeStepIndex + 1}/${stepState.steps.size} ($doneStepsCount done)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (amal.arabicBlocks.size > 1) {
+                            Surface(
+                                onClick = { showAllStepBlocks = !showAllStepBlocks },
+                                shape = CircleShape,
+                                color = colors.glassSurfaceStrong,
+                                border = BorderStroke(1.dp, colors.glassBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("amal_step_view_all_${amal.id}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (showAllStepBlocks) {
+                                            when (language) {
+                                                AppLanguage.BANGLA -> "শুধু বর্তমান ধাপ"
+                                                AppLanguage.URDU -> "صرف موجودہ"
+                                                AppLanguage.ENGLISH -> "Current only"
+                                            }
+                                        } else {
+                                            when (language) {
+                                                AppLanguage.BANGLA -> "সবগুলো দেখুন"
+                                                AppLanguage.URDU -> "سب دیکھیں"
+                                                AppLanguage.ENGLISH -> "View all"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        stepState.steps.forEachIndexed { idx, step ->
+                            val sCount = stepState.stepCurrentCounts[idx]
+                            val sDone = sCount >= step.target
+                            val isActive = idx == stepState.activeStepIndex
+                            val pillBg = when {
+                                isActive && sDone -> colors.doneAccent
+                                isActive -> colors.primaryAccent
+                                sDone -> colors.doneAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+                                else -> colors.glassSurface
+                            }
+                            val pillFg = when {
+                                isActive -> Color.White
+                                sDone -> colors.doneAccent
+                                else -> colors.bodyText
+                            }
+                            val pillBorder = when {
+                                isActive -> pillBg
+                                sDone -> colors.doneAccent.copy(alpha = 0.50f)
+                                else -> colors.glassBorder
+                            }
+                            Surface(
+                                onClick = {
+                                    manualSelectedStepIdx = idx
+                                    lastCompletedStepHint = null
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = pillBg,
+                                border = BorderStroke(1.dp, pillBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("amal_step_chip_${amal.id}_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (sDone) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = pillFg,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "${step.label} • ${formatDigits(sCount, language)}/${formatDigits(step.target, language)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = pillFg,
+                                        fontWeight = if (isActive || sDone) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = lastCompletedStepHint != null && !stepState.allStepsDone) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f))
+                                .border(1.dp, colors.doneAccent.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = lastCompletedStepHint.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Standard Arabic Blocks (Always RTL, scaled by textBoxSizeScale; focuses active step in multi-step cards unless expanded)
             if (amal.arabicBlocks.isNotEmpty()) {
                 val boxScale = settings.textBoxSizeScale
+                val blocksToShow = if (isMultiStep && stepState != null && !showAllStepBlocks && amal.arabicBlocks.size > 1) {
+                    val activeBlockIdx = stepState.activeStep.blockIndex
+                    if (activeBlockIdx != null && activeBlockIdx in amal.arabicBlocks.indices) {
+                        listOf(amal.arabicBlocks[activeBlockIdx])
+                    } else {
+                        amal.arabicBlocks
+                    }
+                } else {
+                    amal.arabicBlocks
+                }
                 Column(verticalArrangement = Arrangement.spacedBy((10f * boxScale).dp)) {
-                    amal.arabicBlocks.forEach { block ->
+                    blocksToShow.forEach { block ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1913,15 +2116,44 @@ private fun AmalGlassCard(
 
                 if (amal.hasCounter) {
                     val accent = if (isDone) colors.doneAccent else colors.primaryAccent
-                    // Inline +1 quick counter pill (count right on the card without any popup)
+                    // Inline +1 quick counter pill (advances step-by-step on multi-step cards!)
                     GlassPillButton(
                         onClick = {
-                            val next = currentCount + 1
-                            onQuickIncrement(next, targetCount)
-                            if (settings.hapticEnabled) {
-                                val isComplete = next == targetCount
-                                val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
-                                performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+                            if (isMultiStep && stepState != null) {
+                                val prevState = stepState
+                                val nextCumulative = AmalStepHelper.incrementStepCumulative(stepSpecs, currentCount)
+                                val nextState = AmalStepHelper.computeState(stepSpecs, nextCumulative, null)
+                                val prevActiveDone = prevState.stepCurrentCounts[prevState.activeStepIndex] >= prevState.activeStepTarget
+                                val newStepFinished = !prevActiveDone &&
+                                    nextState.stepCurrentCounts[prevState.activeStepIndex] >= prevState.activeStepTarget
+
+                                if (newStepFinished && !nextState.allStepsDone) {
+                                    manualSelectedStepIdx = null
+                                    val doneLabel = prevState.activeStep.label
+                                    val nextLabel = nextState.activeStep.label
+                                    lastCompletedStepHint = when (language) {
+                                        AppLanguage.BANGLA -> "$doneLabel সম্পন্ন — এখন $nextLabel পড়ুন"
+                                        AppLanguage.URDU -> "$doneLabel مکمل — اب $nextLabel پڑھیں"
+                                        AppLanguage.ENGLISH -> "$doneLabel done — now read $nextLabel"
+                                    }
+                                    if (settings.hapticEnabled) {
+                                        performHapticTap(context, isComplete = false, isMilestone = true)
+                                    }
+                                } else {
+                                    if (nextState.allStepsDone) lastCompletedStepHint = null
+                                    if (settings.hapticEnabled) {
+                                        performHapticTap(context, isComplete = nextState.allStepsDone, isMilestone = false)
+                                    }
+                                }
+                                onQuickIncrement(nextCumulative, effectiveTotalTarget)
+                            } else {
+                                val next = currentCount + 1
+                                onQuickIncrement(next, targetCount)
+                                if (settings.hapticEnabled) {
+                                    val isComplete = next == targetCount
+                                    val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
+                                    performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+                                }
                             }
                         },
                         selected = currentCount > 0,
@@ -1936,8 +2168,13 @@ private fun AmalGlassCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        val pillText = if (isMultiStep && stepState != null) {
+                            "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)} • ${formatDigits(currentCount, language)}/${formatDigits(effectiveTotalTarget, language)}"
+                        } else {
+                            "${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                        }
                         Text(
-                            text = "${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}",
+                            text = pillText,
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
                             fontWeight = FontWeight.Bold

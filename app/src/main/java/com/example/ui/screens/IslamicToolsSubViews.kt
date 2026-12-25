@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -155,17 +156,40 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = (if (done) colors.doneAccent else colors.primaryAccent).copy(alpha = 0.16f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "${formatDigits(current, lang)}/${formatDigits(entry.targetCount, lang)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (done) colors.doneAccent else colors.primaryAccent,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            if (done) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = { if (done) counts[entry.id] = 0 else counts[entry.id] = current + 1 },
+                                shape = CircleShape,
+                                color = (if (done) colors.doneAccent else colors.primaryAccent).copy(alpha = 0.16f),
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text(
+                                    text = if (done) {
+                                        when (lang) {
+                                            AppLanguage.BANGLA -> "সম্পন্ন • রিসেট"
+                                            AppLanguage.URDU -> "مکمل • ری سیٹ"
+                                            AppLanguage.ENGLISH -> "Done • Reset"
+                                        }
+                                    } else {
+                                        "${formatDigits(current, lang)}/${formatDigits(entry.targetCount, lang)}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (done) colors.doneAccent else colors.primaryAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

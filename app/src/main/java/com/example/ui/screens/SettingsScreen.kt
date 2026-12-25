@@ -770,9 +770,6 @@ fun SettingsScreen(
                                     Surface(
                                         onClick = {
                                             expandedSection = targetSection
-                                            if (key == "appearance_lang") {
-                                                showPerSectionLanguages = true
-                                            }
                                             settingsSearchQuery = ""
                                             val jumpIdx = when (targetSection) {
                                                 "appearance" -> 3
@@ -941,7 +938,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 1-Tap Quick Theme Chips: Light, Dark, Sepia, AMOLED
+                    // Polished Theme Mode Cards: Light, Dark, Sepia, AMOLED
                     Text(
                         text = strings.themeModeLabel,
                         style = MaterialTheme.typography.labelLarge,
@@ -950,63 +947,76 @@ fun SettingsScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val isLight = settings.themeMode == AppThemeMode.LIGHT && settings.eyeComfortMode == EyeComfortMode.OFF
                         val isDark = settings.themeMode == AppThemeMode.DARK && settings.eyeComfortMode == EyeComfortMode.OFF
                         val isSepia = settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA
                         val isAmoled = settings.eyeComfortMode == EyeComfortMode.OLED_GLASS
+                        data class ThemeChipSpec(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
                         listOf(
-                            Triple(
+                            ThemeChipSpec(
                                 when (lang) {
                                     AppLanguage.ENGLISH -> "Light"
                                     AppLanguage.URDU -> "لائٹ"
                                     AppLanguage.BANGLA -> "লাইট"
                                 },
+                                Icons.Filled.LightMode,
                                 isLight
-                            ) {
-                                onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.OFF)
-                            },
-                            Triple(
+                            ) { onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.OFF) },
+                            ThemeChipSpec(
                                 when (lang) {
                                     AppLanguage.ENGLISH -> "Dark"
                                     AppLanguage.URDU -> "ڈارک"
                                     AppLanguage.BANGLA -> "ডার্ক"
                                 },
+                                Icons.Filled.DarkMode,
                                 isDark
-                            ) {
-                                onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OFF)
-                            },
-                            Triple(
+                            ) { onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OFF) },
+                            ThemeChipSpec(
                                 when (lang) {
                                     AppLanguage.ENGLISH -> "Sepia"
                                     AppLanguage.URDU -> "سیپیا"
                                     AppLanguage.BANGLA -> "সেপিয়া"
                                 },
+                                Icons.AutoMirrored.Filled.MenuBook,
                                 isSepia
-                            ) {
-                                onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.WARM_SEPIA)
-                            },
-                            Triple("AMOLED", isAmoled) {
-                                onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OLED_GLASS)
-                            }
-                        ).forEachIndexed { idx, (label, sel, action) ->
+                            ) { onSetThemeAndEyeComfort(AppThemeMode.LIGHT, EyeComfortMode.WARM_SEPIA) },
+                            ThemeChipSpec(
+                                "AMOLED",
+                                Icons.Filled.Visibility,
+                                isAmoled
+                            ) { onSetThemeAndEyeComfort(AppThemeMode.DARK, EyeComfortMode.OLED_GLASS) }
+                        ).forEachIndexed { idx, spec ->
                             Surface(
-                                onClick = action,
-                                shape = CircleShape,
-                                color = if (sel) colors.primaryAccent else colors.glassSurface,
-                                border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
+                                onClick = spec.onClick,
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (spec.selected) colors.primaryAccent else colors.glassSurface,
+                                border = BorderStroke(
+                                    if (spec.selected) 1.5.dp else 1.dp,
+                                    if (spec.selected) colors.primaryAccent else colors.glassBorder
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = 60.dp)
                                     .testTag("theme_quick_chip_$idx")
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = spec.label,
+                                        tint = if (spec.selected) Color.White else colors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                     Text(
-                                        text = label,
+                                        text = spec.label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (sel) Color.White else colors.titleText,
-                                        fontWeight = FontWeight.Bold,
+                                        color = if (spec.selected) Color.White else colors.titleText,
+                                        fontWeight = if (spec.selected) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1083,10 +1093,25 @@ fun SettingsScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(16.dp)
+                                            .size(24.dp)
                                             .clip(CircleShape)
                                             .background(swatchColor)
-                                    )
+                                            .border(
+                                                width = if (selected) 2.dp else 1.dp,
+                                                color = if (selected) Color.White.copy(alpha = 0.9f) else colors.glassBorder,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
@@ -1159,7 +1184,7 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.50f))
 
-                    // Language Hub (One-Tap All-Languages Sync + Independent per-section controls)
+                    // Unified Language Hub (Single clean 1-tap selector, plus optional per-section customization)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val allSyncedLang: AppLanguage? = if (
                             settings.language == settings.wazifaLanguage &&
@@ -1168,69 +1193,83 @@ fun SettingsScreen(
                             settings.language == settings.shajraLanguage
                         ) settings.language else null
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
-                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "এক ক্লিকে পুরো অ্যাপের ভাষা পরিবর্তন করুন"
-                                        AppLanguage.URDU -> "ایک کلک میں پوری ایپ کی زبان بدلیں"
-                                        AppLanguage.ENGLISH -> "One-Tap: Sync All App Languages"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    AppLanguage.entries.forEach { option ->
-                                        CompactSegmentChip(
-                                            label = option.nativeLabel,
-                                            selected = allSyncedLang == option,
-                                            onClick = {
-                                                onSetLanguage(option)
-                                                onSetWazifaLanguage(option)
-                                                onSetQuranLanguage(option)
-                                                onSetTafsirLanguage(option)
-                                                onSetShajraLanguage(option)
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("sync_all_lang_${option.code}")
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "ভাষা নির্বাচন"
+                                    AppLanguage.URDU -> "زبان کا انتخاب"
+                                    AppLanguage.ENGLISH -> "App Language"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> if (allSyncedLang != null) "পুরো অ্যাপ এক ভাষায়" else "কাস্টম বিন্যাস"
+                                    AppLanguage.URDU -> if (allSyncedLang != null) "پوری ایپ ایک زبان میں" else "مختلف زبانیں"
+                                    AppLanguage.ENGLISH -> if (allSyncedLang != null) "All synced" else "Custom mix"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
 
-                        Text(
-                            text = strings.appInterfaceLangLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.SemiBold
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AppLanguage.entries.forEach { option ->
-                                CompactSegmentChip(
-                                    label = option.nativeLabel,
-                                    selected = settings.language == option,
-                                    onClick = { onSetLanguage(option) },
+                                val isSel = (allSyncedLang ?: settings.language) == option
+                                val shortSubtitle = when (option) {
+                                    AppLanguage.BANGLA -> "Bangla"
+                                    AppLanguage.URDU -> "Urdu"
+                                    AppLanguage.ENGLISH -> "English"
+                                }
+                                Surface(
+                                    onClick = {
+                                        onSetLanguage(option)
+                                        onSetWazifaLanguage(option)
+                                        onSetQuranLanguage(option)
+                                        onSetTafsirLanguage(option)
+                                        onSetShajraLanguage(option)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSel) colors.primaryAccent else colors.glassSurface,
+                                    border = BorderStroke(
+                                        if (isSel) 1.5.dp else 1.dp,
+                                        if (isSel) colors.primaryAccent else colors.glassBorder
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .testTag("lang_chip_${option.code}")
-                                )
+                                        .heightIn(min = 58.dp)
+                                        .testTag("sync_all_lang_${option.code}")
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = option.nativeLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (isSel) Color.White else colors.titleText,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = shortSubtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSel) Color.White.copy(alpha = 0.85f) else colors.mutedText,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
 
