@@ -86,8 +86,8 @@ fun AssignRuhaniToWaqtSheet(
     items: List<RuhaniIlajItem>,
     profiles: List<ProfileData>,
     existingCustomAmals: List<CustomAmalEntity>,
-    onConfirmSingle: (item: RuhaniIlajItem, targets: List<Pair<String, String>>, countTarget: Int) -> Unit,
-    onConfirmBatch: (items: List<RuhaniIlajItem>, targets: List<Pair<String, String>>) -> Unit,
+    onConfirmSingle: (item: RuhaniIlajItem, targets: List<Pair<String, String>>, countTarget: Int, allowDuplicates: Boolean) -> Unit,
+    onConfirmBatch: (items: List<RuhaniIlajItem>, targets: List<Pair<String, String>>, allowDuplicates: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     if (items.isEmpty()) return
@@ -564,7 +564,7 @@ fun AssignRuhaniToWaqtSheet(
                             return@Button
                         }
 
-                        onConfirmSingle(singleItem, orderedTargets, parsedCount)
+                        onConfirmSingle(singleItem, orderedTargets, parsedCount, false)
                         onDismiss()
                     } else {
                         // Batch mode: check every (item, selectedProfile) pair against real profile.allAmals
@@ -586,7 +586,7 @@ fun AssignRuhaniToWaqtSheet(
                             pendingIsNoOpSameTargets = false
                             return@Button
                         }
-                        onConfirmBatch(items, orderedTargets)
+                        onConfirmBatch(items, orderedTargets, false)
                         onDismiss()
                     }
                 },
@@ -618,8 +618,27 @@ fun AssignRuhaniToWaqtSheet(
 
     if (pendingDuplicateMatches.isNotEmpty()) {
         val dupProfileIds = pendingDuplicateMatches.map { it.profileId }.toSet()
-        val nonDupTargets = pendingOrderedTargets.filter { (pid, _) -> pid !in dupProfileIds }
-        val hasCleanTargets = !pendingIsNoOpSameTargets && nonDupTargets.isNotEmpty()
+        val preservedExistingTargets = if (isSingle) {
+            pendingOrderedTargets.filter { (pid, _) -> pid in existingSingleTargets }
+        } else {
+            emptyList()
+        }
+        val cleanNewSingleTargets = if (isSingle) {
+            pendingOrderedTargets.filter { (pid, _) -> pid !in existingSingleTargets && pid !in dupProfileIds }
+        } else {
+            emptyList()
+        }
+        val safeMergedSingleTargets = (preservedExistingTargets + cleanNewSingleTargets).distinctBy { it.first }
+
+        // In batch mode, even if every profile has at least one duplicate, some (item, profile) pairs can still be clean!
+        val totalBatchPairs = if (isSingle) 0 else items.size * pendingOrderedTargets.size
+        val dupBatchPairs = if (isSingle) 0 else pendingDuplicateMatches.size
+        val hasCleanBatchPairs = !isSingle && totalBatchPairs > dupBatchPairs
+        val hasCleanTargets = !pendingIsNoOpSameTargets && if (isSingle) {
+            cleanNewSingleTargets.isNotEmpty()
+        } else {
+            hasCleanBatchPairs
+        }
 
         WaqtDuplicateWarningDialog(
             duplicates = pendingDuplicateMatches,
@@ -627,9 +646,10 @@ fun AssignRuhaniToWaqtSheet(
             onAddNonDuplicatesOnly = if (hasCleanTargets) {
                 {
                     if (isSingle) {
-                        onConfirmSingle(singleItem, nonDupTargets, pendingParsedCount)
+                        onConfirmSingle(singleItem, safeMergedSingleTargets, pendingParsedCount, false)
                     } else {
-                        onConfirmBatch(items, nonDupTargets)
+                        // ViewModel filters duplicates strictly per (item, target) pair so all clean pairs are added!
+                        onConfirmBatch(items, pendingOrderedTargets, false)
                     }
                     pendingDuplicateMatches = emptyList()
                     onDismiss()
@@ -638,9 +658,9 @@ fun AssignRuhaniToWaqtSheet(
             onProceedAnyway = if (!pendingIsNoOpSameTargets) {
                 {
                     if (isSingle) {
-                        onConfirmSingle(singleItem, pendingOrderedTargets, pendingParsedCount)
+                        onConfirmSingle(singleItem, pendingOrderedTargets, pendingParsedCount, true)
                     } else {
-                        onConfirmBatch(items, pendingOrderedTargets)
+                        onConfirmBatch(items, pendingOrderedTargets, true)
                     }
                     pendingDuplicateMatches = emptyList()
                     onDismiss()

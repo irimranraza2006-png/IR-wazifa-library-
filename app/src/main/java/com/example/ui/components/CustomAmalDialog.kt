@@ -57,7 +57,8 @@ fun CustomAmalDialog(
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -234,7 +235,8 @@ fun CustomAmalDialog(
                                         arabic,
                                         translation,
                                         virtue,
-                                        parsedCount
+                                        parsedCount,
+                                        false
                                     )
                                 }
                             }
@@ -268,7 +270,8 @@ fun CustomAmalDialog(
                     arabic,
                     translation,
                     virtue,
-                    parsedCount
+                    parsedCount,
+                    true
                 )
             },
             onDismiss = { duplicateMatches = emptyList() }

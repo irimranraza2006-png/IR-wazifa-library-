@@ -283,8 +283,8 @@ fun RuhaniIlajScreen(
     onSearchItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     onLoadItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem> = { emptyList() },
     onSyncOnline: () -> Unit,
-    onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int) -> Unit,
-    onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>) -> Unit,
+    onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int, Boolean) -> Unit,
+    onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>, Boolean) -> Unit,
     onToggleRuhaniBookmark: (String) -> Unit = {},
     onSaveRuhaniNote: (String, String) -> Unit = { _, _ -> },
     onSaveBookLastRead: (String, String) -> Unit = { _, _ -> },
@@ -3088,11 +3088,11 @@ fun RuhaniIlajScreen(
             items = activeItems,
             profiles = profiles,
             existingCustomAmals = customAmals,
-            onConfirmSingle = { item, targets, count ->
-                onSyncSingleItemToWaqts(item, targets, count)
+            onConfirmSingle = { item, targets, count, allowDuplicates ->
+                onSyncSingleItemToWaqts(item, targets, count, allowDuplicates)
             },
-            onConfirmBatch = { batch, targets ->
-                onAssignBatchToWaqts(batch, targets)
+            onConfirmBatch = { batch, targets, allowDuplicates ->
+                onAssignBatchToWaqts(batch, targets, allowDuplicates)
                 multiSelectMode = false
                 selectedBatchIds.clear()
             },

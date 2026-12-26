@@ -345,7 +345,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val cacheSize = computeDirectorySize(context.cacheDir)
-            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v44.json.gz")
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v45.json.gz")
             val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
             val dbDir = context.getDatabasePath("shajrah_db").parentFile
             val dbSize = computeDirectorySize(dbDir)
@@ -1946,7 +1946,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun syncRuhaniItemToWaqts(
         item: RuhaniIlajItem,
         targets: List<Pair<String, String>>,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean = false
     ) {
         viewModelScope.launch {
             val profiles = uiState.value.profiles
@@ -1956,27 +1957,55 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 .filter { it.id.startsWith(prefix) }
                 .map { it.profileId }
                 .toSet()
-            val newTargetProfileIds = targets.map { it.first }.filter { it !in existingProfileIds }.toSet()
 
-            if (newTargetProfileIds.isNotEmpty()) {
-                val duplicate = AmalLinkHelper.findDuplicateAmal(
-                    profiles = profiles,
-                    incomingTitle = item.title,
-                    incomingArabic = item.arabic,
-                    targetProfileIds = newTargetProfileIds,
-                    lang = lang,
-                    ignoreIdPrefix = prefix
-                )
-                if (duplicate != null) {
-                    _duplicateAmalAlert.value = duplicate
-                    return@launch
+            val effectiveTargets: List<Pair<String, String>>
+            var firstDup: DuplicateAmalMatch? = null
+            var skippedNewCount = 0
+
+            if (allowDuplicates) {
+                effectiveTargets = targets.distinctBy { it.first }
+            } else {
+                val filtered = mutableListOf<Pair<String, String>>()
+                targets.distinctBy { it.first }.forEach { target ->
+                    val (pid, _) = target
+                    if (pid in existingProfileIds) {
+                        filtered.add(target)
+                    } else {
+                        val dup = AmalLinkHelper.findDuplicateAmal(
+                            profiles = profiles,
+                            incomingTitle = item.title,
+                            incomingArabic = item.arabic,
+                            targetProfileIds = setOf(pid),
+                            lang = lang,
+                            ignoreIdPrefix = prefix
+                        )
+                        if (dup != null) {
+                            if (firstDup == null) firstDup = dup
+                            skippedNewCount++
+                        } else {
+                            filtered.add(target)
+                        }
+                    }
                 }
+                effectiveTargets = filtered
             }
 
-            val count = repository.syncRuhaniItemToTargets(item, targets, countTarget)
+            if (!allowDuplicates && skippedNewCount > 0 && effectiveTargets.size <= existingProfileIds.size && firstDup != null) {
+                _duplicateAmalAlert.value = firstDup
+                return@launch
+            }
+
+            val count = repository.syncRuhaniItemToTargets(item, effectiveTargets, countTarget)
             val s = currentStrings()
             if (count > 0) {
-                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(count, lang)})")
+                val skipSuffix = if (skippedNewCount > 0) {
+                    when (lang) {
+                        AppLanguage.BANGLA -> " (${formatDigits(skippedNewCount, lang)}টি ডুপ্লিকেট বাদ দেওয়া হয়েছে)"
+                        AppLanguage.URDU -> " ($skippedNewCount ڈپلیکیٹ چھوڑ دیے گئے)"
+                        AppLanguage.ENGLISH -> " ($skippedNewCount duplicate skipped)"
+                    }
+                } else ""
+                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(count, lang)})$skipSuffix")
             } else {
                 _snackbarMessages.tryEmit(s.ruhaniRemovedFromWaqtsMsg)
             }
@@ -1985,44 +2014,56 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun assignRuhaniBatchToWaqts(
         items: List<RuhaniIlajItem>,
-        targets: List<Pair<String, String>>
+        targets: List<Pair<String, String>>,
+        allowDuplicates: Boolean = false
     ) {
         viewModelScope.launch {
             val profiles = uiState.value.profiles
             val lang = uiState.value.settings.language
-            val targetProfileIds = targets.map { it.first }.toSet()
-            val freshItems = mutableListOf<RuhaniIlajItem>()
+            val uniqueTargets = targets.distinct()
+            val cleanPairs = mutableListOf<Pair<RuhaniIlajItem, Pair<String, String>>>()
             var firstDup: DuplicateAmalMatch? = null
             var skippedCount = 0
 
             items.forEach { item ->
-                val dup = AmalLinkHelper.findDuplicateAmal(
-                    profiles = profiles,
-                    incomingTitle = item.title,
-                    incomingArabic = item.arabic,
-                    targetProfileIds = targetProfileIds,
-                    lang = lang
-                )
-                if (dup != null) {
-                    if (firstDup == null) firstDup = dup
-                    skippedCount++
-                } else {
-                    freshItems.add(item)
+                uniqueTargets.forEach { target ->
+                    if (allowDuplicates) {
+                        cleanPairs.add(item to target)
+                    } else {
+                        val dup = AmalLinkHelper.findDuplicateAmal(
+                            profiles = profiles,
+                            incomingTitle = item.title,
+                            incomingArabic = item.arabic,
+                            targetProfileIds = setOf(target.first),
+                            lang = lang
+                        )
+                        if (dup != null && dup.sameTargetWaqt) {
+                            if (firstDup == null) firstDup = dup
+                            skippedCount++
+                        } else {
+                            cleanPairs.add(item to target)
+                        }
+                    }
                 }
             }
 
-            if (freshItems.isEmpty()) {
+            if (cleanPairs.isEmpty()) {
                 firstDup?.let { _duplicateAmalAlert.value = it }
                 return@launch
             }
 
-            val total = repository.assignRuhaniBatchToTargets(freshItems, targets)
+            val total = repository.assignRuhaniBatchPairs(cleanPairs)
             if (total > 0) {
+                val addedItemCount = cleanPairs.map { it.first.id }.distinct().size
                 val s = currentStrings()
                 val suffix = if (skippedCount > 0) {
-                    " (${formatDigits(skippedCount, lang)}টি আগে থেকেই যুক্ত থাকায় বাদ দেওয়া হয়েছে)"
+                    when (lang) {
+                        AppLanguage.BANGLA -> " (${formatDigits(skippedCount, lang)}টি ডুপ্লিকেট বাদ দেওয়া হয়েছে)"
+                        AppLanguage.URDU -> " ($skippedCount ڈپلیکیٹ چھوڑ دیے گئے)"
+                        AppLanguage.ENGLISH -> " ($skippedCount duplicate skipped)"
+                    }
                 } else ""
-                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(freshItems.size, lang)})$suffix")
+                _snackbarMessages.tryEmit("${s.ruhaniAssignedSuccessMsg} (${formatDigits(addedItemCount, lang)})$suffix")
             }
         }
     }
@@ -2041,7 +2082,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 "maghrib" to "maghrib_s2",
                 "isha" to "isha_s1"
             )
-            var addedCount = 0
+            val cleanPairs = mutableListOf<Pair<RuhaniIlajItem, Pair<String, String>>>()
             var skippedCount = 0
             var firstDup: DuplicateAmalMatch? = null
 
@@ -2058,39 +2099,37 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         ?: return@mapNotNull null
                     waqtId to secId
                 }
-                if (targets.isNotEmpty()) {
+                targets.forEach { target ->
                     val dup = AmalLinkHelper.findDuplicateAmal(
                         profiles = profiles,
                         incomingTitle = item.title,
                         incomingArabic = item.arabic,
-                        targetProfileIds = targets.map { it.first }.toSet(),
+                        targetProfileIds = setOf(target.first),
                         lang = lang
                     )
-                    if (dup != null) {
+                    if (dup != null && dup.sameTargetWaqt) {
                         if (firstDup == null) firstDup = dup
                         skippedCount++
                     } else {
-                        val existing = uiState.value.customAmals
-                            .filter { it.id.startsWith("ruhani_${item.id}_") }
-                            .map { it.profileId to it.sectionId }
-                        repository.syncRuhaniItemToTargets(item, (existing + targets).distinct(), item.countTarget)
-                        addedCount++
+                        cleanPairs.add(item to target)
                     }
                 }
             }
-            if (addedCount == 0 && firstDup != null) {
-                _duplicateAmalAlert.value = firstDup
-            } else if (addedCount > 0) {
-                val msg = when (lang) {
-                    AppLanguage.BANGLA -> {
-                        val skipTxt = if (skippedCount > 0) " (${formatDigits(skippedCount, lang)}টি আগে থেকেই যুক্ত ছিল)" else ""
-                        "${formatDigits(addedCount, lang)}টি আমল আপনার রুটিন অনুযায়ী ওয়াক্তে যুক্ত হয়েছে$skipTxt"
-                    }
-                    AppLanguage.URDU -> "$addedCount اعمال آپ کے یومیہ اوقات میں شامل کر دیے گئے"
-                    AppLanguage.ENGLISH -> "Added $addedCount amals to your daily Waqt routine"
-                }
-                _snackbarMessages.tryEmit(msg)
+            if (cleanPairs.isEmpty()) {
+                firstDup?.let { _duplicateAmalAlert.value = it }
+                return@launch
             }
+            repository.assignRuhaniBatchPairs(cleanPairs)
+            val addedCount = cleanPairs.map { it.first.id }.distinct().size
+            val msg = when (lang) {
+                AppLanguage.BANGLA -> {
+                    val skipTxt = if (skippedCount > 0) " (${formatDigits(skippedCount, lang)}টি ডুপ্লিকেট বাদ দেওয়া হয়েছে)" else ""
+                    "${formatDigits(addedCount, lang)}টি আমল আপনার রুটিন অনুযায়ী ওয়াক্তে যুক্ত হয়েছে$skipTxt"
+                }
+                AppLanguage.URDU -> "$addedCount اعمال آپ کے یومیہ اوقات میں شامل کر دیے گئے"
+                AppLanguage.ENGLISH -> "Added $addedCount amals to your daily Waqt routine"
+            }
+            _snackbarMessages.tryEmit(msg)
         }
     }
 
@@ -2427,12 +2466,25 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     // Amal Progress & Custom Amals
     fun toggleAmalCompleted(amal: AmalItem) {
         val current = uiState.value.progressMap[amal.id]
-        val willBeCompleted = !(current?.completed ?: false)
+        val effectiveTarget = com.example.util.AmalStepHelper.effectiveTotalTarget(
+            amal,
+            uiState.value.settings.wazifaLanguage
+        )
+        val isMultiStep = com.example.util.AmalStepHelper.resolveSteps(
+            amal,
+            uiState.value.settings.wazifaLanguage
+        ).size > 1
+        val currentlyDone = if (isMultiStep) {
+            current?.completed == true && current.currentCount >= effectiveTarget
+        } else {
+            current?.completed ?: false
+        }
+        val willBeCompleted = !currentlyDone
         viewModelScope.launch {
-            repository.toggleCompleted(amal, current)
+            repository.toggleCompleted(amal, current, targetOverride = effectiveTarget)
             syncTodayStreakAndWidget(pushToSheet = true)
             if (willBeCompleted) {
-                autoTickNaykAamalFor(amal, completedCount = amal.countTarget.coerceAtLeast(1))
+                autoTickNaykAamalFor(amal, completedCount = effectiveTarget)
             }
         }
     }
@@ -2645,21 +2697,24 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean = false
     ) {
         viewModelScope.launch {
-            val lang = uiState.value.settings.language
-            val duplicate = AmalLinkHelper.findDuplicateAmal(
-                profiles = uiState.value.profiles,
-                incomingTitle = title,
-                incomingArabic = arabic,
-                targetProfileIds = setOf(profileId),
-                lang = lang,
-                ignoreAmalId = existingId
-            )
-            if (duplicate != null) {
-                _duplicateAmalAlert.value = duplicate
-                return@launch
+            if (!allowDuplicates) {
+                val lang = uiState.value.settings.language
+                val duplicate = AmalLinkHelper.findDuplicateAmal(
+                    profiles = uiState.value.profiles,
+                    incomingTitle = title,
+                    incomingArabic = arabic,
+                    targetProfileIds = setOf(profileId),
+                    lang = lang,
+                    ignoreAmalId = existingId
+                )
+                if (duplicate != null) {
+                    _duplicateAmalAlert.value = duplicate
+                    return@launch
+                }
             }
             repository.saveCustomAmal(
                 existingId = existingId,
@@ -2680,30 +2735,56 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean = false
     ) {
         viewModelScope.launch {
             val lang = uiState.value.settings.language
-            val duplicate = AmalLinkHelper.findDuplicateAmal(
-                profiles = uiState.value.profiles,
-                incomingTitle = title,
-                incomingArabic = arabic,
-                targetProfileIds = targets.map { it.first }.toSet(),
-                lang = lang
-            )
-            if (duplicate != null) {
-                _duplicateAmalAlert.value = duplicate
+            val cleanTargets = mutableListOf<Pair<String, String>>()
+            var firstDup: DuplicateAmalMatch? = null
+            var skippedCount = 0
+
+            targets.distinct().forEach { target ->
+                if (allowDuplicates) {
+                    cleanTargets.add(target)
+                } else {
+                    val dup = AmalLinkHelper.findDuplicateAmal(
+                        profiles = uiState.value.profiles,
+                        incomingTitle = title,
+                        incomingArabic = arabic,
+                        targetProfileIds = setOf(target.first),
+                        lang = lang
+                    )
+                    if (dup != null && dup.sameTargetWaqt) {
+                        if (firstDup == null) firstDup = dup
+                        skippedCount++
+                    } else {
+                        cleanTargets.add(target)
+                    }
+                }
+            }
+
+            if (cleanTargets.isEmpty()) {
+                firstDup?.let { _duplicateAmalAlert.value = it }
                 return@launch
             }
+
             repository.saveCustomAmalToTargets(
-                targets = targets,
+                targets = cleanTargets,
                 title = title,
                 arabic = arabic,
                 translation = translation,
                 virtue = virtue,
                 countTarget = countTarget
             )
-            _snackbarMessages.tryEmit(currentStrings().customAmalSavedCountMsg)
+            val skipSuffix = if (skippedCount > 0) {
+                when (lang) {
+                    AppLanguage.BANGLA -> " (${formatDigits(skippedCount, lang)}টি ডুপ্লিকেট বাদ দেওয়া হয়েছে)"
+                    AppLanguage.URDU -> " ($skippedCount ڈپلیکیٹ چھوڑ دیے گئے)"
+                    AppLanguage.ENGLISH -> " ($skippedCount duplicate skipped)"
+                }
+            } else ""
+            _snackbarMessages.tryEmit("${currentStrings().customAmalSavedCountMsg}$skipSuffix")
         }
     }
 
@@ -4076,6 +4157,21 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun addRuhaniItemToPersonalDua(item: RuhaniIlajItem) {
         viewModelScope.launch {
+            val lang = uiState.value.settings.language
+            val incomingNorm = AmalLinkHelper.normalizeText(item.title)
+            val alreadyExists = uiState.value.settings.personalDuas.any {
+                AmalLinkHelper.normalizeText(it.title) == incomingNorm && incomingNorm.isNotEmpty()
+            }
+            if (alreadyExists) {
+                _snackbarMessages.tryEmit(
+                    when (lang) {
+                        AppLanguage.URDU -> "یہ دعا پہلے ہی ذاتی دعا بورڈ میں موجود ہے: ${item.title}"
+                        AppLanguage.ENGLISH -> "Already in Personal Dua Board: ${item.title}"
+                        else -> "এই দোয়াটি আগে থেকেই ব্যক্তিগত দোয়া বোর্ডে রয়েছে: ${item.title}"
+                    }
+                )
+                return@launch
+            }
             val noteText = buildString {
                 if (item.arabic.isNotBlank()) append(item.arabic.take(220))
                 if (item.body.isNotBlank()) {
@@ -4088,7 +4184,6 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 forWhom = item.source.ifBlank { item.collectionId },
                 note = noteText
             )
-            val lang = uiState.value.settings.language
             _snackbarMessages.tryEmit(
                 when (lang) {
                     AppLanguage.URDU -> "ذاتی دعا بورڈ میں شامل ہو گیا: ${item.title}"

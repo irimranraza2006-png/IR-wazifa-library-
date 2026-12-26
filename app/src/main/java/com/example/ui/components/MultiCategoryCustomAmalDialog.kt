@@ -72,7 +72,8 @@ fun MultiCategoryCustomAmalDialog(
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean
     ) -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -435,7 +436,8 @@ fun MultiCategoryCustomAmalDialog(
                                             arabic.trim(),
                                             translation.trim(),
                                             virtue.trim(),
-                                            count
+                                            count,
+                                            false
                                         )
                                     }
                                 }
@@ -473,7 +475,8 @@ fun MultiCategoryCustomAmalDialog(
                         arabic.trim(),
                         translation.trim(),
                         virtue.trim(),
-                        count
+                        count,
+                        false
                     )
                 }
             } else null,
@@ -485,7 +488,8 @@ fun MultiCategoryCustomAmalDialog(
                     arabic.trim(),
                     translation.trim(),
                     virtue.trim(),
-                    count
+                    count,
+                    true
                 )
             },
             onDismiss = { duplicateMatches = emptyList() }

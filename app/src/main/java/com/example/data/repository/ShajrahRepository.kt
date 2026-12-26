@@ -164,9 +164,20 @@ class ShajrahRepository(
         return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}-${mode.key}"
     }
 
-    suspend fun toggleCompleted(amal: AmalItem, current: AmalProgress?) {
-        val nowDone = !(current?.completed ?: false)
-        val target = current?.targetCount ?: amal.countTarget.coerceAtLeast(1)
+    suspend fun toggleCompleted(
+        amal: AmalItem,
+        current: AmalProgress?,
+        targetOverride: Int? = null
+    ) {
+        val target = targetOverride?.takeIf { it > 0 }
+            ?: current?.targetCount?.takeIf { it > 0 }
+            ?: amal.countTarget.coerceAtLeast(1)
+        val currentlyDone = if (targetOverride != null && targetOverride > amal.countTarget) {
+            (current?.completed == true) && ((current.currentCount) >= target)
+        } else {
+            current?.completed ?: false
+        }
+        val nowDone = !currentlyDone
         val newCount = if (nowDone) target else 0
         dao.upsertProgress(
             AmalProgressEntity(
@@ -327,12 +338,36 @@ class ShajrahRepository(
     ): Int {
         val uniqueTargets = targets.distinct()
         if (items.isEmpty() || uniqueTargets.isEmpty()) return 0
+        val pairs = buildList {
+            items.forEach { item ->
+                uniqueTargets.forEach { target ->
+                    add(item to target)
+                }
+            }
+        }
+        return assignRuhaniBatchPairs(pairs)
+    }
+
+    /**
+     * Inserts exact (item, (profileId, sectionId)) pairs in serial order while preserving
+     * existing rows' createdAt and customized countTarget.
+     */
+    suspend fun assignRuhaniBatchPairs(
+        pairs: List<Pair<RuhaniIlajItem, Pair<String, String>>>
+    ): Int {
+        val uniquePairs = pairs.distinctBy { (item, target) ->
+            "ruhani_${item.id}_${target.first}__${target.second}"
+        }
+        if (uniquePairs.isEmpty()) return 0
+        val existingMap = dao.getAllCustomAmalsOnce().associateBy { it.id }
         val baseTime = System.currentTimeMillis()
         var orderCounter = 0L
         var totalUpserts = 0
 
-        items.forEach { item ->
-            val prefix = "ruhani_${item.id}_"
+        uniquePairs.forEach { (item, target) ->
+            val (profileId, sectionId) = target
+            val id = "ruhani_${item.id}_${profileId}__${sectionId}"
+            val existing = existingMap[id]
             val cleanTitle = if (item.arabic.isNotBlank() && !item.title.contains(item.arabic)) {
                 "${item.title} (${item.arabic})"
             } else {
@@ -345,23 +380,20 @@ class ShajrahRepository(
                     append(item.source)
                 }
             }
-            uniqueTargets.forEach { (profileId, sectionId) ->
-                val id = "${prefix}${profileId}__${sectionId}"
-                dao.upsertCustomAmal(
-                    CustomAmalEntity(
-                        id = id,
-                        profileId = profileId,
-                        sectionId = sectionId,
-                        title = cleanTitle,
-                        arabic = item.arabic.trim(),
-                        translation = "",
-                        virtue = cleanVirtue,
-                        countTarget = item.countTarget.coerceAtLeast(1),
-                        createdAt = baseTime + (orderCounter++)
-                    )
+            dao.upsertCustomAmal(
+                CustomAmalEntity(
+                    id = id,
+                    profileId = profileId,
+                    sectionId = sectionId,
+                    title = cleanTitle,
+                    arabic = item.arabic.trim(),
+                    translation = "",
+                    virtue = cleanVirtue,
+                    countTarget = existing?.countTarget ?: item.countTarget.coerceAtLeast(1),
+                    createdAt = existing?.createdAt ?: (baseTime + (orderCounter++))
                 )
-                totalUpserts++
-            }
+            )
+            totalUpserts++
         }
         return totalUpserts
     }

@@ -236,7 +236,8 @@ fun SettingsScreen(
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean
     ) -> Unit,
     onDeleteCustomAmal: (String) -> Unit,
     onSetHaptic: (Boolean) -> Unit,
@@ -4662,8 +4663,8 @@ fun SettingsScreen(
         MultiCategoryCustomAmalDialog(
             profiles = profiles,
             onDismiss = { showMultiAmalDialog = false },
-            onSave = { targets, title, arabic, translation, virtue, count ->
-                onSaveMultiCategoryCustomAmal(targets, title, arabic, translation, virtue, count)
+            onSave = { targets, title, arabic, translation, virtue, count, allowDuplicates ->
+                onSaveMultiCategoryCustomAmal(targets, title, arabic, translation, virtue, count, allowDuplicates)
                 showMultiAmalDialog = false
             }
         )

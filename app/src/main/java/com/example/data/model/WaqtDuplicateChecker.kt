@@ -43,7 +43,9 @@ object WaqtDuplicateChecker {
         if (raw.isBlank()) return ""
         val withoutTrailingArabic = TRAILING_ARABIC_PAREN_REGEX.replace(raw.trim(), "")
         val cleaned = TITLE_PUNCT_REGEX.replace(withoutTrailingArabic.lowercase(), " ")
-        return WHITESPACE_REGEX.replace(cleaned, " ").trim()
+        return com.example.util.AmalLinkHelper.normalizeText(
+            WHITESPACE_REGEX.replace(cleaned, " ").trim()
+        )
     }
 
     private fun amalMatchesContent(
@@ -88,6 +90,7 @@ object WaqtDuplicateChecker {
         val candArabic = normalizeArabic(item.arabic)
 
         for (existing in profile.allAmals) {
+            if (existing.isInfoOnly) continue
             val isOwnId = existing.id.startsWith(ownPrefix)
             if (isOwnId) {
                 if (!ignoreOwnRuhaniId) {
@@ -135,6 +138,7 @@ object WaqtDuplicateChecker {
         for (profile in profiles) {
             if (profile.id !in targetSet) continue
             for (existing in profile.allAmals) {
+                if (existing.isInfoOnly) continue
                 if (excludeAmalId != null && existing.id == excludeAmalId) continue
                 if (amalMatchesContent(existing, candTitle, candArabic, lang)) {
                     matches.add(

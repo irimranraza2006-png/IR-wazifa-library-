@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +34,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -143,7 +149,8 @@ fun ProfileDetailScreen(
         arabic: String,
         translation: String,
         virtue: String,
-        countTarget: Int
+        countTarget: Int,
+        allowDuplicates: Boolean
     ) -> Unit,
     onDeleteCustomAmal: (String) -> Unit,
     onOpenShajra: () -> Unit = {},
@@ -1012,8 +1019,16 @@ fun ProfileDetailScreen(
                             if (amal.id !in dismissedExpiredIds) dismissedExpiredIds.add(amal.id)
                         },
                         onToggleComplete = {
-                            val wasDone = progressMap[amal.id]?.completed == true
-                            if (!wasDone && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
+                            val p = progressMap[amal.id]
+                            val steps = AmalStepHelper.resolveSteps(amal, language)
+                            val wasDone = if (steps.size > 1) {
+                                p?.completed == true && p.currentCount >= steps.sumOf { it.target }
+                            } else {
+                                p?.completed == true
+                            }
+                            if (wasDone) {
+                                recentlyCompletedKeepIds.remove(amal.id)
+                            } else if (activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
                                 recentlyCompletedKeepIds.add(amal.id)
                             }
                             onToggleComplete(amal)
@@ -1024,7 +1039,9 @@ fun ProfileDetailScreen(
                         onQuickIncrement = { nextCount, target ->
                             val stepTotal = AmalStepHelper.effectiveTotalTarget(amal, language)
                             val effectiveTarget = if (stepTotal > target && AmalStepHelper.resolveSteps(amal, language).isNotEmpty()) stepTotal else target
-                            if (nextCount >= effectiveTarget && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
+                            if (nextCount == 0) {
+                                recentlyCompletedKeepIds.remove(amal.id)
+                            } else if (nextCount >= effectiveTarget && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
                                 recentlyCompletedKeepIds.add(amal.id)
                             }
                             onQuickIncrementCounter(amal.id, nextCount, effectiveTarget)
@@ -1201,7 +1218,7 @@ fun ProfileDetailScreen(
         CustomAmalDialog(
             profile = profile,
             editingAmal = editingAmal,
-            onSave = { existingId, sectionId, title, arabic, translation, virtue, countTarget ->
+            onSave = { existingId, sectionId, title, arabic, translation, virtue, countTarget, allowDuplicates ->
                 onSaveCustomAmal(
                     existingId,
                     profile.id,
@@ -1210,7 +1227,8 @@ fun ProfileDetailScreen(
                     arabic,
                     translation,
                     virtue,
-                    countTarget
+                    countTarget,
+                    allowDuplicates
                 )
                 showAddEditDialog = false
                 editingAmal = null
@@ -1656,13 +1674,22 @@ private fun AmalGlassCard(
                         }
                     }
 
-                    Row(
+                    val stepRowState = rememberLazyListState()
+                    LaunchedEffect(stepState.activeStepIndex, stepState.steps.size) {
+                        if (stepState.steps.isNotEmpty()) {
+                            stepRowState.animateScrollToItem(
+                                index = stepState.activeStepIndex.coerceIn(0, stepState.steps.lastIndex)
+                            )
+                        }
+                    }
+                    LazyRow(
+                        state = stepRowState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .testTag("amal_step_row_${amal.id}"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        stepState.steps.forEachIndexed { idx, step ->
+                        itemsIndexed(stepState.steps, key = { idx, step -> "${amal.id}_step_${idx}_${step.label}" }) { idx, step ->
                             val sCount = stepState.stepCurrentCounts[idx]
                             val sDone = sCount >= step.target
                             val isActive = idx == stepState.activeStepIndex
@@ -1751,82 +1778,103 @@ private fun AmalGlassCard(
             // Standard Arabic Blocks (Always RTL, scaled by textBoxSizeScale; focuses active step in multi-step cards unless expanded)
             if (amal.arabicBlocks.isNotEmpty()) {
                 val boxScale = settings.textBoxSizeScale
-                val blocksToShow = if (isMultiStep && stepState != null && !showAllStepBlocks && amal.arabicBlocks.size > 1) {
-                    val activeBlockIdx = stepState.activeStep.blockIndex
-                    if (activeBlockIdx != null && activeBlockIdx in amal.arabicBlocks.indices) {
-                        listOf(amal.arabicBlocks[activeBlockIdx])
+                val animatedStepKey = if (isMultiStep && stepState != null && !showAllStepBlocks && amal.arabicBlocks.size > 1) {
+                    stepState.activeStepIndex
+                } else {
+                    -1
+                }
+                AnimatedContent(
+                    targetState = animatedStepKey,
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        if (targetState >= 0 && initialState >= 0 && targetState != initialState) {
+                            (slideInHorizontally { width -> if (forward) width / 4 else -width / 4 } + fadeIn())
+                                .togetherWith(
+                                    slideOutHorizontally { width -> if (forward) -width / 4 else width / 4 } + fadeOut()
+                                )
+                        } else {
+                            fadeIn() togetherWith fadeOut()
+                        }
+                    },
+                    label = "amal_step_arabic_slide"
+                ) { activeKey ->
+                    val blocksToShow = if (activeKey >= 0 && stepState != null && activeKey in stepState.steps.indices) {
+                        val activeBlockIdx = stepState.steps[activeKey].blockIndex
+                        if (activeBlockIdx != null && activeBlockIdx in amal.arabicBlocks.indices) {
+                            listOf(amal.arabicBlocks[activeBlockIdx])
+                        } else {
+                            amal.arabicBlocks
+                        }
                     } else {
                         amal.arabicBlocks
                     }
-                } else {
-                    amal.arabicBlocks
-                }
-                Column(verticalArrangement = Arrangement.spacedBy((10f * boxScale).dp)) {
-                    blocksToShow.forEach { block ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape((13f * boxScale).dp))
-                                .background(colors.arabicSurface)
-                                .border(
-                                    0.75.dp,
-                                    colors.glassBorder.copy(alpha = 0.38f),
-                                    RoundedCornerShape((13f * boxScale).dp)
-                                )
-                                .padding(
-                                    horizontal = (14f * boxScale).dp,
-                                    vertical = (12f * boxScale).dp
-                                ),
-                            verticalArrangement = Arrangement.spacedBy((8f * boxScale).dp)
-                        ) {
-                            val sub = block.subTitle?.get(language)
-                            if (!sub.isNullOrBlank()) {
-                                IslamicRichText(
-                                    text = sub,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.primaryAccent
-                                )
-                            }
-                            if (!block.bismillah.isNullOrBlank()) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = block.bismillah,
-                                        fontFamily = fonts.arabic,
-                                        fontSize = (settings.arabicFontSizeSp - 3f).coerceAtLeast(17f).sp,
-                                        lineHeight = (settings.arabicFontSizeSp * 1.82f).sp,
-                                        color = colors.primaryAccent,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
+                    Column(verticalArrangement = Arrangement.spacedBy((10f * boxScale).dp)) {
+                        blocksToShow.forEach { block ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape((13f * boxScale).dp))
+                                    .background(colors.arabicSurface)
+                                    .border(
+                                        0.75.dp,
+                                        colors.glassBorder.copy(alpha = 0.38f),
+                                        RoundedCornerShape((13f * boxScale).dp)
                                     )
-                                }
-                            }
-                            if (block.arabic.isNotBlank()) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    QuranicArabicText(
-                                        arabicText = block.arabic,
-                                        fontSizeSp = settings.arabicFontSizeSp,
-                                        lineHeightMultiplier = settings.arabicLineHeightMultiplier,
-                                        textColor = colors.titleText,
-                                        textAlign = if (block.isPoetry) TextAlign.Center else TextAlign.Start,
-                                        medallionColor = colors.primaryAccent,
-                                        fontFamily = if (block.isPoetry) fonts.urdu else fonts.arabic,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                            if (showTranslation && block.translation.get(language).isNotBlank()) {
-                                HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
-                                StructuredProseView(
-                                    text = block.translation.get(language),
-                                    bodyStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = settings.bodyFontSizeSp.sp,
-                                        lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                    .padding(
+                                        horizontal = (14f * boxScale).dp,
+                                        vertical = (12f * boxScale).dp
                                     ),
-                                    bodyColor = colors.bodyText,
-                                    accentColor = colors.primaryAccent,
-                                    mutedColor = colors.mutedText,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                verticalArrangement = Arrangement.spacedBy((8f * boxScale).dp)
+                            ) {
+                                val sub = block.subTitle?.get(language)
+                                if (!sub.isNullOrBlank()) {
+                                    IslamicRichText(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.primaryAccent
+                                    )
+                                }
+                                if (!block.bismillah.isNullOrBlank()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text(
+                                            text = block.bismillah,
+                                            fontFamily = fonts.arabic,
+                                            fontSize = (settings.arabicFontSizeSp - 3f).coerceAtLeast(17f).sp,
+                                            lineHeight = (settings.arabicFontSizeSp * 1.82f).sp,
+                                            color = colors.primaryAccent,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                                if (block.arabic.isNotBlank()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        QuranicArabicText(
+                                            arabicText = block.arabic,
+                                            fontSizeSp = settings.arabicFontSizeSp,
+                                            lineHeightMultiplier = settings.arabicLineHeightMultiplier,
+                                            textColor = colors.titleText,
+                                            textAlign = if (block.isPoetry) TextAlign.Center else TextAlign.Start,
+                                            medallionColor = colors.primaryAccent,
+                                            fontFamily = if (block.isPoetry) fonts.urdu else fonts.arabic,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                                if (showTranslation && block.translation.get(language).isNotBlank()) {
+                                    HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.6f))
+                                    StructuredProseView(
+                                        text = block.translation.get(language),
+                                        bodyStyle = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = settings.bodyFontSizeSp.sp,
+                                            lineHeight = (settings.bodyFontSizeSp * 1.55f).sp
+                                        ),
+                                        bodyColor = colors.bodyText,
+                                        accentColor = colors.primaryAccent,
+                                        mutedColor = colors.mutedText,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                     }
@@ -2117,10 +2165,17 @@ private fun AmalGlassCard(
 
                 if (amal.hasCounter) {
                     val accent = if (isDone) colors.doneAccent else colors.primaryAccent
-                    // Inline +1 quick counter pill (advances step-by-step on multi-step cards!)
+                    // Inline +1 quick counter pill (advances step-by-step on multi-step cards; taps off/resets cleanly when already completed!)
                     GlassPillButton(
                         onClick = {
-                            if (isMultiStep && stepState != null) {
+                            if (isDone && currentCount >= targetCount) {
+                                manualSelectedStepIdx = null
+                                lastCompletedStepHint = null
+                                onQuickIncrement(0, effectiveTotalTarget)
+                                if (settings.hapticEnabled) {
+                                    performHapticTap(context, isComplete = false, isMilestone = false)
+                                }
+                            } else if (isMultiStep && stepState != null) {
                                 val prevState = stepState
                                 val nextCumulative = AmalStepHelper.incrementStepCumulative(stepSpecs, currentCount)
                                 val nextState = AmalStepHelper.computeState(stepSpecs, nextCumulative, null)
@@ -2163,8 +2218,8 @@ private fun AmalGlassCard(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = strings.tapToCount,
+                            imageVector = if (isDone && currentCount >= targetCount) Icons.Filled.CheckCircle else Icons.Filled.Add,
+                            contentDescription = if (isDone && currentCount >= targetCount) strings.completedBadge else strings.tapToCount,
                             tint = accent,
                             modifier = Modifier.size(16.dp)
                         )

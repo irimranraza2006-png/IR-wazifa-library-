@@ -330,9 +330,16 @@ fun TasbihCounterSheet(
                 }
             }
 
-            // Compact scrollable Arabic Dua preview so the user can always read while counting
-            val combinedArabic = remember(amal.id) {
-                amal.arabicBlocks.mapNotNull { it.arabic.takeIf(String::isNotBlank) }.joinToString("\n\n")
+            // Compact scrollable Arabic Dua preview (follows active step in multi-step amals)
+            val activeBlockIdx = if (isMultiStep && activeStepState != null && amal.arabicBlocks.size > 1) {
+                activeStepState.activeStep.blockIndex
+            } else null
+            val combinedArabic = remember(amal.id, activeBlockIdx) {
+                if (activeBlockIdx != null && activeBlockIdx in amal.arabicBlocks.indices) {
+                    amal.arabicBlocks[activeBlockIdx].arabic.trim()
+                } else {
+                    amal.arabicBlocks.mapNotNull { it.arabic.takeIf(String::isNotBlank) }.joinToString("\n\n")
+                }
             }
             if (combinedArabic.isNotBlank()) {
                 val fonts = LocalAppFonts.current

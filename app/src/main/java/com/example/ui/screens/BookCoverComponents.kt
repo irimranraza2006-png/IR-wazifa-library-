@@ -747,17 +747,35 @@ private fun normalizeSoftLineBreaks(body: String): List<String> {
             val prev = merged.toString().trimEnd()
             val next = lines[i]
             val prevLast = prev.lastOrNull()
+            val nextFirst = next.firstOrNull()
             val nextStartsStruct = next.startsWith("•") ||
                 next.startsWith("●") ||
                 next.startsWith("-") ||
                 next.startsWith("*") ||
                 next.startsWith("(") ||
+                next.startsWith("সূত্র:") ||
+                next.startsWith("তথ্যসূত্র:") ||
                 Regex("""^[০-৯0-9]+[\.\):।]""").containsMatchIn(next)
-            val isTransitionBetweenScripts = prevLast != null &&
-                next.firstOrNull() != null &&
-                (isArabicLetterOrMark(prevLast) != isArabicLetterOrMark(next.first()))
+            val prevIsStandaloneArabic = prev.isNotBlank() &&
+                prev.none { it in '\u0980'..'\u09FF' || it in 'A'..'Z' || it in 'a'..'z' }
+            val nextIsStandaloneArabic = next.isNotBlank() &&
+                next.none { it in '\u0980'..'\u09FF' || it in 'A'..'Z' || it in 'a'..'z' }
+            val isHeadingBreak = prev.length <= 36 && prevLast != null && !prevIsStandaloneArabic &&
+                !prev.endsWith(",") && !prev.endsWith("ও") && !prev.endsWith("এবং") && !prev.endsWith("যে")
+            val nextContinuesBanglaAfterHonorific = prevLast != null &&
+                isArabicLetterOrMark(prevLast) &&
+                !prevIsStandaloneArabic &&
+                nextFirst != null &&
+                (nextFirst in '\u0980'..'\u09FF' || nextFirst in 'A'..'Z' || nextFirst in 'a'..'z')
 
-            if (prevLast != null && prevLast !in sentenceEndChars && !nextStartsStruct && !isTransitionBetweenScripts && prev.length > 45) {
+            val shouldMerge = prevLast != null &&
+                prevLast !in sentenceEndChars &&
+                !nextStartsStruct &&
+                !prevIsStandaloneArabic &&
+                !nextIsStandaloneArabic &&
+                (nextContinuesBanglaAfterHonorific || !isHeadingBreak)
+
+            if (shouldMerge) {
                 merged.append(' ').append(next)
             } else {
                 result += merged.toString().trim()

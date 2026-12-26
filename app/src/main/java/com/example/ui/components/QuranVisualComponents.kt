@@ -110,6 +110,11 @@ fun cleanDisplayProse(text: String): String {
     if (text.isEmpty()) return ""
     return text
         .replace(STRAY_CONTROL_REGEX, "")
+        .replace("\uFFFD", "")
+        .replace("□", "")
+        .replace("■", "")
+        .replace("◌", "")
+        .replace("Ò", "")
         .replace(EMPTY_BRACKET_REGEX, "")
         .replace(STRAY_SYMBOLS_REGEX, "")
         .replace(REPEATED_DASHES_REGEX, "\n")
