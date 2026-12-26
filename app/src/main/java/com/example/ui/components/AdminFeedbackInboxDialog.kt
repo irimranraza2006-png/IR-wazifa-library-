@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -228,7 +230,7 @@ fun AdminFeedbackInboxDialog(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     maxLines = 1
                                 )

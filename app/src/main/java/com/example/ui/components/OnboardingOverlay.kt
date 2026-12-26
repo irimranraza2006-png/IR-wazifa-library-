@@ -121,6 +121,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.UserGenderMode
 import com.example.ui.CloudSyncUiState
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.AvatarStorageHelper
 import com.example.util.GpsLocationDetector
 import com.example.util.LocationHierarchy
@@ -873,7 +874,7 @@ private fun WelcomeFeaturesStep(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = colors.primaryAccent.contrastOnAccent()
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -937,7 +938,7 @@ private fun WelcomeFeaturesStep(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.primaryAccent,
-                            contentColor = Color.White
+                            contentColor = colors.primaryAccent.contrastOnAccent()
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -947,7 +948,7 @@ private fun WelcomeFeaturesStep(
                         if (cloudSyncState.isBusy) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -1189,7 +1190,7 @@ private fun AccountProfileStep(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.primaryAccent,
-                            contentColor = Color.White
+                            contentColor = colors.primaryAccent.contrastOnAccent()
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1199,7 +1200,7 @@ private fun AccountProfileStep(
                         if (cloudSyncState.isBusy) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -1518,7 +1519,7 @@ private fun AccountProfileStep(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White,
+                    contentColor = colors.primaryAccent.contrastOnAccent(),
                     disabledContainerColor = colors.glassSurface,
                     disabledContentColor = colors.mutedText
                 ),
@@ -1877,7 +1878,7 @@ private fun LocationAndPreferencesStep(
                         colors = CheckboxDefaults.colors(
                             checkedColor = colors.primaryAccent,
                             uncheckedColor = if (termsTapNudgeCount > 0) Color(0xFFD97706) else colors.mutedText,
-                            checkmarkColor = Color.White
+                            checkmarkColor = colors.primaryAccent.contrastOnAccent()
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -2004,7 +2005,7 @@ private fun LocationAndPreferencesStep(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White,
+                    contentColor = colors.primaryAccent.contrastOnAccent(),
                     disabledContainerColor = colors.primaryAccent.copy(alpha = 0.35f),
                     disabledContentColor = Color.White.copy(alpha = 0.6f)
                 ),
@@ -2122,7 +2123,7 @@ private fun TermsAndInstructionsDialog(
                 onClick = onAccept,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = colors.primaryAccent.contrastOnAccent()
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)

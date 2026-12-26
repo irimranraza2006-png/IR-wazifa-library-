@@ -181,9 +181,9 @@ class V28UpgradeVerificationTest {
         val repo = com.example.data.repository.RuhaniIlajRepository(context)
         repo.loadCatalog(forceReload = true)
         val loaded = repo.catalogFlow.value
-        assertEquals(41, loaded.version)
-        assertEquals(324, loaded.collections.size)
-        assertEquals(5661, loaded.totalItemCount)
+        assertEquals(44, loaded.version)
+        assertEquals(323, loaded.collections.size)
+        assertEquals(5646, loaded.totalItemCount)
         assertEquals(null, loaded.errorMessage)
     }
 }

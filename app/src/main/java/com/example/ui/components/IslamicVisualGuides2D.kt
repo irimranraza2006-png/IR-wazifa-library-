@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -692,7 +694,7 @@ private fun VisualGuideStepPager(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) Color.White else colors.titleText,
+                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             maxLines = 1
                         )
                     }
@@ -806,7 +808,7 @@ private fun VisualGuideStepPager(
                                         Text(
                                             text = chipLabel,
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (selected) Color.White else colors.titleText,
+                                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -840,7 +842,7 @@ private fun VisualGuideStepPager(
                             Text(
                                 text = "$stepChipText • ${activeChart.second}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.WaqtDuplicateMatch
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 
 /**
  * Authentic duplicate-amal warning dialog shown ONLY when [WaqtDuplicateChecker]
@@ -118,7 +119,7 @@ fun WaqtDuplicateWarningDialog(
                     onClick = onAddNonDuplicatesOnly,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
-                        contentColor = Color.White
+                        contentColor = colors.primaryAccent.contrastOnAccent()
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -135,7 +136,7 @@ fun WaqtDuplicateWarningDialog(
                     onClick = onProceedAnyway,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
-                        contentColor = Color.White
+                        contentColor = colors.primaryAccent.contrastOnAccent()
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -152,7 +153,7 @@ fun WaqtDuplicateWarningDialog(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
-                        contentColor = Color.White
+                        contentColor = colors.primaryAccent.contrastOnAccent()
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

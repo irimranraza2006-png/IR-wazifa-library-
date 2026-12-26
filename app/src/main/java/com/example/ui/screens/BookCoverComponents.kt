@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -696,11 +698,81 @@ private sealed interface ReaderBookPage {
     ) : ReaderBookPage
 }
 
-private fun organizeReaderParagraphs(body: String, maxCharsPerPara: Int = 360): List<String> {
-    if (body.isBlank()) return emptyList()
-    val rawBlocks = body.split(Regex("""\r?\n+"""))
+private fun isArabicLetterOrMark(ch: Char): Boolean {
+    val c = ch.code
+    return c in 0x0600..0x06FF ||
+        c in 0x0750..0x077F ||
+        c in 0x08A0..0x08FF ||
+        c in 0xFB50..0xFDFF ||
+        c in 0xFE70..0xFEFF
+}
+
+private fun isSafeParagraphSplitIndex(text: String, splitAfterIdx: Int): Boolean {
+    if (splitAfterIdx <= 0 || splitAfterIdx >= text.lastIndex) return true
+    // Never split right between two Arabic tokens (keeps honorifics like صَلَّى اللّٰهُ عَلَيْهِ وَآلِهٖ وَسَلَّمَ intact)
+    val leftChar = text.substring(0, splitAfterIdx + 1).trimEnd().lastOrNull()
+    val rightChar = text.substring(splitAfterIdx + 1).trimStart().firstOrNull()
+    if (leftChar != null && rightChar != null && isArabicLetterOrMark(leftChar) && isArabicLetterOrMark(rightChar)) {
+        return false
+    }
+    // Never split inside a short parenthetical (...)
+    val lookBackStart = (splitAfterIdx - 90).coerceAtLeast(0)
+    val prefix = text.substring(lookBackStart, splitAfterIdx + 1)
+    val lastOpen = prefix.lastIndexOf('(')
+    val lastClose = prefix.lastIndexOf(')')
+    if (lastOpen > lastClose) {
+        return false
+    }
+    return true
+}
+
+private fun normalizeSoftLineBreaks(body: String): List<String> {
+    val hardParagraphs = body.split(Regex("""\r?\n\s*\r?\n+"""))
         .map { it.trim() }
         .filter { it.isNotEmpty() }
+
+    val sentenceEndChars = setOf('।', '۔', '.', '?', '!', '؟', ':', 'ঃ', '—', '–', ';')
+    val result = mutableListOf<String>()
+
+    for (para in hardParagraphs) {
+        val lines = para.split(Regex("""\r?\n"""))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (lines.size <= 1) {
+            result += para
+            continue
+        }
+        val merged = StringBuilder(lines.first())
+        for (i in 1 until lines.size) {
+            val prev = merged.toString().trimEnd()
+            val next = lines[i]
+            val prevLast = prev.lastOrNull()
+            val nextStartsStruct = next.startsWith("•") ||
+                next.startsWith("●") ||
+                next.startsWith("-") ||
+                next.startsWith("*") ||
+                next.startsWith("(") ||
+                Regex("""^[০-৯0-9]+[\.\):।]""").containsMatchIn(next)
+            val isTransitionBetweenScripts = prevLast != null &&
+                next.firstOrNull() != null &&
+                (isArabicLetterOrMark(prevLast) != isArabicLetterOrMark(next.first()))
+
+            if (prevLast != null && prevLast !in sentenceEndChars && !nextStartsStruct && !isTransitionBetweenScripts && prev.length > 45) {
+                merged.append(' ').append(next)
+            } else {
+                result += merged.toString().trim()
+                merged.clear()
+                merged.append(next)
+            }
+        }
+        if (merged.isNotEmpty()) result += merged.toString().trim()
+    }
+    return result
+}
+
+private fun organizeReaderParagraphs(body: String, maxCharsPerPara: Int = 620): List<String> {
+    if (body.isBlank()) return emptyList()
+    val rawBlocks = normalizeSoftLineBreaks(body)
 
     val formatted = mutableListOf<String>()
     for (block in rawBlocks) {
@@ -710,19 +782,63 @@ private fun organizeReaderParagraphs(body: String, maxCharsPerPara: Int = 360): 
         }
         var remaining = block
         while (remaining.length > maxCharsPerPara) {
-            val window = remaining.substring(0, maxCharsPerPara)
-            val minSentencePos = (maxCharsPerPara * 0.40f).toInt()
-            val sentenceEnd = listOf('।', '۔', '.', '?', '!', '؟')
-                .map { ch -> window.lastIndexOf(ch) }
-                .filter { it >= minSentencePos }
+            val minSentencePos = (maxCharsPerPara * 0.45f).toInt()
+            val forwardLimit = (maxCharsPerPara + 220).coerceAtMost(remaining.length)
+            val sentenceChars = listOf('।', '۔', '?', '!', '؟', '.')
+
+            // 1. Prefer the last safe sentence boundary within maxCharsPerPara
+            val insideWindow = remaining.substring(0, maxCharsPerPara)
+            var cutAt = sentenceChars
+                .flatMap { ch ->
+                    buildList {
+                        var idx = insideWindow.indexOf(ch, minSentencePos)
+                        while (idx >= 0) {
+                            // Avoid splitting Bengali decimal/numbering like "১. " at the start of a line
+                            val isDigitPeriod = ch == '.' && idx > 0 && remaining[idx - 1].isDigit()
+                            if (!isDigitPeriod && isSafeParagraphSplitIndex(remaining, idx)) {
+                                add(idx)
+                            }
+                            idx = insideWindow.indexOf(ch, idx + 1)
+                        }
+                    }
+                }
                 .maxOrNull()
 
-            val cutAt = sentenceEnd
-                ?: listOf(';', '—', '–', ',', ' ')
-                    .map { ch -> window.lastIndexOf(ch) }
-                    .filter { it >= (maxCharsPerPara * 0.60f).toInt() }
+            // 2. If none inside window, look slightly forward to finish the current sentence cleanly
+            if (cutAt == null && forwardLimit > maxCharsPerPara) {
+                val forwardWindow = remaining.substring(maxCharsPerPara, forwardLimit)
+                cutAt = sentenceChars
+                    .mapNotNull { ch ->
+                        var idx = forwardWindow.indexOf(ch)
+                        while (idx >= 0) {
+                            val absIdx = maxCharsPerPara + idx
+                            val isDigitPeriod = ch == '.' && absIdx > 0 && remaining[absIdx - 1].isDigit()
+                            if (!isDigitPeriod && isSafeParagraphSplitIndex(remaining, absIdx)) {
+                                return@mapNotNull absIdx
+                            }
+                            idx = forwardWindow.indexOf(ch, idx + 1)
+                        }
+                        null
+                    }
+                    .minOrNull()
+            }
+
+            // 3. Only as last resort (giant run-on text), break at a safe space/comma outside Arabic runs & parens
+            if (cutAt == null) {
+                val fallbackWindow = remaining.substring(0, forwardLimit)
+                val safeFallback = listOf(';', '—', '–', ',', ' ')
+                    .flatMap { ch ->
+                        buildList {
+                            var idx = fallbackWindow.indexOf(ch, (maxCharsPerPara * 0.65f).toInt())
+                            while (idx >= 0) {
+                                if (isSafeParagraphSplitIndex(remaining, idx)) add(idx)
+                                idx = fallbackWindow.indexOf(ch, idx + 1)
+                            }
+                        }
+                    }
                     .maxOrNull()
-                ?: maxCharsPerPara
+                cutAt = safeFallback ?: (forwardLimit - 1)
+            }
 
             val splitIdx = (cutAt + 1).coerceIn(1, remaining.length)
             val chunk = remaining.substring(0, splitIdx).trim()
@@ -742,12 +858,12 @@ private fun paginateChaptersForReader(
     val chapterStartPage = mutableMapOf<Int, Int>()
     pages += ReaderBookPage.TitleCoverPage(pageNumber = 1)
 
-    val pageBudget = ((1100f * (17f / bodyFontSp.coerceIn(14f, 24f))).toInt()).coerceIn(600, 1400)
+    val pageBudget = ((1180f * (17f / bodyFontSp.coerceIn(14f, 24f))).toInt()).coerceIn(680, 1500)
     var pageCounter = 2
 
     chapters.forEachIndexed { chIdx, chapter ->
         chapterStartPage[chIdx] = pages.size
-        val organizedParas = organizeReaderParagraphs(chapter.body, maxCharsPerPara = 360)
+        val organizedParas = organizeReaderParagraphs(chapter.body, maxCharsPerPara = 620)
 
         if (organizedParas.isEmpty()) {
             pages += ReaderBookPage.ChapterContentPage(
@@ -1455,7 +1571,7 @@ internal fun FullScreenBookReader(
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = if (selected) Color.White else readerTheme.text,
+                                                    color = if (selected) readerTheme.accent.contrastOnAccent() else readerTheme.text,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis

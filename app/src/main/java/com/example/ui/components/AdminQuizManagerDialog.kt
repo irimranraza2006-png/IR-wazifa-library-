@@ -66,6 +66,7 @@ import com.example.data.repository.SheetAnalyticsRepository
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.AdminQuizItem
 import com.example.util.DailyQuizEngine
 import com.example.util.QuizSubmissionItem
@@ -356,13 +357,13 @@ fun AdminQuizManagerDialog(
                                 Icon(
                                     icon,
                                     contentDescription = null,
-                                    tint = if (active) Color.White else colors.primaryAccent,
+                                    tint = if (active) colors.primaryAccent.contrastOnAccent() else colors.primaryAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = label,
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -479,7 +480,7 @@ fun AdminQuizManagerDialog(
                                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                                                 Text(
                                                     text = label,
-                                                    color = if (selected) Color.White else colors.titleText,
+                                                    color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                                                 )
                                             }
@@ -518,7 +519,7 @@ fun AdminQuizManagerDialog(
                                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                                                 Text(
                                                     text = label,
-                                                    color = if (active) Color.White else colors.titleText,
+                                                    color = if (active) colors.secondaryAccent.contrastOnAccent() else colors.titleText,
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                     maxLines = 1
                                                 )
@@ -585,7 +586,7 @@ fun AdminQuizManagerDialog(
                                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                                                     Text(
                                                         text = label,
-                                                        color = if (sel) Color.White else colors.titleText,
+                                                        color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                                                     )
                                                 }
@@ -653,9 +654,9 @@ fun AdminQuizManagerDialog(
                                             .testTag("admin_quiz_bulk_publish_btn")
                                     ) {
                                         if (isPublishing) {
-                                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                            CircularProgressIndicator(color = colors.primaryAccent.contrastOnAccent(), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                                         } else {
-                                            Icon(Icons.Filled.AddCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.AddCircle, contentDescription = null, tint = colors.primaryAccent.contrastOnAccent(), modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
                                             Text(
                                                 when (lang) {
@@ -663,7 +664,7 @@ fun AdminQuizManagerDialog(
                                                     AppLanguage.ENGLISH -> "Publish All (${parsedBulkItems.size})"
                                                     AppLanguage.BANGLA -> "সবগুলো প্রকাশ করুন (${formatDigits(parsedBulkItems.size, lang)}টি)"
                                                 },
-                                                color = Color.White,
+                                                color = colors.primaryAccent.contrastOnAccent(),
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -727,7 +728,7 @@ fun AdminQuizManagerDialog(
                                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
                                                 Text(
                                                     text = lbl,
-                                                    color = if (selected) Color.White else colors.titleText,
+                                                    color = if (selected) colors.doneAccent.contrastOnAccent() else colors.titleText,
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                                                 )
                                             }
@@ -821,9 +822,9 @@ fun AdminQuizManagerDialog(
                                         .testTag("admin_quiz_publish_btn")
                                 ) {
                                     if (isPublishing) {
-                                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                        CircularProgressIndicator(color = colors.primaryAccent.contrastOnAccent(), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                                     } else {
-                                        Icon(Icons.Filled.AddCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.AddCircle, contentDescription = null, tint = colors.primaryAccent.contrastOnAccent(), modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             when (lang) {
@@ -831,7 +832,7 @@ fun AdminQuizManagerDialog(
                                                 AppLanguage.ENGLISH -> "Publish Live Quiz"
                                                 AppLanguage.BANGLA -> "লাইভ কুইজ প্রকাশ করুন"
                                             },
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -10,11 +12,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
@@ -195,16 +199,17 @@ fun AppLockOverlay(
                     Icon(
                         imageVector = Icons.Filled.Fingerprint,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.primaryAccent.contrastOnAccent(),
                         modifier = Modifier.size(20.dp)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when (language) {
-                            AppLanguage.BANGLA -> "  আনলক করুন"
-                            AppLanguage.URDU -> "  ان لاک کریں"
-                            AppLanguage.ENGLISH -> "  Unlock"
+                            AppLanguage.BANGLA -> "আনলক করুন"
+                            AppLanguage.URDU -> "ان لاک کریں"
+                            AppLanguage.ENGLISH -> "Unlock"
                         },
-                        color = Color.White,
+                        color = colors.primaryAccent.contrastOnAccent(),
                         fontWeight = FontWeight.Bold
                     )
                 }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -446,7 +448,7 @@ fun ImageCropRotateDialog(
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -454,7 +456,7 @@ fun ImageCropRotateDialog(
                             Icon(
                                 imageVector = Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.primaryAccent.contrastOnAccent(),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -464,7 +466,7 @@ fun ImageCropRotateDialog(
                                     AppLanguage.URDU -> "کراپ اور محفوظ"
                                     AppLanguage.ENGLISH -> "Save Crop"
                                 },
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 fontWeight = FontWeight.Bold
                             )
                         }

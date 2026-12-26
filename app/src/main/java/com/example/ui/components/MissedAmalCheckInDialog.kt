@@ -58,6 +58,7 @@ import com.example.data.model.MissedReasonType
 import com.example.data.model.UserGenderMode
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -508,7 +509,7 @@ fun MissedAmalCheckInDialog(
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.primaryAccent,
-                                    contentColor = Color.White
+                                    contentColor = colors.primaryAccent.contrastOnAccent()
                                 ),
                                 modifier = Modifier
                                     .weight(1f)

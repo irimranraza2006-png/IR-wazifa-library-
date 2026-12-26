@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -579,7 +581,7 @@ fun CascadingLocationPicker(
                                 Icon(
                                     imageVector = Icons.Filled.CheckCircle,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = colors.doneAccent.contrastOnAccent(),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

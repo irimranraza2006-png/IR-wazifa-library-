@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -988,7 +990,7 @@ internal fun BaharEShariatComingSoonDialog(
                             AppLanguage.URDU -> "ٹھیک ہے"
                             AppLanguage.ENGLISH -> "OK"
                         },
-                        color = Color.White,
+                        color = colors.primaryAccent.contrastOnAccent(),
                         fontWeight = FontWeight.Bold
                     )
                 }

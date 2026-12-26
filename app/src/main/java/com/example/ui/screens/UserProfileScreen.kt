@@ -123,6 +123,7 @@ import com.example.ui.components.ImageCropRotateDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.HijriDateHelper
 import com.example.util.LocationHierarchy
 import com.example.util.PrayerTimeCalculator
@@ -410,7 +411,7 @@ fun UserProfileScreen(
                                             .heightIn(min = 48.dp)
                                             .testTag("profile_admin_quiz_btn")
                                     ) {
-                                        Icon(Icons.Filled.Quiz, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Quiz, contentDescription = null, tint = colors.primaryAccent.contrastOnAccent(), modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             when (lang) {
@@ -418,7 +419,7 @@ fun UserProfileScreen(
                                                 AppLanguage.ENGLISH -> "Quiz Manager"
                                                 AppLanguage.BANGLA -> "কুইজ ম্যানেজার"
                                             },
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -553,7 +554,7 @@ fun UserProfileScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.PhotoCamera,
                                                 contentDescription = "Change profile photo",
-                                                tint = Color.White,
+                                                tint = colors.primaryAccent.contrastOnAccent(),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1308,7 +1309,7 @@ fun UserProfileScreen(
                                 Icon(
                                     imageVector = Icons.Filled.EmojiEvents,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = colors.primaryAccent.contrastOnAccent(),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1318,7 +1319,7 @@ fun UserProfileScreen(
                                         AppLanguage.URDU -> "لیڈر بورڈ دیکھیں"
                                         AppLanguage.ENGLISH -> "View Community Leaderboard"
                                     },
-                                    color = Color.White,
+                                    color = colors.primaryAccent.contrastOnAccent(),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1662,7 +1663,7 @@ fun UserProfileScreen(
                                             Icon(
                                                 imageVector = if (mode == UserGenderMode.FEMALE) Icons.Filled.Face3 else Icons.Filled.Face,
                                                 contentDescription = null,
-                                                tint = if (isSelected) Color.White else colors.mutedText,
+                                                tint = if (isSelected) pillColor.contrastOnAccent() else colors.mutedText,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -1670,7 +1671,7 @@ fun UserProfileScreen(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else colors.bodyText,
+                                                color = if (isSelected) pillColor.contrastOnAccent() else colors.bodyText,
                                                 maxLines = 1
                                             )
                                             if (isSelected) {
@@ -1678,7 +1679,7 @@ fun UserProfileScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.Check,
                                                     contentDescription = null,
-                                                    tint = Color.White,
+                                                    tint = pillColor.contrastOnAccent(),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -1841,27 +1842,27 @@ fun UserProfileScreen(
                                                 Icon(
                                                     imageVector = if (mode == UserGenderMode.MALE) Icons.Filled.Face else Icons.Filled.Face3,
                                                     contentDescription = null,
-                                                    tint = if (selected) Color.White else cardColor,
+                                                    tint = if (selected) cardColor.contrastOnAccent() else cardColor,
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = title,
                                                         style = MaterialTheme.typography.titleSmall,
-                                                        color = if (selected) Color.White else colors.titleText,
+                                                        color = if (selected) cardColor.contrastOnAccent() else colors.titleText,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                     Text(
                                                         text = subtitle,
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (selected) Color.White.copy(alpha = 0.88f) else colors.mutedText
+                                                        color = if (selected) cardColor.contrastOnAccent().copy(alpha = 0.88f) else colors.mutedText
                                                     )
                                                 }
                                                 if (selected) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Check,
                                                         contentDescription = null,
-                                                        tint = Color.White,
+                                                        tint = cardColor.contrastOnAccent(),
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -2082,7 +2083,7 @@ fun UserProfileScreen(
                                 ) {
                                     if (cloudSyncState.isBusy) {
                                         CircularProgressIndicator(
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -2093,7 +2094,7 @@ fun UserProfileScreen(
                                                 AppLanguage.URDU -> "Google سے سائن ان کریں"
                                                 AppLanguage.ENGLISH -> "Sign in with Google"
                                             },
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -2297,13 +2298,13 @@ fun UserProfileScreen(
                                     Icon(
                                         imageVector = if (mode == UserGenderMode.FEMALE) Icons.Filled.Face3 else Icons.Filled.Face,
                                         contentDescription = null,
-                                        tint = if (selected) Color.White else c,
+                                        tint = if (selected) c.contrastOnAccent() else c,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = lbl,
-                                        color = if (selected) Color.White else colors.titleText,
+                                        color = if (selected) c.contrastOnAccent() else colors.titleText,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelLarge
                                     )
@@ -2477,7 +2478,7 @@ fun UserProfileScreen(
                         .heightIn(min = 48.dp)
                         .testTag("profile_save_btn")
                 ) {
-                    Icon(Icons.Filled.Save, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Save, contentDescription = null, tint = colors.primaryAccent.contrastOnAccent(), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         when (lang) {
@@ -2485,7 +2486,7 @@ fun UserProfileScreen(
                             AppLanguage.URDU -> "محفوظ"
                             AppLanguage.ENGLISH -> "Save"
                         },
-                        color = Color.White,
+                        color = colors.primaryAccent.contrastOnAccent(),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -2764,7 +2765,7 @@ private fun CommunityLeaderboardDialog(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
@@ -2817,7 +2818,7 @@ private fun CommunityLeaderboardDialog(
                                     Text(
                                         text = pLabel,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (active) Color.White else colors.titleText,
+                                        color = if (active) colors.secondaryAccent.contrastOnAccent() else colors.titleText,
                                         maxLines = 1
                                     )
                                 }

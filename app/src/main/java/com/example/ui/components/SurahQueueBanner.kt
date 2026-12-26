@@ -37,6 +37,7 @@ import com.example.data.model.QuranReaderRequest
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.SurahLinkResolver
 
 @Composable
@@ -134,7 +135,7 @@ fun SurahQueueBanner(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (hasNext) colors.primaryAccent else colors.doneAccent,
-                    contentColor = Color.White
+                    contentColor = (if (hasNext) colors.primaryAccent else colors.doneAccent).contrastOnAccent()
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier

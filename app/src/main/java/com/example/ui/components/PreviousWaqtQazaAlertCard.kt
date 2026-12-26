@@ -51,6 +51,7 @@ import com.example.data.model.AppLanguage
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.PrayerQazaMotivationHelper
 
 /**
@@ -122,7 +123,7 @@ fun PreviousWaqtQazaAlertCard(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = warnAccent,
-                        contentColor = Color.White
+                        contentColor = warnAccent.contrastOnAccent()
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
@@ -308,7 +309,7 @@ fun FajrQazaLifecycleCard(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accent,
-                            contentColor = Color.White
+                            contentColor = accent.contrastOnAccent()
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier

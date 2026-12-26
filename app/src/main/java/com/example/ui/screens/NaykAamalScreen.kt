@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.app.TimePickerDialog
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -398,7 +400,7 @@ fun NaykAamalScreen(
                         Text(
                             text = tab.label(lang),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) Color.White else colors.titleText,
+                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
@@ -490,7 +492,7 @@ fun NaykAamalScreen(
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) Color.White else colors.titleText,
+                                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -566,7 +568,7 @@ fun NaykAamalScreen(
                                         Text(
                                             text = chipLabel,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (sel) Color.White else colors.titleText,
+                                            color = if (sel) colors.secondaryAccent.contrastOnAccent() else colors.titleText,
                                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1
                                         )
@@ -1341,14 +1343,14 @@ private fun NaykAamalQuestionCard(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = doneLbl,
-                            tint = if (doneSelected) Color.White else colors.doneAccent.copy(alpha = 0.85f),
+                            tint = if (doneSelected) colors.doneAccent.contrastOnAccent() else colors.doneAccent.copy(alpha = 0.85f),
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = doneLbl,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (doneSelected) Color.White else colors.titleText,
+                            color = if (doneSelected) colors.doneAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = if (doneSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -1382,14 +1384,14 @@ private fun NaykAamalQuestionCard(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = missedLbl,
-                            tint = if (missedSelected) Color.White else missedTint.copy(alpha = 0.80f),
+                            tint = if (missedSelected) missedTint.contrastOnAccent() else missedTint.copy(alpha = 0.80f),
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = missedLbl,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (missedSelected) Color.White else colors.titleText,
+                            color = if (missedSelected) missedTint.contrastOnAccent() else colors.titleText,
                             fontWeight = if (missedSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }

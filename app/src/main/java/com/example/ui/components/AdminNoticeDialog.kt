@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -404,7 +406,7 @@ fun AdminNoticeManagerDialog(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.doneAccent.contrastOnAccent() else colors.titleText,
                                     maxLines = 1
                                 )
                             }
@@ -430,7 +432,7 @@ fun AdminNoticeManagerDialog(
                                 Text(
                                     text = cat,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     maxLines = 1
                                 )
                             }
@@ -454,7 +456,7 @@ fun AdminNoticeManagerDialog(
                                 Text(
                                     text = cat,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     maxLines = 1
                                 )
                             }
@@ -567,7 +569,7 @@ fun AdminNoticeManagerDialog(
                                 lang == AppLanguage.ENGLISH -> "Publish"
                                 else -> "প্রকাশ করুন"
                             },
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold
                         )
                     }

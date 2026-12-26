@@ -78,6 +78,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import kotlin.math.roundToInt
 
 @Composable
@@ -121,7 +122,7 @@ fun MorningEveningAdhkarSubView(onShowMessage: (String) -> Unit) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else colors.titleText,
+                                color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -438,7 +439,7 @@ fun ChillaTrackerSubView(
                                         AppLanguage.ENGLISH -> "${d}d"
                                         AppLanguage.BANGLA -> "${formatDigits(d, lang)} দিন"
                                     },
-                                    color = if (sel) Color.White else colors.titleText,
+                                    color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
@@ -979,7 +980,7 @@ fun CalculatorsHubSubView(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (sel) Color.White else colors.titleText,
+                                color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1283,7 +1284,7 @@ fun CalculatorsHubSubView(
                                             AppLanguage.ENGLISH -> "Confirm Qaza Prayed (-1)"
                                             AppLanguage.BANGLA -> "কাজা আদায় নিশ্চিত করুন (-১)"
                                         },
-                                        color = Color.White,
+                                        color = colors.doneAccent.contrastOnAccent(),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1487,7 +1488,7 @@ fun CalculatorsHubSubView(
                                         color = if (sel) colors.primaryAccent else colors.glassSurface,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text(lbl, color = if (sel) Color.White else colors.titleText, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                                        Text(lbl, color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
                                     }
                                 }
                             }
@@ -1707,7 +1708,7 @@ fun IslamicQuizSubView(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (active) Color.White else colors.titleText,
+                                color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 maxLines = 1
                             )
                         }
@@ -1767,7 +1768,7 @@ fun IslamicQuizSubView(
                                 Text(
                                     text = topic.labelFor(lang),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (sel) Color.White else colors.titleText,
+                                    color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
@@ -2083,7 +2084,7 @@ fun EssentialGuidesSubView(onShowMessage: (String) -> Unit) {
                             Text(
                                 text = lbl,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (sel) Color.White else colors.titleText,
+                                color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = FontWeight.Bold
                             )
                         }

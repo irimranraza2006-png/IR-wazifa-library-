@@ -345,7 +345,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val cacheSize = computeDirectorySize(context.cacheDir)
-            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v41.json.gz")
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v44.json.gz")
             val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
             val dbDir = context.getDatabasePath("shajrah_db").parentFile
             val dbSize = computeDirectorySize(dbDir)

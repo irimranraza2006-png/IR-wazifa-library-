@@ -145,6 +145,7 @@ import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -424,77 +425,34 @@ fun HomeScreen(
         }
     }
 
-    val isLowEndScroll = com.example.ui.components.rememberIsLowEndDevice()
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    val maxCollapsePx = remember(density, uiState.settings.showHomeQuickTools) {
-        with(density) { (if (uiState.settings.showHomeQuickTools) 210.dp else 132.dp).toPx() }
-    }
-    var collapsePx by remember { mutableFloatStateOf(0f) }
-    val collapseFractionRaw by remember(maxCollapsePx) {
+    // Drive Hero collapse from LazyColumn scroll threshold instead of intercepting drag pixels via NestedScrollConnection.
+    // This eliminates sticky drag lag and per-pixel relayout churn across all Android devices.
+    val isHeroCollapsed by remember {
         derivedStateOf {
-            if (maxCollapsePx <= 0f) 0f else (collapsePx / maxCollapsePx).coerceIn(0f, 1f)
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
         }
     }
-    val lowEndCollapsed by remember {
-        derivedStateOf { collapseFractionRaw >= 0.35f }
-    }
-    val lowEndFoldAnim by animateFloatAsState(
-        targetValue = if (lowEndCollapsed) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "home_hero_fold_low_end"
+    val heroFold by animateFloatAsState(
+        targetValue = if (isHeroCollapsed) 1f else 0f,
+        animationSpec = tween(durationMillis = 190),
+        label = "home_hero_fold"
     )
-    // On budget phones (Vivo Y19/Y20), collapse uses a clean GPU-friendly animated toggle instead of per-pixel layout churn
-    val collapseFraction = if (isLowEndScroll) {
-        lowEndFoldAnim
-    } else {
-        (kotlin.math.round(collapseFractionRaw * 40f) / 40f)
-    }
-    // Separate smooth stages: greeting tucks away gently first, then Hero Panel folds to ~half-height and stays pinned
-    val greetingFold = (collapseFraction / 0.38f).coerceIn(0f, 1f)
-    val heroFold = ((collapseFraction - 0.14f) / 0.86f).coerceIn(0f, 1f)
+    val greetingFold = (heroFold / 0.55f).coerceIn(0f, 1f)
 
-    val heroNestedScroll = remember(maxCollapsePx, isLowEndScroll) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val dy = available.y
-                if (dy < 0f && collapsePx < maxCollapsePx) {
-                    val prev = collapsePx
-                    collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
-                    val consumed = prev - collapsePx // negative
-                    return if (isLowEndScroll) Offset.Zero else Offset(0f, consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                val dy = available.y
-                if (dy > 0f && collapsePx > 0f) {
-                    val prev = collapsePx
-                    collapsePx = (prev - dy).coerceIn(0f, maxCollapsePx)
-                    val used = prev - collapsePx // positive
-                    return if (isLowEndScroll) Offset.Zero else Offset(0f, used)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    val goldAccent = Color(0xFFF5C451)
-    val heroSuccess = colors.doneAccent
-    val heroWarning = Color(0xFFF5C451)
-    val heroDanger = MaterialTheme.colorScheme.error
-    val heroTextSoft = Color.White.copy(alpha = 0.92f)
+    val goldAccent = Color(0xFFFCD34D)
+    val heroWarning = Color(0xFFFDE68A)
+    val warningOnSurface = if (colors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val heroDanger = if (colors.isDark) Color(0xFFF87171) else Color(0xFFB91C1C)
+    val heroTextSoft = Color(0xFFF8FAFC)
+    // Always luminous on top of the deep/saturated Hero gradient — never dark Light-mode theme tokens!
+    val heroSuccess = Color(0xFF6EE7B7)
     val paletteGlow = when (uiState.settings.accentPalette) {
-        com.example.data.model.AppAccentPalette.EMERALD -> colors.doneAccent
-        com.example.data.model.AppAccentPalette.TEAL -> colors.primaryAccent
-        com.example.data.model.AppAccentPalette.GOLD -> heroWarning
-        com.example.data.model.AppAccentPalette.ROSE -> colors.secondaryAccent
-        com.example.data.model.AppAccentPalette.SAPPHIRE -> colors.primaryAccent
+        com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFFA7F3D0)
+        com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF99F6E4)
+        com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFDE68A)
+        com.example.data.model.AppAccentPalette.ROSE -> Color(0xFFFBCFE8)
+        com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFFBAE6FD)
     }
     val heroGradientColors = remember(
         currentWaqt,
@@ -505,54 +463,54 @@ fun HomeScreen(
         if (!colors.isDark) {
             if (uiState.settings.dynamicWaqtAtmosphere && uiState.settings.accentPalette != com.example.data.model.AppAccentPalette.ROSE) {
                 when (currentWaqt) {
-                    "fajr" -> listOf(Color(0xFF0E7490), Color(0xFF0284C7), Color(0xFF38BDF8))
-                    "asr" -> listOf(Color(0xFF1D4ED8), Color(0xFF0369A1), Color(0xFFD97706))
-                    "maghrib" -> listOf(Color(0xFF7C2D12), Color(0xFF9D174D), Color(0xFF1D4ED8))
-                    "isha" -> listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0284C7))
+                    "fajr" -> listOf(Color(0xFF0A3D5C), Color(0xFF0C5277), Color(0xFF0E6A8F))
+                    "asr" -> listOf(Color(0xFF16336B), Color(0xFF0F4C75), Color(0xFF8A4B08))
+                    "maghrib" -> listOf(Color(0xFF581C1C), Color(0xFF701A45), Color(0xFF17366B))
+                    "isha" -> listOf(Color(0xFF0F2147), Color(0xFF16346A), Color(0xFF0B4E73))
                     else -> when (uiState.settings.accentPalette) {
-                        com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
-                        com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
-                        com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
-                        com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF7D3A4E), Color(0xFF984B62), Color(0xFFAE6077))
-                        com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                        com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF044432), Color(0xFF065F46), Color(0xFF047857))
+                        com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF083D3B), Color(0xFF0F5C56), Color(0xFF0F766E))
+                        com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF4A2506), Color(0xFF6D3609), Color(0xFF92400E))
+                        com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF4F1D2E), Color(0xFF6D2940), Color(0xFF873551))
+                        com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0A3059), Color(0xFF0A497C), Color(0xFF144E9C))
                     }
                 }
             } else {
                 when (uiState.settings.accentPalette) {
-                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF047857), Color(0xFF059669), Color(0xFF10B981))
-                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
-                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF92400E), Color(0xFFB45309), Color(0xFFD97706))
+                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF044432), Color(0xFF065F46), Color(0xFF047857))
+                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF083D3B), Color(0xFF0F5C56), Color(0xFF0F766E))
+                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF4A2506), Color(0xFF6D3609), Color(0xFF92400E))
                     com.example.data.model.AppAccentPalette.ROSE -> when (currentWaqt) {
-                        "fajr" -> listOf(Color(0xFF5A2A39), Color(0xFF8C455B), Color(0xFFAE6077))
-                        "asr" -> listOf(Color(0xFF6B3043), Color(0xFF8C455B), Color(0xFFA1596E))
-                        "maghrib" -> listOf(Color(0xFF582638), Color(0xFF7D3A4E), Color(0xFF9A5A3A))
-                        "isha" -> listOf(Color(0xFF3E1F2A), Color(0xFF6B3043), Color(0xFF984B62))
-                        else -> listOf(Color(0xFF7D3A4E), Color(0xFF984B62), Color(0xFFAE6077))
+                        "fajr" -> listOf(Color(0xFF421A28), Color(0xFF63283C), Color(0xFF7D344C))
+                        "asr" -> listOf(Color(0xFF4E1E2E), Color(0xFF6A293F), Color(0xFF823650))
+                        "maghrib" -> listOf(Color(0xFF441828), Color(0xFF5F2337), Color(0xFF723B24))
+                        "isha" -> listOf(Color(0xFF331520), Color(0xFF4E1E2E), Color(0xFF6B2A40))
+                        else -> listOf(Color(0xFF4F1D2E), Color(0xFF6D2940), Color(0xFF873551))
                     }
-                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF2563EB))
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0A3059), Color(0xFF0A497C), Color(0xFF144E9C))
                 }
             }
         } else if (uiState.settings.dynamicWaqtAtmosphere && uiState.settings.accentPalette != com.example.data.model.AppAccentPalette.ROSE) {
             when (currentWaqt) {
-                "fajr" -> listOf(Color(0xFF0A2233), Color(0xFF114B5F), Color(0xFF1F7A8C))
-                "asr" -> listOf(Color(0xFF1E293B), Color(0xFF3F3D56), Color(0xFF9A6A38))
-                "maghrib" -> listOf(Color(0xFF1B1933), Color(0xFF4A2545), Color(0xFF8C4A32))
+                "fajr" -> listOf(Color(0xFF0A2233), Color(0xFF114B5F), Color(0xFF1B6475))
+                "asr" -> listOf(Color(0xFF1A2536), Color(0xFF33334B), Color(0xFF7A5024))
+                "maghrib" -> listOf(Color(0xFF1B1933), Color(0xFF4A2545), Color(0xFF7A3C26))
                 "isha" -> listOf(Color(0xFF050D1A), Color(0xFF0A1D37), Color(0xFF143559))
                 else -> when (uiState.settings.accentPalette) {
-                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
-                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
-                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                    com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF7D3A4E))
-                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+                    com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF046C4E))
+                    com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F6B64))
+                    com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF734F10))
+                    com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF6E2E42))
+                    com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF035A8C))
                 }
             }
         } else {
             when (uiState.settings.accentPalette) {
-                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF047857))
-                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F766E))
-                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF7C5914))
-                com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF7D3A4E))
-                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF0369A1))
+                com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF064E3B), Color(0xFF046C4E))
+                com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF0B4650), Color(0xFF0F6B64))
+                com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF231A0A), Color(0xFF4A3612), Color(0xFF734F10))
+                com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF28161E), Color(0xFF4A2634), Color(0xFF6E2E42))
+                com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF071B34), Color(0xFF0B3A5E), Color(0xFF035A8C))
             }
         }
     }
@@ -565,8 +523,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .nestedScroll(heroNestedScroll),
+                .statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // SINGLE PINNED COLLAPSIBLE HEADER: Greeting gently tucks away, and the REAL Hero Panel folds to ~half-height
@@ -740,8 +697,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(lerp(6.dp, 0.dp, greetingFold)))
 
                 // THE REAL SANCTUARY HERO PANEL: Significantly compact, organized & elegant
-                val heroCorner = lerp(22.dp, 18.dp, heroFold)
-                val heroShape = RoundedCornerShape(heroCorner)
+                val heroShape = remember(isHeroCollapsed) { RoundedCornerShape(if (isHeroCollapsed) 18.dp else 22.dp) }
                 val heroPaddingH = lerp(14.dp, 12.dp, heroFold)
                 val heroPaddingV = lerp(12.dp, 8.dp, heroFold)
                 val ringSize = lerp(58.dp, 46.dp, heroFold)
@@ -752,18 +708,9 @@ fun HomeScreen(
                     lerp(11.sp, 9.sp, heroFold)
                 }
 
-                val isLowEndHero = com.example.ui.components.rememberIsLowEndDevice()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (isLowEndHero) Modifier else Modifier.shadow(
-                                elevation = if (colors.isDark) lerp(6.dp, 4.dp, heroFold) else lerp(4.dp, 2.dp, heroFold),
-                                shape = heroShape,
-                                ambientColor = colors.primaryAccent.copy(alpha = 0.20f),
-                                spotColor = colors.primaryAccent.copy(alpha = 0.24f)
-                            )
-                        )
                         .clip(heroShape)
                         .border(
                             width = if (activeMakruh != null) 1.6.dp else 1.1.dp,
@@ -788,21 +735,7 @@ fun HomeScreen(
                         )
                         .testTag("home_today_focus_hub")
                 ) {
-                    val animateHeroGlow = uiState.settings.backgroundAnimation && !isLowEndHero
-                    val skyShift = if (animateHeroGlow) {
-                        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "sky_glow")
-                        inf.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 1f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                            ),
-                            label = "sky_shift"
-                        ).value
-                    } else {
-                        0.3f
-                    }
+                    // Static GPU-cached gradient + ambient highlights (no infinite animation loop during scroll)
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -826,15 +759,17 @@ fun HomeScreen(
                                     center = glowCenter,
                                     radius = glowRadius
                                 )
+                                val scrimBrush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = if (colors.isDark) 0.08f else 0.14f),
+                                        Color.Black.copy(alpha = if (colors.isDark) 0.14f else 0.22f)
+                                    )
+                                )
                                 onDrawBehind {
                                     drawRect(brush = baseBrush)
-                                    val shift = if (animateHeroGlow) skyShift - 0.3f else 0f
-                                    translate(left = size.width * 0.10f * shift, top = size.height * 0.08f * shift) {
-                                        drawCircle(brush = sunBrush, radius = sunRadius, center = sunCenter)
-                                    }
-                                    translate(left = size.width * 0.07f * shift, top = 0f) {
-                                        drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
-                                    }
+                                    drawCircle(brush = sunBrush, radius = sunRadius, center = sunCenter)
+                                    drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
+                                    drawRect(brush = scrimBrush)
                                 }
                             }
                     )
@@ -874,8 +809,8 @@ fun HomeScreen(
                                 Surface(
                                     onClick = { showFullYearUrsDialog = true },
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.40f)),
+                                    color = Color.Black.copy(alpha = 0.22f),
+                                    border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .weight(1f, fill = false)
                                         .testTag("home_hero_date_pill")
@@ -909,8 +844,8 @@ fun HomeScreen(
                                     Surface(
                                         onClick = onOpenQiblaAndPrayer,
                                         shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.12f),
-                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f))
+                                        color = Color.Black.copy(alpha = 0.22f),
+                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1014,7 +949,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(colors.doneAccent)
+                                            .background(heroSuccess)
                                     )
                                     Text(
                                         text = when (language) {
@@ -1022,7 +957,7 @@ fun HomeScreen(
                                             AppLanguage.URDU -> "جاری وقت: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • باقی ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)}"
                                             AppLanguage.ENGLISH -> "Active: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)} left"
                                         },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                                         color = cyanGleam,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -1061,29 +996,50 @@ fun HomeScreen(
                                             .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
                                     ) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.padding(top = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = when (language) {
-                                                    AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                    AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                    AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = paletteGlow,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = when (language) {
-                                                    AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                    AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                    AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = heroWarning,
-                                                maxLines = 1
-                                            )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color.Black.copy(alpha = 0.24f),
+                                                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f))
+                                            ) {
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                        AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                        AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = paletteGlow,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color.Black.copy(alpha = 0.24f),
+                                                border = BorderStroke(0.7.dp, heroWarning.copy(alpha = 0.42f))
+                                            ) {
+                                                Text(
+                                                    text = when (language) {
+                                                        AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                        AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                        AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = heroWarning,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1238,14 +1194,14 @@ fun HomeScreen(
                                     onClick = { onOpenProfile(activeWaqtProfile.id) },
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (remainingToday == 0 && todayTotal > 0) {
-                                        heroSuccess.copy(alpha = 0.22f)
+                                        heroSuccess.copy(alpha = 0.24f)
                                     } else {
-                                        Color.White.copy(alpha = 0.12f)
+                                        Color.Black.copy(alpha = 0.22f)
                                     },
                                     border = BorderStroke(
                                         0.9.dp,
-                                        if (remainingToday == 0 && todayTotal > 0) heroSuccess.copy(alpha = 0.55f)
-                                        else Color.White.copy(alpha = 0.22f)
+                                        if (remainingToday == 0 && todayTotal > 0) heroSuccess.copy(alpha = 0.60f)
+                                        else Color.White.copy(alpha = 0.24f)
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2239,9 +2195,9 @@ fun HomeScreen(
             if (rightNowRec.kind != RightNowKind.JUMMAH) {
                 item(key = "home_right_now_banner") {
                     val accent = when (rightNowRec.kind) {
-                        RightNowKind.MAKRUH -> heroDanger
+                        RightNowKind.MAKRUH -> MaterialTheme.colorScheme.error
                         RightNowKind.NAFL -> colors.doneAccent
-                        RightNowKind.FASTING -> heroWarning
+                        RightNowKind.FASTING -> warningOnSurface
                         RightNowKind.OCCASION -> colors.secondaryAccent
                         else -> colors.primaryAccent
                     }
@@ -2326,7 +2282,7 @@ fun HomeScreen(
                         JummahPhase.SHAB_E_JUMMAH -> colors.primaryAccent
                         JummahPhase.FRIDAY_MORNING -> colors.doneAccent
                         JummahPhase.JUMMAH_WINDOW -> colors.doneAccent
-                        JummahPhase.SAAT_UL_IJABAH -> heroWarning
+                        JummahPhase.SAAT_UL_IJABAH -> warningOnSurface
                         JummahPhase.NONE -> colors.doneAccent
                     }
                     LiquidGlassCard(
@@ -2372,7 +2328,7 @@ fun HomeScreen(
                                                     AppLanguage.BANGLA -> "$remLabel বাকি"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (jummahPhaseUi.phase == JummahPhase.SAAT_UL_IJABAH) heroWarning else colors.mutedText,
+                                                color = if (jummahPhaseUi.phase == JummahPhase.SAAT_UL_IJABAH) warningOnSurface else colors.mutedText,
                                                 maxLines = 1
                                             )
                                         }
@@ -2410,7 +2366,7 @@ fun HomeScreen(
                                                     AppLanguage.BANGLA -> "সূরা কাহাফ"
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White,
+                                                color = phaseAccent.contrastOnAccent(),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
@@ -2436,7 +2392,7 @@ fun HomeScreen(
                                                     AppLanguage.BANGLA -> "দুরূদ"
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White,
+                                                color = phaseAccent.contrastOnAccent(),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
@@ -2448,12 +2404,12 @@ fun HomeScreen(
                             if (activeFastingHint != null) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = heroWarning.copy(alpha = if (colors.isDark) 0.16f else 0.10f)
+                                    color = warningOnSurface.copy(alpha = if (colors.isDark) 0.16f else 0.11f)
                                 ) {
                                     Text(
                                         text = activeFastingHint.label(language),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = heroWarning,
+                                        color = warningOnSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -2979,754 +2935,3 @@ fun HomeScreen(
     }
 }
 
-@Composable
-private fun HijriDateBookAmalsCard(
-    plan: HijriDateAmalPlan,
-    showTomorrow: Boolean,
-    language: AppLanguage,
-    onSelectDay: (Boolean) -> Unit,
-    onOpenPopup: () -> Unit,
-    onOpenItem: (RuhaniIlajItem) -> Unit,
-    onOpenShareCard: (HijriDateAmalPlan) -> Unit,
-    onOpenInBooks: () -> Unit
-) {
-    val colors = LocalLiquidGlassColors.current
-    LiquidGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_hijri_book_amals_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CalendarMonth,
-                        contentDescription = null,
-                        tint = colors.secondaryAccent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Column {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "চাঁদের তারিখের আমল (${plan.formattedDate})"
-                                AppLanguage.URDU -> "چاند کی تاریخ کے اعمال (${plan.formattedDate})"
-                                AppLanguage.ENGLISH -> "Lunar Date Amals (${plan.formattedDate})"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (plan.sourceBooksLabel.isNotBlank()) {
-                            Text(
-                                text = plan.sourceBooksLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = { onOpenShareCard(plan) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hijri_card_share_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = "Share Hijri Amal Card",
-                        tint = colors.primaryAccent
-                    )
-                }
-            }
-
-            // Today / Tomorrow Selector Pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    onClick = { onSelectDay(false) },
-                    shape = CircleShape,
-                    color = if (!showTomorrow) colors.primaryAccent else colors.glassSurfaceStrong,
-                    border = BorderStroke(1.dp, if (!showTomorrow) colors.primaryAccent else colors.glassBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "আজকের আমল"
-                                AppLanguage.URDU -> "آج کے اعمال"
-                                AppLanguage.ENGLISH -> "Today"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (!showTomorrow) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Surface(
-                    onClick = { onSelectDay(true) },
-                    shape = CircleShape,
-                    color = if (showTomorrow) colors.secondaryAccent else colors.glassSurfaceStrong,
-                    border = BorderStroke(1.dp, if (showTomorrow) colors.secondaryAccent else colors.glassBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "আগামীকালের প্রস্তুতি"
-                                AppLanguage.URDU -> "کل کے اعمال"
-                                AppLanguage.ENGLISH -> "Tomorrow"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (showTomorrow) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            if (plan.headline.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (plan.isSpecialOccasion) {
-                        colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
-                    } else {
-                        colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (plan.isSpecialOccasion) colors.secondaryAccent.copy(alpha = 0.50f)
-                        else colors.primaryAccent.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hijri_special_headline_banner")
-                ) {
-                    Text(
-                        text = plan.headline,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (plan.isSpecialOccasion) colors.secondaryAccent else colors.primaryAccent,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = plan.summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.bodyText
-            )
-
-            // Top 2 matched book amals — tapping opens the item in Books
-            plan.recommendedItems.take(2).forEach { item ->
-                Surface(
-                    onClick = { onOpenItem(item) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.glassSurfaceStrong,
-                    border = BorderStroke(0.9.dp, colors.glassBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.title.trimStart('•', '·', '-', '–', '—', ' '),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = item.source.ifBlank { plan.sourceBooksLabel },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open in Books",
-                            tint = colors.primaryAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onOpenInBooks,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        text = when (language) {
-                            AppLanguage.BANGLA -> "বইয়ে আরও আমল দেখুন"
-                            AppLanguage.URDU -> "کتابوں میں مزید اعمال دیکھیں"
-                            AppLanguage.ENGLISH -> "Explore in Books"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                TextButton(
-                    onClick = onOpenPopup,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        text = when (language) {
-                            AppLanguage.BANGLA -> "পূর্ণ তালিকা"
-                            AppLanguage.URDU -> "مکمل فہرست"
-                            AppLanguage.ENGLISH -> "Full View"
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroQuickActionTile(
-    icon: ImageVector,
-    label: String,
-    iconTint: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.11f),
-        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.18f)),
-        modifier = modifier
-            .heightIn(min = 58.dp)
-            .testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF8FAFC),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactWaqtGridCard(
-    profile: ProfileData,
-    progressMap: Map<String, AmalProgress>,
-    language: AppLanguage,
-    isActiveWaqt: Boolean,
-    fardStatus: com.example.data.model.PrayerFardStatus? = null,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalLiquidGlassColors.current
-    val strings = LocalStrings.current
-
-    val total = profile.trackableAmals.size.coerceAtLeast(1)
-    val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
-    val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    val isAllDone = completed >= total
-    val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
-    val shape = RoundedCornerShape(20.dp)
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = tween(120),
-        label = "waqt_card_press"
-    )
-
-    val borderCol = when {
-        isActiveWaqt -> visual.tint
-        isAllDone -> colors.doneAccent.copy(alpha = 0.50f)
-        else -> colors.glassBorder
-    }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .shadow(
-                elevation = if (isActiveWaqt) 6.dp else 2.dp,
-                shape = shape,
-                ambientColor = visual.tint.copy(alpha = 0.22f),
-                spotColor = visual.tint.copy(alpha = 0.26f)
-            )
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        visual.tint.copy(alpha = if (colors.isDark) (if (isActiveWaqt) 0.20f else 0.11f) else (if (isActiveWaqt) 0.13f else 0.06f)),
-                        colors.glassSurfaceStrong
-                    )
-                )
-            )
-            .border(BorderStroke(if (isActiveWaqt) 1.6.dp else 1.dp, borderCol), shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = visual.tint),
-                onClick = onClick
-            )
-            .testTag("profile_card_${profile.id}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(visual.tint.copy(alpha = if (colors.isDark) 0.24f else 0.15f))
-                        .border(0.8.dp, visual.tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = visual.icon,
-                        contentDescription = null,
-                        tint = visual.tint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                if (isActiveWaqt) {
-                    Surface(
-                        shape = CircleShape,
-                        color = visual.tint.copy(alpha = if (colors.isDark) 0.26f else 0.15f),
-                        border = BorderStroke(0.8.dp, visual.tint.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(visual.tint)
-                            )
-                            Text(
-                                text = strings.currentWaqtBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = visual.tint,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                } else {
-                    CircularProgressRing(
-                        progress = ratio,
-                        modifier = Modifier.size(32.dp),
-                        strokeWidth = 3.2.dp,
-                        trackColor = visual.tint.copy(alpha = 0.16f),
-                        progressColor = if (isAllDone) colors.doneAccent else visual.tint,
-                        secondaryColor = if (isAllDone) colors.doneAccent else colors.secondaryAccent
-                    ) {
-                        Text(
-                            text = formatDigits(completed, language),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = if (isAllDone) colors.doneAccent else colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = profile.title.get(language),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.titleText,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "${formatDigits(completed, language)} / ${formatDigits(total, language)} ${strings.completedLabel}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isAllDone) colors.doneAccent else colors.mutedText,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (fardStatus != null && fardStatus != com.example.data.model.PrayerFardStatus.PENDING) {
-                        com.example.ui.components.FardStatusBadge(status = fardStatus)
-                    }
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.5.dp)
-                    .clip(CircleShape),
-                color = if (isAllDone) colors.doneAccent else visual.tint,
-                trackColor = colors.glassBorder.copy(alpha = 0.65f),
-                strokeCap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactJumaWideCard(
-    profile: ProfileData,
-    progressMap: Map<String, AmalProgress>,
-    language: AppLanguage,
-    isActiveWaqt: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = LocalLiquidGlassColors.current
-    val strings = LocalStrings.current
-    val total = profile.trackableAmals.size.coerceAtLeast(1)
-    val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
-    val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-
-    LiquidGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_card_${profile.id}"),
-        cornerRadius = 20.dp,
-        strongSurface = true,
-        borderColor = if (isActiveWaqt) colors.secondaryAccent else colors.secondaryAccent.copy(alpha = 0.35f),
-        borderWidth = if (isActiveWaqt) 1.6.dp else 1.dp,
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Mosque,
-                        contentDescription = null,
-                        tint = colors.secondaryAccent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = profile.title.get(language),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = profile.subtitle.get(language),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.mutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.secondaryAccent,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${formatDigits(profile.allAmals.size, language)} ${strings.amalsCountSuffix}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.mutedText
-                    )
-                }
-            }
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.5.dp)
-                    .clip(CircleShape),
-                color = colors.secondaryAccent,
-                trackColor = colors.glassBorder.copy(alpha = 0.65f),
-                strokeCap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShajraAaliyaHomeCard(
-    title: String,
-    subtitle: String,
-    coupletCount: Int,
-    language: AppLanguage,
-    onClick: () -> Unit
-) {
-    val strings = LocalStrings.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = tween(120),
-        label = "shajra_card_scale"
-    )
-    val shape = RoundedCornerShape(22.dp)
-
-    val colors = LocalLiquidGlassColors.current
-    val settings = com.example.ui.theme.LocalAppSettings.current
-    val shajraGrad = when (settings.accentPalette) {
-        com.example.data.model.AppAccentPalette.ROSE -> listOf(Color(0xFF4A1030), Color(0xFF831843), Color(0xFFBE185D))
-        com.example.data.model.AppAccentPalette.EMERALD -> listOf(Color(0xFF04261E), Color(0xFF065F46), Color(0xFF059669))
-        com.example.data.model.AppAccentPalette.TEAL -> listOf(Color(0xFF042429), Color(0xFF115E59), Color(0xFF0D9488))
-        com.example.data.model.AppAccentPalette.GOLD -> listOf(Color(0xFF291B07), Color(0xFF78350F), Color(0xFFB45309))
-        com.example.data.model.AppAccentPalette.SAPPHIRE -> listOf(Color(0xFF0B1938), Color(0xFF075985), Color(0xFF0284C7))
-    }
-    val softTint = when (settings.accentPalette) {
-        com.example.data.model.AppAccentPalette.ROSE -> Color(0xFFFCE7F3)
-        com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFFD1FAE5)
-        com.example.data.model.AppAccentPalette.TEAL -> Color(0xFFCCFBF1)
-        com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFEF3C7)
-        com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFFE0F2FE)
-    }
-    val edgeGlow = when (settings.accentPalette) {
-        com.example.data.model.AppAccentPalette.ROSE -> Color(0xFFF472B6)
-        com.example.data.model.AppAccentPalette.EMERALD -> Color(0xFF34D399)
-        com.example.data.model.AppAccentPalette.TEAL -> Color(0xFF2DD4BF)
-        com.example.data.model.AppAccentPalette.GOLD -> Color(0xFFFBBF24)
-        com.example.data.model.AppAccentPalette.SAPPHIRE -> Color(0xFF38BDF8)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = 5.dp,
-                shape = shape,
-                ambientColor = colors.primaryAccent.copy(alpha = 0.25f),
-                spotColor = colors.primaryAccent.copy(alpha = 0.30f)
-            )
-            .clip(shape)
-            .border(BorderStroke(1.1.dp, edgeGlow.copy(alpha = 0.50f)), shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = Color.White),
-                onClick = onClick
-            )
-            .testTag("home_shajra_card")
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = shajraGrad,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height)
-                )
-            )
-            val archW = size.width * 0.24f
-            val baseX = size.width * 0.72f
-            val arch = Path().apply {
-                moveTo(baseX, size.height)
-                lineTo(baseX, size.height * 0.44f)
-                quadraticTo(baseX + archW / 2f, size.height * 0.12f, baseX + archW, size.height * 0.44f)
-                lineTo(baseX + archW, size.height)
-            }
-            drawPath(
-                path = arch,
-                color = softTint.copy(alpha = 0.22f),
-                style = Stroke(width = 2f)
-            )
-        }
-
-        IslamicPatternCanvas(
-            modifier = Modifier.matchParentSize(),
-            lineColor = softTint.copy(alpha = 0.10f)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(softTint.copy(alpha = 0.18f))
-                    .border(1.dp, edgeGlow.copy(alpha = 0.50f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = softTint,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = softTint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = softTint.copy(alpha = 0.20f),
-                border = BorderStroke(1.dp, edgeGlow.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = null,
-                        tint = softTint,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "${formatDigits(coupletCount, language)} ${strings.shajraReadBtn}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-private data class ProfileVisualSpec(
-    val tint: Color,
-    val icon: ImageVector
-)
-
-private fun profileVisualSpec(profileId: String, isDark: Boolean): ProfileVisualSpec = when (profileId) {
-    "fajr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-        icon = Icons.Filled.WbTwilight
-    )
-    "zuhr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
-        icon = Icons.Filled.WbSunny
-    )
-    "asr" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFFF59E0B) else Color(0xFFB45309),
-        icon = Icons.Filled.WbTwilight
-    )
-    "maghrib" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5),
-        icon = Icons.Filled.NightsStay
-    )
-    "isha" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
-        icon = Icons.Filled.Bedtime
-    )
-    "anytime" -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF22D3EE) else Color(0xFF0E7490),
-        icon = Icons.Filled.AllInclusive
-    )
-    else -> ProfileVisualSpec(
-        tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
-        icon = Icons.Filled.Mosque
-    )
-}

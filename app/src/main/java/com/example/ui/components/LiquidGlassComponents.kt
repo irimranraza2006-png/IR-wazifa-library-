@@ -1,11 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -78,23 +74,7 @@ fun LiquidGlassBackground(
     val colors = LocalLiquidGlassColors.current
     val settings = LocalAppSettings.current
     val isLowEnd = rememberIsLowEndDevice()
-    val animateOrbs = settings.backgroundAnimation && !isLowEnd
-
-    val orbProgress = if (animateOrbs) {
-        val infinite = rememberInfiniteTransition(label = "liquid_glass_orbs")
-        val p by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "orb_phase"
-        )
-        p
-    } else {
-        0.35f
-    }
+    val showOrbs = settings.backgroundAnimation && !isLowEnd
 
     val bgBrush = remember(colors.bgTop, colors.bgMid, colors.bgBottom) {
         Brush.verticalGradient(
@@ -107,37 +87,35 @@ fun LiquidGlassBackground(
             .fillMaxSize()
             .background(bgBrush)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val r1 = w * 0.62f
-                    val r2 = w * 0.60f
-                    val base1 = Offset(w * 0.24f, h * 0.13f)
-                    val base2 = Offset(w * 0.79f, h * 0.72f)
-                    val brush1 = Brush.radialGradient(
-                        colors = listOf(colors.glowOrb1.copy(alpha = colors.glowOrb1.alpha * 0.72f), Color.Transparent),
-                        center = base1,
-                        radius = r1
-                    )
-                    val brush2 = Brush.radialGradient(
-                        colors = listOf(colors.glowOrb2.copy(alpha = colors.glowOrb2.alpha * 0.68f), Color.Transparent),
-                        center = base2,
-                        radius = r2
-                    )
-                    onDrawBehind {
-                        val delta = if (animateOrbs) orbProgress - 0.5f else 0f
-                        translate(left = w * 0.10f * delta, top = -h * 0.05f * delta) {
+        if (showOrbs) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        val r1 = w * 0.62f
+                        val r2 = w * 0.60f
+                        val base1 = Offset(w * 0.24f, h * 0.13f)
+                        val base2 = Offset(w * 0.79f, h * 0.72f)
+                        val brush1 = Brush.radialGradient(
+                            colors = listOf(colors.glowOrb1.copy(alpha = colors.glowOrb1.alpha * 0.72f), Color.Transparent),
+                            center = base1,
+                            radius = r1
+                        )
+                        val brush2 = Brush.radialGradient(
+                            colors = listOf(colors.glowOrb2.copy(alpha = colors.glowOrb2.alpha * 0.68f), Color.Transparent),
+                            center = base2,
+                            radius = r2
+                        )
+                        // Drawn once and GPU-cached — zero continuous 60/120Hz redraws competing with scroll!
+                        onDrawBehind {
                             drawCircle(brush = brush1, center = base1, radius = r1)
-                        }
-                        translate(left = -w * 0.09f * delta, top = -h * 0.07f * delta) {
                             drawCircle(brush = brush2, center = base2, radius = r2)
                         }
                     }
-                }
-        )
+            )
+        }
         content()
     }
 }
@@ -186,16 +164,8 @@ fun LiquidGlassCard(
         )
     }
 
-    val shadowModifier = if (isLowEnd || !settings.liquidGlassBlur) {
-        Modifier
-    } else {
-        Modifier.shadow(
-            elevation = if (colors.isDark) 3.dp else 1.5.dp,
-            shape = shape,
-            ambientColor = colors.shadowColor,
-            spotColor = colors.shadowColor
-        )
-    }
+    // Crisp glass borders define card depth without expensive per-card colored shadow layers during scroll.
+    val shadowModifier = Modifier
 
     val finalModifier = if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }

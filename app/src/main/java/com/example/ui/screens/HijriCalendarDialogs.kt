@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -200,7 +202,7 @@ internal fun HijriDateAmalPopupDialog(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = colors.secondaryAccent.contrastOnAccent(),
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
@@ -210,7 +212,7 @@ internal fun HijriDateAmalPopupDialog(
                                             AppLanguage.BANGLA -> "ফাতিহার সঠিক পদ্ধতি দেখুন"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = colors.secondaryAccent.contrastOnAccent()
                                     )
                                 }
                             }
@@ -931,7 +933,7 @@ internal fun DualFatihaMethodDialog(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.secondaryAccent.contrastOnAccent(),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -950,7 +952,7 @@ internal fun DualFatihaMethodDialog(
                                 }
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = colors.secondaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold
                         )
                     }

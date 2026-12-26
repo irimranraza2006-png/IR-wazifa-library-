@@ -158,6 +158,7 @@ import com.example.ui.components.QuranDeepLinkRow
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.ui.theme.LocalStrings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1013,7 +1014,7 @@ private fun AiNavigationDrawerPanel(
                             Text(
                                 text = responseStyleLabel(style, lang),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) Color.White else colors.titleText,
+                                color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                             )
@@ -1155,7 +1156,7 @@ private fun AiNavigationDrawerPanel(
                         Icon(
                             imageVector = Icons.Filled.AddComment,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.primaryAccent.contrastOnAccent(),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1166,7 +1167,7 @@ private fun AiNavigationDrawerPanel(
                                 AppLanguage.ENGLISH -> "New Chat"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1375,7 +1376,7 @@ private fun AiUserMemorySheet(
                                 AppLanguage.ENGLISH -> "Add"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1679,7 +1680,7 @@ private fun UserChatBubble(message: RuhaniChatMessage) {
             Text(
                 text = message.text,
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                color = Color.White,
+                color = colors.primaryAccent.contrastOnAccent(),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
@@ -2018,9 +2019,9 @@ private fun StructuredAiReplyBody(
                 }
 
                 NUMBERED_STEP_REGEX.matches(line) -> {
-                    val m = NUMBERED_STEP_REGEX.find(line)!!
-                    val stepMarker = m.groupValues[1]
-                    val stepBody = m.groupValues[2]
+                    val m = NUMBERED_STEP_REGEX.find(line)
+                    val stepMarker = m?.groupValues?.getOrNull(1) ?: "•"
+                    val stepBody = m?.groupValues?.getOrNull(2) ?: line
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

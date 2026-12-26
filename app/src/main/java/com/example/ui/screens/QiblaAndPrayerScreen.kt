@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -682,7 +684,7 @@ fun QiblaAndPrayerScreen(
                                             AppLanguage.ENGLISH -> "in ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, lang)}"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
+                                        color = colors.primaryAccent.contrastOnAccent(),
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
@@ -1375,7 +1377,7 @@ fun QiblaAndPrayerScreen(
                             AppLanguage.URDU -> "محفوظ کریں"
                             AppLanguage.ENGLISH -> "Save"
                         },
-                        color = Color.White,
+                        color = colors.primaryAccent.contrastOnAccent(),
                         fontWeight = FontWeight.Bold
                     )
                 }

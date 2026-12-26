@@ -99,6 +99,7 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import com.example.ui.theme.ShajrahLiquidGlassTheme
+import com.example.ui.theme.contrastOnAccent
 import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
@@ -1119,7 +1120,7 @@ fun ShajrahApp(
                                                 com.example.data.model.AppLanguage.URDU -> "اجازت دیں"
                                                 com.example.data.model.AppLanguage.ENGLISH -> "Allow"
                                             },
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1174,7 +1175,7 @@ fun ShajrahApp(
                                         com.example.data.model.AppLanguage.URDU -> "ٹھیک ہے"
                                         com.example.data.model.AppLanguage.ENGLISH -> "Got it"
                                     },
-                                    color = Color.White,
+                                    color = colors.primaryAccent.contrastOnAccent(),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1315,7 +1316,7 @@ private fun UpdateAvailableDialog(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.primaryAccent,
-                            contentColor = Color.White
+                            contentColor = colors.primaryAccent.contrastOnAccent()
                         ),
                         modifier = Modifier
                             .weight(1f)

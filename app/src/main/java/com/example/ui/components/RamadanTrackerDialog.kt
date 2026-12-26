@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -571,7 +573,7 @@ fun RamadanTrackerDialog(
                                                     Text(
                                                         text = formatDigits(juz, lang),
                                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                        color = if (done) Color.White else colors.titleText
+                                                        color = if (done) colors.primaryAccent.contrastOnAccent() else colors.titleText
                                                     )
                                                 }
                                             }

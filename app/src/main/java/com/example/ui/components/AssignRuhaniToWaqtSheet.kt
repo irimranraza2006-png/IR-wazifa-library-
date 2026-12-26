@@ -65,6 +65,7 @@ import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 
 private val FIVE_WAQT_DEFAULT_SECTIONS = mapOf(
     "fajr" to "fajr_s2",
@@ -405,7 +406,7 @@ fun AssignRuhaniToWaqtSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 36.dp)
+                                        .heightIn(min = 48.dp)
                                         .clickable {
                                             if (isSelected) {
                                                 selectedTargets.remove(profile.id)
@@ -475,7 +476,7 @@ fun AssignRuhaniToWaqtSheet(
                                                 Text(
                                                     text = sec.title.get(lang).substringAfter(": ").ifBlank { sec.title.get(lang) },
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = if (secActive) Color.White else colors.bodyText,
+                                                    color = if (secActive) colors.primaryAccent.contrastOnAccent() else colors.bodyText,
                                                     fontWeight = if (secActive) FontWeight.Bold else FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -591,7 +592,7 @@ fun AssignRuhaniToWaqtSheet(
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = colors.primaryAccent.contrastOnAccent()
                 ),
                 shape = RoundedCornerShape(16.dp),
                 contentPadding = PaddingValues(vertical = 14.dp, horizontal = 18.dp),
@@ -671,7 +672,7 @@ private fun QuickPresetChip(
             if (active) colors.primaryAccent else colors.glassBorder
         ),
         modifier = Modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Box(
@@ -681,7 +682,7 @@ private fun QuickPresetChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (active) Color.White else colors.bodyText,
+                color = if (active) colors.primaryAccent.contrastOnAccent() else colors.bodyText,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
             )
         }

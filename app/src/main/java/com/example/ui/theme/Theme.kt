@@ -98,9 +98,11 @@ fun ShajrahLiquidGlassTheme(
     val m3Scheme = if (useDark) {
         ShajrahDarkColorScheme.copy(
             primary = glassColors.primaryAccent,
+            onPrimary = glassColors.primaryAccent.contrastOnAccent(),
             primaryContainer = glassColors.primaryAccent.copy(alpha = 0.24f),
             onPrimaryContainer = glassColors.titleText,
             secondary = glassColors.secondaryAccent,
+            onSecondary = glassColors.secondaryAccent.contrastOnAccent(),
             secondaryContainer = glassColors.secondaryAccent.copy(alpha = 0.20f),
             onSecondaryContainer = glassColors.titleText,
             background = glassColors.bgTop,
@@ -114,11 +116,13 @@ fun ShajrahLiquidGlassTheme(
     } else {
         ShajrahLightColorScheme.copy(
             primary = glassColors.primaryAccent,
+            onPrimary = glassColors.primaryAccent.contrastOnAccent(),
             primaryContainer = glassColors.primaryAccent.copy(alpha = 0.14f),
-            onPrimaryContainer = glassColors.primaryAccent,
+            onPrimaryContainer = glassColors.titleText,
             secondary = glassColors.secondaryAccent,
+            onSecondary = glassColors.secondaryAccent.contrastOnAccent(),
             secondaryContainer = glassColors.secondaryAccent.copy(alpha = 0.12f),
-            onSecondaryContainer = glassColors.secondaryAccent,
+            onSecondaryContainer = glassColors.titleText,
             background = glassColors.bgTop,
             surface = glassColors.glassSurfaceStrong,
             surfaceVariant = glassColors.bgMid,

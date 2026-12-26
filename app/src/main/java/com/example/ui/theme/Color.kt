@@ -2,6 +2,14 @@ package com.example.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+
+/**
+ * Returns a high-contrast foreground color (dark slate or pure white) for text/icons
+ * placed directly on top of filled accent buttons, chips, or FABs across all themes.
+ */
+fun Color.contrastOnAccent(): Color =
+    if (luminance() > 0.20f) Color(0xFF0F172A) else Color.White
 
 // Crystal Sky & Royal Cyan-Sapphire Liquid Glass (Light Mode — Pure Crisp Sky-White, Zero Off-White, Zero Green)
 val SkyBgTop = Color(0xFFF5F9FF)
@@ -36,7 +44,7 @@ val DarkPrimaryCyan = Color(0xFF38BDF8)           // Luminous Crystal Sky-Cyan (
 val DarkAccentCyan = Color(0xFF60A5FA)            // Luminous Royal Azure Accent
 val DarkTitleInk = Color(0xFFF8FAFC)              // Pure Ice-White Title Ink
 val DarkBodyInk = Color(0xFFE2E8F0)               // Crisp Silver-Slate Body Ink
-val DarkMutedInk = Color(0xFF94A3B8)              // Cool Muted Silver-Slate
+val DarkMutedInk = Color(0xFFA8B7CB)              // Crisp Muted Silver-Slate (>= 6.5:1 on dark)
 val DarkArabicBoxBg = Color(0xFF0C1528)           // Deep midnight sapphire Arabic panel
 val DarkEmeraldDone = Color(0xFF22D3EE)           // Electric Cyan Done Accent
 val DarkGlowOrb1 = Color(0x180284C7)
@@ -130,7 +138,7 @@ val WarmSepiaLightLiquidGlassColors = LiquidGlassColors(
     secondaryAccent = Color(0xFFB46917),
     titleText = Color(0xFF2B1D0E),
     bodyText = Color(0xFF43301B),
-    mutedText = Color(0xFF786146),
+    mutedText = Color(0xFF6B5338),
     arabicSurface = Color(0xFFF5ECD9),
     doneAccent = Color(0xFF8C5312),
     glowOrb1 = Color(0x16B46917),
@@ -180,7 +188,7 @@ val OledLiquidGlassColors = LiquidGlassColors(
     secondaryAccent = Color(0xFF60A5FA),
     titleText = Color(0xFFF1F5F9),
     bodyText = Color(0xFFCBD5E1),
-    mutedText = Color(0xFF8496AE),
+    mutedText = Color(0xFF9FB0C7),
     arabicSurface = Color(0xFF060A13),
     doneAccent = Color(0xFF22D3EE),
     glowOrb1 = Color(0x120284C7),

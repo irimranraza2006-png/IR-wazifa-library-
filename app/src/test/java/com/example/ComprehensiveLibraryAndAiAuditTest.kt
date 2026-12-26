@@ -87,9 +87,9 @@ class ComprehensiveLibraryAndAiAuditTest {
     @Test
     fun `real bundled catalog has zero duplicates full sector coverage and accurate bahar vol 1`() {
         val cat = loadRealBundledCatalog()
-        assertEquals(41, cat.version)
-        assertEquals(324, cat.collections.size)
-        assertEquals(5661, cat.items.size)
+        assertEquals(44, cat.version)
+        assertEquals(323, cat.collections.size)
+        assertEquals(5646, cat.items.size)
 
         // Zero duplicate collection IDs, titles, or item IDs
         assertEquals(cat.collections.size, cat.collections.map { it.id }.toSet().size)
@@ -141,7 +141,7 @@ class ComprehensiveLibraryAndAiAuditTest {
             assertTrue("Month $m should have at least 1 book", count > 0)
             monthlyTotal += count
         }
-        assertEquals(255, monthlyTotal)
+        assertEquals(254, monthlyTotal)
     }
 
     @Test

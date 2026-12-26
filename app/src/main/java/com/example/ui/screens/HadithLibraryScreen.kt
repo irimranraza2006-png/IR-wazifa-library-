@@ -102,6 +102,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -652,7 +653,7 @@ fun HadithLibraryScreen(
                             Text(
                                 text = chipLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (active) Color.White else colors.titleText,
+                                color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
@@ -1280,14 +1281,21 @@ fun HadithLibraryScreen(
                                                 onClick = { onDownloadPack(col) },
                                                 enabled = !isDownloading,
                                                 shape = RoundedCornerShape(14.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = colors.primaryAccent,
+                                                    contentColor = colors.primaryAccent.contrastOnAccent()
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 48.dp)
                                                     .testTag("hadith_download_${col.collectionId}")
                                             ) {
                                                 if (isDownloading) {
-                                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(18.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = colors.primaryAccent.contrastOnAccent()
+                                                    )
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     val pctLabel = activeProg?.let {
                                                         when (appLang) {

@@ -51,6 +51,7 @@ import com.example.data.model.RuhaniAiScope
 import com.example.data.model.RuhaniCollectionMeta
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import com.example.util.HijriDateAmalEngine
 
 internal val LIBRARY_MONTHLY_PREFIXES = mapOf(
@@ -280,7 +281,7 @@ internal fun CurrentHijriMonthBanner(
                 Icon(
                     imageVector = Icons.Filled.CalendarMonth,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = colors.primaryAccent.contrastOnAccent(),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -426,7 +427,7 @@ private fun HijriMonthGridTile(
                 Text(
                     text = formatDigits(month, lang),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (isCurrent) Color.White else accent,
+                    color = if (isCurrent) accent.contrastOnAccent() else accent,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                 )
@@ -708,7 +709,7 @@ internal fun MonthDetailHeaderCard(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.primaryAccent,
-                    contentColor = Color.White
+                    contentColor = colors.primaryAccent.contrastOnAccent()
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier
@@ -772,7 +773,7 @@ internal fun BookScopedAiBannerButton(
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = colors.primaryAccent.contrastOnAccent(),
                     modifier = Modifier.size(17.dp)
                 )
             }
@@ -932,7 +933,7 @@ internal fun BookReadingModeToggleRow(
                                 AppLanguage.ENGLISH -> "Cards"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (!isBookPdfMode) Color.White else colors.titleText,
+                            color = if (!isBookPdfMode) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -955,7 +956,7 @@ internal fun BookReadingModeToggleRow(
                                 AppLanguage.ENGLISH -> "Book / PDF"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isBookPdfMode) Color.White else colors.titleText,
+                            color = if (isBookPdfMode) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )

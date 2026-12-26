@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -292,7 +294,7 @@ fun IslamicShareCardDialog(
                                 Text(
                                     text = tpl.label(lang),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else colors.titleText,
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -642,7 +644,7 @@ fun IslamicShareCardDialog(
                         Icon(
                             imageVector = Icons.Filled.Share,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.primaryAccent.contrastOnAccent(),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -652,7 +654,7 @@ fun IslamicShareCardDialog(
                                 AppLanguage.URDU -> "مزید ایپس"
                                 AppLanguage.ENGLISH -> "Share All"
                             },
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )

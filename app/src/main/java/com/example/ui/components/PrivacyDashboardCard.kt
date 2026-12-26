@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +61,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.AppSettings
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -385,7 +388,7 @@ fun PrivacyDashboardCard(
                     ) {
                         if (isCheckingContentUpdate) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -393,17 +396,18 @@ fun PrivacyDashboardCard(
                             Icon(
                                 imageVector = Icons.Filled.CloudDownload,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.primaryAccent.contrastOnAccent(),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = when (lang) {
-                                AppLanguage.BANGLA -> if (isCheckingContentUpdate) "  চেক করা হচ্ছে..." else "  নতুন কিতাব ও খণ্ড চেক করুন"
-                                AppLanguage.URDU -> if (isCheckingContentUpdate) "  چیک ہو رہا ہے..." else "  نئی کتب اور جلدیں چیک کریں"
-                                AppLanguage.ENGLISH -> if (isCheckingContentUpdate) "  Checking..." else "  Check for New Books & Volumes"
+                                AppLanguage.BANGLA -> if (isCheckingContentUpdate) "চেক করা হচ্ছে..." else "নতুন কিতাব ও খণ্ড চেক করুন"
+                                AppLanguage.URDU -> if (isCheckingContentUpdate) "چیک ہو رہا ہے..." else "نئی کتب اور جلدیں چیک کریں"
+                                AppLanguage.ENGLISH -> if (isCheckingContentUpdate) "Checking..." else "Check for New Books & Volumes"
                             },
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -455,7 +459,7 @@ private fun PrivacyToggleRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = colors.primaryAccent.contrastOnAccent(),
                 checkedTrackColor = colors.primaryAccent
             ),
             modifier = Modifier.testTag(switchTag)

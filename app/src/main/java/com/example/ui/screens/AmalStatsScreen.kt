@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -455,7 +457,7 @@ fun AmalStatsScreen(
                                         Text(
                                             text = formatDigits(dayNum, lang),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (count >= 3) Color.White else colors.titleText,
+                                            color = if (count >= 3) colors.doneAccent.contrastOnAccent() else colors.titleText,
                                             fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
                                             fontSize = 11.sp
                                         )

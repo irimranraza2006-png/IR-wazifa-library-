@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -426,7 +428,7 @@ fun IslamicToolsScreen(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) Color.White else colors.titleText,
+                                    color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                                 )
                             }
@@ -1292,7 +1294,7 @@ private fun UnifiedSavedHubSubView(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) Color.White else colors.titleText,
+                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

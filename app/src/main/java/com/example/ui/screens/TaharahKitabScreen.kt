@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.contrastOnAccent
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -416,7 +418,7 @@ fun TaharahKitabView(
                             Text(
                                 text = cat.labelBn,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else colors.titleText,
+                                color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
                         }

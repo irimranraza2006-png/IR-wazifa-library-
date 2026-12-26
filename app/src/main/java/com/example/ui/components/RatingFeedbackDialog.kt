@@ -54,6 +54,7 @@ import com.example.BuildConfig
 import com.example.data.model.AppLanguage
 import com.example.data.model.IslamicContentBank
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -279,7 +280,7 @@ fun RatingFeedbackDialog(
                             Icon(
                                 imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarBorder,
                                 contentDescription = "$star star",
-                                tint = if (star <= rating) Color(0xFFF59E0B) else colors.mutedText,
+                                tint = if (star <= rating) (if (colors.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)) else colors.mutedText,
                                 modifier = Modifier.size(if (isExitPrompt) 34.dp else 30.dp)
                             )
                         }
@@ -310,7 +311,7 @@ fun RatingFeedbackDialog(
                                     Text(
                                         text = cat,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (sel) Color.White else colors.titleText,
+                                        color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                                     )
                                 }
@@ -422,7 +423,7 @@ fun RatingFeedbackDialog(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
-                        contentColor = Color.White
+                        contentColor = colors.primaryAccent.contrastOnAccent()
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -431,7 +432,7 @@ fun RatingFeedbackDialog(
                 ) {
                     if (isSending) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -594,7 +595,7 @@ fun BookErrorReportDialog(
                                 Text(
                                     text = kind,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (sel) Color.White else colors.titleText,
+                                    color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
@@ -658,7 +659,7 @@ fun BookErrorReportDialog(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.primaryAccent,
-                        contentColor = Color.White
+                        contentColor = colors.primaryAccent.contrastOnAccent()
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -667,7 +668,7 @@ fun BookErrorReportDialog(
                 ) {
                     if (isSending) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = colors.primaryAccent.contrastOnAccent(),
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )

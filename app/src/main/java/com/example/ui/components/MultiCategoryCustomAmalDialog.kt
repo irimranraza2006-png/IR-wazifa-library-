@@ -57,6 +57,7 @@ import com.example.data.model.WaqtDuplicateMatch
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 
 private val FIVE_PRAYER_IDS = setOf("fajr", "zuhr", "asr", "maghrib", "isha")
 
@@ -442,7 +443,7 @@ fun MultiCategoryCustomAmalDialog(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.primaryAccent,
-                            contentColor = Color.White
+                            contentColor = colors.primaryAccent.contrastOnAccent()
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)

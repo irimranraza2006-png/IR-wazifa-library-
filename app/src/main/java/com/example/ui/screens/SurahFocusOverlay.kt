@@ -80,6 +80,7 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 
 @Composable
 fun SurahFocusOverlay(
@@ -393,7 +394,7 @@ fun SurahFocusOverlay(
                                     shape = RoundedCornerShape(18.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (isCompleted) colors.doneAccent else colors.primaryAccent,
-                                        contentColor = Color.White
+                                        contentColor = (if (isCompleted) colors.doneAccent else colors.primaryAccent).contrastOnAccent()
                                     )
                                 ) {
                                     Icon(

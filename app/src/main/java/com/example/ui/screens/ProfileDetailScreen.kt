@@ -104,6 +104,7 @@ import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.ui.theme.contrastOnAccent
 
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.local.NamazDailyLogEntity
@@ -314,7 +315,7 @@ fun ProfileDetailScreen(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = strings.addAmal,
-                                tint = Color.White,
+                                tint = colors.primaryAccent.contrastOnAccent(),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -486,7 +487,7 @@ fun ProfileDetailScreen(
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.doneAccent.contrastOnAccent(),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -496,7 +497,7 @@ fun ProfileDetailScreen(
                                     com.example.data.model.AppLanguage.URDU -> if (remainingCount <= 1) "مکمل کریں" else "مکمل اور اگلا"
                                     com.example.data.model.AppLanguage.ENGLISH -> if (remainingCount <= 1) "Mark Done" else "Done & Next"
                                 },
-                                color = Color.White,
+                                color = colors.doneAccent.contrastOnAccent(),
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -577,7 +578,7 @@ fun ProfileDetailScreen(
                                         Icon(
                                             imageVector = Icons.Filled.MenuBook,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = colors.primaryAccent.contrastOnAccent(),
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
@@ -587,7 +588,7 @@ fun ProfileDetailScreen(
                                                 com.example.data.model.AppLanguage.ENGLISH -> "Focus Mode"
                                             },
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
+                                            color = colors.primaryAccent.contrastOnAccent(),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1672,7 +1673,7 @@ private fun AmalGlassCard(
                                 else -> colors.glassSurface
                             }
                             val pillFg = when {
-                                isActive -> Color.White
+                                isActive -> pillBg.contrastOnAccent()
                                 sDone -> colors.doneAccent
                                 else -> colors.bodyText
                             }
@@ -1990,7 +1991,7 @@ private fun AmalGlassCard(
                             Icon(
                                 imageVector = Icons.Filled.MenuBook,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.primaryAccent.contrastOnAccent(),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -2009,7 +2010,7 @@ private fun AmalGlassCard(
                                     }
                                 },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
+                                color = colors.primaryAccent.contrastOnAccent(),
                                 fontWeight = FontWeight.Bold
                             )
                         }
