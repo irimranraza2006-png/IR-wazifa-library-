@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -52,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,7 +124,24 @@ fun SearchAndBookmarksScreen(
     val lang = settings.language
     val wazifaLang = settings.wazifaLanguage
 
+    val context = LocalContext.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var recentQueries by remember {
+        mutableStateOf(loadRecentSearchQueries(context))
+    }
+    fun rememberQuery(raw: String) {
+        val cleaned = raw.trim()
+        if (cleaned.length < 2) return
+        val updated = saveRecentSearchQuery(context, cleaned)
+        recentQueries = updated
+    }
+    val quickTopicChips = remember(lang) {
+        when (lang) {
+            AppLanguage.URDU -> listOf("درود", "سورۃ الکہف", "نماز", "شفا", "نیک اعمال")
+            AppLanguage.ENGLISH -> listOf("Durood", "Surah Kahf", "Namaz", "Healing", "Nayk Aamal")
+            AppLanguage.BANGLA -> listOf("দরূদ", "সূরা কাহাফ", "নামাজ", "রোগমুক্তি", "নেক আমল")
+        }
+    }
     // 0 = অজিফা (Wazifa), 1 = কুরআন (Quran), 2 = হাদিস (Hadith)
     var selectedBookmarkSubTab by rememberSaveable { mutableIntStateOf(0) }
     var editingNoteKey by remember { mutableStateOf<String?>(null) }
@@ -345,6 +368,8 @@ fun SearchAndBookmarksScreen(
                         }
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { rememberQuery(searchQuery) }),
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.glassSurfaceStrong,
@@ -358,6 +383,112 @@ fun SearchAndBookmarksScreen(
                         .fillMaxWidth()
                         .testTag("wazifa_search_input")
                 )
+            }
+
+            if (trimmedQuery.isEmpty()) {
+                item(key = "search_recent_and_quick_chips") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (recentQueries.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.History,
+                                        contentDescription = null,
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "حالیہ تلاش"
+                                            AppLanguage.ENGLISH -> "Recent Searches"
+                                            AppLanguage.BANGLA -> "সাম্প্রতিক অনুসন্ধান"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.mutedText
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        clearRecentSearchQueries(context)
+                                        recentQueries = emptyList()
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("search_history_clear_btn")
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "صاف کریں"
+                                            AppLanguage.ENGLISH -> "Clear"
+                                            AppLanguage.BANGLA -> "মুছুন"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.primaryAccent
+                                    )
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(recentQueries, key = { "recent_$it" }) { q ->
+                                    Surface(
+                                        onClick = {
+                                            searchQuery = q
+                                            rememberQuery(q)
+                                        },
+                                        shape = CircleShape,
+                                        color = colors.glassSurfaceStrong,
+                                        border = BorderStroke(1.dp, colors.glassBorder),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = q,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.titleText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(quickTopicChips, key = { "quick_$it" }) { topic ->
+                                Surface(
+                                    onClick = {
+                                        searchQuery = topic
+                                        rememberQuery(topic)
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = topic,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.primaryAccent,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Direct ChatGPT-Style Ruhani AI Assistant Entry Card right inside Search
@@ -482,7 +613,10 @@ fun SearchAndBookmarksScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 cornerRadius = 16.dp,
                                 borderColor = colors.doneAccent.copy(alpha = 0.35f),
-                                onClick = { onOpenRuhaniItem(rItem) },
+                                onClick = {
+                                    rememberQuery(trimmedQuery)
+                                    onOpenRuhaniItem(rItem)
+                                },
                                 contentPadding = PaddingValues(13.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -529,7 +663,10 @@ fun SearchAndBookmarksScreen(
                         WazifaBookmarkOrSearchCard(
                             entry = entry,
                             isBookmarked = entry.amal.id in wazifaBookmarkIds,
-                            onClick = { onOpenAmal(entry.profile.id, entry.amal.id) },
+                            onClick = {
+                                rememberQuery(trimmedQuery)
+                                onOpenAmal(entry.profile.id, entry.amal.id)
+                            },
                             onToggleBookmark = { onToggleWazifaBookmark(entry.amal.id) }
                         )
                     }
@@ -1101,3 +1238,36 @@ private fun EmptyBookmarkStateCard(
         }
     }
 }
+
+private const val SEARCH_HISTORY_PREF = "search_history_prefs"
+private const val SEARCH_HISTORY_KEY = "recent_queries_csv"
+private const val MAX_RECENT_QUERIES = 8
+private const val SEARCH_HISTORY_SEP = "\u001F"
+
+private fun loadRecentSearchQueries(context: android.content.Context): List<String> {
+    val prefs = context.getSharedPreferences(SEARCH_HISTORY_PREF, android.content.Context.MODE_PRIVATE)
+    return prefs.getString(SEARCH_HISTORY_KEY, "").orEmpty()
+        .split(SEARCH_HISTORY_SEP)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+}
+
+private fun saveRecentSearchQuery(context: android.content.Context, query: String): List<String> {
+    val cleaned = query.trim()
+    if (cleaned.length < 2) return loadRecentSearchQueries(context)
+    val updated = (listOf(cleaned) + loadRecentSearchQueries(context).filterNot { it.equals(cleaned, ignoreCase = true) })
+        .take(MAX_RECENT_QUERIES)
+    context.getSharedPreferences(SEARCH_HISTORY_PREF, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString(SEARCH_HISTORY_KEY, updated.joinToString(SEARCH_HISTORY_SEP))
+        .apply()
+    return updated
+}
+
+private fun clearRecentSearchQueries(context: android.content.Context) {
+    context.getSharedPreferences(SEARCH_HISTORY_PREF, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .remove(SEARCH_HISTORY_KEY)
+        .apply()
+}
+

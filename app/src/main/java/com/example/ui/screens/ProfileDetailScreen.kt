@@ -8,7 +8,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -80,6 +82,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,6 +131,15 @@ import com.example.util.PrayerTimeCalculator
 import com.example.util.SurahLinkResolver
 import com.example.util.TimeAwareAmalEngine
 import java.util.Calendar
+
+private val AMAL_TITLE_ARABIC_PAREN_REGEX = Regex("""^(.*?)\s*\(([\u0600-\u06FF\s]+)\)\s*$""")
+
+private data class ProfileUndoCompletion(
+    val amal: AmalItem,
+    val viaCounter: Boolean,
+    val prevCount: Int,
+    val targetCount: Int
+)
 
 @Composable
 fun ProfileDetailScreen(
@@ -183,6 +196,14 @@ fun ProfileDetailScreen(
     var focusIndex by remember(profile.id) { mutableIntStateOf(0) }
     val dismissedExpiredIds = remember(profile.id) { mutableStateListOf<String>() }
     val recentlyCompletedKeepIds = remember(profile.id) { mutableStateListOf<String>() }
+    var pendingUndo by remember(profile.id) { mutableStateOf<ProfileUndoCompletion?>(null) }
+
+    LaunchedEffect(pendingUndo) {
+        if (pendingUndo != null) {
+            delay(3500L)
+            pendingUndo = null
+        }
+    }
 
     val nowCal = remember(profile.id) { Calendar.getInstance() }
     val nowMinutesOfDay = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
@@ -245,8 +266,11 @@ fun ProfileDetailScreen(
         }
     }
 
+    Box(
+        modifier = modifier.fillMaxSize()
+    ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding(),
@@ -797,6 +821,77 @@ fun ProfileDetailScreen(
                 }
             }
 
+            // Top Unhide-All / Hide-All bar when completed amals are hidden
+            if (completedCount > 0) {
+                val allCompletedVisible = profile.sections.all { sec ->
+                    sec.amals.none { item ->
+                        val p = progressMap[item.id]
+                        p?.completed == true
+                    } || expandedCompletedSections[sec.id] == true
+                }
+                item(key = "top_unhide_completed_bar") {
+                    Surface(
+                        onClick = {
+                            val targetExpand = !allCompletedVisible
+                            profile.sections.forEach { sec ->
+                                expandedCompletedSections[sec.id] = targetExpand
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("top_unhide_completed_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = when (language) {
+                                    com.example.data.model.AppLanguage.BANGLA -> if (allCompletedVisible) {
+                                        "সম্পন্ন আমলগুলো (${formatDigits(completedCount, language)}টি) • লুকান"
+                                    } else {
+                                        "সম্পন্ন ও লুকানো (${formatDigits(completedCount, language)}টি) • আনহাইড করুন"
+                                    }
+                                    com.example.data.model.AppLanguage.URDU -> if (allCompletedVisible) {
+                                        "مکمل شدہ اعمال (${formatDigits(completedCount, language)}) • چھپائیں"
+                                    } else {
+                                        "مکمل و پوشیدہ (${formatDigits(completedCount, language)}) • دکھائیں"
+                                    }
+                                    com.example.data.model.AppLanguage.ENGLISH -> if (allCompletedVisible) {
+                                        "Completed ($completedCount) • Hide all"
+                                    } else {
+                                        "Completed & hidden ($completedCount) • Show all"
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.doneAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = if (allCompletedVisible) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (allCompletedVisible) "লুকান" else "দেখান",
+                                tint = colors.doneAccent
+                            )
+                        }
+                    }
+                }
+            }
+
             // Pinned Amals quick section inside this Waqt
             val pinnedAmals = profile.allAmals.filter { it.id in settings.pinnedAmalIds }
             if (pinnedAmals.isNotEmpty()) {
@@ -997,7 +1092,7 @@ fun ProfileDetailScreen(
                     } else {
                         p?.completed == true
                     }
-                    val keepVisibleAfterDone = done && item.id in recentlyCompletedKeepIds && activeUnfinished.isNotEmpty()
+                    val keepVisibleAfterDone = false
                     item.id == highlightAmalId || (!autoSkipped && !dismissed && (!done || keepVisibleAfterDone))
                 }
                 val completedAmals = section.amals.filter { item ->
@@ -1008,9 +1103,11 @@ fun ProfileDetailScreen(
 
                 items(visibleAmals, key = { it.id }) { amal ->
                     val expiry = expiryByAmalId[amal.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
+                    val curProg = progressMap[amal.id]
                     AmalGlassCard(
+                        modifier = Modifier.animateItem(),
                         amal = amal,
-                        progress = progressMap[amal.id],
+                        progress = curProg,
                         isBookmarked = amal.id in bookmarkIds,
                         isPinned = amal.id in settings.pinnedAmalIds,
                         isHighlighted = amal.id == highlightAmalId,
@@ -1019,17 +1116,18 @@ fun ProfileDetailScreen(
                             if (amal.id !in dismissedExpiredIds) dismissedExpiredIds.add(amal.id)
                         },
                         onToggleComplete = {
-                            val p = progressMap[amal.id]
-                            val steps = AmalStepHelper.resolveSteps(amal, language)
-                            val wasDone = if (steps.size > 1) {
-                                p?.completed == true && p.currentCount >= steps.sumOf { it.target }
-                            } else {
-                                p?.completed == true
-                            }
-                            if (wasDone) {
-                                recentlyCompletedKeepIds.remove(amal.id)
-                            } else if (activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
-                                recentlyCompletedKeepIds.add(amal.id)
+                            val wasDone = curProg?.completed == true
+                            recentlyCompletedKeepIds.remove(amal.id)
+                            if (!wasDone) {
+                                val effectiveTarget = AmalStepHelper.effectiveTotalTarget(amal, language)
+                                pendingUndo = ProfileUndoCompletion(
+                                    amal = amal,
+                                    viaCounter = false,
+                                    prevCount = curProg?.currentCount ?: 0,
+                                    targetCount = effectiveTarget
+                                )
+                            } else if (pendingUndo?.amal?.id == amal.id) {
+                                pendingUndo = null
                             }
                             onToggleComplete(amal)
                         },
@@ -1037,14 +1135,22 @@ fun ProfileDetailScreen(
                         onTogglePin = { onTogglePinAmal(amal.id) },
                         onOpenCounter = { onOpenCounter(amal.id) },
                         onQuickIncrement = { nextCount, target ->
+                            val prevCount = curProg?.currentCount ?: 0
                             val stepTotal = AmalStepHelper.effectiveTotalTarget(amal, language)
                             val effectiveTarget = if (stepTotal > target && AmalStepHelper.resolveSteps(amal, language).isNotEmpty()) stepTotal else target
-                            if (nextCount == 0) {
+                            val clampedNext = nextCount.coerceIn(0, effectiveTarget)
+                            if (clampedNext == 0 || clampedNext >= effectiveTarget) {
                                 recentlyCompletedKeepIds.remove(amal.id)
-                            } else if (nextCount >= effectiveTarget && activeUnfinished.size > 1 && amal.id !in recentlyCompletedKeepIds) {
-                                recentlyCompletedKeepIds.add(amal.id)
                             }
-                            onQuickIncrementCounter(amal.id, nextCount, effectiveTarget)
+                            if (prevCount < effectiveTarget && clampedNext >= effectiveTarget) {
+                                pendingUndo = ProfileUndoCompletion(
+                                    amal = amal,
+                                    viaCounter = true,
+                                    prevCount = prevCount,
+                                    targetCount = effectiveTarget
+                                )
+                            }
+                            onQuickIncrementCounter(amal.id, clampedNext, effectiveTarget)
                         },
                         onOpenFocusSurah = { onOpenFocusSurah(amal.id) },
                         onEditCustom = {
@@ -1115,6 +1221,7 @@ fun ProfileDetailScreen(
                     if (isExpanded) {
                         items(completedAmals, key = { it.id }) { amal ->
                             AmalGlassCard(
+                                modifier = Modifier.animateItem(),
                                 amal = amal,
                                 progress = progressMap[amal.id],
                                 isBookmarked = amal.id in bookmarkIds,
@@ -1214,6 +1321,88 @@ fun ProfileDetailScreen(
         }
     }
 
+        AnimatedVisibility(
+            visible = pendingUndo != null,
+            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 18.dp)
+                .widthIn(max = 520.dp)
+        ) {
+            pendingUndo?.let { undo ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.titleText.copy(alpha = if (colors.isDark) 0.96f else 0.94f),
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_undo_pill")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = colors.doneAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "সম্পন্ন ও লুকানো হয়েছে"
+                                AppLanguage.URDU -> "مکمل کر کے چھپا دیا گیا"
+                                AppLanguage.ENGLISH -> "Completed & hidden"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.titleText.contrastOnAccent(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = {
+                                if (undo.viaCounter) {
+                                    onQuickIncrementCounter(undo.amal.id, undo.prevCount, undo.targetCount)
+                                } else {
+                                    onToggleComplete(undo.amal)
+                                }
+                                pendingUndo = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.doneAccent.copy(alpha = 0.22f),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_undo_action_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "ফিরিয়ে আনুন"
+                                        AppLanguage.URDU -> "واپس لائیں"
+                                        AppLanguage.ENGLISH -> "Undo"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.doneAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showAddEditDialog) {
         CustomAmalDialog(
             profile = profile,
@@ -1270,7 +1459,8 @@ private fun AmalGlassCard(
     onEditCustom: () -> Unit,
     onDeleteCustom: () -> Unit,
     onOpenShajra: () -> Unit = {},
-    onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> }
+    onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> },
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -1322,7 +1512,7 @@ private fun AmalGlassCard(
     }
 
     LiquidGlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("amal_card_${amal.id}"),
         cornerRadius = 18.dp,
@@ -1364,14 +1554,45 @@ private fun AmalGlassCard(
                             .padding(vertical = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        IslamicRichText(
-                            text = amal.title.get(language),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = if (language == AppLanguage.URDU) 34.sp else 26.sp
-                            ),
-                            color = colors.titleText
-                        )
+                        val rawTitle = amal.title.get(language).trim()
+                        val titleMatch = remember(rawTitle) { AMAL_TITLE_ARABIC_PAREN_REGEX.find(rawTitle) }
+                        if (titleMatch != null && titleMatch.groupValues[1].isNotBlank()) {
+                            val mainTitle = titleMatch.groupValues[1].trim()
+                            val arabicBadge = titleMatch.groupValues[2].trim()
+                            Text(
+                                text = mainTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = if (language == AppLanguage.URDU) 34.sp else 24.sp
+                                ),
+                                color = colors.titleText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
+                            ) {
+                                Text(
+                                    text = arabicBadge,
+                                    fontFamily = LocalAppFonts.current.arabic,
+                                    fontSize = 14.sp,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            IslamicRichText(
+                                text = rawTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = if (language == AppLanguage.URDU) 34.sp else 26.sp
+                                ),
+                                color = colors.titleText
+                            )
+                        }
                         if (isExpiredWazifa && !isDone) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2203,7 +2424,7 @@ private fun AmalGlassCard(
                                 }
                                 onQuickIncrement(nextCumulative, effectiveTotalTarget)
                             } else {
-                                val next = currentCount + 1
+                                val next = (currentCount + 1).coerceAtMost(targetCount)
                                 onQuickIncrement(next, targetCount)
                                 if (settings.hapticEnabled) {
                                     val isComplete = next == targetCount
@@ -2224,10 +2445,11 @@ private fun AmalGlassCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        val safeDisplayCount = currentCount.coerceAtMost(targetCount)
                         val pillText = if (isMultiStep && stepState != null) {
-                            "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)} • ${formatDigits(currentCount, language)}/${formatDigits(effectiveTotalTarget, language)}"
+                            "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)} • ${formatDigits(safeDisplayCount, language)}/${formatDigits(effectiveTotalTarget, language)}"
                         } else {
-                            "${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                            "${formatDigits(safeDisplayCount, language)}/${formatDigits(targetCount, language)}"
                         }
                         Text(
                             text = pillText,

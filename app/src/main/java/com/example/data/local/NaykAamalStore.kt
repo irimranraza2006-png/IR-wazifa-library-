@@ -211,6 +211,16 @@ class NaykAamalStore(private val context: Context) {
         return (dailyItems.size - answers.size).coerceAtLeast(0)
     }
 
+    fun getUnansweredTodayCount(gender: UserGenderMode, cal: Calendar = Calendar.getInstance()): Pair<Int, Int> {
+        val deck = loadCatalog().deckFor(gender)
+        val dailyItems = deck.itemsByFrequency(NaykAamalFrequency.DAILY)
+        if (dailyItems.isEmpty()) return 0 to 0
+        val tKey = periodKeyFor(NaykAamalFrequency.DAILY, cal)
+        val answers = getAnswers(gender, NaykAamalFrequency.DAILY, tKey)
+        val pending = (dailyItems.size - answers.size).coerceAtLeast(0)
+        return pending to dailyItems.size
+    }
+
     fun getPinnedWaqtsMap(gender: UserGenderMode): Map<Int, Set<NaykAamalWaqt>> {
         val raw = prefs.getString("pinned_waqts_${gender.key}", null) ?: return emptyMap()
         return runCatching {

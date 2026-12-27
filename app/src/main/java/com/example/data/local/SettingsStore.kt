@@ -119,6 +119,7 @@ class SettingsStore(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val EYE_COMFORT_MODE = stringPreferencesKey("eye_comfort_mode")
+        val AUTO_NIGHT_THEME_ENABLED = booleanPreferencesKey("auto_night_theme_enabled")
         val LANGUAGE = stringPreferencesKey("language")
         val SHAJRA_LANGUAGE = stringPreferencesKey("shajra_language")
         val QURAN_LANGUAGE = stringPreferencesKey("quran_language")
@@ -288,6 +289,7 @@ class SettingsStore(private val context: Context) {
         AppSettings(
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             eyeComfortMode = EyeComfortMode.fromKey(prefs[Keys.EYE_COMFORT_MODE]),
+            autoNightThemeEnabled = prefs[Keys.AUTO_NIGHT_THEME_ENABLED] ?: false,
             accentPalette = AppAccentPalette.fromKey(prefs[Keys.ACCENT_PALETTE]),
             homeWaqtCardStyle = HomeWaqtCardStyle.fromKey(prefs[Keys.HOME_WAQT_CARD_STYLE]),
             showHomeStreak = prefs[Keys.SHOW_HOME_STREAK] ?: true,
@@ -467,6 +469,10 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.THEME_MODE] = themeMode.key
             prefs[Keys.EYE_COMFORT_MODE] = eyeComfortMode.key
         }
+    }
+
+    suspend fun updateAutoNightThemeEnabled(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AUTO_NIGHT_THEME_ENABLED] = enabled }
     }
 
     suspend fun updateAccentPalette(palette: AppAccentPalette) {

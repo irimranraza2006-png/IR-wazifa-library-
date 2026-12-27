@@ -8,9 +8,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -77,10 +82,39 @@ fun ShajrahLiquidGlassTheme(
         AppThemeMode.DARK -> true
         AppThemeMode.SYSTEM -> systemDark
     }
+    var nightCheckMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    LaunchedEffect(settings.autoNightThemeEnabled) {
+        if (settings.autoNightThemeEnabled) {
+            while (true) {
+                nightCheckMinute = System.currentTimeMillis() / 60_000L
+                delay(60_000L)
+            }
+        }
+    }
+    val autoNightActive = remember(
+        settings.autoNightThemeEnabled,
+        settings.prayerCityId,
+        settings.gpsLatitude,
+        settings.gpsLongitude,
+        nightCheckMinute
+    ) {
+        if (!settings.autoNightThemeEnabled) false
+        else {
+            val city = com.example.util.PrayerTimeCalculator.cityById(settings.prayerCityId)
+            val now = java.util.Calendar.getInstance()
+            val times = com.example.util.PrayerTimeCalculator.calculate(
+                settings.gpsLatitude ?: city.latitude,
+                settings.gpsLongitude ?: city.longitude,
+                now
+            )
+            val nowMins = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+            nowMins >= times.maghribMinutes || nowMins < times.fajrMinutes
+        }
+    }
     val useDark = when (settings.eyeComfortMode) {
         com.example.data.model.EyeComfortMode.OLED_GLASS -> true
-        com.example.data.model.EyeComfortMode.WARM_SEPIA -> baseDark
-        com.example.data.model.EyeComfortMode.OFF -> baseDark
+        com.example.data.model.EyeComfortMode.WARM_SEPIA -> baseDark || autoNightActive
+        com.example.data.model.EyeComfortMode.OFF -> baseDark || autoNightActive
     }
 
     val baseGlassColors = when (settings.eyeComfortMode) {
@@ -89,7 +123,9 @@ fun ShajrahLiquidGlassTheme(
             if (useDark) WarmSepiaDarkLiquidGlassColors else WarmSepiaLightLiquidGlassColors
         }
         com.example.data.model.EyeComfortMode.OFF -> {
-            if (useDark) DarkLiquidGlassColors else LightLiquidGlassColors
+            if (autoNightActive && !baseDark) WarmSepiaDarkLiquidGlassColors
+            else if (useDark) DarkLiquidGlassColors
+            else LightLiquidGlassColors
         }
     }
     val glassColors = remember(baseGlassColors, settings.accentPalette) {

@@ -163,6 +163,7 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import com.example.util.ClipboardHelper
 import com.example.ui.components.DailyHadithCard
+import com.example.ui.components.HomeResumeReadingCard
 import com.example.ui.components.PreviousWaqtQazaAlertCard
 import com.example.util.PrayerQazaMotivationHelper
 import com.example.util.JummahPhase
@@ -198,6 +199,11 @@ fun HomeScreen(
     onResumeQuran: (QuranLastRead) -> Unit = {},
     onOpenRuhaniSearch: (String) -> Unit = {},
     onOpenRuhaniBookAt: (collectionId: String, serial: Int?) -> Unit = { _, _ -> },
+    onOpenRuhaniBookFromDialog: (collectionId: String, serial: Int?, dialog: com.example.ui.HomeDialogType) -> Unit = { c, s, _ -> onOpenRuhaniBookAt(c, s) },
+    onOpenRuhaniSearchFromDialog: (query: String, dialog: com.example.ui.HomeDialogType) -> Unit = { q, _ -> onOpenRuhaniSearch(q) },
+    onOpenRuhaniAiFromDialog: (query: String, dialog: com.example.ui.HomeDialogType) -> Unit = { q, _ -> onOpenRuhaniAiChat(q) },
+    reopenHomeDialog: com.example.ui.HomeDialogType = com.example.ui.HomeDialogType.NONE,
+    onConsumeReopenHomeDialog: () -> Unit = {},
     onAddRuhaniItemToWaqt: (RuhaniIlajItem, String) -> Unit = { _, _ -> },
     onSaveSocialHandle: (String) -> Unit = {},
     onMarkHijriPopupShown: (String) -> Unit = {},
@@ -231,6 +237,24 @@ fun HomeScreen(
         if (openHijriPopupOnStart) {
             showHijriTomorrowTab = openHijriTomorrowOnStart
             showHijriPopupDialog = true
+        }
+    }
+
+    LaunchedEffect(reopenHomeDialog) {
+        when (reopenHomeDialog) {
+            com.example.ui.HomeDialogType.HIJRI_POPUP -> {
+                showHijriPopupDialog = true
+                onConsumeReopenHomeDialog()
+            }
+            com.example.ui.HomeDialogType.URS_CALENDAR -> {
+                showFullYearUrsDialog = true
+                onConsumeReopenHomeDialog()
+            }
+            com.example.ui.HomeDialogType.FATIHA_GUIDE -> {
+                showDualFatihaDialog = true
+                onConsumeReopenHomeDialog()
+            }
+            com.example.ui.HomeDialogType.NONE -> Unit
         }
     }
 
@@ -2661,6 +2685,20 @@ fun HomeScreen(
                 }
             }
 
+            // 1-Tap Resume Reading Shortcut Card (last-read book)
+            if (uiState.settings.ruhaniBookLastRead.isNotEmpty()) {
+                item(key = "home_resume_reading_card") {
+                    HomeResumeReadingCard(
+                        language = language,
+                        ruhaniBookLastRead = uiState.settings.ruhaniBookLastRead,
+                        collections = uiState.ruhaniCatalog.collections,
+                        quranLastRead = null,
+                        onResumeBook = { colId, serial -> onOpenRuhaniBookAt(colId, serial) },
+                        onResumeQuran = onResumeQuran
+                    )
+                }
+            }
+
             // Verified Daily Hadith Card with real Copy & Share intents
             item(key = "home_daily_hadith_card") {
                 val context = LocalContext.current
@@ -2843,7 +2881,7 @@ fun HomeScreen(
             onSelectDay = { showHijriTomorrowTab = it },
             onOpenItem = { item ->
                 dismissPopup()
-                onOpenRuhaniBookAt(item.collectionId, item.serial)
+                onOpenRuhaniBookFromDialog(item.collectionId, item.serial, com.example.ui.HomeDialogType.HIJRI_POPUP)
             },
             onSharePlan = { plan ->
                 val firstItem = plan.recommendedItems.firstOrNull()
@@ -2867,10 +2905,10 @@ fun HomeScreen(
                     uiState.ruhaniCatalog.collections.any { it.id == id }
                 }
                 if (firstLinked != null) {
-                    onOpenRuhaniBookAt(firstLinked, null)
+                    onOpenRuhaniBookFromDialog(firstLinked, null, com.example.ui.HomeDialogType.HIJRI_POPUP)
                 } else {
                     val query = popupPlan.suggestedBookQuery.ifBlank { popupPlan.hijriDate.monthName(AppLanguage.BANGLA) }
-                    onOpenRuhaniSearch(query)
+                    onOpenRuhaniSearchFromDialog(query, com.example.ui.HomeDialogType.HIJRI_POPUP)
                 }
             },
             onOpenFullCalendar = {
@@ -2892,15 +2930,15 @@ fun HomeScreen(
             collections = uiState.ruhaniCatalog.collections,
             onOpenBookById = { colId ->
                 showFullYearUrsDialog = false
-                onOpenRuhaniBookAt(colId, null)
+                onOpenRuhaniBookFromDialog(colId, null, com.example.ui.HomeDialogType.URS_CALENDAR)
             },
             onAskOnline = { prompt ->
                 showFullYearUrsDialog = false
-                onOpenRuhaniAiChat(prompt)
+                onOpenRuhaniAiFromDialog(prompt, com.example.ui.HomeDialogType.URS_CALENDAR)
             },
             onOpenBookQuery = { q ->
                 showFullYearUrsDialog = false
-                onOpenRuhaniSearch(q)
+                onOpenRuhaniSearchFromDialog(q, com.example.ui.HomeDialogType.URS_CALENDAR)
             },
             onOpenFatihaGuide = {
                 showFullYearUrsDialog = false
@@ -2915,11 +2953,11 @@ fun HomeScreen(
             language = language,
             onOpenAlaHazratChapter = {
                 showDualFatihaDialog = false
-                onOpenRuhaniBookAt("panj_surah", 171)
+                onOpenRuhaniBookFromDialog("panj_surah", 171, com.example.ui.HomeDialogType.FATIHA_GUIDE)
             },
             onOpenConventionalChapter = {
                 showDualFatihaDialog = false
-                onOpenRuhaniBookAt("namaz_ahkam", 88)
+                onOpenRuhaniBookFromDialog("namaz_ahkam", 88, com.example.ui.HomeDialogType.FATIHA_GUIDE)
             },
             onDismiss = { showDualFatihaDialog = false }
         )

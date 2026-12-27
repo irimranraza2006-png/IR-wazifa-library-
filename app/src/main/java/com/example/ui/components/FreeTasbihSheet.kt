@@ -564,12 +564,18 @@ fun FreeTasbihSheet(
                                 interactionSource = interactionSource,
                                 indication = ripple(bounded = true, color = colors.primaryAccent)
                             ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (settings.hapticEnabled) {
+                                    performHapticTap(context, isComplete = false, isMilestone = false)
+                                }
                                 scope.launch {
                                     val result = repo.incrementCountWithResult(activeTasbih.id, 1)
                                     onUpdateState(result.currentCount, result.targetCount, tasbihs.indexOf(activeTasbih).coerceAtLeast(0))
+                                    val isMilestone = !result.reachedTarget && result.currentCount > 0 &&
+                                        (result.currentCount % 33 == 0 || result.currentCount % 50 == 0 || result.currentCount % 100 == 0)
+                                    if (settings.hapticEnabled && (result.reachedTarget || isMilestone)) {
+                                        performHapticTap(context, isComplete = result.reachedTarget, isMilestone = isMilestone)
+                                    }
                                     if (result.reachedTarget) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         statusFeedback = when (lang) {
                                             AppLanguage.URDU -> "«${activeTasbih.title}» کا ہدف مکمل ہو گیا!"
                                             AppLanguage.ENGLISH -> "Target reached for \"${activeTasbih.title}\"!"

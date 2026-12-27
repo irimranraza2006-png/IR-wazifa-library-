@@ -16,6 +16,8 @@ import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.NaykAamalStore
+import com.example.i18n.formatDigits
+import com.example.i18n.formatDigits
 import com.example.data.local.SettingsStore
 import com.example.data.local.ShajrahDatabase
 import com.example.data.model.AppLanguage
@@ -566,6 +568,16 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         settings: AppSettings,
         isExcusedPause: Boolean
     ) {
+        val store = NaykAamalStore(context)
+        val (pendingCount, totalCount) = runCatching {
+            store.getUnansweredTodayCount(settings.userGenderMode)
+        }.onFailure { err ->
+            Log.w("WazifaReminder", "Failed to read today's unanswered Nayk Aamal count", err)
+        }.getOrDefault(0 to 0)
+
+        // Stay silently peaceful when the user has already completed all daily Nayk Aamal check-ins
+        if (totalCount > 0 && pendingCount <= 0) return
+
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val lang = settings.language
         ensureChannel(nm, AppStrings.forLanguage(lang))
@@ -575,17 +587,26 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             AppLanguage.URDU -> "آج کے نیک اعمال کا جائزہ لے لیں"
             AppLanguage.ENGLISH -> "Review today's Nayk Aamal"
         }
-        val body = if (isExcusedPause) {
-            when (lang) {
-                AppLanguage.BANGLA -> "আজকের যিকির, দরূদ শরীফ ও নেক আমলগুলো পর্যালোচনা করুন এবং আপনার আমলের হিসাব সম্পন্ন করুন।"
-                AppLanguage.URDU -> "آج کے ذکر، درود اور نیک اعمال (✓ / ✕) درج کر لیں اور دعا کریں۔"
-                AppLanguage.ENGLISH -> "Review today's Zikr, Durood, and daily Nayk Aamal and complete your check-in."
+        val body = if (pendingCount > 0) {
+            val countStr = formatDigits(pendingCount, lang)
+            if (isExcusedPause) {
+                when (lang) {
+                    AppLanguage.BANGLA -> "আজকের যিকির, দরূদ ও নেক আমলের আর $countStr টি হিসাব বাকি — ঘুমানোর আগে ২ মিনিটে সেরে নিন।"
+                    AppLanguage.URDU -> "آج کے ذکر، درود اور نیک اعمال کے $countStr سوالات باقی ہیں — سونے سے پہلے مکمل کر لیں۔"
+                    AppLanguage.ENGLISH -> "$pendingCount daily Nayk Aamal check-ins left today — finish in 2 calm minutes before sleep."
+                }
+            } else {
+                when (lang) {
+                    AppLanguage.BANGLA -> "আজকের নেক আমলের আর $countStr টি হিসাব বাকি আছে — ঘুমানোর আগে ২ মিনিটে সেরে নিন।"
+                    AppLanguage.URDU -> "آج کے نیک اعمال کے $countStr سوالات باقی ہیں — سونے سے پہلے مختصر جائزہ لے لیں۔"
+                    AppLanguage.ENGLISH -> "$pendingCount Nayk Aamal items remain for today — wrap up in 2 calm minutes before sleep."
+                }
             }
         } else {
             when (lang) {
-                AppLanguage.BANGLA -> "আজকের দিনের নেক আমলগুলো পর্যালোচনা করুন এবং আপনার আমলের হিসাব সম্পন্ন করুন।"
-                AppLanguage.URDU -> "سونے سے پہلے آج کے نیک اعمال (✓ / ✕) درج کر لیں اور دعا کریں۔"
-                AppLanguage.ENGLISH -> "Review today's Nayk Aamal and complete your daily accountability check-in."
+                AppLanguage.BANGLA -> "ঘুমানোর আগে আজকের নেক আমলের সংক্ষিপ্ত হিসাবটি ২ মিনিটে সেরে নিন।"
+                AppLanguage.URDU -> "سونے سے پہلے آج کے نیک اعمال کا مختصر جائزہ لے لیں۔"
+                AppLanguage.ENGLISH -> "Take 2 calm minutes before sleep to review today's Nayk Aamal."
             }
         }
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -598,6 +619,27 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val snoozeIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
+            action = WazifaReminderScheduler.ACTION_SNOOZE_WAQT
+            putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, WazifaReminderScheduler.WAQT_NAYK_AAMAL)
+            putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, 2010)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            context,
+            2015,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val snoozeLabel = when (lang) {
+            AppLanguage.BANGLA -> "১৫ মিনিট পরে"
+            AppLanguage.URDU -> "15 منٹ بعد"
+            AppLanguage.ENGLISH -> "Snooze 15m"
+        }
+        val openLabel = when (lang) {
+            AppLanguage.BANGLA -> "এখন হিসাব করুন"
+            AppLanguage.URDU -> "ابھی دیکھیں"
+            AppLanguage.ENGLISH -> "Review now"
+        }
         notifySafe(
             nm,
             2010,
@@ -609,6 +651,8 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
+                .addAction(0, openLabel, pendingIntent)
+                .addAction(0, snoozeLabel, snoozePi)
                 .build()
         )
     }

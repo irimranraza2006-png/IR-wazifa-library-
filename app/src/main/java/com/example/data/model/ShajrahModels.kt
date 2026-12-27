@@ -362,7 +362,8 @@ data class AppSettings(
     val ramadanFastsDone: Set<Int> = emptySet(),
     val ramadanTaraweehCount: Int = 0,
     val ramadanQuranJuzDone: Set<Int> = emptySet(),
-    val dismissedAdminNoticeId: String = ""
+    val dismissedAdminNoticeId: String = "",
+    val autoNightThemeEnabled: Boolean = false
 ) {
     companion object {
         const val CURRENT_ONBOARDING_VERSION = 26
@@ -379,6 +380,7 @@ data class AppSettings(
         get() = buildSet {
             addAll(sistersPrivateLog.pausedDates)
             missedCheckIns.filter { it.reason.preservesStreak }.forEach { add(it.dateKey) }
+            if (safarModeEnabled) add(AmalStreakCalculator.todayDateKey())
         }
     fun uploadedFontsFor(slot: FontSlot): List<UploadedFont> =
         uploadedFonts.filter { it.slot == slot }

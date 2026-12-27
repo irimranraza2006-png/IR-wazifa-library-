@@ -155,24 +155,56 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
             val next = times.nextWaqtInfo(now)
             val nextLabel = waqtDisplayName(next.waqtId, lang)
             val nextTime = PrayerTimeCalculator.formatMinutes12Hour(next.targetMinutes, lang)
-            val nextPrayerLine = when (lang) {
-                AppLanguage.BANGLA -> "পরবর্তী: $nextLabel $nextTime"
-                AppLanguage.URDU -> "اگلی نماز: $nextLabel $nextTime"
-                AppLanguage.ENGLISH -> "Next: $nextLabel $nextTime"
+            val nowMins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val diffMins = if (next.targetMinutes >= nowMins) next.targetMinutes - nowMins else (1440 - nowMins + next.targetMinutes)
+            val remHours = diffMins / 60
+            val remMins = diffMins % 60
+            val countdownLabel = when {
+                diffMins == 0 -> when (lang) {
+                    AppLanguage.BANGLA -> "এখন ওয়াক্ত"
+                    AppLanguage.URDU -> "اب وقت ہے"
+                    AppLanguage.ENGLISH -> "Now"
+                }
+                remHours > 0 && remMins > 0 -> when (lang) {
+                    AppLanguage.BANGLA -> "${formatDigits(remHours, lang)}ঘ ${formatDigits(remMins, lang)}মি"
+                    AppLanguage.URDU -> "${formatDigits(remHours, lang)}گھنٹہ ${formatDigits(remMins, lang)}منٹ"
+                    AppLanguage.ENGLISH -> "${remHours}h ${remMins}m"
+                }
+                remHours > 0 -> when (lang) {
+                    AppLanguage.BANGLA -> "${formatDigits(remHours, lang)}ঘ বাকি"
+                    AppLanguage.URDU -> "${formatDigits(remHours, lang)}گھنٹے"
+                    AppLanguage.ENGLISH -> "${remHours}h"
+                }
+                else -> when (lang) {
+                    AppLanguage.BANGLA -> "${formatDigits(remMins, lang)}মি বাকি"
+                    AppLanguage.URDU -> "${formatDigits(remMins, lang)}منٹ"
+                    AppLanguage.ENGLISH -> "${remMins}m"
+                }
             }
+            val nextPrayerLine = "$nextLabel $nextTime • $countdownLabel"
 
+            val remaining = (total - completed).coerceAtLeast(0)
             val progressPct = if (total > 0) ((completed * 100f) / total).toInt().coerceIn(0, 100) else 0
             val progressSummary = buildString {
                 if (total > 0) {
-                    val cStr = formatDigits(completed, lang)
-                    val tStr = formatDigits(total, lang)
-                    append(
-                        when (lang) {
-                            AppLanguage.BANGLA -> "আমল $cStr/$tStr"
-                            AppLanguage.URDU -> "اعمال $cStr/$tStr"
-                            AppLanguage.ENGLISH -> "Amal $cStr/$tStr"
-                        }
-                    )
+                    if (remaining == 0) {
+                        append(
+                            when (lang) {
+                                AppLanguage.BANGLA -> "সব সম্পন্ন"
+                                AppLanguage.URDU -> "سب مکمل"
+                                AppLanguage.ENGLISH -> "All done"
+                            }
+                        )
+                    } else {
+                        val rStr = formatDigits(remaining, lang)
+                        append(
+                            when (lang) {
+                                AppLanguage.BANGLA -> "বাকি $rStr টি"
+                                AppLanguage.URDU -> "باقی $rStr"
+                                AppLanguage.ENGLISH -> "$rStr left"
+                            }
+                        )
+                    }
                 }
                 if (streak > 0) {
                     if (isNotEmpty()) append(" • ")
@@ -205,6 +237,9 @@ class WazifaHomeWidgetProvider : AppWidgetProvider() {
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                if (next.waqtId in setOf("fajr", "zuhr", "asr", "maghrib", "isha")) {
+                    putExtra(com.example.notifications.WazifaReminderScheduler.EXTRA_OPEN_WAQT_PROFILE, next.waqtId)
+                }
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,

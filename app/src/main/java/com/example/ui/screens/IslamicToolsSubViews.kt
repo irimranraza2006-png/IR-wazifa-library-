@@ -1627,12 +1627,28 @@ fun IslamicQuizSubView(
     onOpenSourceBook: (String) -> Unit = {}
 ) {
     val colors = LocalLiquidGlassColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val lang = LocalAppSettings.current.language
     val genderMode = LocalAppSettings.current.userGenderMode
+    val hijriOffset = LocalAppSettings.current.hijriDayOffset
     val todayKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
+    val todayHijriMonth = remember(hijriOffset) {
+        com.example.util.HijriDateHelper.fromGregorian(dayOffset = hijriOffset).month
+    }
+    val todayDayOfWeek = remember {
+        java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+    }
 
-    var dailyMode by remember { mutableStateOf(true) } // true = Daily Rotating Challenge, false = Topic Practice
+    var quizMode by remember { mutableIntStateOf(0) } // 0 = Daily, 1 = Topic Practice, 2 = Mistake Review
+    val dailyMode = quizMode == 0
+    val reviewMode = quizMode == 2
     var liveAdminQuizzes by remember { mutableStateOf<List<com.example.util.AdminQuizItem>>(emptyList()) }
+    var wrongQuestionIds by remember {
+        mutableStateOf(com.example.util.DailyQuizEngine.getWrongQuestionIds(context))
+    }
+    var reviewSessionIds by remember(quizMode) {
+        mutableStateOf(if (quizMode == 2) wrongQuestionIds else emptyList())
+    }
 
     LaunchedEffect(Unit) {
         liveAdminQuizzes = runCatching { onFetchAdminQuizzes() }
@@ -1649,27 +1665,34 @@ fun IslamicQuizSubView(
     }
     var selectedTopic by remember { mutableStateOf(QuizTopic.ALL) }
 
-    val questionEntries = remember(dailyMode, selectedTopic, genderMode, liveAdminQuizzes, todayKey) {
-        if (dailyMode) {
-            com.example.util.DailyQuizEngine.buildDailyQuestions(
+    val questionEntries = remember(quizMode, selectedTopic, genderMode, liveAdminQuizzes, todayKey, todayHijriMonth, todayDayOfWeek, reviewSessionIds) {
+        when (quizMode) {
+            0 -> com.example.util.DailyQuizEngine.buildDailyQuestions(
                 dateKey = todayKey,
                 genderMode = genderMode,
                 adminQuizzes = liveAdminQuizzes,
-                targetCount = 5
+                targetCount = 5,
+                context = context,
+                hijriMonth = todayHijriMonth,
+                dayOfWeek = todayDayOfWeek
             )
-        } else {
-            TaharahKitabBank.FIQH_QUIZ_BANK
+            2 -> com.example.util.DailyQuizEngine.findQuestionsByIds(
+                ids = reviewSessionIds,
+                genderMode = genderMode,
+                adminQuizzes = liveAdminQuizzes
+            )
+            else -> TaharahKitabBank.FIQH_QUIZ_BANK
                 .filter { genderMode == com.example.data.model.UserGenderMode.FEMALE || it.topic != QuizTopic.WOMEN_FIQH }
                 .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
                 .map { it.question to false }
         }
     }
 
-    var idx by remember(dailyMode, selectedTopic) { mutableIntStateOf(0) }
-    var score by remember(dailyMode, selectedTopic) { mutableIntStateOf(0) }
-    var selectedOpt by remember(dailyMode, selectedTopic) { mutableIntStateOf(-1) }
-    var finished by remember(dailyMode, selectedTopic) { mutableStateOf(false) }
-    var answerLog by remember(dailyMode, selectedTopic) { mutableStateOf(listOf<String>()) }
+    var idx by remember(quizMode, selectedTopic) { mutableIntStateOf(0) }
+    var score by remember(quizMode, selectedTopic) { mutableIntStateOf(0) }
+    var selectedOpt by remember(quizMode, selectedTopic) { mutableIntStateOf(-1) }
+    var finished by remember(quizMode, selectedTopic) { mutableStateOf(false) }
+    var answerLog by remember(quizMode, selectedTopic) { mutableStateOf(listOf<String>()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1677,38 +1700,66 @@ fun IslamicQuizSubView(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "quiz_mode_pills") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    true to when (lang) {
-                        AppLanguage.URDU -> "آج کا کوئز ($todayKey)"
-                        AppLanguage.ENGLISH -> "Today's Quiz ($todayKey)"
-                        AppLanguage.BANGLA -> "আজকের কুইজ ($todayKey)"
-                    },
-                    false to when (lang) {
-                        AppLanguage.URDU -> "موضوعاتی پریکٹس"
-                        AppLanguage.ENGLISH -> "Topic Practice"
-                        AppLanguage.BANGLA -> "বিষয়ভিত্তিক প্র্যাকটিস"
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        0 to when (lang) {
+                            AppLanguage.URDU -> "آج کا کوئز ($todayKey)"
+                            AppLanguage.ENGLISH -> "Today's Quiz ($todayKey)"
+                            AppLanguage.BANGLA -> "আজকের কুইজ ($todayKey)"
+                        },
+                        1 to when (lang) {
+                            AppLanguage.URDU -> "موضوعاتی پریکٹس"
+                            AppLanguage.ENGLISH -> "Topic Practice"
+                            AppLanguage.BANGLA -> "বিষয়ভিত্তিক প্র্যাকটিস"
+                        }
+                    ).forEach { (modeId, label) ->
+                        val active = quizMode == modeId
+                        Surface(
+                            onClick = { quizMode = modeId },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
+                            border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(if (modeId == 0) "quiz_mode_daily" else "quiz_mode_practice")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-                ).forEach { (isDaily, label) ->
-                    val active = dailyMode == isDaily
+                }
+                if (wrongQuestionIds.isNotEmpty() || reviewMode) {
+                    val active = reviewMode
                     Surface(
-                        onClick = { dailyMode = isDaily },
+                        onClick = { quizMode = if (reviewMode) 0 else 2 },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
-                        border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
+                        color = if (active) colors.secondaryAccent else colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .testTag(if (isDaily) "quiz_mode_daily" else "quiz_mode_practice")
+                            .testTag("quiz_mode_mistake_review")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                             Text(
-                                text = label,
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "غلط سوالات کی دہرائی (${formatDigits(wrongQuestionIds.size, lang)})"
+                                    AppLanguage.ENGLISH -> "Review Mistakes (${wrongQuestionIds.size})"
+                                    AppLanguage.BANGLA -> "ভুল রিভিশন (${formatDigits(wrongQuestionIds.size, lang)})"
+                                },
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
+                                color = if (active) colors.secondaryAccent.contrastOnAccent() else colors.secondaryAccent,
                                 maxLines = 1
                             )
                         }
@@ -1750,7 +1801,7 @@ fun IslamicQuizSubView(
                     )
                 }
             }
-        } else {
+        } else if (!reviewMode) {
             item(key = "quiz_topic_chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(availableTopics, key = { it.name }) { topic ->
@@ -1849,17 +1900,23 @@ fun IslamicQuizSubView(
         } else if (questionEntries.isNotEmpty()) {
             val safeIdx = idx.coerceIn(0, questionEntries.lastIndex)
             val (q, isAdminQuestion) = questionEntries[safeIdx]
-            item(key = "quiz_q_${dailyMode}_${selectedTopic.name}_${q.id}") {
+            item(key = "quiz_q_${quizMode}_${selectedTopic.name}_${q.id}") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            val quizLbl = if (dailyMode) {
-                                when (lang) {
+                            val quizLbl = when (quizMode) {
+                                0 -> when (lang) {
                                     AppLanguage.URDU -> "آج کا کوئز"
                                     AppLanguage.ENGLISH -> "Today's Quiz"
                                     AppLanguage.BANGLA -> "আজকের কুইজ"
                                 }
-                            } else selectedTopic.labelFor(lang)
+                                2 -> when (lang) {
+                                    AppLanguage.URDU -> "غلط دہرائی"
+                                    AppLanguage.ENGLISH -> "Mistake Review"
+                                    AppLanguage.BANGLA -> "ভুল রিভিশন"
+                                }
+                                else -> selectedTopic.labelFor(lang)
+                            }
                             Text(
                                 text = when (lang) {
                                     AppLanguage.URDU -> "$quizLbl • سوال ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
@@ -1913,7 +1970,14 @@ fun IslamicQuizSubView(
                                 onClick = {
                                     if (!answered) {
                                         selectedOpt = optIdx
-                                        if (isCorrect) score++
+                                        if (isCorrect) {
+                                            score++
+                                            com.example.util.DailyQuizEngine.clearWrongQuestion(context, q.id)
+                                            wrongQuestionIds = wrongQuestionIds.filter { it != q.id }
+                                        } else {
+                                            com.example.util.DailyQuizEngine.recordWrongQuestion(context, q.id)
+                                            if (q.id !in wrongQuestionIds) wrongQuestionIds = wrongQuestionIds + q.id
+                                        }
                                         val marker = if (isCorrect) "✓" else "✗"
                                         answerLog = answerLog + "Q${safeIdx + 1}:$marker"
                                     }

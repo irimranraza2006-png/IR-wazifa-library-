@@ -30,6 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,6 +68,9 @@ fun NamazWaqtTrackingCard(
     val spec = HanafiPrayerSpecs.specFor(waqtId)
     val fardStatus = PrayerFardStatus.fromKey(log?.fardStatus)
     val witrStatus = PrayerFardStatus.fromKey(log?.witrStatus)
+    val prayerMarkedDone = fardStatus == PrayerFardStatus.PRAYED &&
+        (!spec.hasWitrWajib || witrStatus == PrayerFardStatus.PRAYED)
+    var userExpanded by remember(waqtId, prayerMarkedDone) { mutableStateOf(!prayerMarkedDone) }
 
     LiquidGlassCard(
         modifier = modifier
@@ -71,7 +78,8 @@ fun NamazWaqtTrackingCard(
             .testTag("namaz_tracking_card_$waqtId"),
         cornerRadius = 18.dp,
         strongSurface = true,
-        borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+        borderColor = if (prayerMarkedDone) colors.doneAccent.copy(alpha = 0.5f) else colors.primaryAccent.copy(alpha = 0.35f),
+        onClick = if (prayerMarkedDone) ({ userExpanded = !userExpanded }) else null,
         contentPadding = PaddingValues(14.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -88,7 +96,7 @@ fun NamazWaqtTrackingCard(
                         com.example.data.model.AppLanguage.ENGLISH -> "Prayer tracking"
                         com.example.data.model.AppLanguage.BANGLA -> "নামাজ ট্র্যাকিং"
                     },
-                    tint = colors.primaryAccent,
+                    tint = if (prayerMarkedDone) colors.doneAccent else colors.primaryAccent,
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -101,10 +109,22 @@ fun NamazWaqtTrackingCard(
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.titleText
                     )
+                    if (prayerMarkedDone && !userExpanded) {
+                        Text(
+                            text = when (lang) {
+                                com.example.data.model.AppLanguage.URDU -> "مکمل • تفصیل دیکھنے کے لیے ٹیپ کریں"
+                                com.example.data.model.AppLanguage.ENGLISH -> "Completed • Tap to view details"
+                                com.example.data.model.AppLanguage.BANGLA -> "পড়া সম্পন্ন • বিস্তারিত দেখতে ট্যাপ করুন"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.doneAccent
+                        )
+                    }
                 }
                 FardStatusBadge(status = fardStatus)
             }
 
+            if (userExpanded) {
             Spacer(modifier = Modifier.height(10.dp))
 
             // 1. Status + Fard Section
@@ -295,6 +315,7 @@ fun NamazWaqtTrackingCard(
                         tint = colors.primaryAccent
                     )
                 }
+            }
             }
         }
     }

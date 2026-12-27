@@ -162,6 +162,8 @@ fun IslamicToolsScreen(
     initialSubView: IslamicToolSubView = IslamicToolSubView.NONE,
     initialSubViewToken: Int = 0,
     onConsumeInitialSubView: () -> Unit = {},
+    persistedActiveSubView: IslamicToolSubView = IslamicToolSubView.NONE,
+    onActiveSubViewChange: (IslamicToolSubView) -> Unit = {},
     onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
     onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> },
     onToggleRamadanFastDay: (Int) -> Unit = {},
@@ -175,7 +177,11 @@ fun IslamicToolsScreen(
     val lang = settings.language
     val context = LocalContext.current
 
-    var activeSubView by remember { mutableStateOf(IslamicToolSubView.NONE) }
+    var activeSubView by remember { mutableStateOf(persistedActiveSubView) }
+    val setActiveSubView: (IslamicToolSubView) -> Unit = { next ->
+        activeSubView = next
+        onActiveSubViewChange(next)
+    }
     var selectedCategory by remember { mutableStateOf(ToolsCategoryFilter.ALL) }
     var showVisualGuideDialog by remember { mutableStateOf(false) }
     var showRamadanTrackerDialog by remember { mutableStateOf(false) }
@@ -183,15 +189,21 @@ fun IslamicToolsScreen(
     val toolsHijri = remember(settings) { com.example.util.HijriDateHelper.fromSettings(settings, toolsNowCal) }
     val isRamadanSeason = (toolsHijri.month == 8 && toolsHijri.day >= 20) || toolsHijri.month == 9
 
+    LaunchedEffect(persistedActiveSubView) {
+        if (activeSubView != persistedActiveSubView) {
+            activeSubView = persistedActiveSubView
+        }
+    }
+
     LaunchedEffect(initialSubViewToken, initialSubView) {
         if (initialSubView != IslamicToolSubView.NONE) {
-            activeSubView = initialSubView
+            setActiveSubView(initialSubView)
             onConsumeInitialSubView()
         }
     }
 
     BackHandler(enabled = activeSubView != IslamicToolSubView.NONE) {
-        activeSubView = IslamicToolSubView.NONE
+        setActiveSubView(IslamicToolSubView.NONE)
     }
 
     if (activeSubView != IslamicToolSubView.NONE) {
@@ -207,7 +219,7 @@ fun IslamicToolsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { activeSubView = IslamicToolSubView.NONE },
+                    onClick = { setActiveSubView(IslamicToolSubView.NONE) },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("tools_subview_back_btn")
@@ -279,11 +291,11 @@ fun IslamicToolsScreen(
                             log = settings.sistersPrivateLog,
                             onUpdateLog = onUpdateSistersPrivateLog,
                             onOpenWomenBooks = { onOpenRuhaniSearch("খাওয়াতীন") },
-                            onOpenTaharahKitab = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
+                            onOpenTaharahKitab = { setActiveSubView(IslamicToolSubView.TAHARAH_KITAB) },
                             onShowMessage = onShowMessage
                         )
                     } else {
-                        LaunchedEffect(Unit) { activeSubView = IslamicToolSubView.NONE }
+                        LaunchedEffect(Unit) { setActiveSubView(IslamicToolSubView.NONE) }
                     }
                 }
                 IslamicToolSubView.TAHARAH_KITAB -> TaharahKitabView(
@@ -486,7 +498,7 @@ fun IslamicToolsScreen(
                 }
 
                 Surface(
-                    onClick = { activeSubView = targetSubView },
+                    onClick = { setActiveSubView(targetSubView) },
                     shape = RoundedCornerShape(16.dp),
                     color = chipAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f),
                     border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.34f)),
@@ -548,7 +560,7 @@ fun IslamicToolsScreen(
                     cornerRadius = 20.dp,
                     strongSurface = true,
                     borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
-                    onClick = { activeSubView = IslamicToolSubView.SAVED_HUB },
+                    onClick = { setActiveSubView(IslamicToolSubView.SAVED_HUB) },
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(
@@ -802,7 +814,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "${chillaItems.size} active trackers"
                             AppLanguage.BANGLA -> "${formatDigits(chillaItems.size, lang)}টি চালু চিল্লা (৭/২১/৪০ দিন)"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.CHILLA },
+                        onClick = { setActiveSubView(IslamicToolSubView.CHILLA) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_chilla_card")
@@ -820,7 +832,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "${personalDuas.size} saved duas"
                             AppLanguage.BANGLA -> "মা-বাবা ও হাজতের ${formatDigits(personalDuas.size, lang)}টি দোয়া"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.PERSONAL_DUA },
+                        onClick = { setActiveSubView(IslamicToolSubView.PERSONAL_DUA) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_personal_dua_card")
@@ -859,7 +871,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "Meaning & virtues"
                             AppLanguage.BANGLA -> "আসমাউল হুসনা অর্থ ও ফযীলত"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.ASMAUL_HUSNA },
+                        onClick = { setActiveSubView(IslamicToolSubView.ASMAUL_HUSNA) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_asmaul_husna_card")
@@ -877,7 +889,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "Qaza: ${qazaCounts.total}, Hanafi ledger"
                             AppLanguage.BANGLA -> "কাযা ${formatDigits(qazaCounts.total, lang)} ওয়াক্ত • লেজার ও হিসাব"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.CALCULATORS },
+                        onClick = { setActiveSubView(IslamicToolSubView.CALCULATORS) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_calculators_card")
@@ -908,7 +920,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "Best score: $quizBestScore/$totalQuizCount"
                             AppLanguage.BANGLA -> "সর্বোচ্চ স্কোর: ${formatDigits(quizBestScore, lang)}/${formatDigits(totalQuizCount, lang)}"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.QUIZ },
+                        onClick = { setActiveSubView(IslamicToolSubView.QUIZ) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_quiz_card")
@@ -926,7 +938,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "6 Kalimas, Taharah, Eid, Duas"
                             AppLanguage.BANGLA -> "৬ কলেমা, গোসল, ঈদ ও দোয়া"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.ESSENTIAL_GUIDES },
+                        onClick = { setActiveSubView(IslamicToolSubView.ESSENTIAL_GUIDES) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_guides_card")
@@ -964,7 +976,7 @@ fun IslamicToolsScreen(
                             AppLanguage.ENGLISH -> "Purifying clothes, body & Wudu"
                             AppLanguage.BANGLA -> "কাপড় ও শরীর পাক, অযু ও তায়াম্মুম"
                         },
-                        onClick = { activeSubView = IslamicToolSubView.TAHARAH_KITAB },
+                        onClick = { setActiveSubView(IslamicToolSubView.TAHARAH_KITAB) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("tool_taharah_kitab_card")
@@ -1023,7 +1035,7 @@ fun IslamicToolsScreen(
                             .testTag("tools_sisters_private_card"),
                         cornerRadius = 18.dp,
                         borderColor = colors.secondaryAccent.copy(alpha = 0.30f),
-                        onClick = { activeSubView = IslamicToolSubView.SISTERS_PRIVATE },
+                        onClick = { setActiveSubView(IslamicToolSubView.SISTERS_PRIVATE) },
                         contentPadding = PaddingValues(14.dp)
                     ) {
                         Row(

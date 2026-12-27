@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
@@ -68,10 +71,13 @@ import com.example.data.model.DailyNamazSummary
 import com.example.data.model.MonthlyNamazReport
 import com.example.data.model.PrayerFardStatus
 import com.example.data.model.ProfileData
+import com.example.data.model.UserGenderMode
 import com.example.data.model.WeeklyNamazReport
 import com.example.i18n.formatDigits
+import com.example.ui.components.IslamicShareCardDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.NamazReportDashboard
+import com.example.ui.components.ShareCardPayload
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import kotlinx.coroutines.flow.Flow
@@ -103,6 +109,7 @@ fun AmalStatsScreen(
         observeMonthlyReport != null && observeLogsForDate != null &&
         observeNaflForDate != null && observeAuditLogsForDate != null
     var selectedTab by remember { mutableIntStateOf(if (hasNamazReport) 0 else 1) }
+    var showShareCard by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
@@ -121,8 +128,8 @@ fun AmalStatsScreen(
             if (todayCompleted > prev) this[todayKey] = todayCompleted
         }
     }
-    val streak = remember(mergedHistory, todayKey) {
-        AmalStreakCalculator.compute(mergedHistory, todayKey)
+    val streak = remember(mergedHistory, todayKey, settings.excusedDatesForStreak) {
+        AmalStreakCalculator.compute(mergedHistory, todayKey, settings.excusedDatesForStreak)
     }
 
     val last7Days = remember(mergedHistory, lang) {
@@ -207,6 +214,53 @@ fun AmalStatsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.mutedText
                         )
+                    }
+                    IconButton(
+                        onClick = { showShareCard = true },
+                        modifier = Modifier.testTag("stats_share_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = when (lang) {
+                                AppLanguage.URDU -> "رپورٹ شیئر کریں"
+                                AppLanguage.ENGLISH -> "Share Progress Card"
+                                AppLanguage.BANGLA -> "অগ্রগতি শেয়ার করুন"
+                            },
+                            tint = colors.primaryAccent
+                        )
+                    }
+                }
+            }
+
+            if (settings.safarModeEnabled || (settings.userGenderMode == UserGenderMode.FEMALE && settings.sistersPrivateLog.pauseActive)) {
+                item(key = "stats_streak_protection_pill") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                        border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = null,
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.URDU -> "سفر/وقفہ موڈ میں آپ کا اسٹرک محفوظ ہے"
+                                    AppLanguage.ENGLISH -> "Your streak is protected during Safar / pause mode"
+                                    AppLanguage.BANGLA -> "সফর/বিরতি মোডে আপনার স্ট্রিক সুরক্ষিত রয়েছে"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.titleText
+                            )
+                        }
                     }
                 }
             }
@@ -527,6 +581,29 @@ fun AmalStatsScreen(
             }
             }
         }
+    }
+
+    if (showShareCard) {
+        val sharePayload = remember(todayCompleted, todayTotal, streak.currentStreak, streak.bestStreak, lang) {
+            ShareCardPayload(
+                title = when (lang) {
+                    AppLanguage.URDU -> "میری آج کی روحانی پیشرفت"
+                    AppLanguage.ENGLISH -> "My Daily Amal Progress"
+                    AppLanguage.BANGLA -> "আমার আজকের আমলের অগ্রগতি"
+                },
+                arabic = "اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِيْنَ",
+                body = when (lang) {
+                    AppLanguage.URDU -> "آج مکمل: ${formatDigits(todayCompleted, lang)} / ${formatDigits(todayTotal, lang)}\nموجودہ تسلسل: ${formatDigits(streak.currentStreak, lang)} دن\nبہترین تسلسل: ${formatDigits(streak.bestStreak, lang)} دن"
+                    AppLanguage.ENGLISH -> "Today: $todayCompleted / $todayTotal amals completed\nCurrent Streak: ${streak.currentStreak} day(s)\nBest Streak: ${streak.bestStreak} day(s)"
+                    AppLanguage.BANGLA -> "আজ সম্পন্ন: ${formatDigits(todayCompleted, lang)} / ${formatDigits(todayTotal, lang)} টি আমল\nবর্তমান স্ট্রিক: ${formatDigits(streak.currentStreak, lang)} দিন\nসর্বোচ্চ স্ট্রিক: ${formatDigits(streak.bestStreak, lang)} দিন"
+                },
+                source = "IR Wazifa Library"
+            )
+        }
+        IslamicShareCardDialog(
+            payload = sharePayload,
+            onDismiss = { showShareCard = false }
+        )
     }
 }
 

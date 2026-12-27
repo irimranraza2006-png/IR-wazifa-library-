@@ -377,9 +377,9 @@ fun ShajrahApp(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
-                                                text = "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ",
+                                                text = "صَلَّى اللّٰهُ عَلَيْهِ وَآلِهٖ وَسَلَّمَ",
                                                 fontFamily = fonts.arabic,
-                                                fontSize = 18.sp,
+                                                fontSize = 19.sp,
                                                 lineHeight = 32.sp,
                                                 color = colors.titleText,
                                                 fontWeight = FontWeight.SemiBold,
@@ -658,24 +658,19 @@ fun ShajrahApp(
                                 quranBookmarks = uiState.quran.bookmarks,
                                 quranChapters = uiState.quran.chapters,
                                 onOpenAmal = { profileId, amalId ->
-                                    viewModel.closeGlobalSearch()
                                     viewModel.openProfile(profileId, highlightAmalId = amalId)
                                 },
                                 onOpenRuhaniSearch = { q ->
-                                    viewModel.closeGlobalSearch()
                                     viewModel.openRuhaniIlaj(q)
                                 },
                                 onOpenRuhaniItem = { rItem ->
-                                    viewModel.closeGlobalSearch()
                                     viewModel.openRuhaniBookAt(rItem.collectionId, rItem.serial)
                                 },
                                 onOpenRuhaniAiChat = { q ->
-                                    viewModel.closeGlobalSearch()
                                     viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                 },
                                 onToggleWazifaBookmark = viewModel::toggleBookmark,
                                 onOpenQuranBookmark = { bm ->
-                                    viewModel.closeGlobalSearch()
                                     viewModel.openQuranBookmark(bm)
                                 },
                                 onRemoveQuranBookmark = viewModel::removeQuranBookmark,
@@ -809,6 +804,17 @@ fun ShajrahApp(
                                         onResumeQuran = viewModel::openQuranLastRead,
                                         onOpenRuhaniSearch = { q -> viewModel.openRuhaniIlaj(q) },
                                         onOpenRuhaniBookAt = { colId, serial -> viewModel.openRuhaniBookAt(colId, serial) },
+                                        onOpenRuhaniBookFromDialog = { colId, serial, dialog ->
+                                            viewModel.openRuhaniBookAt(colId, serial, fromHomeDialog = dialog)
+                                        },
+                                        onOpenRuhaniSearchFromDialog = { q, dialog ->
+                                            viewModel.openRuhaniIlaj(initialQuery = q, fromHomeDialog = dialog)
+                                        },
+                                        onOpenRuhaniAiFromDialog = { q, dialog ->
+                                            viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true, fromHomeDialog = dialog)
+                                        },
+                                        reopenHomeDialog = uiState.reopenHomeDialog,
+                                        onConsumeReopenHomeDialog = viewModel::consumeReopenHomeDialog,
                                         onAddRuhaniItemToWaqt = viewModel::assignSingleRuhaniItemToWaqt,
                                         onSaveSocialHandle = viewModel::setSocialMediaHandle,
                                         onMarkHijriPopupShown = viewModel::markHijriPopupShown,
@@ -973,7 +979,97 @@ fun ShajrahApp(
                     )
                 }
 
-                // Demo walkthrough tour & "What's New" popups intentionally removed for a clean launch experience.
+                // One-time lightweight 3-line "What's New" summary per app version
+                val shouldShowWhatsNew = !splashHoldActive &&
+                    !uiState.isLoading &&
+                    onboardingAndTourDone &&
+                    uiState.visibleUpdatePrompt == null &&
+                    !showMissedCheckInDialog &&
+                    !showNotifPermissionDialog &&
+                    uiState.settings.lastSeenWhatsNewVersionCode < BuildConfig.VERSION_CODE
+                if (shouldShowWhatsNew) {
+                    val wLang = uiState.settings.language
+                    Dialog(onDismissRequest = { viewModel.markWhatsNewSeen(BuildConfig.VERSION_CODE) }) {
+                        LiquidGlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("whats_new_dialog"),
+                            cornerRadius = 24.dp,
+                            strongSurface = true,
+                            borderColor = colors.primaryAccent.copy(alpha = 0.35f),
+                            contentPadding = PaddingValues(20.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = when (wLang) {
+                                        com.example.data.model.AppLanguage.BANGLA -> "নতুন আপডেটে যা থাকছে"
+                                        com.example.data.model.AppLanguage.URDU -> "اس اپڈیٹ میں نیا کیا ہے"
+                                        com.example.data.model.AppLanguage.ENGLISH -> "What's New in This Update"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                val lines = when (wLang) {
+                                    com.example.data.model.AppLanguage.BANGLA -> listOf(
+                                        "• কিতাব ও রূহানী ইলাজ (v46) ফন্ট ও আরবি চিহ্ন পরিশুদ্ধ করা হয়েছে।",
+                                        "• সম্পন্ন আমল ও নেক আমল অটো-হাইড, মসৃণ অ্যানিমেশন ও Undo বাটন যুক্ত হয়েছে।",
+                                        "• নতুন ডেইলি কুইজ ব্যাংক এবং স্মার্ট রিমাইন্ডার (শুধু বাকি হিসাব) চালু হয়েছে।"
+                                    )
+                                    com.example.data.model.AppLanguage.URDU -> listOf(
+                                        "• کتابوں اور روحانی علاج (v46) کے حروف اور عربی اعراب درست کیے گئے۔",
+                                        "• مکمل اعمال خودکار طور پر چھپنے، نرم اینیمیشن اور Undo بٹن کا اضافہ۔",
+                                        "• نیا یومیہ کوئز بینک اور اسمارٹ نائٹ ریمائنڈر شامل کیا گیا۔"
+                                    )
+                                    com.example.data.model.AppLanguage.ENGLISH -> listOf(
+                                        "• Cleaned fonts, spacing, and Arabic marks across the v46 catalog.",
+                                        "• Added smooth auto-hide, counter cap, and 3.5s Undo pill.",
+                                        "• Expanded daily quiz bank and smart remaining-count night reminder."
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    lines.forEach { line ->
+                                        Text(
+                                            text = line,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.bodyText,
+                                            lineHeight = 20.sp
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Surface(
+                                        onClick = { viewModel.markWhatsNewSeen(BuildConfig.VERSION_CODE) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = colors.primaryAccent,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("whats_new_got_it_btn")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 20.dp)
+                                        ) {
+                                            Text(
+                                                text = when (wLang) {
+                                                    com.example.data.model.AppLanguage.BANGLA -> "বুঝেছি"
+                                                    com.example.data.model.AppLanguage.URDU -> "سمجھ گیا"
+                                                    com.example.data.model.AppLanguage.ENGLISH -> "Got it"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.primaryAccent.contrastOnAccent(),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Occasional Smart Exit Rating Prompt (never spams; live wired to Google Sheet)
                 if (showExitRatingDialog) {
@@ -1531,6 +1627,8 @@ private fun ToolsTabRoute(
         initialSubView = initialSubView,
         initialSubViewToken = initialSubViewToken,
         onConsumeInitialSubView = onConsumeInitialSubView,
+        persistedActiveSubView = uiState.activeToolsSubView,
+        onActiveSubViewChange = viewModel::setToolsActiveSubView,
         onFetchAdminQuizzes = viewModel::fetchLiveAdminQuizzes,
         onSubmitDailyQuiz = viewModel::submitDailyQuizAttempt,
         onToggleRamadanFastDay = viewModel::toggleRamadanFastDay,
@@ -1556,6 +1654,7 @@ private fun SettingsTabRoute(
         customAmals = uiState.customAmals,
         onSetThemeMode = viewModel::setThemeMode,
         onSetEyeComfortMode = viewModel::setEyeComfortMode,
+        onSetAutoNightThemeEnabled = viewModel::setAutoNightThemeEnabled,
         onSetThemeAndEyeComfort = viewModel::setThemeAndEyeComfort,
         onSetAccentPalette = viewModel::setAccentPalette,
         onSetHomeWaqtCardStyle = viewModel::setHomeWaqtCardStyle,

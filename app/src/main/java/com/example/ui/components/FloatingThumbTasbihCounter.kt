@@ -48,6 +48,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,17 +120,31 @@ fun FloatingThumbTasbihCounter(
     val maxUpPx = with(density) { 260.dp.toPx() }
     var offsetYPx by remember(amal.id) { mutableFloatStateOf(0f) }
 
+    var justCompleted by remember(amal.id) { mutableStateOf(false) }
+
     val ratio = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val reached = currentCount >= targetCount
+    val displayCount = currentCount.coerceAtMost(targetCount)
+
+    LaunchedEffect(justCompleted) {
+        if (justCompleted) {
+            kotlinx.coroutines.delay(750L)
+            onDismiss()
+        }
+    }
 
     fun handleIncrement() {
-        val next = currentCount + 1
+        if (currentCount >= targetCount) return
+        val next = (currentCount + 1).coerceAtMost(targetCount)
         currentCount = next
         onUpdateCount(next, targetCount)
         if (settings.hapticEnabled) {
             val isComplete = next == targetCount
             val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
             performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+        }
+        if (next == targetCount) {
+            justCompleted = true
         }
     }
 
@@ -410,6 +425,7 @@ fun FloatingThumbTasbihCounter(
                         shape = CircleShape
                     )
                     .clickable(
+                        enabled = !reached,
                         interactionSource = tapInteraction,
                         indication = ripple(color = accent),
                         onClick = ::handleIncrement
@@ -439,8 +455,8 @@ fun FloatingThumbTasbihCounter(
                             )
                         }
                         Text(
-                            text = formatDigits(currentCount, language),
-                            fontSize = if (currentCount >= 100) 20.sp else 24.sp,
+                            text = formatDigits(displayCount, language),
+                            fontSize = if (displayCount >= 100) 20.sp else 24.sp,
                             lineHeight = 25.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (reached) colors.doneAccent else colors.titleText

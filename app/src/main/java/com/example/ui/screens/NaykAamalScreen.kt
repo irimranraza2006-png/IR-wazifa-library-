@@ -5,6 +5,11 @@ import com.example.ui.theme.contrastOnAccent
 import android.app.TimePickerDialog
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,11 +53,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -99,6 +106,12 @@ private enum class NaykAamalTab(val titleBn: String, val titleUr: String, val ti
     }
 }
 
+private data class NaykUndoState(
+    val item: NaykAamalItem,
+    val periodKey: String,
+    val prevAnswer: NaykAamalAnswer?
+)
+
 @Composable
 fun NaykAamalScreen(
     settings: AppSettings,
@@ -135,8 +148,17 @@ fun NaykAamalScreen(
         mutableStateOf(NaykAamalWaqt.fromKey(initialWaqtFilterKey))
     }
     var pinDialogItem by remember { mutableStateOf<NaykAamalItem?>(null) }
+    var hideCompletedDaily by remember { mutableStateOf(true) }
     var answerRevision by remember { mutableIntStateOf(0) }
     var pinRevision by remember { mutableIntStateOf(0) }
+    var pendingUndo by remember(genderMode) { mutableStateOf<NaykUndoState?>(null) }
+
+    LaunchedEffect(pendingUndo) {
+        if (pendingUndo != null) {
+            delay(3500L)
+            pendingUndo = null
+        }
+    }
 
     val dailyPeriodKey = activeDateKey
     val isViewingYesterday = activeDateKey == yesterdayKey
@@ -203,8 +225,14 @@ fun NaykAamalScreen(
             NaykAamalFrequency.YEARLY -> yearlyPeriodKey
             NaykAamalFrequency.LIFETIME -> lifePeriodKey
         }
-        val next = if (currentMap[item.number] == target) null else target
+        val prev = currentMap[item.number]
+        val next = if (prev == target) null else target
         store.setAnswer(genderMode, item.frequency, item.number, next, key)
+        if (item.frequency == NaykAamalFrequency.DAILY && next != null && hideCompletedDaily) {
+            pendingUndo = NaykUndoState(item = item, periodKey = key, prevAnswer = prev)
+        } else if (pendingUndo?.item?.number == item.number && next == null) {
+            pendingUndo = null
+        }
         answerRevision++
     }
 
@@ -215,12 +243,16 @@ fun NaykAamalScreen(
         AppLanguage.BANGLA -> "হে আল্লাহ! আমাকে আপনার যিকির, শুকরিয়া এবং উত্তমরূপে ইবাদত করার তাওফীক দান করুন। আজকের যেসব নেক আমল ছুটে গেছে তা ক্ষমা করুন এবং আগামীকাল আরও সুন্দরভাবে আদায়ের শক্তি দিন। آمِيْن"
     }
 
-    Column(
+    Box(
         modifier = modifier
+            .fillMaxSize()
+            .testTag("nayk_aamal_screen")
+    ) {
+    Column(
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .testTag("nayk_aamal_screen")
     ) {
         // Header
         Row(
@@ -455,6 +487,61 @@ fun NaykAamalScreen(
                                     color = colors.doneAccent,
                                     trackColor = colors.glassBorder
                                 )
+                                val remainingDaily = (dailyItems.size - answeredCount).coerceAtLeast(0)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (remainingDaily == 0) {
+                                            when (lang) {
+                                                AppLanguage.URDU -> "ماشاءاللہ! آج کے تمام سوالات مکمل"
+                                                AppLanguage.ENGLISH -> "MashaAllah! All done for today"
+                                                AppLanguage.BANGLA -> "মাশাআল্লাহ! আজকের সব হিসাব সম্পন্ন"
+                                            }
+                                        } else {
+                                            when (lang) {
+                                                AppLanguage.URDU -> "${formatDigits(remainingDaily, lang)} اعمال باقی"
+                                                AppLanguage.ENGLISH -> "$remainingDaily remaining today"
+                                                AppLanguage.BANGLA -> "আর ${formatDigits(remainingDaily, lang)}টি বাকি"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (remainingDaily == 0) colors.doneAccent else colors.mutedText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        onClick = { hideCompletedDaily = !hideCompletedDaily },
+                                        shape = CircleShape,
+                                        color = if (hideCompletedDaily) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (hideCompletedDaily) colors.doneAccent.copy(alpha = 0.45f) else colors.glassBorder
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("nayk_hide_completed_toggle")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> if (hideCompletedDaily) "مکمل دکھائیں" else "مکمل چھپائیں"
+                                                    AppLanguage.ENGLISH -> if (hideCompletedDaily) "Show done" else "Hide done"
+                                                    AppLanguage.BANGLA -> if (hideCompletedDaily) "সম্পন্ন আনহাইড" else "সম্পন্ন লুকান"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (hideCompletedDaily) colors.doneAccent else colors.titleText,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -656,7 +743,60 @@ fun NaykAamalScreen(
                         AppLanguage.ENGLISH -> "Daily Nayk Aamal"
                         AppLanguage.BANGLA -> "দৈনিক নেক আমল"
                     }
-                    val grouped = filteredDailyItems.groupBy { it.stage.ifBlank { defaultStageLabel } }
+                    val visibleDailyItems = if (hideCompletedDaily) {
+                        filteredDailyItems.filter { dailyAnswers[it.number] == null }
+                    } else {
+                        filteredDailyItems
+                    }
+                    if (visibleDailyItems.isEmpty() && filteredDailyItems.isNotEmpty()) {
+                        item(key = "nayk_all_done_card") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nayk_all_done_card"),
+                                cornerRadius = 20.dp,
+                                strongSurface = true,
+                                borderColor = colors.doneAccent.copy(alpha = 0.55f),
+                                contentPadding = PaddingValues(18.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Verified,
+                                        contentDescription = null,
+                                        tint = colors.doneAccent,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ماشاءاللہ! تمام اعمال مکمل ہو گئے"
+                                            AppLanguage.ENGLISH -> "MashaAllah! All amals completed"
+                                            AppLanguage.BANGLA -> "মাশাআল্লাহ! সবগুলো নেক আমল সম্পন্ন হয়েছে"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.doneAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    TextButton(onClick = { hideCompletedDaily = false }) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.URDU -> "مکمل شدہ اعمال دیکھیں"
+                                                AppLanguage.ENGLISH -> "Show completed amals"
+                                                AppLanguage.BANGLA -> "সম্পন্ন আমলগুলো আনহাইড করুন"
+                                            },
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val grouped = visibleDailyItems.groupBy { it.stage.ifBlank { defaultStageLabel } }
                     grouped.forEach { (stage, stageItems) ->
                         item(key = "stage_header_$stage") {
                             Text(
@@ -669,6 +809,7 @@ fun NaykAamalScreen(
                         }
                         items(stageItems, key = { "daily_${it.number}" }) { item ->
                             NaykAamalQuestionCard(
+                                modifier = Modifier.animateItem(),
                                 item = item,
                                 answer = dailyAnswers[item.number],
                                 softExempt = isFemalePauseActive && item.excuseExempt,
@@ -1132,6 +1273,91 @@ fun NaykAamalScreen(
         }
     }
 
+        AnimatedVisibility(
+            visible = pendingUndo != null,
+            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 18.dp)
+                .widthIn(max = 520.dp)
+        ) {
+            pendingUndo?.let { undo ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.titleText.copy(alpha = if (colors.isDark) 0.96f else 0.94f),
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("nayk_undo_pill")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = colors.doneAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "নেক আমল #${formatDigits(undo.item.number, lang)} সংরক্ষিত"
+                                AppLanguage.URDU -> "نیک عمل #${formatDigits(undo.item.number, lang)} محفوظ"
+                                AppLanguage.ENGLISH -> "Nayk Aamal #${undo.item.number} saved"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.titleText.contrastOnAccent(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = {
+                                store.setAnswer(
+                                    genderMode,
+                                    undo.item.frequency,
+                                    undo.item.number,
+                                    undo.prevAnswer,
+                                    undo.periodKey
+                                )
+                                answerRevision++
+                                pendingUndo = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.doneAccent.copy(alpha = 0.22f),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("nayk_undo_action_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "ফিরিয়ে আনুন"
+                                        AppLanguage.URDU -> "واپس لائیں"
+                                        AppLanguage.ENGLISH -> "Undo"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.doneAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // 1-Tap Waqt Pinning Dialog
     pinDialogItem?.let { item ->
         val pinnedForItem = pinnedMap[item.number].orEmpty()
@@ -1240,7 +1466,8 @@ private fun NaykAamalQuestionCard(
     language: AppLanguage,
     onMarkDone: () -> Unit,
     onMarkMissed: () -> Unit,
-    onPinWaqt: (() -> Unit)? = null
+    onPinWaqt: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
     val borderColor = when {
@@ -1250,7 +1477,7 @@ private fun NaykAamalQuestionCard(
     }
 
     LiquidGlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("nayk_item_card_${item.number}"),
         cornerRadius = 18.dp,

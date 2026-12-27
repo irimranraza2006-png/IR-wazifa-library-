@@ -192,6 +192,7 @@ fun SettingsScreen(
     customAmals: List<CustomAmalEntity>,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetEyeComfortMode: (EyeComfortMode) -> Unit = {},
+    onSetAutoNightThemeEnabled: (Boolean) -> Unit = {},
     onSetThemeAndEyeComfort: (AppThemeMode, EyeComfortMode) -> Unit = { t, e ->
         onSetThemeMode(t)
         onSetEyeComfortMode(e)
@@ -613,35 +614,55 @@ fun SettingsScreen(
                             }
                         ) to {
                             onSetEyeComfortMode(if (sepiaOn) EyeComfortMode.OFF else EyeComfortMode.WARM_SEPIA)
+                        },
+                        Triple(
+                            "settings_quick_auto_night_toggle",
+                            settings.autoNightThemeEnabled,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "রাতের অটো থিম"
+                                AppLanguage.URDU -> "آٹو نائٹ تھیم"
+                                AppLanguage.ENGLISH -> "Auto Night"
+                            }
+                        ) to {
+                            onSetAutoNightThemeEnabled(!settings.autoNightThemeEnabled)
                         }
                     )
-                    chips.forEach { (meta, toggle) ->
-                        val (tag, active, label) = meta
-                        Surface(
-                            onClick = toggle,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (active) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.glassSurfaceStrong,
-                            border = BorderStroke(
-                                1.dp,
-                                if (active) colors.primaryAccent.copy(alpha = 0.50f) else colors.glassBorder
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag(tag)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        chips.chunked(2).forEach { rowChips ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (active) colors.primaryAccent else colors.bodyText,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                rowChips.forEach { (meta, toggle) ->
+                                    val (tag, active, label) = meta
+                                    Surface(
+                                        onClick = toggle,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (active) colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.glassSurfaceStrong,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (active) colors.primaryAccent.copy(alpha = 0.50f) else colors.glassBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag(tag)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (active) colors.primaryAccent else colors.bodyText,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -4713,25 +4734,25 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val notes = when (lang) {
                         AppLanguage.BANGLA -> listOf(
-                            "• লাইট / ডে / সেপিয়া / AMOLED থিম, অ্যাকসেন্ট প্যালেট এবং প্রতিটি ভাষা সেটিংস আলাদাভাবে সংরক্ষিত থাকে।",
-                            "• ৭টি ২ডি চিত্র সহায়িকা (ওযু, গোসল, তায়াম্মুম, মাসাহ, পুরুষ/মহিলা নামাজ ও বিতর/সিজদায়ে সাহু) হালকা ও দ্রুত WebP-তে যুক্ত হয়েছে।",
-                            "• হাদিস লাইব্রেরিতে ডাউনলোডকৃত সিহাহ সিত্তাহ কিতাবে অধ্যায়/বাব অনুযায়ী ব্রাউজিং, বইয়ের ভেতর সার্চ এবং ছবি শেয়ার কার্ড স্টুডিও যুক্ত হয়েছে।",
-                            "• টুলস স্ক্রিনে সার্চ ও ক্যাটাগরি ফিল্টার এবং সেটিংসে ৩টি নোটিফিকেশন চ্যানেল সরাসরি সাজানোর সুবিধা যোগ হয়েছে।",
-                            "• প্লে-স্টোর মানসম্মত গোপনীয়তা নীতি, তথ্য নিরাপত্তা বিবরণী ও ওপেন-সোর্স কৃতজ্ঞতা যুক্ত করা হয়েছে।"
+                            "• লাইব্রেরির ৩২৩টি বইয়ে ভাঙা আরবি হরফ, বিচ্ছিন্ন কারচিহ্ন (◌ে ক), স্থানচ্যুত রেফ ও বিজয়-ইংরেজি ত্রুটি সংশোধন (v46)।",
+                            "• আমল বা কাউন্টিং শেষ হলেই অটো-হাইড, উপরে আনহাইড বাটন এবং সব শেষ হলে অভিনন্দন কার্ড যুক্ত হয়েছে।",
+                            "• ফ্লোটিং বাবল ও তাসবিহ কাউন্টারে লক্ষ্যমাত্রা পূর্ণ হলেই (যেমন ৮০/৮০) অটো-লক ও ওভার-কাউন্ট বন্ধ করা হয়েছে।",
+                            "• দৈনিক কুইজে একই প্রশ্ন বারবার আসা বন্ধ করে দিন, মাস ও বিশেষ দিবস অনুযায়ী নতুন প্রশ্নের রোটেশন চালু হয়েছে।",
+                            "• নেক আমলে সহজ 'শুধু বাকিগুলো' ফিল্টার ও স্প্ল্যাশে সংক্ষিপ্ত আরবি দরূদ শরীফ রাখা হয়েছে।"
                         )
                         AppLanguage.URDU -> listOf(
-                            "• لائٹ / ڈے / سیپیا / AMOLED تھیم اور ہر زبان کی ترتیب الگ محفوظ رہتی ہے۔",
-                            "• ۷ موضوعات کی ۲ڈی تصویری گائیڈ (وضو، غسل، تیمم، مسح، نماز اور سجدہ سہو) ہلکے WebP فارمیٹ میں شامل ہیں۔",
-                            "• حدیث لائبریری میں ڈاؤن لوڈ شدہ صحاح ستہ کے ابواب، کتاب کے اندر تلاش اور شیئر کارڈ اسٹوڈیو شامل ہے۔",
-                            "• ٹولز اسکرین میں تلاش اور زمرہ فلٹر نیز نوٹیفکیشن چینلز کی براہِ راست سیٹنگز شامل ہیں۔",
-                            "• پلے اسٹور کے مطابق پرائیویسی پالیسی اور مستند حوالہ جات شامل کیے گئے ہیں۔"
+                            "• لائبریری کی ۳۲۳ کتابوں میں ٹوٹے عربی حروف، علامات اور املا کی غلطیاں درست کی گئیں (v46)۔",
+                            "• عمل یا تسبیح مکمل ہوتے ہی خودکار چھپنا، اوپر ان ہائیڈ بٹن اور تکمیل پر مبارکباد کارڈ شامل۔",
+                            "• کاؤنٹر میں ہدف مکمل ہوتے ہی خودکار لاک تاکہ مقررہ تعداد سے زیادہ نہ بڑھے۔",
+                            "• روزانہ کوئز میں دہراؤ بند کر کے ہجری تاریخ اور دن کے مطابق نئے سوالات کا نظام شامل۔",
+                            "• نیک اعمال میں 'صرف باقی' فلٹر اور مختصر عربی درود شریف شامل کیا گیا۔"
                         )
                         AppLanguage.ENGLISH -> listOf(
-                            "• Supports Light, Dark, Warm Sepia, and AMOLED themes plus independent per-section languages.",
-                            "• 7 modest 2D Visual Guides (Wudu, Ghusl, Tayammum, Masah, Male/Female Salah, Witr & Sajdah Sahw) optimized as WebP.",
-                            "• Hadith Library supports chapter-by-chapter Sihah Sittah browsing, in-book search, pagination, and Social Share Card Studio.",
-                            "• Added instant Search & Category Filters in Tools and 1-tap per-channel notification controls in Settings.",
-                            "• Added Play Store Privacy Policy, Data Safety disclosures, scholarly attributions, and R8 release rules."
+                            "• Fixed broken Arabic fragments, detached Bangla vowel signs, displaced rephs, and font leaks across all 323 books (v46).",
+                            "• Completed amals now auto-hide immediately with a top Unhide All bar and a celebration card when all are done.",
+                            "• Tasbih & floating counters now hard-lock at the target count and auto-close cleanly to prevent over-counting.",
+                            "• Daily Quiz now avoids repeating recently seen questions and rotates by Hijri month, day, and occasion.",
+                            "• Added Pending-only filter in Nayk Aamal and shortened the startup Arabic Durood."
                         )
                     }
                     notes.forEach { line ->

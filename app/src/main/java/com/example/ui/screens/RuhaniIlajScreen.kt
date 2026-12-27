@@ -330,7 +330,9 @@ fun RuhaniIlajScreen(
     var bookBookmarksOnly by remember { mutableStateOf(false) }
     // null = Separate Bookshelf Hub (no mixing of books); non-null = strict isolated book reader
     var selectedBookId by remember { mutableStateOf<String?>(null) }
-    // When launched with an explicit search query from global Search screen, allow viewing that query directly
+    var directExternalBookLaunch by remember { mutableStateOf(!isEmbeddedTab && !initialBookId.isNullOrBlank()) }
+    var directExternalSearchLaunch by remember { mutableStateOf(!isEmbeddedTab && initialQuery.isNotBlank()) }
+    // When launched with an explicit search query from global Search / Quiz / Urs, allow viewing that query directly
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
     var shelfQuery by remember { mutableStateOf("") }
@@ -465,12 +467,19 @@ fun RuhaniIlajScreen(
             showSavedOnlyView = false
             externalSearchQuery = ""
             pendingTargetSerial = initialTargetSerial
+            if (!isEmbeddedTab) directExternalBookLaunch = true
             openBook(targetId)
             onInitialBookTargetConsumed()
         }
     }
 
     fun exitOpenedBook() {
+        if (directExternalBookLaunch && !isEmbeddedTab) {
+            directExternalBookLaunch = false
+            selectedBookId = null
+            onClose()
+            return
+        }
         selectedBookId = null
         bookQuery = ""
         selectedCategory = RuhaniCategory.ALL
@@ -551,7 +560,15 @@ fun RuhaniIlajScreen(
             isInMonthDetail -> selectedMonthNumber = null
             selectedSector != null -> selectedSector = null
             shelfCategoryFilter != "all" -> shelfCategoryFilter = "all"
-            isInExternalSearch -> externalSearchQuery = ""
+            isInExternalSearch -> {
+                if (directExternalSearchLaunch && !isEmbeddedTab) {
+                    directExternalSearchLaunch = false
+                    externalSearchQuery = ""
+                    onClose()
+                } else {
+                    externalSearchQuery = ""
+                }
+            }
             isShelfSearchExpanded -> {
                 isShelfSearchExpanded = false
                 shelfQuery = ""

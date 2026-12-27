@@ -140,9 +140,10 @@ fun TasbihCounterSheet(
     val reached = currentCount >= targetCount
 
     fun handleIncrement() {
+        if (currentCount >= targetCount) return
         val prevCount = currentCount
         val prevState = activeStepState
-        val next = prevCount + 1
+        val next = (prevCount + 1).coerceAtMost(targetCount)
         currentCount = next
         onUpdateCount(next, targetCount)
         if (settings.hapticEnabled) {

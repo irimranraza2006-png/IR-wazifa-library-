@@ -122,6 +122,13 @@ enum class MainTab {
     SETTINGS
 }
 
+enum class HomeDialogType {
+    NONE,
+    HIJRI_POPUP,
+    URS_CALENDAR,
+    FATIHA_GUIDE
+}
+
 data class CloudSyncUiState(
     val user: CloudUserSummary? = null,
     val isBusy: Boolean = false,
@@ -182,7 +189,9 @@ data class ShajrahUiState(
     val activeQuranRequest: QuranReaderRequest? = null,
     val availableUpdate: AppUpdateInfo? = null,
     val updateDismissedThisSession: Boolean = false,
-    val hijriSyncRevision: Int = 0
+    val hijriSyncRevision: Int = 0,
+    val activeToolsSubView: com.example.ui.screens.IslamicToolSubView = com.example.ui.screens.IslamicToolSubView.NONE,
+    val reopenHomeDialog: HomeDialogType = HomeDialogType.NONE
 ) {
     val selectedProfile: ProfileData?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
@@ -242,7 +251,9 @@ private data class NavUiState(
     val activeQuranRequest: QuranReaderRequest? = null,
     val availableUpdate: AppUpdateInfo? = null,
     val updateDismissedThisSession: Boolean = false,
-    val hijriSyncRevision: Int = 0
+    val hijriSyncRevision: Int = 0,
+    val activeToolsSubView: com.example.ui.screens.IslamicToolSubView = com.example.ui.screens.IslamicToolSubView.NONE,
+    val reopenHomeDialog: HomeDialogType = HomeDialogType.NONE
 )
 
 class ShajrahViewModel(application: Application) : AndroidViewModel(application) {
@@ -483,7 +494,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeQuranRequest = nav.activeQuranRequest,
             availableUpdate = nav.availableUpdate,
             updateDismissedThisSession = nav.updateDismissedThisSession,
-            hijriSyncRevision = nav.hijriSyncRevision
+            hijriSyncRevision = nav.hijriSyncRevision,
+            activeToolsSubView = nav.activeToolsSubView,
+            reopenHomeDialog = nav.reopenHomeDialog
         )
     }.stateIn(
         scope = viewModelScope,
@@ -568,6 +581,32 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private fun currentStrings() = AppStrings.forLanguage(uiState.value.settings.language)
 
     private val tabBackStack = ArrayDeque<MainTab>()
+    private val screenBackStack = ArrayDeque<NavUiState>()
+
+    private fun pushBackSnapshot(reopenDialogOverride: HomeDialogType = HomeDialogType.NONE) {
+        val snap = navState.value.copy(
+            reopenHomeDialog = if (reopenDialogOverride != HomeDialogType.NONE) reopenDialogOverride else navState.value.reopenHomeDialog,
+            activeCounterAmalId = null,
+            quickCounterAmal = null,
+            focusSurahAmalId = null
+        )
+        screenBackStack.addLast(snap)
+        if (screenBackStack.size > 16) screenBackStack.removeFirst()
+    }
+
+    private fun popBackSnapshotOrNull(): NavUiState? = screenBackStack.removeLastOrNull()
+
+    fun setToolsActiveSubView(subView: com.example.ui.screens.IslamicToolSubView) {
+        if (navState.value.activeToolsSubView != subView) {
+            navState.value = navState.value.copy(activeToolsSubView = subView)
+        }
+    }
+
+    fun consumeReopenHomeDialog() {
+        if (navState.value.reopenHomeDialog != HomeDialogType.NONE) {
+            navState.value = navState.value.copy(reopenHomeDialog = HomeDialogType.NONE)
+        }
+    }
 
     // Navigation
     fun selectTab(tab: MainTab) {
@@ -577,6 +616,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             tabBackStack.addLast(currentTab)
             if (tabBackStack.size > 10) tabBackStack.removeFirst()
         }
+        screenBackStack.clear()
         navState.value = navState.value.copy(
             activeTab = tab,
             selectedProfileId = null,
@@ -586,9 +626,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             showQiblaScreen = false,
             showStatsScreen = false,
             showHadithLibraryScreen = false,
+            showGlobalSearch = false,
+            showNaykAamalScreen = false,
+            showNamazAhkamScreen = false,
+            showUserProfileScreen = false,
             activeQuranRequest = null,
             activeCounterAmalId = null,
-            quickCounterAmal = null
+            quickCounterAmal = null,
+            reopenHomeDialog = HomeDialogType.NONE
         )
     }
 
@@ -611,6 +656,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openQiblaScreen() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             showQiblaScreen = true,
             showStatsScreen = false,
@@ -622,10 +668,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeQiblaScreen() {
-        navState.value = navState.value.copy(showQiblaScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showQiblaScreen = false)
     }
 
     fun openStatsScreen() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             showStatsScreen = true,
             showQiblaScreen = false,
@@ -637,10 +685,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeStatsScreen() {
-        navState.value = navState.value.copy(showStatsScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showStatsScreen = false)
     }
 
     fun openProfile(profileId: String, highlightAmalId: String? = null) {
+        if (navState.value.showGlobalSearch || navState.value.showRuhaniIlaj) {
+            pushBackSnapshot()
+        }
         navState.value = navState.value.copy(
             activeTab = MainTab.HOME,
             selectedProfileId = profileId,
@@ -665,7 +717,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeProfile() {
-        navState.value = navState.value.copy(
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(
             selectedProfileId = null,
             highlightAmalId = null,
             activeCounterAmalId = null,
@@ -674,6 +727,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openShajra() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             showShajraScreen = true,
             showRuhaniIlaj = false,
@@ -683,10 +737,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeShajra() {
-        navState.value = navState.value.copy(showShajraScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showShajraScreen = false)
     }
 
-    fun openRuhaniIlaj(initialQuery: String = "", startInAiChat: Boolean = false) {
+    fun openRuhaniIlaj(
+        initialQuery: String = "",
+        startInAiChat: Boolean = false,
+        fromHomeDialog: HomeDialogType = HomeDialogType.NONE
+    ) {
+        pushBackSnapshot(reopenDialogOverride = fromHomeDialog)
         if (startInAiChat) {
             startNewAiChatSession()
         }
@@ -702,9 +762,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             activeQuranRequest = null,
             showShajraScreen = false,
             showHadithLibraryScreen = false,
+            showGlobalSearch = false,
             selectedProfileId = null,
             activeCounterAmalId = null,
-            quickCounterAmal = null
+            quickCounterAmal = null,
+            reopenHomeDialog = HomeDialogType.NONE
         )
         if (startInAiChat && initialQuery.isNotBlank()) {
             sendRuhaniAiMessage(initialQuery)
@@ -712,24 +774,36 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeRuhaniIlaj() {
-        navState.value = navState.value.copy(
-            showRuhaniIlaj = false,
-            ruhaniInitialQuery = "",
-            ruhaniStartInAiChat = false,
-            ruhaniInitialBookId = null,
-            ruhaniInitialSerial = null,
-            activeCounterAmalId = null,
-            quickCounterAmal = null
-        )
+        val prev = popBackSnapshotOrNull()
+        if (prev != null) {
+            navState.value = prev.copy(
+                activeCounterAmalId = null,
+                quickCounterAmal = null
+            )
+        } else {
+            navState.value = navState.value.copy(
+                showRuhaniIlaj = false,
+                ruhaniInitialQuery = "",
+                ruhaniStartInAiChat = false,
+                ruhaniInitialBookId = null,
+                ruhaniInitialSerial = null,
+                activeCounterAmalId = null,
+                quickCounterAmal = null
+            )
+        }
     }
 
-    fun openRuhaniBookAt(collectionId: String, serial: Int? = null) {
+    fun openRuhaniBookAt(
+        collectionId: String,
+        serial: Int? = null,
+        fromHomeDialog: HomeDialogType = HomeDialogType.NONE
+    ) {
+        pushBackSnapshot(reopenDialogOverride = fromHomeDialog)
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(
             isOnlineAvailable = ruhaniAiChatService.isOnlineAiReady()
         )
         navState.value = navState.value.copy(
-            activeTab = MainTab.LIBRARY,
-            showRuhaniIlaj = false,
+            showRuhaniIlaj = true,
             showGlobalSearch = false,
             showUserProfileScreen = false,
             showNaykAamalScreen = false,
@@ -744,7 +818,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             ruhaniStartInAiChat = false,
             ruhaniInitialSectorKey = null,
             ruhaniInitialBookId = collectionId,
-            ruhaniInitialSerial = serial
+            ruhaniInitialSerial = serial,
+            reopenHomeDialog = HomeDialogType.NONE
         )
     }
 
@@ -2258,6 +2333,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openQuranSurahAyah(surahId: Int, ayahNumber: Int? = null, withTranslation: Boolean = false) {
+        pushBackSnapshot()
         val safeSurah = surahId.coerceIn(1, 114)
         navState.value = navState.value.copy(
             activeQuranRequest = QuranReaderRequest(
@@ -2324,6 +2400,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openQuranBookmark(bookmark: QuranBookmark) {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             activeQuranRequest = QuranReaderRequest(
                 mode = bookmark.mode,
@@ -2352,7 +2429,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeQuranReader() {
-        navState.value = navState.value.copy(activeQuranRequest = null)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(activeQuranRequest = null)
     }
 
     suspend fun loadQuranVerses(request: QuranReaderRequest): List<QuranVerse> {
@@ -2835,6 +2913,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.updateThemeAndEyeComfort(themeMode, eyeComfortMode) }
     }
 
+    fun setAutoNightThemeEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateAutoNightThemeEnabled(enabled) }
+    }
+
     fun setAccentPalette(palette: com.example.data.model.AppAccentPalette) {
         viewModelScope.launch { repository.settingsStore.updateAccentPalette(palette) }
     }
@@ -3294,11 +3376,13 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     // --- v2.0 Power Features & Unified Tools Actions ---
 
     fun openGlobalSearch() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(showGlobalSearch = true)
     }
 
     fun closeGlobalSearch() {
-        navState.value = navState.value.copy(showGlobalSearch = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showGlobalSearch = false)
     }
 
     fun openSurahKahf() {
@@ -3426,10 +3510,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeNamazAhkam() {
-        navState.value = navState.value.copy(showNamazAhkamScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showNamazAhkamScreen = false)
     }
 
     fun openHadithLibrary() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             showHadithLibraryScreen = true,
             showNamazAhkamScreen = false,
@@ -3444,10 +3530,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeHadithLibrary() {
-        navState.value = navState.value.copy(showHadithLibraryScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showHadithLibraryScreen = false)
     }
 
     fun openUserProfile() {
+        pushBackSnapshot()
         navState.value = navState.value.copy(
             showUserProfileScreen = true,
             showNaykAamalScreen = false,
@@ -3456,7 +3544,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun closeUserProfile() {
-        navState.value = navState.value.copy(showUserProfileScreen = false)
+        val prev = popBackSnapshotOrNull()
+        navState.value = prev ?: navState.value.copy(showUserProfileScreen = false)
     }
 
     fun openLibrarySector(sectorKey: String) {
