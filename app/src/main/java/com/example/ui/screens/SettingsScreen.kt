@@ -4734,25 +4734,25 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val notes = when (lang) {
                         AppLanguage.BANGLA -> listOf(
-                            "• লাইব্রেরির ৩২৩টি বইয়ে ভাঙা আরবি হরফ, বিচ্ছিন্ন কারচিহ্ন (◌ে ক), স্থানচ্যুত রেফ ও বিজয়-ইংরেজি ত্রুটি সংশোধন (v46)।",
-                            "• আমল বা কাউন্টিং শেষ হলেই অটো-হাইড, উপরে আনহাইড বাটন এবং সব শেষ হলে অভিনন্দন কার্ড যুক্ত হয়েছে।",
-                            "• ফ্লোটিং বাবল ও তাসবিহ কাউন্টারে লক্ষ্যমাত্রা পূর্ণ হলেই (যেমন ৮০/৮০) অটো-লক ও ওভার-কাউন্ট বন্ধ করা হয়েছে।",
-                            "• দৈনিক কুইজে একই প্রশ্ন বারবার আসা বন্ধ করে দিন, মাস ও বিশেষ দিবস অনুযায়ী নতুন প্রশ্নের রোটেশন চালু হয়েছে।",
-                            "• নেক আমলে সহজ 'শুধু বাকিগুলো' ফিল্টার ও স্প্ল্যাশে সংক্ষিপ্ত আরবি দরূদ শরীফ রাখা হয়েছে।"
+                            "• দৈনিক নামাজ ও আমল রিসেট বাগ ফিক্স: না পড়েই পুরোনো 'আদায়/মিসড' বা প্রগ্রেস দেখানোর সমস্যা ঠিক হয়েছে এবং নোটিফিকেশনের 'পড়েছি' বাটন নির্দিষ্ট তারিখের সাথে বাঁধা হয়েছে।",
+                            "• হিরো প্যানেল থেকে ডুপ্লিকেট তারিখ বাদ দেওয়া হয়েছে।",
+                            "• কুইজ, হিজরি/উরস পপআপ বা সার্চ থেকে বইয়ে ঢুকে ব্যাক করলে এখন ঠিক আগের জায়গাতেই ফিরে আসবেন।",
+                            "• হোমে 'পড়া চালিয়ে যান' কার্ড, অটো নাইট থিম (মাগরিব–ফজর), সার্চ হিস্ট্রি ও কুইজ ভুল রিভিশন মোড যুক্ত হয়েছে।",
+                            "• আমল পরিসংখ্যানে শেয়ার কার্ড, সফর স্ট্রিক সুরক্ষা, আপগ্রেডেড হোম উইজেট কাউন্টডাউন ও নেক আমল স্নুজ অ্যাকশন।"
                         )
                         AppLanguage.URDU -> listOf(
-                            "• لائبریری کی ۳۲۳ کتابوں میں ٹوٹے عربی حروف، علامات اور املا کی غلطیاں درست کی گئیں (v46)۔",
-                            "• عمل یا تسبیح مکمل ہوتے ہی خودکار چھپنا، اوپر ان ہائیڈ بٹن اور تکمیل پر مبارکباد کارڈ شامل۔",
-                            "• کاؤنٹر میں ہدف مکمل ہوتے ہی خودکار لاک تاکہ مقررہ تعداد سے زیادہ نہ بڑھے۔",
-                            "• روزانہ کوئز میں دہراؤ بند کر کے ہجری تاریخ اور دن کے مطابق نئے سوالات کا نظام شامل۔",
-                            "• نیک اعمال میں 'صرف باقی' فلٹر اور مختصر عربی درود شریف شامل کیا گیا۔"
+                            "• روزانہ نماز اور عمل ری سیٹ بگ فکس: بغیر پڑھے پرانے 'ادا/مسڈ' بیج یا پیش رفت دکھانے کا مسئلہ حل کیا گیا اور نوٹیفکیشن 'پڑھ لیا' بٹن اپنی تاریخ سے منسلک ہے۔",
+                            "• ہیرو پینل سے دہری تاریخ ہٹا دی گئی۔",
+                            "• کوئز، ہجری/عرس پاپ اپ یا سرچ سے کتاب کھول کر بیک کرنے پر اب ٹھیک وہیں واپسی ہوگی۔",
+                            "• ہوم پر 'مطالعہ جاری رکھیں' کارڈ، آٹو نائٹ تھیم (مغرب تا فجر)، سرچ ہسٹری اور کوئز غلطیوں کی دہرائی کا موڈ شامل۔",
+                            "• اعمال شیئر کارڈ، سفر اسٹریک تحفظ، بہتر ہوم ویجیٹ کاؤنٹ ڈاؤن اور نیک اعمال سنوز بٹن۔"
                         )
                         AppLanguage.ENGLISH -> listOf(
-                            "• Fixed broken Arabic fragments, detached Bangla vowel signs, displaced rephs, and font leaks across all 323 books (v46).",
-                            "• Completed amals now auto-hide immediately with a top Unhide All bar and a celebration card when all are done.",
-                            "• Tasbih & floating counters now hard-lock at the target count and auto-close cleanly to prevent over-counting.",
-                            "• Daily Quiz now avoids repeating recently seen questions and rotates by Hijri month, day, and occasion.",
-                            "• Added Pending-only filter in Nayk Aamal and shortened the startup Arabic Durood."
+                            "• Fixed daily reset and stale prayer badges so future waqts never show prayed/missed before time, and notification 'Prayed' binds to its exact date.",
+                            "• Removed the duplicate date pill inside the Home Hero panel.",
+                            "• Fixed return-to-origin back navigation from books opened via Quiz, Hijri/Urs popups, or Search.",
+                            "• Added Home Continue Reading card, Auto Night Theme (Maghrib–Fajr), Search history, and Quiz Mistake Review mode.",
+                            "• Added Amal Stats Share Card, Safar streak shield, upgraded Home Widget countdown, and Nayk Aamal snooze actions."
                         )
                     }
                     notes.forEach { line ->

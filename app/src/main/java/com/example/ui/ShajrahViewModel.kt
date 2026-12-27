@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -4491,16 +4492,32 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Namaz Tracking, Qaza Ledger, Reports & Hadith Library (v2.6.0) ---
 
+    private val _activeDateKeyFlow = MutableStateFlow(HanafiPrayerSpecs.todayKey())
+
     val todayDateKey: String
         get() = HanafiPrayerSpecs.todayKey()
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val todayNamazLogsFlow: StateFlow<List<NamazDailyLogEntity>> =
-        namazTrackingRepository.observeLogsForDate(HanafiPrayerSpecs.todayKey())
+        _activeDateKeyFlow
+            .flatMapLatest { dateKey -> namazTrackingRepository.observeLogsForDate(dateKey) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val todayNaflLogFlow: StateFlow<NaflDailyLogEntity?> =
-        namazTrackingRepository.observeNaflForDate(HanafiPrayerSpecs.todayKey())
+        _activeDateKeyFlow
+            .flatMapLatest { dateKey -> namazTrackingRepository.observeNaflForDate(dateKey) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun refreshDayRolloverIfNeeded() {
+        val currentKey = HanafiPrayerSpecs.todayKey()
+        if (_activeDateKeyFlow.value != currentKey) {
+            _activeDateKeyFlow.value = currentKey
+        }
+        viewModelScope.launch {
+            repository.checkAndApplyDailyAutoReset()
+        }
+    }
 
     val qazaTransactionsFlow: StateFlow<List<QazaTransactionEntity>> =
         namazTrackingRepository.observeQazaTransactions()
@@ -4686,6 +4703,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         hadithLibraryRepository.observeEntriesForBab(collectionId, chapterId, babId)
 
     fun autoCheckMissedWaqts(prayerTimes: DailyPrayerTimes) {
+        refreshDayRolloverIfNeeded()
         val currentSettings = uiState.value.settings
         if (shouldSkipAutoMissedDuringFemalePause(
                 genderMode = currentSettings.userGenderMode,

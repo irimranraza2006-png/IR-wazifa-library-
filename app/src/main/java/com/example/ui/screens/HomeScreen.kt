@@ -296,8 +296,22 @@ fun HomeScreen(
     val todayLogsByWaqt = remember(todayNamazLogs) {
         todayNamazLogs.associateBy { it.waqtId }
     }
-    val namazStatusByWaqt = remember(todayLogsByWaqt) {
-        todayLogsByWaqt.mapValues { com.example.data.model.PrayerFardStatus.fromKey(it.value.fardStatus) }
+    val namazStatusByWaqt = remember(todayLogsByWaqt, prayerTimes, calendarMinuteStamp) {
+        val startByWaqt = mapOf(
+            "fajr" to prayerTimes.fajrMinutes,
+            "zuhr" to prayerTimes.zuhrMinutes,
+            "asr" to prayerTimes.asrMinutes,
+            "maghrib" to prayerTimes.maghribMinutes,
+            "isha" to prayerTimes.ishaMinutes
+        )
+        todayLogsByWaqt.mapValues { (waqtId, entity) ->
+            val startMin = startByWaqt[waqtId]
+            if (startMin != null && calendarMinuteStamp < startMin) {
+                com.example.data.model.PrayerFardStatus.PENDING
+            } else {
+                com.example.data.model.PrayerFardStatus.fromKey(entity.fardStatus)
+            }
+        }
     }
     val nextWaqt = remember(prayerTimes, calendarMinuteStamp) { prayerTimes.nextWaqtInfo(nowCalendar) }
     val activeWaqtRemaining = remember(prayerTimes, calendarMinuteStamp) { prayerTimes.activeWaqtRemainingInfo(nowCalendar) }
@@ -808,7 +822,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = heroPaddingH, vertical = heroPaddingV)
                     ) {
-                        // Top Row: Date Pill + Location/Streak (compact single row)
+                        // Top Row: Location / Musafir / Streak (dates already live in header above)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -827,40 +841,8 @@ fun HomeScreen(
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                // Date badge in Hero
-                                Surface(
-                                    onClick = { showFullYearUrsDialog = true },
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.22f),
-                                    border = BorderStroke(0.9.dp, goldAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .testTag("home_hero_date_pill")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CalendarMonth,
-                                            contentDescription = null,
-                                            tint = goldAccent,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "$hijriText • $secondaryDatesText",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                            color = Color.White,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -1,10 +1,10 @@
 {
-  "latestVersionCode": 54,
-  "latestVersionName": "2.0.24",
-  "downloadUrl": "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/download/v2.0.24/IR-Wazifa-Library.apk",
+  "latestVersionCode": 200,
+  "latestVersionName": "2.8.0",
+  "downloadUrl": "https://github.com/irimranraza2006-png/IR-wazifa-library-/releases/latest",
   "releaseNotes": {
-    "bn": "IR Wazifa Library-এর মেগা আপডেট v2.0.24 প্রকাশিত হয়েছে! ৫-ট্যাব আধুনিক নেভিগেশন, এআই ভিশন ও ভয়েস উত্তর, কুরআন অডিও তিলাওয়াত ও হিফজ রিপিট, খতম প্ল্যানার, জুমআ স্পেশাল ড্যাশবোর্ড, অনুভূতি অনুযায়ী দোয়া, চিল্লা ট্র্যাকার, সকাল-সন্ধ্যার আযকার, ৯৯ নাম, কাযা-যাকাত-মিরাস ক্যালকুলেটর, ভলিউম বাটন তাসবীহ, পিডিএফ রুটিন ও মুরব্বী মোড পেতে এখনই আপডেট করুন।",
-    "ur": "IR Wazifa Library کا میگا اپ ڈیٹ v2.0.24 دستیاب ہے! ۵-ٹیب نیویگیشن، AI وژن اور وائس جواب، قرآن تلاوت آڈیو و حفظ ریپیٹ، ختم پلانر، جمعہ اسپیشل ڈیش بورڈ، جذبات کے مطابق دعائیں، چلہ ٹریکر، صبح و شام اذکار، ۹۹ نام، قضا/زکوٰۃ/وراثت کیلکولیٹر، والیوم بٹن تسبیح، PDF روٹین اور بزرگ موڈ کے لیے ابھی اپ ڈیٹ کریں۔",
-    "en": "IR Wazifa Library v2.0.24 Mega Update is now available with 5-tab navigation, AI Vision & voice replies, Quran audio & Hifz repeat, Khatam planner, Jummah dashboard, mood duas, Chilla tracker, Adhkar, 99 Names, Qaza/Zakat/Miras calculators, volume Tasbih, PDF routine export & Elder Mode."
+    "bn": "নতুন আপডেটে যা যুক্ত ও ঠিক করা হয়েছে:\n• দৈনিক নামাজ ও আমল রিসেট বাগ ফিক্স: না পড়েই পুরোনো 'আদায়/মিসড' বা প্রগ্রেস দেখানোর সমস্যা ঠিক হয়েছে।\n• হিরো প্যানেল থেকে ডুপ্লিকেট তারিখ বাদ দেওয়া হয়েছে।\n• কুইজ, হিজরি/উরস পপআপ বা সার্চ থেকে বইয়ে ঢুকে ব্যাক করলে ঠিক সেখানেই ফিরবেন।\n• হোমে 'পড়া চালিয়ে যান' কার্ড, অটো নাইট থিম (মাগরিব–ফজর), সার্চ হিস্ট্রি, কুইজ ভুল রিভিশন, শেয়ার কার্ড ও সফর স্ট্রিক সুরক্ষা।\n• আপগ্রেডেড হোম উইজেট কাউন্টডাউন ও নেক আমল স্নুজ অ্যাকশন।",
+    "ur": "اس اپ ڈیٹ میں شامل اصلاحات اور نئی خصوصیات:\n• روزانہ نماز اور عمل ری سیٹ بگ فکس: بغیر پڑھے پرانے 'ادا/مسڈ' بیج یا پیش رفت دکھانے کا مسئلہ حل کیا گیا۔\n• ہیرو پینل سے دہری تاریخ ہٹا دی گئی۔\n• کوئز، ہجری/عرس پاپ اپ یا سرچ سے کتاب کھول کر بیک کرنے پر وہیں واپسی ہوگی۔\n• ہوم 'مطالعہ جاری رکھیں' کارڈ، آٹو نائٹ تھیم (مغرب تا فجر)، سرچ ہسٹری، کوئز غلطیوں کی دہرائی، شیئر کارڈ اور سفر اسٹریک تحفظ۔\n• بہتر ہوم ویجیٹ کاؤنٹ ڈاؤن اور نیک اعمال سنوز بٹن۔",
+    "en": "What's updated and fixed in this release:\n• Fixed daily reset & stale prayer badges (future waqts never show prayed/missed before time; notification 'Prayed' binds to its exact date).\n• Removed duplicate date pill from the Home Hero panel.\n• Return-to-origin back navigation from books opened via Quiz, Hijri/Urs popups, or Search.\n• Added Continue Reading card, Auto Night Theme (Maghrib–Fajr), Search history, Quiz Mistake Review, Share Card & Safar streak shield.\n• Upgraded Home Widget countdown and Nayk Aamal snooze actions."
   }
 }

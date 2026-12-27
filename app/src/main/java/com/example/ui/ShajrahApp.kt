@@ -182,6 +182,7 @@ fun ShajrahApp(
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDayRolloverIfNeeded()
                 viewModel.checkForUpdatesIfDue()
             }
         }
@@ -1012,19 +1013,19 @@ fun ShajrahApp(
                                 )
                                 val lines = when (wLang) {
                                     com.example.data.model.AppLanguage.BANGLA -> listOf(
-                                        "• কিতাব ও রূহানী ইলাজ (v46) ফন্ট ও আরবি চিহ্ন পরিশুদ্ধ করা হয়েছে।",
-                                        "• সম্পন্ন আমল ও নেক আমল অটো-হাইড, মসৃণ অ্যানিমেশন ও Undo বাটন যুক্ত হয়েছে।",
-                                        "• নতুন ডেইলি কুইজ ব্যাংক এবং স্মার্ট রিমাইন্ডার (শুধু বাকি হিসাব) চালু হয়েছে।"
+                                        "• দৈনিক নামাজ ও আমল রিসেট বাগ ফিক্স: না পড়েই পুরোনো 'আদায়/মিসড' বা প্রগ্রেস দেখানোর সমস্যা ঠিক হয়েছে।",
+                                        "• হিরো প্যানেল থেকে ডুপ্লিকেট তারিখ বাদ দেওয়া হয়েছে এবং কুইজ, পপআপ বা সার্চ থেকে ব্যাক করলে আগের জায়গাতেই ফিরবেন।",
+                                        "• হোমে 'পড়া চালিয়ে যান' কার্ড, অটো নাইট থিম, সার্চ হিস্ট্রি, কুইজ ভুল রিভিশন, শেয়ার কার্ড ও সফর স্ট্রিক সুরক্ষা যুক্ত হয়েছে।"
                                     )
                                     com.example.data.model.AppLanguage.URDU -> listOf(
-                                        "• کتابوں اور روحانی علاج (v46) کے حروف اور عربی اعراب درست کیے گئے۔",
-                                        "• مکمل اعمال خودکار طور پر چھپنے، نرم اینیمیشن اور Undo بٹن کا اضافہ۔",
-                                        "• نیا یومیہ کوئز بینک اور اسمارٹ نائٹ ریمائنڈر شامل کیا گیا۔"
+                                        "• روزانہ نماز اور عمل ری سیٹ بگ فکس: بغیر پڑھے پرانے 'ادا/مسڈ' بیج یا پیش رفت دکھانے کا مسئلہ حل کیا گیا۔",
+                                        "• ہیرو پینل سے دہری تاریخ ہٹا دی گئی اور کوئز، پاپ اپ یا سرچ سے بیک کرنے پر وہیں واپسی ہوگی۔",
+                                        "• ہوم 'مطالعہ جاری رکھیں' کارڈ، آٹو نائٹ تھیم، سرچ ہسٹری، کوئز غلطیوں کی دہرائی، شیئر کارڈ اور سفر اسٹریک تحفظ شامل۔"
                                     )
                                     com.example.data.model.AppLanguage.ENGLISH -> listOf(
-                                        "• Cleaned fonts, spacing, and Arabic marks across the v46 catalog.",
-                                        "• Added smooth auto-hide, counter cap, and 3.5s Undo pill.",
-                                        "• Expanded daily quiz bank and smart remaining-count night reminder."
+                                        "• Fixed daily reset and stale prayer badges so future waqts never show prayed/missed before time.",
+                                        "• Removed the duplicate hero date pill and fixed return-to-origin back navigation from Quiz, popups, and Search.",
+                                        "• Added Continue Reading card, Auto Night Theme, Search history, Quiz Mistake Review, Share Card & Safar streak shield."
                                     )
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1382,7 +1383,8 @@ private fun UpdateAvailableDialog(
                         text = notes,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.bodyText,
-                        textAlign = TextAlign.Center
+                        textAlign = if (notes.contains('\n')) TextAlign.Start else TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 

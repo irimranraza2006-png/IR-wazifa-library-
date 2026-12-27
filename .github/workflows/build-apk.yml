@@ -292,6 +292,12 @@ jobs:
           TAG="v${VERSION_NAME}"
           AI_STATUS=$([ "${ONLINE_AI_CONFIGURED:-false}" = "true" ] && echo "Online AI: Enabled" || echo "Online AI: Offline-only (add GOOGLE_SERVICES_JSON secret)")
           NOTES="Latest Android APK build for IR Wazifa Library (${TAG}, build #${AUTO_VERSION_CODE:-30}, versionCode=${AUTO_VERSION_CODE:-30}). ${AI_STATUS}. Keystore SHA-256: ${KEYSTORE_SHA256}."
+          if [ -s "content/version.json" ]; then
+            EN_NOTES=$(python3 -c 'import json; d=json.load(open("content/version.json", encoding="utf-8")); print(d.get("releaseNotes", {}).get("en", "").strip())' || true)
+            if [ -n "$EN_NOTES" ]; then
+              NOTES="${NOTES}"$'\n\n'"${EN_NOTES}"
+            fi
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/IR-Wazifa-Library.apk --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"
@@ -315,15 +321,21 @@ jobs:
           vc = int(os.environ["AUTO_VERSION_CODE"])
           vn = os.environ["AUTO_VERSION_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
+          release_notes = {}
+          if os.path.exists("content/version.json"):
+              with open("content/version.json", "r", encoding="utf-8") as src:
+                  release_notes = json.load(src).get("releaseNotes", {}) or {}
+          if not release_notes.get("bn") or not release_notes.get("ur") or not release_notes.get("en"):
+              release_notes = {
+                  "bn": release_notes.get("bn") or f"IR Wazifa Library-এর নতুন আপডেট v{vn} প্রকাশিত হয়েছে। নতুন উন্নতি ও বাগ ফিক্স পেতে এখনই আপডেট করুন।",
+                  "ur": release_notes.get("ur") or f"IR Wazifa Library کا نیا اپ ڈیٹ v{vn} دستیاب ہے۔ نئی اصلاحات اور بہتری کے لیے ابھی اپ ڈیٹ کریں۔",
+                  "en": release_notes.get("en") or f"IR Wazifa Library v{vn} is now available with the latest fixes and improvements."
+              }
           payload = {
               "latestVersionCode": vc,
               "latestVersionName": vn,
               "downloadUrl": f"https://github.com/{repo}/releases/download/v{vn}/IR-Wazifa-Library.apk",
-              "releaseNotes": {
-                  "bn": f"IR Wazifa Library-এর নতুন আপডেট v{vn} প্রকাশিত হয়েছে! ৫-ধাপের ড্রপডাউন লোকেশন (দেশ → বিভাগ → জেলা → থানা → এলাকা), স্থায়ী অনলাইন এআই, কুরআন অডিও ও হিফজ রিপিট, খতম প্ল্যানার, জুমআ ড্যাশবোর্ড ও মুরব্বী মোড পেতে এখনই আপডেট করুন।",
-                  "ur": f"IR Wazifa Library کا نیا اپ ڈیٹ v{vn} دستیاب ہے! ۵-مرحلوں والا لوکیشن ڈراپ ڈاؤن، مستحکم آن لائن AI، قرآن آڈیو و حفظ، ختم پلانر اور بزرگ موڈ کے لیے ابھی اپ ڈیٹ کریں۔",
-                  "en": f"IR Wazifa Library v{vn} is now available with 5-level cascading dropdown location picker, fixed Online AI, Quran audio & Hifz repeat, Khatam planner, Jummah dashboard & Elder Mode."
-              }
+              "releaseNotes": release_notes
           }
           with open("/tmp/update-manifest-repo/content/version.json", "w", encoding="utf-8") as f:
               json.dump(payload, f, ensure_ascii=False, indent=2)

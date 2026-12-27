@@ -70,8 +70,10 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                     if (waqtId in setOf("fajr", "zuhr", "asr", "maghrib", "isha")) {
                         val db = ShajrahDatabase.getInstance(appContext)
                         val repo = NamazTrackingRepository(db.namazTrackingDao())
-                        val todayKey = HanafiPrayerSpecs.dateKeyOffset(0)
-                        repo.setFardStatus(todayKey, waqtId, PrayerFardStatus.PRAYED, recordAudit = true)
+                        val targetDateKey = intent.getStringExtra(WazifaReminderScheduler.EXTRA_WAQT_DATE_KEY)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: HanafiPrayerSpecs.dateKeyOffset(0)
+                        repo.setFardStatus(targetDateKey, waqtId, PrayerFardStatus.PRAYED, recordAudit = true)
                     }
                     if (notifId > 0) {
                         val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -374,6 +376,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
             val markPrayedIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
                 action = WazifaReminderScheduler.ACTION_MARK_WAQT_PRAYED
                 putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, waqtId)
+                putExtra(WazifaReminderScheduler.EXTRA_WAQT_DATE_KEY, HanafiPrayerSpecs.dateKeyOffset(0))
                 putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, notificationId)
             }
             val markPrayedPi = PendingIntent.getBroadcast(
@@ -840,6 +843,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val markPrayedIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
             action = WazifaReminderScheduler.ACTION_MARK_WAQT_PRAYED
             putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, waqtId)
+            putExtra(WazifaReminderScheduler.EXTRA_WAQT_DATE_KEY, HanafiPrayerSpecs.dateKeyOffset(0))
             putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
         }
         val markPrayedPi = PendingIntent.getBroadcast(
@@ -901,6 +905,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val markPrayedIntent = Intent(context, WazifaReminderReceiver::class.java).apply {
             action = WazifaReminderScheduler.ACTION_MARK_WAQT_PRAYED
             putExtra(WazifaReminderScheduler.EXTRA_WAQT_ID, "fajr")
+            putExtra(WazifaReminderScheduler.EXTRA_WAQT_DATE_KEY, HanafiPrayerSpecs.dateKeyOffset(0))
             putExtra(WazifaReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
         }
         val markPrayedPi = PendingIntent.getBroadcast(
@@ -1030,6 +1035,7 @@ object WazifaReminderScheduler {
     const val ACTION_SNOOZE_WAQT = "com.example.ACTION_SNOOZE_WAQT"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     const val EXTRA_WAQT_ID = "extra_waqt_id"
+    const val EXTRA_WAQT_DATE_KEY = "extra_waqt_date_key"
     const val EXTRA_HOUR = "extra_hour"
     const val EXTRA_MINUTE = "extra_minute"
     const val WAQT_HIJRI_TODAY = "hijri_today"
