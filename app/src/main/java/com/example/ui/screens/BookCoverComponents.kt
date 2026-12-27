@@ -756,12 +756,17 @@ private fun normalizeSoftLineBreaks(body: String): List<String> {
                 next.startsWith("সূত্র:") ||
                 next.startsWith("তথ্যসূত্র:") ||
                 Regex("""^[০-৯0-9]+[\.\):।]""").containsMatchIn(next)
+            val prevBaseArabicLen = prev.count { it in '\u0621'..'\u064A' || it in '\u066E'..'\u06D3' }
+            val nextBaseArabicLen = next.count { it in '\u0621'..'\u064A' || it in '\u066E'..'\u06D3' }
             val prevIsStandaloneArabic = prev.isNotBlank() &&
+                prevBaseArabicLen >= 18 &&
                 prev.none { it in '\u0980'..'\u09FF' || it in 'A'..'Z' || it in 'a'..'z' }
             val nextIsStandaloneArabic = next.isNotBlank() &&
+                nextBaseArabicLen >= 18 &&
                 next.none { it in '\u0980'..'\u09FF' || it in 'A'..'Z' || it in 'a'..'z' }
             val isHeadingBreak = prev.length <= 36 && prevLast != null && !prevIsStandaloneArabic &&
-                !prev.endsWith(",") && !prev.endsWith("ও") && !prev.endsWith("এবং") && !prev.endsWith("যে")
+                !prev.endsWith(",") && !prev.endsWith("ও") && !prev.endsWith("এবং") && !prev.endsWith("যে") &&
+                !isArabicLetterOrMark(prevLast)
             val nextContinuesBanglaAfterHonorific = prevLast != null &&
                 isArabicLetterOrMark(prevLast) &&
                 !prevIsStandaloneArabic &&

@@ -106,6 +106,13 @@ fun sanitizeQuranicArabicText(text: String): String {
  * Cleans stray brackets, braces, decorative symbols, duplicate punctuation, and awkward whitespace
  * from localized prose while cleanly unwrapping parenthesized source references.
  */
+private val DETACHED_BN_E_KA_REGEX =
+    Regex("""(?:(?<=^)|(?<=[\s\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]))ে\s+ক(?=[\s.,।;:?!)]|$)""")
+private val LEADING_BN_COMBINING_REGEX =
+    Regex("""(?m)(^|[\s(\["\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF])[\u09BE-\u09CD\u09D7]+""")
+private val ORPHAN_ARABIC_MARK_IN_PROSE_REGEX =
+    Regex("""(?m)(^|[\s\u0980-\u09FF])[\u064B-\u065F\u0670]+(?=[\s\u0980-\u09FF]|$)""")
+
 fun cleanDisplayProse(text: String): String {
     if (text.isEmpty()) return ""
     return text
@@ -115,6 +122,9 @@ fun cleanDisplayProse(text: String): String {
         .replace("■", "")
         .replace("◌", "")
         .replace("Ò", "")
+        .replace(DETACHED_BN_E_KA_REGEX, "কে")
+        .replace(ORPHAN_ARABIC_MARK_IN_PROSE_REGEX, "$1")
+        .replace(LEADING_BN_COMBINING_REGEX, "$1")
         .replace(EMPTY_BRACKET_REGEX, "")
         .replace(STRAY_SYMBOLS_REGEX, "")
         .replace(REPEATED_DASHES_REGEX, "\n")
