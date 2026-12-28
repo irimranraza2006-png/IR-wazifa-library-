@@ -138,6 +138,7 @@ import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.AppLanguage
+import com.example.data.repository.ChapterTranslationResult
 import com.example.i18n.formatDigits
 import com.example.ui.components.AssignRuhaniToWaqtSheet
 import com.example.ui.components.IslamicRichText
@@ -282,6 +283,7 @@ fun RuhaniIlajScreen(
     onLoadBookItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     onSearchItems: suspend (String) -> List<RuhaniIlajItem> = { emptyList() },
     onLoadItemsByIds: suspend (List<String>) -> List<RuhaniIlajItem> = { emptyList() },
+    onTranslateBookChapter: (suspend (String, RuhaniIlajItem, AppLanguage) -> ChapterTranslationResult)? = null,
     onSyncOnline: () -> Unit,
     onSyncSingleItemToWaqts: (RuhaniIlajItem, List<Pair<String, String>>, Int, Boolean) -> Unit,
     onAssignBatchToWaqts: (List<RuhaniIlajItem>, List<Pair<String, String>>, Boolean) -> Unit,
@@ -312,6 +314,7 @@ fun RuhaniIlajScreen(
     val strings = LocalStrings.current
     val settings = LocalAppSettings.current
     val lang = settings.language
+    val bookLang = settings.libraryLanguage
     val context = LocalContext.current
 
     var showAiChat by remember(initialAiChatMode) { mutableStateOf(initialAiChatMode) }
@@ -344,8 +347,8 @@ fun RuhaniIlajScreen(
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
 
-    val languageVisibleCollections = remember(catalog.collections, lang) {
-        catalog.collections.filter { isCollectionVisibleForLanguage(it, lang) }
+    val languageVisibleCollections = remember(catalog.collections, bookLang) {
+        filterCollectionsForLanguage(catalog.collections, bookLang)
     }
 
     LaunchedEffect(initialSectorKey) {
@@ -433,22 +436,29 @@ fun RuhaniIlajScreen(
         else onLoadItemsByIds(savedIds)
     }
 
-    fun openBook(colId: String, fromMonth: Int? = null, fromBaharIndex: Boolean = false) {
+    fun openBook(
+        colId: String,
+        fromMonth: Int? = null,
+        fromBaharIndex: Boolean = false,
+        respectExactEdition: Boolean = false
+    ) {
+        val resolvedId = if (respectExactEdition) colId
+        else resolveCollectionIdForLanguage(catalog.collections, colId, bookLang)
         cameFromMonthNumber = fromMonth
         cameFromBaharIndex = fromBaharIndex
-        selectedBookId = colId
+        selectedBookId = resolvedId
         bookQuery = ""
         selectedCategory = RuhaniCategory.ALL
         bookBookmarksOnly = false
         showDuroodIntro = false
-        forceAmalCardMode = isAmalCollectionId(colId)
-        isBookPdfMode = !isAmalCollectionId(colId)
+        forceAmalCardMode = isAmalCollectionId(resolvedId)
+        isBookPdfMode = !isAmalCollectionId(resolvedId)
         multiSelectMode = false
         selectedBatchIds.clear()
     }
 
     fun openBaharIndex(colId: String) {
-        baharIndexBookId = colId
+        baharIndexBookId = resolveCollectionIdForLanguage(catalog.collections, colId, bookLang)
         baharIndexQuery = ""
         selectedBookId = null
         showAiChat = false
@@ -1102,6 +1112,9 @@ fun RuhaniIlajScreen(
                 // 2A. FULL-SCREEN DISTRACTION-FREE BOOK READER (Default for all real books; vertical scroll + selectable text!)
                 isReadingFullScreenBook && selectedBookMeta != null -> {
                     val activeBookId = selectedBookId!!
+                    val siblingEditions = remember(catalog.collections, activeBookId) {
+                        siblingEditionsForBook(catalog.collections, activeBookId)
+                    }
                     androidx.compose.runtime.key(activeBookId) {
                         FullScreenBookReader(
                             collection = selectedBookMeta,
@@ -1110,6 +1123,17 @@ fun RuhaniIlajScreen(
                             lastReadItemId = bookLastReadMap[activeBookId],
                             bookmarkedIds = ruhaniBookmarks,
                             lang = lang,
+                            preferredBookLang = bookLang,
+                            availableEditions = siblingEditions,
+                            onSelectEdition = { targetId, targetSerial ->
+                                pendingTargetSerial = targetSerial
+                                openBook(
+                                    colId = targetId,
+                                    fromMonth = cameFromMonthNumber,
+                                    fromBaharIndex = cameFromBaharIndex,
+                                    respectExactEdition = true
+                                )
+                            },
                             onSetBodySize = onSetBodySize,
                             onToggleBookmark = { itemId ->
                                 onSaveBookLastRead(activeBookId, itemId)
@@ -1121,6 +1145,7 @@ fun RuhaniIlajScreen(
                             onOpenBookAi = {
                                 openScopedAi(buildBookAiScope(selectedBookMeta, lang))
                             },
+                            onTranslateChapter = onTranslateBookChapter,
                             onShowMessage = onShowMessage,
                             onBack = { exitOpenedBook() },
                             onSwitchToAmalCards = if (isAmalCollectionId(activeBookId)) {
@@ -2334,11 +2359,11 @@ fun RuhaniIlajScreen(
                                     val bnVolCount = itemCountByBook["bahar_e_shariat_bn_vol1"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol1" }?.count ?: 198
                                     val urVolCount = itemCountByBook["bahar_e_shariat_ur_vol1"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 167
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 163
                                     val bnVol2Count = itemCountByBook["bahar_e_shariat_bn_vol2"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 43
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 40
                                     val urVol2Count = itemCountByBook["bahar_e_shariat_ur_vol2"]
-                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 46
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 42
                                     val bnVol3Count = itemCountByBook["bahar_e_shariat_bn_vol3"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol3" }?.count ?: 22
                                     val urVol3Count = itemCountByBook["bahar_e_shariat_ur_vol3"]

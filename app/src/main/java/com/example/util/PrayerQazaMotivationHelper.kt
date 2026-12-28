@@ -891,4 +891,121 @@ object PrayerQazaMotivationHelper {
             else -> null
         }
     }
+
+    data class MissedWaqtEntry(
+        val waqtId: String,
+        val labelBn: String,
+        val labelUr: String,
+        val labelEn: String,
+        val isMakruhBlocked: Boolean = false
+    ) {
+        fun label(lang: AppLanguage): String = when (lang) {
+            AppLanguage.BANGLA -> labelBn
+            AppLanguage.URDU -> labelUr
+            AppLanguage.ENGLISH -> labelEn
+        }
+    }
+
+    data class CumulativeMissedQazaInfo(
+        val missedWaqts: List<MissedWaqtEntry>,
+        val isSunriseMakruh: Boolean,
+        val isIshaPendingReminder: Boolean = false,
+        val reminderHadith: VerifiedPrayerHadith
+    )
+
+    private fun waqtLabelUr(id: String): String = when (id) {
+        "fajr" -> "فجر"
+        "zuhr" -> "ظہر"
+        "asr" -> "عصر"
+        "maghrib" -> "مغرب"
+        "isha" -> "عشاء"
+        else -> id
+    }
+
+    private fun waqtLabelEn(id: String): String = when (id) {
+        "fajr" -> "Fajr"
+        "zuhr" -> "Zuhr"
+        "asr" -> "Asr"
+        "maghrib" -> "Maghrib"
+        "isha" -> "Isha"
+        else -> id
+    }
+
+    /**
+     * Collects ALL prayers missed so far during the current calendar day (00:00 -> 23:59):
+     * - 00:00 to Sunrise: empty (fresh midnight reset; Fajr hasn't ended yet).
+     * - Sunrise to Zuhr: [fajr] if unpaid (marked Makruh-blocked during sunrise prohibition).
+     * - Zuhr to Asr: [fajr] if unpaid.
+     * - Asr to Maghrib: unpaid among [fajr, zuhr].
+     * - Maghrib to Isha: unpaid among [fajr, zuhr, asr].
+     * - Isha to 23:59: unpaid among [fajr, zuhr, asr, maghrib].
+     */
+    fun findMissedTodayWaqts(
+        nowMinutes: Int,
+        prayerTimes: DailyPrayerTimes,
+        todayLogsByWaqt: Map<String, NamazDailyLogEntity>,
+        isFemalePaused: Boolean = false
+    ): CumulativeMissedQazaInfo? {
+        if (isFemalePaused) return null
+        val m = nowMinutes.coerceIn(0, 1439)
+        if (m < prayerTimes.sunriseMinutes) return null
+
+        val inSunriseMakruh = m in prayerTimes.sunriseForbiddenStart..prayerTimes.sunriseForbiddenEnd
+        val endedWaqts = buildList {
+            if (m >= prayerTimes.sunriseMinutes) add("fajr")
+            if (m >= prayerTimes.asrMinutes) add("zuhr")
+            if (m >= prayerTimes.maghribMinutes) add("asr")
+            if (m >= prayerTimes.ishaMinutes) add("maghrib")
+        }
+
+        val missedEntries = endedWaqts.mapNotNull { waqtId ->
+            val status = PrayerFardStatus.fromKey(todayLogsByWaqt[waqtId]?.fardStatus)
+            if (status == PrayerFardStatus.PRAYED || status == PrayerFardStatus.QAZA_CONFIRMED) {
+                null
+            } else {
+                val spec = HanafiPrayerSpecs.specFor(waqtId)
+                MissedWaqtEntry(
+                    waqtId = waqtId,
+                    labelBn = spec.labelBn,
+                    labelUr = waqtLabelUr(waqtId),
+                    labelEn = waqtLabelEn(waqtId),
+                    isMakruhBlocked = waqtId == "fajr" && inSunriseMakruh
+                )
+            }
+        }
+
+        val ishaStatus = PrayerFardStatus.fromKey(todayLogsByWaqt["isha"]?.fardStatus)
+        val ishaPending = m >= prayerTimes.ishaMinutes &&
+            ishaStatus != PrayerFardStatus.PRAYED &&
+            ishaStatus != PrayerFardStatus.QAZA_CONFIRMED
+
+        if (missedEntries.isEmpty()) return null
+        val hadith = if (missedEntries.size == 1 && missedEntries.first().waqtId == "fajr") {
+            sahihMuslimQazaHadith
+        } else {
+            prayerReminders.first()
+        }
+        return CumulativeMissedQazaInfo(
+            missedWaqts = missedEntries,
+            isSunriseMakruh = inSunriseMakruh && missedEntries.any { it.waqtId == "fajr" },
+            isIshaPendingReminder = ishaPending,
+            reminderHadith = hadith
+        )
+    }
+
+    private fun joinNatural(labels: List<String>, conjunction: String): String = when (labels.size) {
+        0 -> ""
+        1 -> labels.first()
+        2 -> "${labels[0]} $conjunction ${labels[1]}"
+        else -> labels.dropLast(1).joinToString(", ") + " $conjunction " + labels.last()
+    }
+
+    fun formatCumulativeWarningTitle(info: CumulativeMissedQazaInfo, language: AppLanguage): String {
+        val names = info.missedWaqts.map { it.label(language) }
+        return when (language) {
+            AppLanguage.BANGLA -> "আজকে আপনার ${joinNatural(names, "এবং")} কাজা হয়েছে"
+            AppLanguage.URDU -> "آج آپ کی ${joinNatural(names, "اور")} قضا ہو گئی ہے"
+            AppLanguage.ENGLISH -> "Missed today: ${joinNatural(names, "and")}"
+        }
+    }
 }

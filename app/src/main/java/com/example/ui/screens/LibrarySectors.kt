@@ -3,6 +3,7 @@ package com.example.ui.screens
 import com.example.ui.theme.contrastOnAccent
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,10 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +57,7 @@ import com.example.data.model.UserGenderMode
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.util.rememberBookCoverBitmap
 
 internal enum class LibrarySector(val key: String) {
     WOMEN("women"),
@@ -142,11 +148,89 @@ internal fun isBookAllowedForGender(
     UserGenderMode.MALE -> !isWomenCollection(col)
 }
 
+private val LANG_SUFFIX_RE = Regex("_(bn|ur|en)(_vol(\\d+))?$", RegexOption.IGNORE_CASE)
+
+internal fun canonicalBookGroupKey(id: String): String {
+    val trimmed = id.trim().lowercase()
+    val m = LANG_SUFFIX_RE.find(trimmed) ?: return trimmed
+    val vol = m.groupValues.getOrNull(3).orEmpty()
+    return if (vol.isNotEmpty()) trimmed.substring(0, m.range.first) + "_vol$vol"
+    else trimmed.substring(0, m.range.first)
+}
+
+internal fun effectiveBookLanguageCode(col: RuhaniCollectionMeta): String {
+    val explicit = col.language.trim().lowercase()
+    if (explicit in setOf("bn", "ur", "en")) return explicit
+    val id = col.id.lowercase()
+    return when {
+        id.contains("_ur_") || id.endsWith("_ur") -> "ur"
+        id.contains("_en_") || id.endsWith("_en") -> "en"
+        else -> "bn"
+    }
+}
+
+private val EDITION_LANG_ORDER = mapOf("bn" to 0, "ur" to 1, "en" to 2)
+
 /**
- * Prevents language clutter in Library views:
- * - Bangla / English UI hides `_ur` paired books (`bahar_e_shariat_ur_vol*`, `hadith_note_*_ur`)
- * - Urdu UI hides `_bn` paired books (`bahar_e_shariat_bn_vol*`, `hadith_note_*_bn`)
+ * Returns all offline sibling editions belonging to the same book group as [bookId],
+ * ordered bn -> ur -> en.
  */
+internal fun siblingEditionsForBook(
+    collections: List<RuhaniCollectionMeta>,
+    bookId: String
+): List<RuhaniCollectionMeta> {
+    val groupKey = canonicalBookGroupKey(bookId)
+    return collections
+        .filter { canonicalBookGroupKey(it.id) == groupKey }
+        .sortedBy { EDITION_LANG_ORDER[effectiveBookLanguageCode(it)] ?: 99 }
+}
+
+/**
+ * Resolves [bookId] to the offline sibling edition matching [lang] if one exists,
+ * otherwise returns [bookId] unchanged.
+ */
+internal fun resolveCollectionIdForLanguage(
+    collections: List<RuhaniCollectionMeta>,
+    bookId: String,
+    lang: AppLanguage
+): String {
+    val siblings = siblingEditionsForBook(collections, bookId)
+    if (siblings.isEmpty()) return bookId
+    val targetCode = lang.code
+    return siblings.firstOrNull { effectiveBookLanguageCode(it) == targetCode }?.id ?: bookId
+}
+
+/**
+ * Prevents duplicate cards for multi-language sibling books:
+ * - If a static edition matching [lang] exists for a book group, show ONLY that edition.
+ * - Otherwise show the primary fallback edition so no book is hidden in Urdu or English.
+ */
+internal fun filterCollectionsForLanguage(
+    collections: List<RuhaniCollectionMeta>,
+    lang: AppLanguage
+): List<RuhaniCollectionMeta> {
+    val targetCode = when (lang) {
+        AppLanguage.BANGLA -> "bn"
+        AppLanguage.URDU -> "ur"
+        AppLanguage.ENGLISH -> "en"
+    }
+    val langsByGroup = collections.groupBy(
+        keySelector = { canonicalBookGroupKey(it.id) },
+        valueTransform = { effectiveBookLanguageCode(it) }
+    ).mapValues { it.value.toSet() }
+
+    return collections.filter { col ->
+        val groupLangs = langsByGroup[canonicalBookGroupKey(col.id)].orEmpty()
+        val colLang = effectiveBookLanguageCode(col)
+        when {
+            targetCode in groupLangs -> colLang == targetCode
+            "bn" in groupLangs -> colLang == "bn"
+            "ur" in groupLangs -> colLang == "ur"
+            else -> true
+        }
+    }
+}
+
 internal fun isCollectionVisibleForLanguage(
     col: RuhaniCollectionMeta,
     lang: AppLanguage
@@ -154,9 +238,11 @@ internal fun isCollectionVisibleForLanguage(
     val id = col.id.lowercase()
     val hasUrTag = id.contains("_ur_") || id.endsWith("_ur")
     val hasBnTag = id.contains("_bn_") || id.endsWith("_bn")
+    val hasEnTag = id.contains("_en_") || id.endsWith("_en")
     return when (lang) {
-        AppLanguage.URDU -> !hasBnTag
-        AppLanguage.BANGLA, AppLanguage.ENGLISH -> !hasUrTag
+        AppLanguage.URDU -> !hasBnTag && !hasEnTag
+        AppLanguage.BANGLA -> !hasUrTag && !hasEnTag
+        AppLanguage.ENGLISH -> !hasUrTag && !hasBnTag
     }
 }
 
@@ -208,21 +294,22 @@ internal fun booksForSector(
     collections: List<RuhaniCollectionMeta>
 ): List<RuhaniCollectionMeta> = when (sector) {
     LibrarySector.WOMEN -> collections.filter { isWomenCollection(it) }
-    LibrarySector.NAMAZ_MASALA -> collections.filter { it.id in NAMAZ_MASALA_IDS }
-    LibrarySector.ROZA_ITIKAF -> collections.filter { it.id in ROZA_ITIKAF_IDS }
-    LibrarySector.ZAKAT_SADAQAH -> collections.filter { it.id in ZAKAT_SADAQAH_IDS }
-    LibrarySector.HAJJ_QURBANI -> collections.filter { it.id in HAJJ_QURBANI_IDS }
-    LibrarySector.NIKAH_FAMILY -> collections.filter { it.id in NIKAH_FAMILY_IDS }
-    LibrarySector.REMEDIES -> collections.filter { it.id in REMEDIES_IDS }
+    LibrarySector.NAMAZ_MASALA -> collections.filter { canonicalBookGroupKey(it.id) in NAMAZ_MASALA_IDS }
+    LibrarySector.ROZA_ITIKAF -> collections.filter { canonicalBookGroupKey(it.id) in ROZA_ITIKAF_IDS }
+    LibrarySector.ZAKAT_SADAQAH -> collections.filter { canonicalBookGroupKey(it.id) in ZAKAT_SADAQAH_IDS }
+    LibrarySector.HAJJ_QURBANI -> collections.filter { canonicalBookGroupKey(it.id) in HAJJ_QURBANI_IDS }
+    LibrarySector.NIKAH_FAMILY -> collections.filter { canonicalBookGroupKey(it.id) in NIKAH_FAMILY_IDS }
+    LibrarySector.REMEDIES -> collections.filter { canonicalBookGroupKey(it.id) in REMEDIES_IDS }
     LibrarySector.WAZAIF_DUA -> {
         val core = coreNonMonthlyBooks(collections)
         core.filter {
-            it.id !in NAMAZ_MASALA_IDS &&
-                it.id !in ROZA_ITIKAF_IDS &&
-                it.id !in ZAKAT_SADAQAH_IDS &&
-                it.id !in HAJJ_QURBANI_IDS &&
-                it.id !in NIKAH_FAMILY_IDS &&
-                it.id !in REMEDIES_IDS &&
+            val baseId = canonicalBookGroupKey(it.id)
+            baseId !in NAMAZ_MASALA_IDS &&
+                baseId !in ROZA_ITIKAF_IDS &&
+                baseId !in ZAKAT_SADAQAH_IDS &&
+                baseId !in HAJJ_QURBANI_IDS &&
+                baseId !in NIKAH_FAMILY_IDS &&
+                baseId !in REMEDIES_IDS &&
                 !isWomenCollection(it) &&
                 !isBaharEShariatCollection(it) &&
                 !isHadithNotesCollection(it)
@@ -724,8 +811,8 @@ internal fun BaharEShariatVolumesHub(
     lang: AppLanguage,
     bnCount: Int,
     urCount: Int,
-    bnVol2Count: Int = 43,
-    urVol2Count: Int = 46,
+    bnVol2Count: Int = 40,
+    urVol2Count: Int = 42,
     bnVol3Count: Int = 22,
     urVol3Count: Int = 22,
     onOpenBanglaVol1: () -> Unit,
@@ -868,22 +955,49 @@ internal fun BaharEShariatVolumesHub(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(spec.volumeNumber, lang)}"
-                                    AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(spec.volumeNumber, lang)}"
-                                    AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume ${spec.volumeNumber}"
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val volCover = rememberBookCoverBitmap(spec.bookId)
+                            if (volCover != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                                    shadowElevation = 4.dp,
+                                    border = BorderStroke(0.9.dp, Color(0xFFFDE68A).copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .width(64.dp)
+                                        .aspectRatio(0.74f)
+                                ) {
+                                    Image(
+                                        bitmap = volCover,
+                                        contentDescription = "Bahar-e-Shariat Vol ${spec.volumeNumber}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "বাহারে শরীয়ত — খণ্ড ${formatDigits(spec.volumeNumber, lang)}"
+                                        AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(spec.volumeNumber, lang)}"
+                                        AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume ${spec.volumeNumber}"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f)
+                                )
+                            }
                         }
 
                         Button(

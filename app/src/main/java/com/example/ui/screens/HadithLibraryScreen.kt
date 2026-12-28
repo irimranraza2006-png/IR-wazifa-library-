@@ -235,29 +235,41 @@ fun HadithLibraryScreen(
     }
     BackHandler(enabled = selectedCollection != null || !isEmbeddedTab, onBack = handleBack)
 
-    if (shareCardPayload != null) {
+    shareCardPayload?.let { payload ->
         IslamicShareCardDialog(
-            payload = shareCardPayload!!,
+            payload = payload,
             onDismiss = { shareCardPayload = null }
         )
     }
 
     reportTargetEntry?.let { entry ->
         val numLbl = entry.hadithNumber.trimStart('0').ifBlank { entry.hadithNumber }
+        val localizedBookTitle = selectedCollection?.takeIf { it.collectionId == entry.collectionId }
+            ?.localizedTitle(appLang)
+            ?.takeIf { it.isNotBlank() }
+            ?: entry.collectionNameBn
+        val localizedEntryTitle = when (appLang) {
+            AppLanguage.URDU -> "حدیث #$numLbl"
+            AppLanguage.ENGLISH -> "Hadith #$numLbl"
+            AppLanguage.BANGLA -> "হাদিস #$numLbl"
+        }
         com.example.ui.components.BookErrorReportDialog(
             language = appLang,
-            bookTitle = entry.collectionNameBn,
-            entryTitle = "হাদিস #$numLbl",
+            bookTitle = localizedBookTitle,
+            entryTitle = localizedEntryTitle,
             entryId = entry.hadithId,
-            snippet = entry.banglaTranslation.ifBlank { entry.arabicText }.take(140),
+            snippet = when (appLang) {
+                AppLanguage.URDU -> entry.urduTranslation.ifBlank { entry.arabicText }.ifBlank { entry.banglaTranslation }
+                AppLanguage.ENGLISH -> entry.sharh.ifBlank { entry.arabicText }.ifBlank { entry.banglaTranslation }
+                AppLanguage.BANGLA -> entry.banglaTranslation.ifBlank { entry.arabicText }
+            }.take(140),
             settings = settings,
             onShowMessage = onShowMessage,
             onDismiss = { reportTargetEntry = null }
         )
     }
 
-    if (packPendingDelete != null) {
-        val target = packPendingDelete!!
+    packPendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { packPendingDelete = null },
             title = {
@@ -317,8 +329,7 @@ fun HadithLibraryScreen(
         )
     }
 
-    if (noteTargetEntry != null) {
-        val target = noteTargetEntry!!
+    noteTargetEntry?.let { target ->
         val noteKey = "hadith:${target.hadithId}"
         val numLabel = target.hadithNumber.trimStart('0').ifBlank { target.hadithNumber }
         AlertDialog(
@@ -1888,14 +1899,15 @@ private fun HadithEntryCard(
         HadithTranslationLanguage.BANGLA -> AppLanguage.BANGLA
     }
 
-    val effectiveBn = if (targetLang == AppLanguage.BANGLA && !localTranslatedText.isNullOrBlank()) {
-        localTranslatedText!!
+    val nonBlankLocalTranslation = localTranslatedText?.takeIf { it.isNotBlank() }
+    val effectiveBn = if (targetLang == AppLanguage.BANGLA && nonBlankLocalTranslation != null) {
+        nonBlankLocalTranslation
     } else entry.banglaTranslation
-    val effectiveUr = if (targetLang == AppLanguage.URDU && !localTranslatedText.isNullOrBlank()) {
-        localTranslatedText!!
+    val effectiveUr = if (targetLang == AppLanguage.URDU && nonBlankLocalTranslation != null) {
+        nonBlankLocalTranslation
     } else entry.urduTranslation
-    val effectiveEn = if (targetLang == AppLanguage.ENGLISH && !localTranslatedText.isNullOrBlank()) {
-        localTranslatedText!!
+    val effectiveEn = if (targetLang == AppLanguage.ENGLISH && nonBlankLocalTranslation != null) {
+        nonBlankLocalTranslation
     } else entry.sharh
 
     val hasTargetTranslation = when (targetLang) {

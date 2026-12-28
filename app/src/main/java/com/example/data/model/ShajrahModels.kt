@@ -232,6 +232,8 @@ data class AppSettings(
     val quranLanguage: AppLanguage = AppLanguage.BANGLA,
     val tafsirLanguage: AppLanguage = AppLanguage.BANGLA,
     val wazifaLanguage: AppLanguage = AppLanguage.BANGLA,
+    val libraryLanguage: AppLanguage = AppLanguage.BANGLA,
+    val autoTranslateBooksToAppLang: Boolean = true,
     val liquidGlassBlur: Boolean = true,
     val backgroundAnimation: Boolean = true,
     val arabicFontSizeSp: Float = 26f,

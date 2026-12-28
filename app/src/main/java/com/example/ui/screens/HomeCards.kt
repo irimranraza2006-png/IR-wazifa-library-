@@ -634,6 +634,7 @@ internal fun CompactJumaWideCard(
     progressMap: Map<String, AmalProgress>,
     language: AppLanguage,
     isActiveWaqt: Boolean,
+    isHighlighted: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -641,6 +642,7 @@ internal fun CompactJumaWideCard(
     val total = profile.trackableAmals.size.coerceAtLeast(1)
     val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
     val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val highlightAccent = if (colors.isDark) Color(0xFFFCD34D) else colors.secondaryAccent
 
     LiquidGlassCard(
         modifier = Modifier
@@ -648,12 +650,44 @@ internal fun CompactJumaWideCard(
             .testTag("profile_card_${profile.id}"),
         cornerRadius = 20.dp,
         strongSurface = true,
-        borderColor = if (isActiveWaqt) colors.secondaryAccent else colors.secondaryAccent.copy(alpha = 0.35f),
-        borderWidth = if (isActiveWaqt) 1.6.dp else 1.dp,
+        borderColor = when {
+            isHighlighted -> highlightAccent.copy(alpha = 0.85f)
+            isActiveWaqt -> colors.secondaryAccent
+            else -> colors.secondaryAccent.copy(alpha = 0.35f)
+        },
+        borderWidth = when {
+            isHighlighted -> 1.85.dp
+            isActiveWaqt -> 1.6.dp
+            else -> 1.dp
+        },
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (isHighlighted) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = highlightAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                        border = BorderStroke(0.75.dp, highlightAccent.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.BANGLA -> "আজ পবিত্র জুমুআর দিন • বিশেষ আমল"
+                                AppLanguage.URDU -> "آج جمعۃ المبارک • خاص اعمال"
+                                AppLanguage.ENGLISH -> "Blessed Friday • Priority Amals"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = highlightAccent,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -663,13 +697,16 @@ internal fun CompactJumaWideCard(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                        .background(
+                            (if (isHighlighted) highlightAccent else colors.secondaryAccent)
+                                .copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Mosque,
                         contentDescription = null,
-                        tint = colors.secondaryAccent,
+                        tint = if (isHighlighted) highlightAccent else colors.secondaryAccent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -694,7 +731,7 @@ internal fun CompactJumaWideCard(
                     Text(
                         text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.secondaryAccent,
+                        color = if (isHighlighted) highlightAccent else colors.secondaryAccent,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -710,7 +747,7 @@ internal fun CompactJumaWideCard(
                     .fillMaxWidth()
                     .height(5.5.dp)
                     .clip(CircleShape),
-                color = colors.secondaryAccent,
+                color = if (isHighlighted) highlightAccent else colors.secondaryAccent,
                 trackColor = colors.glassBorder.copy(alpha = 0.65f),
                 strokeCap = StrokeCap.Round
             )

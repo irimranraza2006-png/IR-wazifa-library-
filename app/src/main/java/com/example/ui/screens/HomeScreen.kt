@@ -89,6 +89,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,8 +165,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.util.ClipboardHelper
 import com.example.ui.components.DailyHadithCard
 import com.example.ui.components.HomeResumeReadingCard
-import com.example.ui.components.PreviousWaqtQazaAlertCard
+import com.example.ui.components.CumulativeDailyQazaAlertCard
+import com.example.ui.components.FridayPriorityDashboardCard
 import com.example.util.PrayerQazaMotivationHelper
+import com.example.data.model.ShabEJummahDuroodBank
+import com.example.ui.components.ShabEJummahDuroodDeckCard
 import com.example.util.JummahPhase
 import com.example.util.RightNowKind
 import com.example.util.TimeAwareAmalEngine
@@ -213,6 +217,7 @@ fun HomeScreen(
     todayNamazLogs: List<com.example.data.local.NamazDailyLogEntity> = emptyList(),
     onMarkPreviousWaqtQazaDone: (String) -> Unit = {},
     onAutoCheckMissedWaqts: (com.example.util.DailyPrayerTimes) -> Unit = {},
+    onRefreshDayRollover: () -> Unit = {},
     onFetchActiveNotice: suspend () -> com.example.data.repository.AdminNoticeItem? = { null },
     onDismissAdminNotice: (String) -> Unit = {},
     onShowMessage: (String) -> Unit = {},
@@ -264,6 +269,7 @@ fun HomeScreen(
             .getOrNull()
     }
 
+    val currentOnRefreshDayRollover by rememberUpdatedState(onRefreshDayRollover)
     var nowCalendar by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -274,6 +280,9 @@ fun HomeScreen(
             val freshDay = fresh.get(Calendar.YEAR) * 1000 + fresh.get(Calendar.DAY_OF_YEAR)
             if (freshMinute != curMinute || freshDay != curDay) {
                 nowCalendar = fresh
+            }
+            if (freshDay != curDay) {
+                currentOnRefreshDayRollover()
             }
             val sec = fresh.get(Calendar.SECOND)
             delay(((60 - sec).coerceIn(10, 60) * 1000L) + 150L)
@@ -1399,34 +1408,21 @@ fun HomeScreen(
                 }
             }
 
-            // 3-step Fajr Qaza lifecycle (Makruh caution -> Post-sunrise opportunity -> Zuhr logged with Sahih Muslim hadith)
-            val fajrNowMinutes = calendarMinuteStamp
-            val fajrQazaLifecycle = PrayerQazaMotivationHelper.evaluateFajrQazaLifecycle(
-                nowMinutes = fajrNowMinutes,
+            // Unified same-day cumulative Qaza alert (Fajr -> Zuhr -> Asr -> Maghrib inside ONE card,
+            // refreshing automatically at midnight 12:00 AM for the next day from Fajr)
+            val currentDateKeyForQaza = com.example.data.model.HanafiPrayerSpecs.todayKey()
+            val currentDayLogsByWaqt = todayLogsByWaqt.filterValues { it.dateKey == currentDateKeyForQaza }
+            val cumulativeMissedToday = PrayerQazaMotivationHelper.findMissedTodayWaqts(
+                nowMinutes = calendarMinuteStamp,
                 prayerTimes = prayerTimes,
-                todayLogsByWaqt = todayLogsByWaqt,
+                todayLogsByWaqt = currentDayLogsByWaqt,
                 isFemalePaused = isFemalePausedHome
             )
-            if (fajrQazaLifecycle != null) {
-                item(key = "home_fajr_qaza_lifecycle_${fajrQazaLifecycle.stage.name}") {
-                    com.example.ui.components.FajrQazaLifecycleCard(
-                        info = fajrQazaLifecycle,
-                        onMarkFajrQazaDone = { onMarkPreviousWaqtQazaDone("fajr") }
-                    )
-                }
-            }
-
-            // Previous missed Fard prayer alert with verified Ahl-e-Sunnat Hadith (skipped during Female pause)
-            val homeMissedPrevious = PrayerQazaMotivationHelper.findMissedPreviousWaqt(
-                currentWaqtId = activePrayerWaqtId,
-                todayLogsByWaqt = todayLogsByWaqt,
-                isFemalePaused = isFemalePausedHome
-            )
-            if (homeMissedPrevious != null && (homeMissedPrevious.missedWaqtId != "fajr" || fajrQazaLifecycle == null)) {
-                item(key = "home_previous_waqt_qaza_alert") {
-                    PreviousWaqtQazaAlertCard(
-                        info = homeMissedPrevious,
-                        onMarkQazaDone = { onMarkPreviousWaqtQazaDone(homeMissedPrevious.missedWaqtId) }
+            if (cumulativeMissedToday != null) {
+                item(key = "home_cumulative_daily_qaza_alert") {
+                    CumulativeDailyQazaAlertCard(
+                        info = cumulativeMissedToday,
+                        onMarkQazaDone = { waqtId -> onMarkPreviousWaqtQazaDone(waqtId) }
                     )
                 }
             }
@@ -1560,6 +1556,56 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Shab-e-Jummah 6 Durood Shareef (Thursday Maghrib -> before Friday Fajr)
+            // OR Highlighted Jummah Card (Friday Fajr -> before Friday Maghrib)
+            // Rendered directly above the 6 daily prayer/amal cards.
+            val shabNowMinutes = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+            val shabDayOfWeek = nowCalendar.get(Calendar.DAY_OF_WEEK)
+            val shabPhase = TimeAwareAmalEngine.resolveJummahPhase(
+                dayOfWeek = shabDayOfWeek,
+                nowMinutes = shabNowMinutes,
+                prayerTimes = prayerTimes
+            )
+            val isFridayPriorityTop = shabPhase == JummahPhase.FRIDAY_MORNING ||
+                shabPhase == JummahPhase.JUMMAH_WINDOW ||
+                shabPhase == JummahPhase.SAAT_UL_IJABAH
+            if (shabPhase == JummahPhase.SHAB_E_JUMMAH) {
+                val shabRemainingMin = TimeAwareAmalEngine.jummahPhaseRemainingMinutes(
+                    phase = JummahPhase.SHAB_E_JUMMAH,
+                    nowMinutes = shabNowMinutes,
+                    prayerTimes = prayerTimes,
+                    dayOfWeek = shabDayOfWeek
+                )
+                val shabSessionKey = ShabEJummahDuroodBank.currentSessionKey(nowCalendar)
+                item(key = "home_shab_e_jummah_durood_deck") {
+                    ShabEJummahDuroodDeckCard(
+                        language = language,
+                        sessionKey = shabSessionKey,
+                        remainingMinutesToFajr = shabRemainingMin,
+                        onOpenTasbih = onOpenFreeTasbihPreset,
+                        onShowMessage = onShowMessage
+                    )
+                }
+            } else if (isFridayPriorityTop && jumaProfile != null) {
+                item(key = "home_juma_priority_top_card") {
+                    FridayPriorityDashboardCard(
+                        profile = jumaProfile,
+                        progressMap = uiState.progressMap,
+                        activePhase = shabPhase,
+                        nowMinutes = shabNowMinutes,
+                        prayerTimes = prayerTimes,
+                        checklistDone = uiState.settings.jummahChecklistDone,
+                        language = language,
+                        isFemale = isFemaleMode,
+                        isExcusedPause = isFemalePausedHome,
+                        onToggleChecklistItem = onToggleJummahChecklistItem,
+                        onOpenJumaProfile = { onOpenProfile(jumaProfile.id) },
+                        onOpenSurahKahf = onOpenSurahKahf,
+                        onOpenTasbihPreset = onOpenFreeTasbihPreset
+                    )
                 }
             }
 
@@ -2142,8 +2188,8 @@ fun HomeScreen(
                 }
             }
 
-            // Dedicated Friday Deeds (Juma) Card
-            if (jumaProfile != null) {
+            // Dedicated Friday Deeds (Juma) Card (hidden here when elevated & highlighted at top on Friday day)
+            if (jumaProfile != null && !isFridayPriorityTop) {
                 item(key = "home_juma_card") {
                     CompactJumaWideCard(
                         profile = jumaProfile,
@@ -2281,7 +2327,7 @@ fun HomeScreen(
                 }
             }
 
-            if (jummahPhaseUi != null) {
+            if (jummahPhaseUi != null && !isFridayPriorityTop) {
                 item(key = "home_jummah_special_dashboard") {
                     val doneSet = uiState.settings.jummahChecklistDone
                     val phaseAccent = when (jummahPhaseUi.phase) {

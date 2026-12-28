@@ -51,6 +51,8 @@ import com.example.data.model.HanafiPrayerSpecs
 import com.example.data.model.MonthlyNamazReport
 import com.example.data.model.PrayerFardStatus
 import com.example.data.model.WeeklyNamazReport
+import com.example.data.repository.BookChapterTranslator
+import com.example.data.repository.ChapterTranslationResult
 import com.example.data.repository.HadithCollectionMeta
 import com.example.data.repository.HadithLibraryRepository
 import com.example.data.repository.HadithPackDownloadManager
@@ -357,7 +359,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val cacheSize = computeDirectorySize(context.cacheDir)
-            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v46.json.gz")
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v64.json.gz")
             val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
             val dbDir = context.getDatabasePath("shajrah_db").parentFile
             val dbSize = computeDirectorySize(dbDir)
@@ -2895,6 +2897,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.updateWazifaLanguage(language) }
     }
 
+    fun setLibraryLanguage(language: AppLanguage) {
+        viewModelScope.launch { repository.settingsStore.updateLibraryLanguage(language) }
+    }
+
+    fun setAutoTranslateBooksToAppLang(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsStore.updateAutoTranslateBooksToAppLang(enabled) }
+    }
+
     fun syncAllLanguages(language: AppLanguage) {
         viewModelScope.launch {
             repository.settingsStore.syncAllLanguages(language)
@@ -4679,6 +4689,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val newEn = if (targetLang == AppLanguage.ENGLISH) translated else entry.sharh
         hadithLibraryRepository.updateTranslations(entry.hadithId, newBn, newUr, newEn)
         return translated
+    }
+
+    suspend fun translateBookChapter(
+        bookTitle: String,
+        item: RuhaniIlajItem,
+        targetLang: AppLanguage
+    ): ChapterTranslationResult {
+        return BookChapterTranslator.translateChapter(
+            context = getApplication(),
+            bookTitle = bookTitle,
+            item = item,
+            targetLang = targetLang
+        )
     }
 
     fun observeNamazLogsForDate(dateKey: String) =

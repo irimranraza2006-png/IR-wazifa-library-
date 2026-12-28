@@ -208,6 +208,8 @@ fun SettingsScreen(
     onSetQuranLanguage: (AppLanguage) -> Unit = onSetLanguage,
     onSetTafsirLanguage: (AppLanguage) -> Unit = onSetLanguage,
     onSetWazifaLanguage: (AppLanguage) -> Unit = onSetLanguage,
+    onSetLibraryLanguage: (AppLanguage) -> Unit = onSetLanguage,
+    onSetAutoTranslateBooksToAppLang: (Boolean) -> Unit = {},
     onSyncAllLanguages: (AppLanguage) -> Unit = onSetLanguage,
     onSetLiquidGlassBlur: (Boolean) -> Unit = {},
     onSetBackgroundAnimation: (Boolean) -> Unit = {},
@@ -1213,7 +1215,8 @@ fun SettingsScreen(
                             settings.language == settings.wazifaLanguage &&
                             settings.language == settings.quranLanguage &&
                             settings.language == settings.tafsirLanguage &&
-                            settings.language == settings.shajraLanguage
+                            settings.language == settings.shajraLanguage &&
+                            settings.language == settings.libraryLanguage
                         ) settings.language else null
 
                         Row(
@@ -1256,11 +1259,7 @@ fun SettingsScreen(
                                 }
                                 Surface(
                                     onClick = {
-                                        onSetLanguage(option)
-                                        onSetWazifaLanguage(option)
-                                        onSetQuranLanguage(option)
-                                        onSetTafsirLanguage(option)
-                                        onSetShajraLanguage(option)
+                                        onSyncAllLanguages(option)
                                     },
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSel) colors.primaryAccent else colors.glassSurface,
@@ -1295,6 +1294,22 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        CompactSwitchRow(
+                            title = when (lang) {
+                                AppLanguage.BANGLA -> "অ্যাপের ভাষায় সব কিতাব পড়ুন"
+                                AppLanguage.URDU -> "تمام کتب ایپ کی زبان میں پڑھیں"
+                                AppLanguage.ENGLISH -> "Read all books in app language"
+                            },
+                            subtitle = when (lang) {
+                                AppLanguage.BANGLA -> "অফলাইন সংস্করণ থাকলে সরাসরি খুলবে; না থাকলে স্বয়ংক্রিয় অনুবাদ ও অফলাইন ক্যাশ হবে"
+                                AppLanguage.URDU -> "آف لائن نسخہ دستیاب ہو تو فوراً کھلے گا، ورنہ خودکار ترجمہ و آف لائن محفوظ ہوگا"
+                                AppLanguage.ENGLISH -> "Opens offline edition when available; auto-translates & caches locally otherwise"
+                            },
+                            checked = settings.autoTranslateBooksToAppLang,
+                            onCheckedChange = onSetAutoTranslateBooksToAppLang,
+                            switchTag = "toggle_auto_translate_books"
+                        )
 
                         TextButton(
                             onClick = { showPerSectionLanguages = !showPerSectionLanguages },
@@ -1423,6 +1438,32 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("shajra_lang_chip_${option.code}")
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "কিতাব ও লাইব্রেরির ভাষা"
+                                        AppLanguage.URDU -> "کتب اور لائبریری کی زبان"
+                                        AppLanguage.ENGLISH -> "Books & Library Language"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    AppLanguage.entries.forEach { option ->
+                                        CompactSegmentChip(
+                                            label = option.nativeLabel,
+                                            selected = settings.libraryLanguage == option,
+                                            onClick = { onSetLibraryLanguage(option) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("library_lang_chip_${option.code}")
                                         )
                                     }
                                 }

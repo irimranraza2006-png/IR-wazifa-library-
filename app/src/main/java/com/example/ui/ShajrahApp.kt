@@ -510,6 +510,7 @@ fun ShajrahApp(
                                 onLoadBookItems = viewModel::loadRuhaniBookItems,
                                 onSearchItems = viewModel::searchRuhaniItems,
                                 onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
+                                onTranslateBookChapter = viewModel::translateBookChapter,
                                 onSyncOnline = viewModel::syncRuhaniIlajOnline,
                                 onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
                                 onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
@@ -825,6 +826,7 @@ fun ShajrahApp(
                                             viewModel.setFardStatus(prevId, PrayerFardStatus.QAZA_CONFIRMED)
                                         },
                                         onAutoCheckMissedWaqts = viewModel::autoCheckMissedWaqts,
+                                        onRefreshDayRollover = viewModel::refreshDayRolloverIfNeeded,
                                         onFetchActiveNotice = viewModel::fetchActiveAdminNotice,
                                         onDismissAdminNotice = viewModel::dismissAdminNotice,
                                         onShowMessage = viewModel::showMessage
@@ -1547,6 +1549,7 @@ private fun LibraryTabRoute(
         onLoadBookItems = viewModel::loadRuhaniBookItems,
         onSearchItems = viewModel::searchRuhaniItems,
         onLoadItemsByIds = viewModel::loadRuhaniItemsByIds,
+        onTranslateBookChapter = viewModel::translateBookChapter,
         onSyncOnline = viewModel::syncRuhaniIlajOnline,
         onSyncSingleItemToWaqts = viewModel::syncRuhaniItemToWaqts,
         onAssignBatchToWaqts = viewModel::assignRuhaniBatchToWaqts,
@@ -1669,6 +1672,8 @@ private fun SettingsTabRoute(
         onSetQuranLanguage = viewModel::setQuranLanguage,
         onSetTafsirLanguage = viewModel::setTafsirLanguage,
         onSetWazifaLanguage = viewModel::setWazifaLanguage,
+        onSetLibraryLanguage = viewModel::setLibraryLanguage,
+        onSetAutoTranslateBooksToAppLang = viewModel::setAutoTranslateBooksToAppLang,
         onSyncAllLanguages = viewModel::syncAllLanguages,
         onSetLiquidGlassBlur = viewModel::setLiquidGlassBlur,
         onSetBackgroundAnimation = viewModel::setBackgroundAnimation,

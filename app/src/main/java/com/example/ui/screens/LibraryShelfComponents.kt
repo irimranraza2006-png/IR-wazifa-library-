@@ -22,8 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1221,6 +1223,25 @@ internal fun BookTableOfContentsDialog(
                                 tint = colors.primaryAccent,
                                 modifier = Modifier.size(18.dp)
                             )
+                        },
+                        trailingIcon = {
+                            if (tocQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { tocQuery = "" },
+                                    modifier = Modifier.testTag("book_toc_clear_btn")
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = when (lang) {
+                                            AppLanguage.BANGLA -> "অনুসন্ধান মুছুন"
+                                            AppLanguage.URDU -> "تلاش صاف کریں"
+                                            AppLanguage.ENGLISH -> "Clear search"
+                                        },
+                                        tint = colors.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

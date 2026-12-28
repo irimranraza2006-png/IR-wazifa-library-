@@ -37,10 +37,10 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val TAG = "RuhaniIlajRepo"
         private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
         private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
-        private const val BUNDLED_CATALOG_VERSION = 46
-        private const val BUNDLED_COLLECTION_COUNT = 323
+        private const val BUNDLED_CATALOG_VERSION = 64
+        private const val BUNDLED_COLLECTION_COUNT = 342
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v46.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v64.json.gz"
         private const val REMOTE_RAW_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
         private const val REMOTE_MANIFEST_URL =
@@ -160,7 +160,25 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v42.json.gz",
                     "ruhani_ilaj_synced_v43.json.gz",
                     "ruhani_ilaj_synced_v44.json.gz",
-                    "ruhani_ilaj_synced_v45.json.gz"
+                    "ruhani_ilaj_synced_v45.json.gz",
+                    "ruhani_ilaj_synced_v46.json.gz",
+                    "ruhani_ilaj_synced_v47.json.gz",
+                    "ruhani_ilaj_synced_v48.json.gz",
+                    "ruhani_ilaj_synced_v49.json.gz",
+                    "ruhani_ilaj_synced_v50.json.gz",
+                    "ruhani_ilaj_synced_v51.json.gz",
+                    "ruhani_ilaj_synced_v52.json.gz",
+                    "ruhani_ilaj_synced_v53.json.gz",
+                    "ruhani_ilaj_synced_v54.json.gz",
+                    "ruhani_ilaj_synced_v55.json.gz",
+                    "ruhani_ilaj_synced_v56.json.gz",
+                    "ruhani_ilaj_synced_v57.json.gz",
+                    "ruhani_ilaj_synced_v58.json.gz",
+                    "ruhani_ilaj_synced_v59.json.gz",
+                    "ruhani_ilaj_synced_v60.json.gz",
+                    "ruhani_ilaj_synced_v61.json.gz",
+                    "ruhani_ilaj_synced_v62.json.gz",
+                    "ruhani_ilaj_synced_v63.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()

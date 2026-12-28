@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -116,6 +117,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -151,8 +153,10 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import com.example.ui.theme.contrastOnAccent
+import com.example.util.BookCoverAssetLoader
 import com.example.util.HijriDateAmalEngine
 import com.example.util.HijriDateHelper
+import com.example.util.rememberBookCoverBitmap
 
 
 @Composable
@@ -187,24 +191,41 @@ internal fun BookShelfCard(
         ) {
             val cleanCardTitle = remember(collection.id, collection.title) { cleanBookDisplayTitle(collection) }
             val cleanCardSub = remember(collection.id, collection.subtitle) { cleanBookDisplaySubtitle(collection) }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accentColor.copy(alpha = if (colors.isDark) 0.20f else 0.11f))
-                    .border(
-                        width = 0.8.dp,
-                        color = accentColor.copy(alpha = if (colors.isDark) 0.34f else 0.22f),
-                        shape = RoundedCornerShape(14.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = cleanCardTitle,
-                    tint = accentColor,
-                    modifier = Modifier.size(24.dp)
-                )
+            val shelfCoverBitmap = rememberBookCoverBitmap(collection.id)
+            if (shelfCoverBitmap != null) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.size(width = 48.dp, height = 64.dp)
+                ) {
+                    Image(
+                        bitmap = shelfCoverBitmap,
+                        contentDescription = cleanCardTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accentColor.copy(alpha = if (colors.isDark) 0.20f else 0.11f))
+                        .border(
+                            width = 0.8.dp,
+                            color = accentColor.copy(alpha = if (colors.isDark) 0.34f else 0.22f),
+                            shape = RoundedCornerShape(14.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = cleanCardTitle,
+                        tint = accentColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             Column(
@@ -602,14 +623,107 @@ internal fun RuhaniIlajCard(
                 }
             }
 
-            IslamicRichText(
-                text = item.body,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = settings.bodyFontSizeSp.sp,
-                    lineHeight = (settings.bodyFontSizeSp * 1.52f).sp
-                ),
-                color = colors.bodyText
-            )
+            val cardParas = remember(item.id, item.body) {
+                item.body
+                    .split(Regex("""\r?\n+"""))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .flatMap { splitTrailingAndInlineCitations(it) }
+            }
+            val refSp = (settings.bodyFontSizeSp - 3.5f).coerceIn(11f, 14.5f)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                cardParas.forEachIndexed { idx, rawPara ->
+                    val nextPara = cardParas.getOrNull(idx + 1)
+                    when (classifyReaderParagraph(rawPara, lang, nextPara)) {
+                        ReaderParagraphKind.SUBHEADING -> {
+                            Text(
+                                text = rawPara.removePrefix("### ").removePrefix("## ").removePrefix("# ").trim(),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = (settings.bodyFontSizeSp + 0.5f).coerceIn(15f, 22f).sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colors.primaryAccent
+                            )
+                        }
+                        ReaderParagraphKind.REFERENCE -> {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.10f else 0.06f),
+                                border = BorderStroke(0.6.dp, colors.glassBorder.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent.copy(alpha = 0.78f),
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(12.dp)
+                                    )
+                                    IslamicRichText(
+                                        text = rawPara,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = refSp.sp,
+                                            lineHeight = (refSp * 1.48f).sp
+                                        ),
+                                        color = colors.mutedText,
+                                        arabicColor = colors.primaryAccent.copy(alpha = 0.85f),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                        ReaderParagraphKind.ARABIC_VERSE -> {
+                            val blockSp = (settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = com.example.ui.components.formatIslamicRichText(
+                                        text = rawPara,
+                                        arabicFont = fonts.arabic,
+                                        primaryIsRtl = true
+                                    ),
+                                    fontFamily = fonts.arabic,
+                                    fontSize = blockSp.sp,
+                                    lineHeight = (blockSp * 2.02f).sp,
+                                    color = colors.titleText,
+                                    textAlign = TextAlign.Right,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                        ReaderParagraphKind.URDU_PROSE -> {
+                            val urduSp = (settings.bodyFontSizeSp + 0.5f).coerceIn(14.5f, 22f)
+                            IslamicRichText(
+                                text = rawPara,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = fonts.urdu,
+                                    fontSize = urduSp.sp,
+                                    lineHeight = (urduSp * 2.15f).sp
+                                ),
+                                color = colors.bodyText
+                            )
+                        }
+                        ReaderParagraphKind.BODY -> {
+                            IslamicRichText(
+                                text = rawPara,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = settings.bodyFontSizeSp.sp,
+                                    lineHeight = (settings.bodyFontSizeSp * 1.52f).sp
+                                ),
+                                color = colors.bodyText
+                            )
+                        }
+                    }
+                }
+            }
 
             val quranRefs = remember(item.id) {
                 QuranReferenceExtractor.extractReferences("${item.title}\n${item.body}")

@@ -125,6 +125,8 @@ class SettingsStore(private val context: Context) {
         val QURAN_LANGUAGE = stringPreferencesKey("quran_language")
         val TAFSIR_LANGUAGE = stringPreferencesKey("tafsir_language")
         val WAZIFA_LANGUAGE = stringPreferencesKey("wazifa_language")
+        val LIBRARY_LANGUAGE = stringPreferencesKey("library_language")
+        val AUTO_TRANSLATE_BOOKS_TO_APP_LANG = booleanPreferencesKey("auto_translate_books_to_app_lang")
         val LIQUID_GLASS_BLUR = booleanPreferencesKey("liquid_glass_blur")
         val BACKGROUND_ANIMATION = booleanPreferencesKey("background_animation")
         val ARABIC_FONT_SIZE = floatPreferencesKey("arabic_font_size")
@@ -285,6 +287,8 @@ class SettingsStore(private val context: Context) {
         val quranLang = prefs[Keys.QURAN_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
         val tafsirLang = prefs[Keys.TAFSIR_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
         val wazifaLang = prefs[Keys.WAZIFA_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
+        val libraryLang = prefs[Keys.LIBRARY_LANGUAGE]?.let { AppLanguage.fromCode(it) } ?: uiLang
+        val autoTranslateBooks = prefs[Keys.AUTO_TRANSLATE_BOOKS_TO_APP_LANG] ?: true
 
         AppSettings(
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
@@ -302,6 +306,8 @@ class SettingsStore(private val context: Context) {
             quranLanguage = quranLang,
             tafsirLanguage = tafsirLang,
             wazifaLanguage = wazifaLang,
+            libraryLanguage = libraryLang,
+            autoTranslateBooksToAppLang = autoTranslateBooks,
             liquidGlassBlur = prefs[Keys.LIQUID_GLASS_BLUR] ?: true,
             backgroundAnimation = prefs[Keys.BACKGROUND_ANIMATION] ?: true,
             arabicFontSizeSp = prefs[Keys.ARABIC_FONT_SIZE] ?: 26f,
@@ -530,6 +536,14 @@ class SettingsStore(private val context: Context) {
         context.shajrahDataStore.edit { it[Keys.WAZIFA_LANGUAGE] = language.code }
     }
 
+    suspend fun updateLibraryLanguage(language: AppLanguage) {
+        context.shajrahDataStore.edit { it[Keys.LIBRARY_LANGUAGE] = language.code }
+    }
+
+    suspend fun updateAutoTranslateBooksToAppLang(enabled: Boolean) {
+        context.shajrahDataStore.edit { it[Keys.AUTO_TRANSLATE_BOOKS_TO_APP_LANG] = enabled }
+    }
+
     suspend fun syncAllLanguages(language: AppLanguage) {
         context.shajrahDataStore.edit {
             it[Keys.LANGUAGE] = language.code
@@ -537,6 +551,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.QURAN_LANGUAGE] = language.code
             it[Keys.TAFSIR_LANGUAGE] = language.code
             it[Keys.WAZIFA_LANGUAGE] = language.code
+            it[Keys.LIBRARY_LANGUAGE] = language.code
         }
     }
 
@@ -802,6 +817,8 @@ class SettingsStore(private val context: Context) {
             it[Keys.QURAN_LANGUAGE] = settings.quranLanguage.code
             it[Keys.TAFSIR_LANGUAGE] = settings.tafsirLanguage.code
             it[Keys.WAZIFA_LANGUAGE] = settings.wazifaLanguage.code
+            it[Keys.LIBRARY_LANGUAGE] = settings.libraryLanguage.code
+            it[Keys.AUTO_TRANSLATE_BOOKS_TO_APP_LANG] = settings.autoTranslateBooksToAppLang
             it[Keys.ACCENT_PALETTE] = settings.accentPalette.key
             it[Keys.HOME_WAQT_CARD_STYLE] = settings.homeWaqtCardStyle.key
             it[Keys.SHOW_HOME_STREAK] = settings.showHomeStreak

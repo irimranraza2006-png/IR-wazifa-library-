@@ -406,6 +406,242 @@ fun FajrQazaLifecycleCard(
 }
 
 /**
+ * Single unified alert card listing ALL prayers missed so far today (Fajr -> Zuhr -> Asr -> Maghrib),
+ * resetting automatically at midnight (00:00) when the next day starts from Fajr.
+ */
+@Composable
+fun CumulativeDailyQazaAlertCard(
+    info: PrayerQazaMotivationHelper.CumulativeMissedQazaInfo,
+    onMarkQazaDone: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val fonts = LocalAppFonts.current
+    val haptic = LocalHapticFeedback.current
+    val accent = if (info.isSunriseMakruh) Color(0xFFDC2626) else Color(0xFFD97706)
+    val actionableWaqts = info.missedWaqts.filter { !it.isMakruhBlocked }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = accent.copy(alpha = if (colors.isDark) 0.15f else 0.085f),
+        border = BorderStroke(1.15.dp, accent.copy(alpha = 0.48f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("cumulative_daily_qaza_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Schedule,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = PrayerQazaMotivationHelper.formatCumulativeWarningTitle(info, lang),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = colors.titleText
+                    )
+                    Text(
+                        text = when {
+                            info.isSunriseMakruh && lang == AppLanguage.URDU ->
+                                "طلوعِ آفتاب کا مکروہ وقت جاری ہے۔ ختم ہونے پر فجر کی قضا ادا کریں۔"
+                            info.isSunriseMakruh && lang == AppLanguage.ENGLISH ->
+                                "Sunrise Makruh window active — perform Fajr Qaza once it ends."
+                            info.isSunriseMakruh ->
+                                "সূর্যোদয়ের নিষিদ্ধ সময় চলছে — শেষ হলে দ্রুত ফজরের কাজা আদায় করুন।"
+                            lang == AppLanguage.URDU ->
+                                "رات ۱۲ بجے نئے دن سے ری سیٹ ہو جائے گا — سہولت کے ساتھ جلد ادا کر لیں۔"
+                            lang == AppLanguage.ENGLISH ->
+                                "Resets automatically at midnight — complete each missed prayer when able."
+                            else ->
+                                "রাত ১২টায় নতুন দিন শুরু হলে তালিকা রিফ্রেশ হবে — দ্রুত আদায় করে নিন।"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
+                }
+            }
+
+            // Individual per-prayer quick-mark rows inside the SAME card
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                info.missedWaqts.forEach { entry ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
+                        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = entry.label(lang),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.titleText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (entry.isMakruhBlocked) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.URDU -> "مکروہ وقت"
+                                        AppLanguage.ENGLISH -> "Makruh now"
+                                        AppLanguage.BANGLA -> "মাকরূহ সময়"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            } else {
+                                Button(
+                                    onClick = {
+                                        if (settings.hapticEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        onMarkQazaDone(entry.waqtId)
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accent,
+                                        contentColor = accent.contrastOnAccent()
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("mark_qaza_done_${entry.waqtId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.URDU -> "ادا کر لی"
+                                            AppLanguage.ENGLISH -> "Mark Done"
+                                            AppLanguage.BANGLA -> "আদায় করেছি"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (actionableWaqts.size > 1) {
+                OutlinedButton(
+                    onClick = {
+                        if (settings.hapticEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        actionableWaqts.forEach { onMarkQazaDone(it.waqtId) }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("mark_all_qaza_done_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "سب ادا کر لی"
+                            AppLanguage.ENGLISH -> "Mark All Done"
+                            AppLanguage.BANGLA -> "সবগুলো আদায় করেছি"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                }
+            }
+
+            if (info.isIshaPendingReminder) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.URDU -> "یاددہانی: سونے سے پہلے عشاء کی نماز ادا کرنا نہ بھولیں۔"
+                        AppLanguage.ENGLISH -> "Reminder: Don't forget to offer Isha before sleeping."
+                        AppLanguage.BANGLA -> "স্মারক: ঘুমানোর আগে আজকের এশার নামাজও আদায় করে নিন।"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.primaryAccent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Always-visible verified Hadith block (no toggle button)
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.45f else 0.68f),
+                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cumulative_qaza_hadith_inline")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 11.dp, vertical = 9.dp)
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = info.reminderHadith.arabicLine,
+                            fontFamily = fonts.arabic,
+                            fontSize = 17.sp,
+                            lineHeight = 29.sp,
+                            color = colors.titleText,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> info.reminderHadith.textBn
+                            AppLanguage.URDU -> info.reminderHadith.textUr
+                            AppLanguage.ENGLISH -> info.reminderHadith.textEn
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = colors.bodyText
+                    )
+                    Text(
+                        text = if (lang == AppLanguage.URDU) info.reminderHadith.sourceUr else info.reminderHadith.sourceBn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.mutedText
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Clean Daily Verified Hadith card for Home & Hadith Library screens with Copy & Share actions.
  */
 @Composable
