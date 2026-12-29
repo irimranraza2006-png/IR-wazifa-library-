@@ -479,19 +479,48 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
-    // Drive Hero collapse from LazyColumn scroll threshold instead of intercepting drag pixels via NestedScrollConnection.
-    // This eliminates sticky drag lag and per-pixel relayout churn across all Android devices.
-    val isHeroCollapsed by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
+    val density = LocalDensity.current
+    // Continuous scroll-linked Hero collapse — zero binary threshold or magnetic snap.
+    // Follows the user's finger pixel-for-pixel upward and expands smoothly when returning to top.
+    val heroCollapseRangePx = remember(density) { with(density) { 215.dp.toPx() } }
+    var heroCollapsePx by remember { mutableFloatStateOf(0f) }
+    val heroNestedScrollConnection = remember(heroCollapseRangePx, listState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                if (delta < 0f && heroCollapsePx < heroCollapseRangePx) {
+                    val prev = heroCollapsePx
+                    val next = (prev - delta).coerceIn(0f, heroCollapseRangePx)
+                    heroCollapsePx = next
+                    return Offset(0f, prev - next)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val delta = available.y
+                val atListTop = listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+                if (delta > 0f && atListTop && heroCollapsePx > 0f) {
+                    val prev = heroCollapsePx
+                    val next = (prev - delta).coerceIn(0f, heroCollapseRangePx)
+                    heroCollapsePx = next
+                    return Offset(0f, prev - next)
+                }
+                return Offset.Zero
+            }
         }
     }
-    val heroFold by animateFloatAsState(
-        targetValue = if (isHeroCollapsed) 1f else 0f,
-        animationSpec = tween(durationMillis = 190),
-        label = "home_hero_fold"
-    )
-    val greetingFold = (heroFold / 0.55f).coerceIn(0f, 1f)
+    val heroFold by remember {
+        derivedStateOf { (heroCollapsePx / heroCollapseRangePx).coerceIn(0f, 1f) }
+    }
+    val greetingFold by remember {
+        derivedStateOf { (heroFold / 0.65f).coerceIn(0f, 1f) }
+    }
 
     val goldAccent = Color(0xFFFCD34D)
     val heroWarning = Color(0xFFFDE68A)
@@ -598,7 +627,7 @@ fun HomeScreen(
                                 placeable.placeRelative(0, -(placeable.height - targetH) / 2)
                             }
                         }
-                        .graphicsLayer { alpha = (1f - greetingFold * 1.4f).coerceIn(0f, 1f) }
+                        .graphicsLayer { alpha = (1f - greetingFold * 1.15f).coerceIn(0f, 1f) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -750,7 +779,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(lerp(6.dp, 0.dp, greetingFold)))
 
                 // THE REAL SANCTUARY HERO PANEL: Significantly compact, organized & elegant
-                val heroShape = remember(isHeroCollapsed) { RoundedCornerShape(if (isHeroCollapsed) 18.dp else 22.dp) }
+                val heroShape = RoundedCornerShape(lerp(22.dp, 18.dp, heroFold))
                 val heroPaddingH = lerp(14.dp, 12.dp, heroFold)
                 val heroPaddingV = lerp(12.dp, 8.dp, heroFold)
                 val ringSize = lerp(58.dp, 46.dp, heroFold)
@@ -849,7 +878,7 @@ fun HomeScreen(
                                         placeable.placeRelative(0, 0)
                                     }
                                 }
-                                .graphicsLayer { alpha = (1f - heroFold * 1.45f).coerceIn(0f, 1f) }
+                                .graphicsLayer { alpha = (1f - heroFold * 1.2f).coerceIn(0f, 1f) }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1014,7 +1043,7 @@ fun HomeScreen(
                                                     placeable.placeRelative(0, 0)
                                                 }
                                             }
-                                            .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
+                                            .graphicsLayer { alpha = (1f - heroFold * 1.25f).coerceIn(0f, 1f) }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(top = 2.dp),
@@ -1197,7 +1226,7 @@ fun HomeScreen(
                                     AppLanguage.BANGLA -> "${waqtDisplayName(activeWaqtProfile.id, language)}-এর আমল চালিয়ে যান"
                                 }
                             }
-                            val secondaryFadeAlpha = (1f - heroFold * 2.4f).coerceIn(0f, 1f)
+                            val secondaryFadeAlpha = (1f - heroFold * 1.35f).coerceIn(0f, 1f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1291,7 +1320,7 @@ fun HomeScreen(
                                             placeable.placeRelative(0, 0)
                                         }
                                     }
-                                    .graphicsLayer { alpha = (1f - heroFold * 1.6f).coerceIn(0f, 1f) }
+                                    .graphicsLayer { alpha = (1f - heroFold * 1.25f).coerceIn(0f, 1f) }
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1366,9 +1395,10 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .nestedScroll(heroNestedScrollConnection),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val moonMonthKey = "${hijriDate.year}-${hijriDate.month}"
             if (com.example.ui.components.NewMoonDuaBank.isSightingWindow(
@@ -1396,15 +1426,15 @@ fun HomeScreen(
                             showHijriPopupDialog = true
                         },
                         shape = RoundedCornerShape(14.dp),
-                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.38f)),
+                        color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f),
+                        border = BorderStroke(0.85.dp, colors.secondaryAccent.copy(alpha = 0.32f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("home_special_day_banner")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1419,6 +1449,8 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
@@ -1773,24 +1805,25 @@ fun HomeScreen(
                                                 Surface(
                                                     shape = CircleShape,
                                                     color = colors.glassSurfaceStrong,
-                                                    border = BorderStroke(0.8.dp, colors.glassBorder)
+                                                    border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.7f))
                                                 ) {
                                                     Text(
                                                         text = when (windowStatus) {
                                                             com.example.util.WaqtWindowStatus.ENDED -> when (language) {
-                                                                AppLanguage.BANGLA -> "সময় শেষ"
-                                                                AppLanguage.URDU -> "وقت ختم"
+                                                                AppLanguage.BANGLA -> "শেষ"
+                                                                AppLanguage.URDU -> "ختم"
                                                                 AppLanguage.ENGLISH -> "Ended"
                                                             }
                                                             else -> when (language) {
                                                                 AppLanguage.BANGLA -> "আসন্ন"
                                                                 AppLanguage.URDU -> "آنے والا"
-                                                                AppLanguage.ENGLISH -> "Upcoming"
+                                                                AppLanguage.ENGLISH -> "Soon"
                                                             }
                                                         },
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = colors.mutedText,
                                                         fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
                                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                     )
                                                 }

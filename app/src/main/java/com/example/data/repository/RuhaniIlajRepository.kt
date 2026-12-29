@@ -15,6 +15,9 @@ import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.RuhaniTargetRef
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -733,19 +736,33 @@ class RuhaniIlajRepository(private val context: Context) {
             }
         }
         val monthPrefixes = detectHijriMonthPrefixes(combinedText)
-        if (monthPrefixes.isNotEmpty()) {
-            val p1 = monthPrefixes[0]
-            val p2 = monthPrefixes.getOrNull(1) ?: p1
-            val p3 = monthPrefixes.getOrNull(2) ?: p1
-            // Front-load actual chapters from the requested Hijri month's books first!
-            runCatching { dao.getItemsForPrefixes(p1, p2, p3, 45) }.getOrDefault(emptyList())
-                .forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
+        // Broad topic/story + FTS4/LIKE candidates with core tokens & concurrent synonym expansions
+        val distinctExtraTerms = extraTerms.distinct().take(12)
+        val initialHits = coroutineScope {
+            val prefixDeferred = async {
+                if (monthPrefixes.isNotEmpty()) {
+                    val p1 = monthPrefixes[0]
+                    val p2 = monthPrefixes.getOrNull(1) ?: p1
+                    val p3 = monthPrefixes.getOrNull(2) ?: p1
+                    runCatching { dao.getItemsForPrefixes(p1, p2, p3, 45) }.getOrDefault(emptyList())
+                        .map { it.toDomain() }
+                } else {
+                    emptyList()
+                }
+            }
+            val rawDeferred = async { searchItems(rawQuery, limit = 45) }
+            prefixDeferred.await() + rawDeferred.await()
         }
-        // Broad topic/story + FTS4/LIKE candidates with core tokens & synonym expansions
-        searchItems(rawQuery, limit = 45).forEach { candidatePool.putIfAbsent(it.id, it) }
-        for (term in extraTerms.distinct().take(16)) {
+        initialHits.forEach { candidatePool.putIfAbsent(it.id, it) }
+
+        for (termBatch in distinctExtraTerms.chunked(4)) {
             if (candidatePool.size >= 150) break
-            searchItems(term, limit = 28).forEach { candidatePool.putIfAbsent(it.id, it) }
+            val batchHits = coroutineScope {
+                termBatch.map { term -> async { searchItems(term, limit = 28) } }.awaitAll()
+            }
+            batchHits.forEach { hits ->
+                hits.forEach { candidatePool.putIfAbsent(it.id, it) }
+            }
         }
         if (candidatePool.size < limit) {
             dao.getFallbackSampleItems().forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }

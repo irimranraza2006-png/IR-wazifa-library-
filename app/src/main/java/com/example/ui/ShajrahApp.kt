@@ -154,6 +154,7 @@ fun ShajrahApp(
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val batchOfflineState by viewModel.batchOfflineStateFlow.collectAsStateWithLifecycle()
     val isCheckingContentUpdate by viewModel.isCheckingContentUpdate.collectAsStateWithLifecycle()
     val contentUpdateStatus by viewModel.contentUpdateStatus.collectAsStateWithLifecycle()
     val todayNamazLogs by viewModel.todayNamazLogsFlow.collectAsStateWithLifecycle()
@@ -535,6 +536,12 @@ fun ShajrahApp(
                                 onInitialBookTargetConsumed = viewModel::consumeInitialRuhaniBookTarget,
                                 onOpenNamazAhkam = viewModel::openNamazAhkam,
                                 onOpenUserProfile = viewModel::openUserProfile,
+                                batchDownloadState = batchOfflineState,
+                                onStartBatchDownload = viewModel::startBatchOfflineDownload,
+                                onPauseBatchDownload = viewModel::pauseBatchOfflineDownload,
+                                onResumeBatchDownload = viewModel::resumeBatchOfflineDownload,
+                                onCancelBatchDownload = viewModel::cancelBatchOfflineDownload,
+                                onToggleBatchWifiOnly = viewModel::setBatchOfflineWifiOnly,
                                 onClose = viewModel::closeRuhaniIlaj
                             )
                         }
@@ -1514,6 +1521,7 @@ private fun LibraryTabRoute(
 ) {
     val ruhaniAiChatState by viewModel.ruhaniAiChatState.collectAsStateWithLifecycle()
     val scopedAiChatState by viewModel.scopedAiChatState.collectAsStateWithLifecycle()
+    val batchOfflineState by viewModel.batchOfflineStateFlow.collectAsStateWithLifecycle()
     RuhaniIlajScreen(
         catalog = uiState.ruhaniCatalog,
         profiles = uiState.profiles,
@@ -1577,6 +1585,12 @@ private fun LibraryTabRoute(
         onInitialBookTargetConsumed = viewModel::consumeInitialRuhaniBookTarget,
         onOpenNamazAhkam = viewModel::openNamazAhkam,
         onOpenUserProfile = viewModel::openUserProfile,
+        batchDownloadState = batchOfflineState,
+        onStartBatchDownload = viewModel::startBatchOfflineDownload,
+        onPauseBatchDownload = viewModel::pauseBatchOfflineDownload,
+        onResumeBatchDownload = viewModel::resumeBatchOfflineDownload,
+        onCancelBatchDownload = viewModel::cancelBatchOfflineDownload,
+        onToggleBatchWifiOnly = viewModel::setBatchOfflineWifiOnly,
         onClose = {
             if (!viewModel.navigateBackFromTab()) {
                 viewModel.selectTab(MainTab.HOME)

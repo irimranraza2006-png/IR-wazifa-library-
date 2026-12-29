@@ -551,26 +551,26 @@ internal fun CompactWaqtGridCard(
                     Surface(
                         shape = CircleShape,
                         color = colors.glassSurfaceStrong,
-                        border = BorderStroke(0.8.dp, colors.glassBorder)
+                        border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.7f))
                     ) {
                         Text(
                             text = when (windowStatus) {
                                 com.example.util.WaqtWindowStatus.ENDED -> when (language) {
-                                    AppLanguage.BANGLA -> "সময় শেষ"
-                                    AppLanguage.URDU -> "وقت ختم"
+                                    AppLanguage.BANGLA -> "শেষ"
+                                    AppLanguage.URDU -> "ختم"
                                     AppLanguage.ENGLISH -> "Ended"
                                 }
                                 else -> when (language) {
                                     AppLanguage.BANGLA -> "আসন্ন"
                                     AppLanguage.URDU -> "آنے والا"
-                                    AppLanguage.ENGLISH -> "Upcoming"
+                                    AppLanguage.ENGLISH -> "Soon"
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.mutedText,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 } else if (isActiveWaqt) {

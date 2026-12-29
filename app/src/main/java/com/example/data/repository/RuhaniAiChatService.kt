@@ -28,6 +28,8 @@ import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -391,6 +393,7 @@ class RuhaniAiChatService(private val context: Context) {
         isStrictlyScoped: Boolean = false,
         userGenderHint: String = "",
         extraReferenceBlock: String = "",
+        extraReferenceLoader: (suspend () -> String)? = null,
         strictSourceLock: Boolean = false,
         candidateSearcher: suspend (query: String, extraTerms: List<String>) -> List<RuhaniIlajItem> = { q, _ ->
             catalog.items.filter { it.matchesQuery(q) }.take(80)
@@ -423,20 +426,26 @@ class RuhaniAiChatService(private val context: Context) {
 
         val searchQuery = buildFocusedSearchQuery(userMessage, conversationHistory)
         val extraSearchTerms = buildExpansionSearchTerms(searchQuery)
-        val rawCandidates = candidateSearcher(searchQuery, extraSearchTerms)
-        val scoredAll = if (isStrictlyScoped) {
-            val scored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
-            val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 5 }
-            if (filtered.isNotEmpty()) filtered else rawCandidates.take(18).map { it to 5 }
-        } else {
-            val rawScored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
-            val strict = rawScored.filter { it.second >= 7 }
-            if (strict.isNotEmpty()) strict else rawScored.filter { it.second >= 4 }
+        val (rawCandidates, resolvedExtraRef) = coroutineScope {
+            val candDeferred = async(Dispatchers.IO) { candidateSearcher(searchQuery, extraSearchTerms) }
+            val extraDeferred = async(Dispatchers.IO) { extraReferenceLoader?.invoke() ?: extraReferenceBlock }
+            candDeferred.await() to extraDeferred.await()
         }
-        val matchedItems = if (isStrictlyScoped) {
-            scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 20 else 18)
-        } else {
-            selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 18 else 16)
+        val matchedItems = withContext(Dispatchers.Default) {
+            val scoredAll = if (isStrictlyScoped) {
+                val scored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
+                val filtered = scored.filter { it.second >= if (isScriptOrPoster) 4 else 5 }
+                if (filtered.isNotEmpty()) filtered else rawCandidates.take(18).map { it to 5 }
+            } else {
+                val rawScored = findScoredRelevantItems(searchQuery, rawCandidates, limit = if (isScriptOrPoster) 32 else 28)
+                val strict = rawScored.filter { it.second >= 7 }
+                if (strict.isNotEmpty()) strict else rawScored.filter { it.second >= 4 }
+            }
+            if (isStrictlyScoped) {
+                scoredAll.map { it.first }.distinctBy { it.id }.take(if (isScriptOrPoster) 20 else 18)
+            } else {
+                selectDiverseTopItems(scoredAll, limit = if (isScriptOrPoster) 18 else 16)
+            }
         }
         val validIds = if (allowRecommendations) matchedItems.map { it.id }.toSet() else emptySet()
         // Never force-inject unwanted cards silently; only show cards when AI explicitly selects verified IDs
@@ -468,7 +477,7 @@ class RuhaniAiChatService(private val context: Context) {
             allowJuma = wantsJumaWaqt,
             scopeTitle = scopeTitle,
             isStrictlyScoped = isStrictlyScoped,
-            extraReferenceBlock = extraReferenceBlock,
+            extraReferenceBlock = resolvedExtraRef,
             strictSourceLock = strictSourceLock
         )
         val historyContents = buildFirebaseHistory(conversationHistory)
@@ -498,7 +507,7 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         AppCheckDiagnostics.preflightAppCheckStatus()
-        val routeSimple = isSimpleShortQuery(userMessage) && !isScriptOrPoster && extraReferenceBlock.isBlank()
+        val routeSimple = isSimpleShortQuery(userMessage) && !isScriptOrPoster && resolvedExtraRef.isBlank()
         val chain = selectModelChain(preferFast = routeSimple)
         return try {
             executeWithModelChain(chain, systemInstruction) { model, timeoutMs ->
@@ -586,21 +595,28 @@ class RuhaniAiChatService(private val context: Context) {
 
         suspend fun runVision(model: GenerativeModel, timeoutMs: Long): RuhaniAiStreamUpdate {
             val rawBuilder = StringBuilder()
+            var lastEmitMs = 0L
+            var lastEmitLen = 0
             try {
                 withTimeout(timeoutMs) {
                     model.generateContentStream(multimodalContent).collect { chunk ->
                         val delta = chunk.text
                         if (!delta.isNullOrEmpty()) {
                             rawBuilder.append(delta)
-                            onPartialUpdate(
-                                parseResponsePayload(
-                                    rawText = rawBuilder.toString(),
-                                    validIds = emptySet(),
-                                    isFinal = false,
-                                    fallbackIds = emptyList(),
-                                    fallbackFollowUps = emptyList()
+                            val now = System.currentTimeMillis()
+                            if (lastEmitMs == 0L || now - lastEmitMs >= 85L || rawBuilder.length - lastEmitLen >= 28) {
+                                lastEmitMs = now
+                                lastEmitLen = rawBuilder.length
+                                onPartialUpdate(
+                                    parseResponsePayload(
+                                        rawText = rawBuilder.toString(),
+                                        validIds = emptySet(),
+                                        isFinal = false,
+                                        fallbackIds = emptyList(),
+                                        fallbackFollowUps = emptyList()
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -644,7 +660,7 @@ class RuhaniAiChatService(private val context: Context) {
 
     private fun isSimpleShortQuery(text: String): Boolean {
         val t = text.trim()
-        if (t.length > 42) return false
+        if (t.length > 55) return false
         val complexCues = listOf("নামায", "অযু", "গোসল", "হায়েয", "হায়েয", "কাযা", "জানাযা", "ফিদিয়া", "মাসআলা", "ফতোয়া", "রুটিন", "ফাতিহা", "স্ক্রিপ্ট", "বিস্তারিত", "পদ্ধতি")
         val low = normalizeSearchText(t)
         return complexCues.none { low.contains(it) }
@@ -745,6 +761,8 @@ class RuhaniAiChatService(private val context: Context) {
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
         val rawBuilder = StringBuilder()
+        var lastEmitMs = 0L
+        var lastEmitLen = 0
         try {
             withTimeout(timeoutMs) {
                 val chat = model.startChat(history = history)
@@ -752,19 +770,24 @@ class RuhaniAiChatService(private val context: Context) {
                     val part = chunk.text
                     if (!part.isNullOrEmpty()) {
                         rawBuilder.append(part)
-                        val parsed = parseResponsePayload(
-                            rawText = rawBuilder.toString(),
-                            validIds = validIds,
-                            actionableIds = actionableIds,
-                            allowJuma = allowJuma,
-                            allowRecommendations = allowRecommendations,
-                            allowWaqts = allowWaqts,
-                            isFinal = false,
-                            fallbackIds = emptyList(),
-                            itemFallbackWaqts = itemFallbackWaqts,
-                            fallbackFollowUps = emptyList()
-                        )
-                        onPartialUpdate(parsed)
+                        val now = System.currentTimeMillis()
+                        if (lastEmitMs == 0L || now - lastEmitMs >= 85L || rawBuilder.length - lastEmitLen >= 28) {
+                            lastEmitMs = now
+                            lastEmitLen = rawBuilder.length
+                            val parsed = parseResponsePayload(
+                                rawText = rawBuilder.toString(),
+                                validIds = validIds,
+                                actionableIds = actionableIds,
+                                allowJuma = allowJuma,
+                                allowRecommendations = allowRecommendations,
+                                allowWaqts = allowWaqts,
+                                isFinal = false,
+                                fallbackIds = emptyList(),
+                                itemFallbackWaqts = itemFallbackWaqts,
+                                fallbackFollowUps = emptyList()
+                            )
+                            onPartialUpdate(parsed)
+                        }
                     }
                 }
             }
@@ -954,8 +977,7 @@ class RuhaniAiChatService(private val context: Context) {
                             val sourceKind = if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাবের অংশ"
                             buildString {
                                 append("ID: ${item.id}\n")
-                                append("কিতাব ও নং: ${item.source} (নং ${item.serial}) [$sourceKind]\n")
-                                append("শিরোনাম: ${item.title}\n")
+                                append("কিতাব: ${item.source} | অধ্যায়: ${item.title} | নং: ${item.serial} [$sourceKind]\n")
                                 if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
                                 if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
                                 if (item.isActionableAmal) {

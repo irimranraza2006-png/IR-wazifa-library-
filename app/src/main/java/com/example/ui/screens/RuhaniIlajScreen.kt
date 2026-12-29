@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -141,6 +142,9 @@ import com.example.data.model.AppLanguage
 import com.example.data.repository.ChapterTranslationResult
 import com.example.i18n.formatDigits
 import com.example.ui.components.AssignRuhaniToWaqtSheet
+import com.example.ui.components.BatchOfflineDownloadBanner
+import com.example.ui.components.BatchOfflineDownloadDialog
+import com.example.ui.components.BatchOfflineDownloadState
 import com.example.ui.components.IslamicRichText
 import com.example.ui.components.IslamicShareCardDialog
 import com.example.ui.components.LiquidGlassCard
@@ -307,6 +311,12 @@ fun RuhaniIlajScreen(
     onInitialBookTargetConsumed: () -> Unit = {},
     onOpenNamazAhkam: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
+    batchDownloadState: BatchOfflineDownloadState = BatchOfflineDownloadState(),
+    onStartBatchDownload: (AppLanguage, Boolean) -> Unit = { _, _ -> },
+    onPauseBatchDownload: () -> Unit = {},
+    onResumeBatchDownload: () -> Unit = {},
+    onCancelBatchDownload: () -> Unit = {},
+    onToggleBatchWifiOnly: (Boolean) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -338,6 +348,16 @@ fun RuhaniIlajScreen(
     // When launched with an explicit search query from global Search / Quiz / Urs, allow viewing that query directly
     var externalSearchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var bookQuery by remember { mutableStateOf("") }
+    var debouncedBookQuery by remember { mutableStateOf("") }
+    LaunchedEffect(bookQuery) {
+        val next = bookQuery.trim()
+        if (next.isEmpty()) {
+            debouncedBookQuery = ""
+        } else {
+            kotlinx.coroutines.delay(180L)
+            debouncedBookQuery = next
+        }
+    }
     var shelfQuery by remember { mutableStateOf("") }
     var shelfCategoryFilter by remember { mutableStateOf("all") } // all 12 catalog categories
     var selectedMagazineBrand by remember { mutableStateOf(MagazineBrandFilter.ALL) }
@@ -346,6 +366,7 @@ fun RuhaniIlajScreen(
     val currentHijriMonth = remember(settings) { HijriDateHelper.fromSettings(settings).month }
     var selectedCategory by remember { mutableStateOf(RuhaniCategory.ALL) }
     var showDuroodIntro by remember { mutableStateOf(false) }
+    var showBatchDownloadDialog by remember { mutableStateOf(false) }
 
     val languageVisibleCollections = remember(catalog.collections, bookLang) {
         filterCollectionsForLanguage(catalog.collections, bookLang)
@@ -617,11 +638,11 @@ fun RuhaniIlajScreen(
     val bookAvailableCategories = remember(bookAllItems) {
         bookAllItems.map { it.category }.distinct()
     }
-    val filteredBookItems = remember(bookAllItems, bookQuery, selectedCategory, bookBookmarksOnly, ruhaniBookmarks, ruhaniNotes) {
+    val filteredBookItems = remember(bookAllItems, debouncedBookQuery, selectedCategory, bookBookmarksOnly, ruhaniBookmarks, ruhaniNotes) {
         bookAllItems.filter { item ->
             val matchCat = selectedCategory == RuhaniCategory.ALL || item.category == selectedCategory
             val matchSaved = !bookBookmarksOnly || (item.id in ruhaniBookmarks || item.id in ruhaniNotes)
-            matchCat && matchSaved && item.matchesQuery(bookQuery)
+            matchCat && matchSaved && item.matchesQuery(debouncedBookQuery)
         }
     }
 
@@ -908,6 +929,26 @@ fun RuhaniIlajScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (!isInMonthDetail && !showSavedOnlyView && !isInBaharIndex && !isInQuickGuide) {
+                        IconButton(
+                            onClick = { showBatchDownloadDialog = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("library_batch_offline_download_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDownload,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "সব বই ও অনুবাদ অফলাইনে ডাউনলোড"
+                                    AppLanguage.URDU -> "تمام کتب اور تراجم آف لائن ڈاؤن لوڈ"
+                                    AppLanguage.ENGLISH -> "Batch offline download"
+                                },
+                                tint = if (batchDownloadState.isActiveOrPaused) colors.doneAccent else colors.primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
 
@@ -1595,7 +1636,11 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        itemsIndexed(filteredBookItems, key = { _, it -> it.id }) { idx, item ->
+                        itemsIndexed(
+                            items = filteredBookItems,
+                            key = { _, it -> it.id },
+                            contentType = { _, _ -> if (isBookPdfMode) "book_pdf_entry" else "book_card_entry" }
+                        ) { idx, item ->
                             val assignedCount = assignedCountByItemId[item.id] ?: 0
                             val isSelectedInBatch = item.id in selectedBatchIds
 
@@ -1701,7 +1746,11 @@ fun RuhaniIlajScreen(
                                 )
                             }
                         }
-                        itemsIndexed(savedItems, key = { _, it -> "saved_${it.id}" }) { idx, item ->
+                        itemsIndexed(
+                            items = savedItems,
+                            key = { _, it -> "saved_${it.id}" },
+                            contentType = { _, _ -> "saved_item" }
+                        ) { idx, item ->
                             RuhaniIlajCard(
                                 item = item,
                                 assignedWaqtCount = assignedCountByItemId[item.id] ?: 0,
@@ -1789,7 +1838,11 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        itemsIndexed(externalSearchItems, key = { _, it -> it.id }) { idx, item ->
+                        itemsIndexed(
+                            items = externalSearchItems,
+                            key = { _, it -> it.id },
+                            contentType = { _, _ -> "ext_search_item" }
+                        ) { idx, item ->
                             val assignedCount = assignedCountByItemId[item.id] ?: 0
                             val isSelectedInBatch = item.id in selectedBatchIds
 
@@ -1850,8 +1903,18 @@ fun RuhaniIlajScreen(
                     ) {
                         value = onLoadBookItems(activeBaharId).sortedBy { it.serial }
                     }
-                    val filteredBaharChapters = remember(baharItems, baharIndexQuery) {
-                        val q = baharIndexQuery.trim()
+                    var debouncedBaharIndexQuery by remember { mutableStateOf("") }
+                    LaunchedEffect(baharIndexQuery) {
+                        val next = baharIndexQuery.trim()
+                        if (next.isEmpty()) {
+                            debouncedBaharIndexQuery = ""
+                        } else {
+                            kotlinx.coroutines.delay(180L)
+                            debouncedBaharIndexQuery = next
+                        }
+                    }
+                    val filteredBaharChapters = remember(baharItems, debouncedBaharIndexQuery) {
+                        val q = debouncedBaharIndexQuery
                         if (q.isEmpty()) baharItems
                         else baharItems.filter {
                             it.title.contains(q, ignoreCase = true) ||
@@ -1974,7 +2037,11 @@ fun RuhaniIlajScreen(
                                 EmptyRuhaniSearchCard(strings.noResultsFound)
                             }
                         } else {
-                            itemsIndexed(filteredBaharChapters, key = { _, it -> "bahar_idx_${it.id}" }) { idx, chItem ->
+                            itemsIndexed(
+                                items = filteredBaharChapters,
+                                key = { _, it -> "bahar_idx_${it.id}" },
+                                contentType = { _, _ -> "bahar_idx" }
+                            ) { idx, chItem ->
                                 val num = chItem.serial.takeIf { it > 0 } ?: (idx + 1)
                                 Surface(
                                     onClick = {
@@ -2086,7 +2153,11 @@ fun RuhaniIlajScreen(
                                 )
                             }
 
-                            itemsIndexed(monthRows, key = { rowIdx, _ -> "month_row_$rowIdx" }) { rowIdx, rowItems ->
+                            itemsIndexed(
+                                items = monthRows,
+                                key = { rowIdx, _ -> "month_row_$rowIdx" },
+                                contentType = { _, _ -> "month_row" }
+                            ) { rowIdx, rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2125,7 +2196,11 @@ fun RuhaniIlajScreen(
                                     countBadge = formatDigits(refBooks.size, lang)
                                 )
                             }
-                            itemsIndexed(refRows, key = { rowIdx, _ -> "month_ref_row_$rowIdx" }) { rowIdx, rowItems ->
+                            itemsIndexed(
+                                items = refRows,
+                                key = { rowIdx, _ -> "month_ref_row_$rowIdx" },
+                                contentType = { _, _ -> "month_ref_row" }
+                            ) { rowIdx, rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2265,6 +2340,22 @@ fun RuhaniIlajScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (batchDownloadState.isActiveOrPaused || batchDownloadState.isCompleted) {
+                            item(key = "batch_offline_download_banner", contentType = "batch_offline_banner") {
+                                BatchOfflineDownloadBanner(
+                                    state = batchDownloadState,
+                                    language = lang,
+                                    onOpenDialog = { showBatchDownloadDialog = true },
+                                    onTogglePause = {
+                                        if (batchDownloadState.isPaused || batchDownloadState.waitingForWifi) {
+                                            onResumeBatchDownload()
+                                        } else {
+                                            onPauseBatchDownload()
+                                        }
+                                    }
+                                )
+                            }
+                        }
                         if (activeSector != null && !isFilteringBooks) {
                             item(key = "sector_back_bar") {
                                 Surface(
@@ -2953,7 +3044,11 @@ fun RuhaniIlajScreen(
                                             )
                                         }
                                         val monthRows = monthIssues.chunked(2)
-                                        itemsIndexed(monthRows, key = { rowIdx, _ -> "mag_month_${monthNum}_row_$rowIdx" }) { _, rowItems ->
+                                        itemsIndexed(
+                                            items = monthRows,
+                                            key = { rowIdx, _ -> "mag_month_${monthNum}_row_$rowIdx" },
+                                            contentType = { _, _ -> "mag_month_row" }
+                                        ) { _, rowItems ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2979,7 +3074,11 @@ fun RuhaniIlajScreen(
                                     }
                                 }
                             } else {
-                                itemsIndexed(bookRows, key = { rowIdx, _ -> "home_book_row_$rowIdx" }) { _, rowItems ->
+                                itemsIndexed(
+                                    items = bookRows,
+                                    key = { rowIdx, _ -> "home_book_row_$rowIdx" },
+                                    contentType = { _, _ -> "home_book_row" }
+                                ) { _, rowItems ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -3139,6 +3238,19 @@ fun RuhaniIlajScreen(
                 selectedBatchIds.clear()
             },
             onDismiss = { sheetItems = null }
+        )
+    }
+
+    if (showBatchDownloadDialog) {
+        BatchOfflineDownloadDialog(
+            state = batchDownloadState,
+            defaultLanguage = bookLang,
+            onStart = onStartBatchDownload,
+            onPause = onPauseBatchDownload,
+            onResume = onResumeBatchDownload,
+            onCancel = onCancelBatchDownload,
+            onToggleWifiOnly = onToggleBatchWifiOnly,
+            onDismiss = { showBatchDownloadDialog = false }
         )
     }
 

@@ -399,8 +399,11 @@ fun QuranReaderScreen(
         } else null
     }
 
+    val bookmarkIdSet = remember(bookmarks) {
+        bookmarks.mapTo(HashSet(bookmarks.size)) { it.id }
+    }
     val isCurrentPageBookmarked = currentBookmarkCandidate != null &&
-        bookmarks.any { it.id == currentBookmarkCandidate.id }
+        currentBookmarkCandidate.id in bookmarkIdSet
 
     val headerTitle = remember(request, chapterMap, lang) {
         if (request.mode == "surah") {
@@ -531,6 +534,7 @@ fun QuranReaderScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     HorizontalPager(
                         state = pagerState,
+                        beyondViewportPageCount = 1,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("quran_mushaf_pager"),
@@ -634,7 +638,7 @@ fun QuranReaderScreen(
                         TapToTranslateHintBanner()
                     }
                 }
-                items(surahChunks, key = { "cont_surah_${it.surahNumber}" }) { chunk ->
+                items(surahChunks, key = { "cont_surah_${it.surahNumber}" }, contentType = { "quran_cont_surah" }) { chunk ->
                     ContinuousQuranSurahCanvas(
                         surahNumber = chunk.surahNumber,
                         chapter = chapterMap[chunk.surahNumber],
@@ -688,7 +692,7 @@ fun QuranReaderScreen(
                     }
                 }
 
-                items(pages, key = { "mushaf_page_${it.pageNumber}" }) { pageGroup ->
+                items(pages, key = { "mushaf_page_${it.pageNumber}" }, contentType = { "quran_mushaf_page" }) { pageGroup ->
                     AuthenticHafeziPageView(
                         pageNumber = pageGroup.pageNumber,
                         juzNumber = pageGroup.juzNumber,

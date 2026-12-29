@@ -175,6 +175,39 @@ fun HadithLibraryScreen(
     var noteDraft by remember { mutableStateOf("") }
     var reportTargetEntry by remember { mutableStateOf<HadithEntryEntity?>(null) }
     var entryFilterMode by remember { mutableStateOf(HadithEntryFilter.ALL) }
+    val bookmarkedIdSet = remember(bookmarks) {
+        bookmarks.mapTo(HashSet(bookmarks.size)) { it.hadithId }
+    }
+
+    LaunchedEffect(searchQuery, selectedCollection?.collectionId) {
+        if (selectedCollection != null) return@LaunchedEffect
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            if (q.isEmpty()) {
+                searchResults = emptyList()
+                hasSearched = false
+            }
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(220L)
+        searchResults = onSearchEntries(q)
+        hasSearched = true
+    }
+
+    LaunchedEffect(inBookQuery, selectedCollection?.collectionId) {
+        val col = selectedCollection ?: return@LaunchedEffect
+        val q = inBookQuery.trim()
+        if (q.length < 2) {
+            if (q.isEmpty()) {
+                inBookResults = emptyList()
+                hasInBookSearched = false
+            }
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(220L)
+        inBookResults = onSearchCollectionEntries(col.collectionId, q)
+        hasInBookSearched = true
+    }
 
     LaunchedEffect(pendingBookmarkTarget, collections) {
         val target = pendingBookmarkTarget ?: return@LaunchedEffect
@@ -739,7 +772,7 @@ fun HadithLibraryScreen(
                         )
                     }
                 } else {
-                    items(searchResults, key = { it.hadithId }) { entry ->
+                    items(searchResults, key = { it.hadithId }, contentType = { "hadith_entry" }) { entry ->
                         HadithEntryCard(
                             entry = entry,
                             preferredLang = translationLang,
@@ -747,7 +780,7 @@ fun HadithLibraryScreen(
                             showBoth = settings.hadithShowBothTranslations,
                             arabicSizeSp = settings.hadithArabicFontSizeSp,
                             translationSizeSp = settings.hadithTranslationFontSizeSp,
-                            bookmarked = bookmarks.any { it.hadithId == entry.hadithId },
+                            bookmarked = entry.hadithId in bookmarkedIdSet,
                             highlightQuery = searchQuery,
                             personalNote = studyNotes["hadith:${entry.hadithId}"].orEmpty(),
                             onEditNote = {
@@ -858,7 +891,7 @@ fun HadithLibraryScreen(
                             }
                         }
                     }
-                    items(filteredEntries, key = { it.hadithId }) { entry ->
+                    items(filteredEntries, key = { it.hadithId }, contentType = { "hadith_entry" }) { entry ->
                         HadithEntryCard(
                             entry = entry,
                             preferredLang = translationLang,
@@ -866,7 +899,7 @@ fun HadithLibraryScreen(
                             showBoth = settings.hadithShowBothTranslations,
                             arabicSizeSp = settings.hadithArabicFontSizeSp,
                             translationSizeSp = settings.hadithTranslationFontSizeSp,
-                            bookmarked = bookmarks.any { it.hadithId == entry.hadithId },
+                            bookmarked = entry.hadithId in bookmarkedIdSet,
                             personalNote = studyNotes["hadith:${entry.hadithId}"].orEmpty(),
                             onEditNote = {
                                 noteDraft = studyNotes["hadith:${entry.hadithId}"].orEmpty()
@@ -918,7 +951,7 @@ fun HadithLibraryScreen(
                             )
                         }
                     }
-                    items(filteredEntries, key = { it.hadithId }) { entry ->
+                    items(filteredEntries, key = { it.hadithId }, contentType = { "hadith_entry" }) { entry ->
                         HadithEntryCard(
                             entry = entry,
                             preferredLang = translationLang,
@@ -926,7 +959,7 @@ fun HadithLibraryScreen(
                             showBoth = settings.hadithShowBothTranslations,
                             arabicSizeSp = settings.hadithArabicFontSizeSp,
                             translationSizeSp = settings.hadithTranslationFontSizeSp,
-                            bookmarked = bookmarks.any { it.hadithId == entry.hadithId },
+                            bookmarked = entry.hadithId in bookmarkedIdSet,
                             personalNote = studyNotes["hadith:${entry.hadithId}"].orEmpty(),
                             onEditNote = {
                                 noteDraft = studyNotes["hadith:${entry.hadithId}"].orEmpty()
@@ -1057,7 +1090,7 @@ fun HadithLibraryScreen(
                                 )
                             }
                         }
-                        items(filteredEntries, key = { it.hadithId }) { entry ->
+                        items(filteredEntries, key = { it.hadithId }, contentType = { "hadith_entry" }) { entry ->
                             HadithEntryCard(
                                 entry = entry,
                                 preferredLang = translationLang,
@@ -1065,7 +1098,7 @@ fun HadithLibraryScreen(
                                 showBoth = settings.hadithShowBothTranslations,
                                 arabicSizeSp = settings.hadithArabicFontSizeSp,
                                 translationSizeSp = settings.hadithTranslationFontSizeSp,
-                                bookmarked = bookmarks.any { it.hadithId == entry.hadithId },
+                                bookmarked = entry.hadithId in bookmarkedIdSet,
                                 personalNote = studyNotes["hadith:${entry.hadithId}"].orEmpty(),
                                 onEditNote = {
                                     noteDraft = studyNotes["hadith:${entry.hadithId}"].orEmpty()
@@ -1088,7 +1121,7 @@ fun HadithLibraryScreen(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(ch.babs, key = { it.babId }) { bab ->
+                    items(ch.babs, key = { it.babId }, contentType = { "hadith_bab" }) { bab ->
                         val localReady = !bab.comingSoon || (collectionCounts[selectedCollection!!.collectionId] ?: 0) > 0
                         LiquidGlassCard(
                             modifier = Modifier
@@ -1211,7 +1244,7 @@ fun HadithLibraryScreen(
                                 )
                             }
                         } else {
-                            items(inBookResults, key = { "inbook_${it.hadithId}" }) { entry ->
+                            items(inBookResults, key = { "inbook_${it.hadithId}" }, contentType = { "hadith_entry" }) { entry ->
                                 HadithEntryCard(
                                     entry = entry,
                                     preferredLang = translationLang,
@@ -1219,7 +1252,7 @@ fun HadithLibraryScreen(
                                     showBoth = settings.hadithShowBothTranslations,
                                     arabicSizeSp = settings.hadithArabicFontSizeSp,
                                     translationSizeSp = settings.hadithTranslationFontSizeSp,
-                                    bookmarked = bookmarks.any { it.hadithId == entry.hadithId },
+                                    bookmarked = entry.hadithId in bookmarkedIdSet,
                                     highlightQuery = inBookQuery,
                                     personalNote = studyNotes["hadith:${entry.hadithId}"].orEmpty(),
                                     onEditNote = {
@@ -1418,7 +1451,7 @@ fun HadithLibraryScreen(
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
-                            items(sectionSummaries, key = { "${it.chapterId}_${it.babId}" }) { sec ->
+                            items(sectionSummaries, key = { "${it.chapterId}_${it.babId}" }, contentType = { "hadith_section" }) { sec ->
                                 LiquidGlassCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1445,7 +1478,7 @@ fun HadithLibraryScreen(
                                 }
                             }
                         } else {
-                            items(col.chapters, key = { it.chapterId }) { ch ->
+                            items(col.chapters, key = { it.chapterId }, contentType = { "hadith_chapter" }) { ch ->
                                 val localReady = !ch.comingSoon || localCount > 0
                                 LiquidGlassCard(
                                     modifier = Modifier
@@ -1509,7 +1542,7 @@ fun HadithLibraryScreen(
                             )
                         }
                     } else {
-                        items(bookmarks, key = { it.hadithId }) { bm ->
+                        items(bookmarks, key = { it.hadithId }, contentType = { "hadith_bookmark" }) { bm ->
                             val bmCol = collections.firstOrNull { it.collectionId == bm.collectionId }
                             val bmNote = studyNotes["hadith:${bm.hadithId}"].orEmpty()
                             LiquidGlassCard(
@@ -1609,7 +1642,7 @@ fun HadithLibraryScreen(
                             )
                         }
                     } else {
-                        items(readingStates, key = { it.collectionId }) { state ->
+                        items(readingStates, key = { it.collectionId }, contentType = { "hadith_history" }) { state ->
                             val col = collections.firstOrNull { it.collectionId == state.collectionId }
                             LiquidGlassCard(
                                 modifier = Modifier
@@ -1646,6 +1679,79 @@ fun HadithLibraryScreen(
                     contentPadding = PaddingValues(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val lastReadState = readingStates.firstOrNull()
+                    val lastReadCol = lastReadState?.let { st -> collections.firstOrNull { it.collectionId == st.collectionId } }
+                    if (lastReadState != null && lastReadCol != null && downloadingPackId == null) {
+                        item(key = "hadith_continue_last_read", contentType = "hadith_continue_card") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedCollection = lastReadCol
+                                        val ch = lastReadCol.chapters.firstOrNull { it.chapterId == lastReadState.lastChapterId }
+                                        val bab = ch?.babs?.firstOrNull { it.babId == lastReadState.lastBabId }
+                                        if (ch != null && bab != null) {
+                                            selectedChapter = ch
+                                            selectedBab = bab
+                                            selectedDynamicSection = null
+                                        } else if (lastReadState.lastChapterId.isNotBlank()) {
+                                            selectedChapter = null
+                                            selectedBab = null
+                                            selectedDynamicSection = HadithSectionSummary(
+                                                chapterId = lastReadState.lastChapterId,
+                                                babId = lastReadState.lastBabId,
+                                                volume = lastReadState.lastChapterId,
+                                                count = 0
+                                            )
+                                            skipNextDynamicReset = true
+                                        }
+                                    }
+                                    .testTag("hadith_continue_last_read_card"),
+                                cornerRadius = 16.dp,
+                                borderColor = colors.doneAccent.copy(alpha = 0.42f),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.History,
+                                        contentDescription = null,
+                                        tint = colors.doneAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = when (appLang) {
+                                                AppLanguage.URDU -> "مطالعہ جاری رکھیں"
+                                                AppLanguage.ENGLISH -> "Continue Last Read"
+                                                AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.doneAccent
+                                        )
+                                        Text(
+                                            text = lastReadCol.localizedTitle(appLang),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.titleText
+                                        )
+                                    }
+                                    StatusPill(
+                                        label = lastReadState.lastChapterId.ifBlank {
+                                            when (appLang) {
+                                                AppLanguage.URDU -> "جاری"
+                                                AppLanguage.ENGLISH -> "Resume"
+                                                AppLanguage.BANGLA -> "খুলুন"
+                                            }
+                                        },
+                                        isReady = true
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (downloadingPackId != null && downloadProgress != null) {
                         val dlCol = collections.firstOrNull { it.collectionId == downloadingPackId }
                         item(key = "hadith_active_download_banner") {
@@ -1716,7 +1822,7 @@ fun HadithLibraryScreen(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                             )
                         }
-                        items(downloadedCanonical, key = { it.collectionId }) { col ->
+                        items(downloadedCanonical, key = { it.collectionId }, contentType = { "hadith_col" }) { col ->
                             val localCount = collectionCounts[col.collectionId] ?: 0
                             HadithCollectionCard(
                                 col = col,
@@ -1734,6 +1840,7 @@ fun HadithLibraryScreen(
                         }
                     }
                     item {
+                        val missingPackCount = canonicalOnlineBooks.count { (collectionCounts[it.collectionId] ?: 0) == 0 }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1746,7 +1853,7 @@ fun HadithLibraryScreen(
                                     AppLanguage.URDU -> "صحاح ستہ و مشکٰوۃ (آن لائن پیک)"
                                     AppLanguage.ENGLISH -> "Sihah Sittah & Mishkat (Online Packs)"
                                     AppLanguage.BANGLA -> "সিহাহ সিত্তাহ ও মিশকাত (অনলাইন ডাউনলোড)"
-                                },
+                                } + if (missingPackCount > 0) " ($missingPackCount)" else "",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = colors.secondaryAccent,
                                 modifier = Modifier.weight(1f)
@@ -1774,7 +1881,7 @@ fun HadithLibraryScreen(
                             )
                         }
                     }
-                    items(canonicalOnlineBooks.filter { (collectionCounts[it.collectionId] ?: 0) == 0 }, key = { "dl_${it.collectionId}" }) { col ->
+                    items(canonicalOnlineBooks.filter { (collectionCounts[it.collectionId] ?: 0) == 0 }, key = { "dl_${it.collectionId}" }, contentType = { "hadith_col" }) { col ->
                         val remote = remotePacks[col.collectionId]
                         val activeProg = if (downloadingPackId == col.collectionId && downloadProgress?.collectionId == col.collectionId) downloadProgress else null
                         HadithCollectionCard(

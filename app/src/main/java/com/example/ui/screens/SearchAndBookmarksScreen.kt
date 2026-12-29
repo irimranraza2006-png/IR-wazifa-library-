@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -159,29 +160,38 @@ fun SearchAndBookmarksScreen(
     }
 
     val trimmedQuery = searchQuery.trim()
-    val filteredSearchAmals = remember(allIndexedAmals, trimmedQuery) {
+    var debouncedQuery by remember { mutableStateOf("") }
+    LaunchedEffect(trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            kotlinx.coroutines.delay(180L)
+            debouncedQuery = trimmedQuery
+        }
+    }
+    val filteredSearchAmals = remember(allIndexedAmals, debouncedQuery) {
+        if (debouncedQuery.isEmpty()) {
             emptyList()
         } else {
             allIndexedAmals.filter { entry ->
                 val amal = entry.amal
-                amal.title.matchesQuery(trimmedQuery) ||
-                    amal.translation.matchesQuery(trimmedQuery) ||
-                    amal.virtue.matchesQuery(trimmedQuery) ||
-                    amal.arabicBlocks.any { it.arabic.contains(trimmedQuery, ignoreCase = true) || it.translation.matchesQuery(trimmedQuery) } ||
-                    amal.ayahs.any { it.arabic.contains(trimmedQuery, ignoreCase = true) || it.translation.matchesQuery(trimmedQuery) }
+                amal.title.matchesQuery(debouncedQuery) ||
+                    amal.translation.matchesQuery(debouncedQuery) ||
+                    amal.virtue.matchesQuery(debouncedQuery) ||
+                    amal.arabicBlocks.any { it.arabic.contains(debouncedQuery, ignoreCase = true) || it.translation.matchesQuery(debouncedQuery) } ||
+                    amal.ayahs.any { it.arabic.contains(debouncedQuery, ignoreCase = true) || it.translation.matchesQuery(debouncedQuery) }
             }
         }
     }
 
     val filteredRuhaniResults by produceState<List<RuhaniIlajItem>>(
         initialValue = emptyList(),
-        trimmedQuery
+        debouncedQuery
     ) {
-        value = if (trimmedQuery.length < 2) {
+        value = if (debouncedQuery.length < 2) {
             emptyList()
         } else {
-            onSearchRuhaniItems(trimmedQuery).take(12)
+            onSearchRuhaniItems(debouncedQuery).take(12)
         }
     }
 
@@ -435,7 +445,7 @@ fun SearchAndBookmarksScreen(
                                 }
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(recentQueries, key = { "recent_$it" }) { q ->
+                                items(recentQueries, key = { "recent_$it" }, contentType = { "recent_chip" }) { q ->
                                     Surface(
                                         onClick = {
                                             searchQuery = q
@@ -462,7 +472,7 @@ fun SearchAndBookmarksScreen(
                             }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(quickTopicChips, key = { "quick_$it" }) { topic ->
+                            items(quickTopicChips, key = { "quick_$it" }, contentType = { "quick_chip" }) { topic ->
                                 Surface(
                                     onClick = {
                                         searchQuery = topic
@@ -608,7 +618,7 @@ fun SearchAndBookmarksScreen(
                                 }
                             }
                         }
-                        items(filteredRuhaniResults, key = { "search_ruhani_${it.id}" }) { rItem ->
+                        items(filteredRuhaniResults, key = { "search_ruhani_${it.id}" }, contentType = { "ruhani_result" }) { rItem ->
                             LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 cornerRadius = 16.dp,
@@ -659,7 +669,7 @@ fun SearchAndBookmarksScreen(
                             }
                         }
                     }
-                    items(filteredSearchAmals, key = { "search_amal_${it.profile.id}_${it.amal.id}" }) { entry ->
+                    items(filteredSearchAmals, key = { "search_amal_${it.profile.id}_${it.amal.id}" }, contentType = { "amal_result" }) { entry ->
                         WazifaBookmarkOrSearchCard(
                             entry = entry,
                             isBookmarked = entry.amal.id in wazifaBookmarkIds,
@@ -854,7 +864,7 @@ fun SearchAndBookmarksScreen(
                             )
                         }
                     } else {
-                        items(bookmarkedAmals, key = { "bm_amal_${it.profile.id}_${it.amal.id}" }) { entry ->
+                        items(bookmarkedAmals, key = { "bm_amal_${it.profile.id}_${it.amal.id}" }, contentType = { "bm_amal" }) { entry ->
                             WazifaBookmarkOrSearchCard(
                                 entry = entry,
                                 isBookmarked = true,
@@ -873,7 +883,7 @@ fun SearchAndBookmarksScreen(
                             )
                         }
                     } else {
-                        items(quranBookmarks, key = { "bm_quran_${it.id}" }) { bm ->
+                        items(quranBookmarks, key = { "bm_quran_${it.id}" }, contentType = { "bm_quran" }) { bm ->
                             val bmChapter = chapterById[bm.surahNumber]
                             val surahName = if (bmChapter != null) {
                                 formatSurahLabelWithoutTransliteration(
@@ -997,7 +1007,7 @@ fun SearchAndBookmarksScreen(
                             )
                         }
                     } else {
-                        items(hadithBookmarks, key = { "bm_hadith_${it.hadithId}" }) { bm ->
+                        items(hadithBookmarks, key = { "bm_hadith_${it.hadithId}" }, contentType = { "bm_hadith" }) { bm ->
                             val bmCol = hadithCollections.firstOrNull { it.collectionId == bm.collectionId }
                             val hTitle = bmCol?.localizedTitle(lang) ?: bm.collectionId
                             val hNoteKey = "hadith:${bm.hadithId}"

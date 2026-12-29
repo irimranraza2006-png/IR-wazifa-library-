@@ -63,8 +63,12 @@ import com.example.data.repository.RuhaniAiChatService
 import com.example.data.repository.RuhaniIlajRepository
 import com.example.data.repository.ShajrahRepository
 import com.example.data.repository.SheetAnalyticsRepository
+import com.example.ui.components.BatchOfflineDownloadState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import com.example.i18n.AppStrings
@@ -307,6 +311,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     val scopedAiChatState: StateFlow<RuhaniAiChatUiState> = _scopedAiChat.asStateFlow()
     private val _cloudSyncState = MutableStateFlow(CloudSyncUiState())
     val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
+    private val _batchOfflineState = MutableStateFlow(BatchOfflineDownloadState())
+    val batchOfflineStateFlow: StateFlow<BatchOfflineDownloadState> = _batchOfflineState.asStateFlow()
+    private var batchOfflineJob: Job? = null
     private var aiChatJob: Job? = null
     private var scopedAiChatJob: Job? = null
     private var networkCallbackRegistered = false
@@ -335,6 +342,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         val ready = ruhaniAiChatService.isOnlineAiReady()
         _ruhaniAiChat.value = _ruhaniAiChat.value.copy(isOnlineAvailable = ready)
         _scopedAiChat.value = _scopedAiChat.value.copy(isOnlineAvailable = ready)
+        val batchCur = _batchOfflineState.value
+        if (batchCur.isRunning && batchCur.waitingForWifi && isWifiConnected()) {
+            _batchOfflineState.value = batchCur.copy(waitingForWifi = false, statusMessage = null)
+        }
         if (triggerSyncIfNeeded && ready && !hasSyncedLibraryOnConnect) {
             hasSyncedLibraryOnConnect = true
             viewModelScope.launch {
@@ -955,10 +966,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
         aiChatJob?.cancel()
         aiChatJob = viewModelScope.launch {
-            val crossBookRef = withContext(Dispatchers.IO) {
-                buildCrossBookReferenceBlock(text, currentGender)
-            }
             if (!onlineNow) {
+                val crossBookRef = withContext(Dispatchers.IO) {
+                    buildCrossBookReferenceBlock(text, currentGender)
+                }
                 val offlineReply = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
@@ -990,6 +1001,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
+            val crossBookRefDeferred = async(Dispatchers.IO) {
+                buildCrossBookReferenceBlock(text, currentGender)
+            }
+
             try {
                 val genderHint = when (currentGender) {
                     UserGenderMode.FEMALE -> "ইসলামী বোন (মহিলা)"
@@ -1005,7 +1020,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     hijriContextSummary = hijriSummary,
                     routineSummary = routineSummary,
                     userGenderHint = genderHint,
-                    extraReferenceBlock = crossBookRef,
+                    extraReferenceLoader = { crossBookRefDeferred.await() },
                     strictSourceLock = currentSettings.aiStrictSourceLock,
                     candidateSearcher = { q, extras ->
                         filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(q, extras), catalog, currentGender)
@@ -1043,6 +1058,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
                 throw ce
             } catch (e: Exception) {
+                val crossBookRef = runCatching { crossBookRefDeferred.await() }.getOrDefault("")
                 val offlineBackup = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
@@ -1346,10 +1362,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
         scopedAiChatJob?.cancel()
         scopedAiChatJob = viewModelScope.launch {
-            val supportingScriptureRef = withContext(Dispatchers.IO) {
-                buildSupportingQuranHadithBlock(text)
-            }
             if (!onlineNow) {
+                val supportingScriptureRef = withContext(Dispatchers.IO) {
+                    buildSupportingQuranHadithBlock(text)
+                }
                 val offlineReply = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
@@ -1380,6 +1396,9 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
+            val supportingRefDeferred = async(Dispatchers.IO) {
+                buildSupportingQuranHadithBlock(text)
+            }
             try {
                 val finalUpdate = ruhaniAiChatService.streamOnlineReply(
                     userMessage = text,
@@ -1392,7 +1411,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     scopeBookCount = scope.allowedCollectionIds.size.coerceAtLeast(1),
                     scopeContextHint = scope.contextHint,
                     isStrictlyScoped = true,
-                    extraReferenceBlock = supportingScriptureRef,
+                    extraReferenceLoader = { supportingRefDeferred.await() },
                     strictSourceLock = currentSettings.aiStrictSourceLock,
                     candidateSearcher = { q, extras -> searchScopedItems(scope, q, extras) },
                     onPartialUpdate = { partial ->
@@ -1423,6 +1442,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 updateScopedAssistantMessage(scope.key, assistantId) { it.copy(isStreaming = false) }
                 throw ce
             } catch (e: Exception) {
+                val supportingScriptureRef = runCatching { supportingRefDeferred.await() }.getOrDefault("")
                 val offlineBackup = withContext(Dispatchers.IO) {
                     ruhaniAiChatService.buildOfflineConversationalReply(
                         userMessage = text,
@@ -3056,9 +3076,24 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
 
     fun importUploadedFontForSlot(slot: FontSlot, uri: Uri) {
         viewModelScope.launch {
-            val result = repository.settingsStore.importUploadedFontForSlot(slot, uri)
+            val result = repository.settingsStore.importUploadedFontForSlotWithStatus(slot, uri)
             val s = currentStrings()
-            _snackbarMessages.tryEmit(if (result.isSuccess) s.fontImportSuccess else s.fontImportError)
+            val lang = uiState.value.settings.language
+            val message = result.fold(
+                onSuccess = { outcome ->
+                    if (outcome.alreadyExisted) {
+                        when (lang) {
+                            AppLanguage.BANGLA -> "এই ফন্টটি (${outcome.font.name}) ইতিমধ্যে যুক্ত আছে — সেটিই চালু করা হয়েছে।"
+                            AppLanguage.URDU -> "یہ فونٹ (${outcome.font.name}) پہلے سے شامل ہے — وہی فعال کر دیا گیا ہے۔"
+                            AppLanguage.ENGLISH -> "Font '${outcome.font.name}' is already added — activated it for you."
+                        }
+                    } else {
+                        s.fontImportSuccess
+                    }
+                },
+                onFailure = { s.fontImportError }
+            )
+            _snackbarMessages.tryEmit(message)
         }
     }
 
@@ -4710,6 +4745,281 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             item = item,
             targetLang = targetLang
         )
+    }
+
+    private fun isWifiConnected(): Boolean = runCatching {
+        val cm = connectivityManager ?: return@runCatching false
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }.getOrDefault(false)
+
+    private fun isBookAlreadyInTargetLanguage(
+        col: com.example.data.model.RuhaniCollectionMeta,
+        items: List<RuhaniIlajItem>,
+        targetLanguage: AppLanguage
+    ): Boolean {
+        val declared = col.language.lowercase().trim()
+        when (targetLanguage) {
+            AppLanguage.BANGLA -> if (declared == "bn" || declared == "bangla" || declared == "bn_ur") return true
+            AppLanguage.URDU -> if (declared == "ur" || declared == "urdu") return true
+            AppLanguage.ENGLISH -> if (declared == "en" || declared == "english") return true
+        }
+        val sample = items.take(3).joinToString(" ") { "${it.title} ${it.body.take(180)}" }
+        if (sample.isBlank()) return false
+        return when (targetLanguage) {
+            AppLanguage.BANGLA -> sample.any { it in '\u0980'..'\u09FF' }
+            AppLanguage.URDU -> sample.count { it in '\u0600'..'\u06FF' } > 25 && sample.none { it in '\u0980'..'\u09FF' }
+            AppLanguage.ENGLISH -> sample.count { it in 'a'..'z' || it in 'A'..'Z' } > 40 && sample.none { it in '\u0980'..'\u09FF' }
+        }
+    }
+
+    fun setBatchOfflineWifiOnly(wifiOnly: Boolean) {
+        val cur = _batchOfflineState.value
+        val needWifi = cur.isRunning && !cur.isPaused && wifiOnly && !isWifiConnected()
+        _batchOfflineState.value = cur.copy(
+            wifiOnly = wifiOnly,
+            waitingForWifi = needWifi,
+            statusMessage = if (needWifi) {
+                when (uiState.value.settings.language) {
+                    AppLanguage.BANGLA -> "ওয়াইফাই সংযোগ না থাকায় অপেক্ষা করছে..."
+                    AppLanguage.URDU -> "وائی فائی کنکشن کا انتظار کر رہا ہے..."
+                    AppLanguage.ENGLISH -> "Waiting for Wi-Fi connection..."
+                }
+            } else null
+        )
+    }
+
+    fun pauseBatchOfflineDownload() {
+        val cur = _batchOfflineState.value
+        if (!cur.isRunning || cur.isPaused) return
+        _batchOfflineState.value = cur.copy(isPaused = true, waitingForWifi = false)
+    }
+
+    fun resumeBatchOfflineDownload() {
+        val cur = _batchOfflineState.value
+        if (!cur.isRunning) return
+        val needWifi = cur.wifiOnly && !isWifiConnected()
+        _batchOfflineState.value = cur.copy(
+            isPaused = false,
+            waitingForWifi = needWifi,
+            statusMessage = null
+        )
+    }
+
+    fun cancelBatchOfflineDownload() {
+        batchOfflineJob?.cancel()
+        batchOfflineJob = null
+        _batchOfflineState.value = BatchOfflineDownloadState(
+            wifiOnly = _batchOfflineState.value.wifiOnly,
+            targetLanguage = _batchOfflineState.value.targetLanguage
+        )
+    }
+
+    private suspend fun awaitBatchReady() {
+        while (true) {
+            val cur = _batchOfflineState.value
+            val needWifi = cur.wifiOnly && !isWifiConnected()
+            if (cur.isPaused || needWifi) {
+                if (cur.waitingForWifi != needWifi) {
+                    _batchOfflineState.value = cur.copy(
+                        waitingForWifi = needWifi,
+                        statusMessage = if (needWifi) {
+                            when (uiState.value.settings.language) {
+                                AppLanguage.BANGLA -> "ওয়াইফাই সংযোগ না থাকায় অপেক্ষা করছে..."
+                                AppLanguage.URDU -> "وائی فائی کنکشن کا انتظار کر رہا ہے..."
+                                AppLanguage.ENGLISH -> "Waiting for Wi-Fi connection..."
+                            }
+                        } else null
+                    )
+                }
+                delay(1200L)
+            } else {
+                if (cur.waitingForWifi || cur.statusMessage != null) {
+                    _batchOfflineState.value = cur.copy(waitingForWifi = false, statusMessage = null)
+                }
+                return
+            }
+        }
+    }
+
+    fun startBatchOfflineDownload(targetLanguage: AppLanguage, wifiOnly: Boolean) {
+        if (_batchOfflineState.value.isRunning) return
+        val appCtx = getApplication<Application>()
+        val uiLang = uiState.value.settings.language
+        batchOfflineJob?.cancel()
+        batchOfflineJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val downloadableHadiths = hadithCollections.filter { it.isDownloadable }
+                val ruhaniBooks = uiState.value.ruhaniCatalog.collections
+                val existingCounts = runCatching { hadithLibraryRepository.getCollectionCounts() }.getOrDefault(emptyMap())
+
+                val bookPlans = mutableListOf<Pair<com.example.data.model.RuhaniCollectionMeta, List<RuhaniIlajItem>>>()
+                var totalUnits = downloadableHadiths.size
+                for (col in ruhaniBooks) {
+                    val items = runCatching { ruhaniRepository.getItemsForBook(col.id) }.getOrDefault(emptyList())
+                    if (items.isEmpty()) continue
+                    if (isBookAlreadyInTargetLanguage(col, items, targetLanguage)) {
+                        bookPlans.add(col to emptyList())
+                        totalUnits += items.size
+                    } else {
+                        bookPlans.add(col to items)
+                        totalUnits += items.size
+                    }
+                }
+
+                _batchOfflineState.value = BatchOfflineDownloadState(
+                    isRunning = true,
+                    isPaused = false,
+                    isCompleted = false,
+                    wifiOnly = wifiOnly,
+                    waitingForWifi = wifiOnly && !isWifiConnected(),
+                    targetLanguage = targetLanguage,
+                    phaseLabel = when (uiLang) {
+                        AppLanguage.BANGLA -> "হাদিস ও কিতাব প্রস্তুত হচ্ছে"
+                        AppLanguage.URDU -> "کتب و احادیث تیار ہو رہی ہیں"
+                        AppLanguage.ENGLISH -> "Preparing hadiths & books"
+                    },
+                    totalCount = totalUnits.coerceAtLeast(1)
+                )
+
+                // Phase 1: Hadith Packs
+                if (_remoteHadithPacks.value.isEmpty()) {
+                    when (val mRes = hadithPackDownloadManager.fetchManifest()) {
+                        is HadithPackDownloadManager.ManifestCheckResult.Available -> {
+                            _remoteHadithPacks.value = mRes.packs
+                        }
+                        else -> {
+                            _remoteHadithPacks.value = hadithPackDownloadManager.loadBundledManifest()
+                        }
+                    }
+                }
+
+                for (colMeta in downloadableHadiths) {
+                    awaitBatchReady()
+                    val title = colMeta.localizedTitle(uiLang)
+                    _batchOfflineState.value = _batchOfflineState.value.copy(
+                        phaseLabel = when (uiLang) {
+                            AppLanguage.BANGLA -> "হাদিস প্যাক ডাউনলোড"
+                            AppLanguage.URDU -> "حدیث پیکس ڈاؤن لوڈ"
+                            AppLanguage.ENGLISH -> "Downloading Hadith Packs"
+                        },
+                        currentTitle = title
+                    )
+                    if ((existingCounts[colMeta.collectionId] ?: 0) > 0) {
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            skippedCount = _batchOfflineState.value.skippedCount + 1
+                        )
+                        continue
+                    }
+                    val pack = _remoteHadithPacks.value[colMeta.collectionId]
+                    if (pack == null) {
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            failedCount = _batchOfflineState.value.failedCount + 1
+                        )
+                        continue
+                    }
+                    when (hadithPackDownloadManager.downloadAndImportPack(colMeta, pack, uiLang) { prog ->
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            currentTitle = "$title (${prog.downloadedPercent}%)"
+                        )
+                    }) {
+                        is HadithPackDownloadManager.PackDownloadResult.Success -> {
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                completedCount = _batchOfflineState.value.completedCount + 1
+                            )
+                        }
+                        else -> {
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                failedCount = _batchOfflineState.value.failedCount + 1
+                            )
+                        }
+                    }
+                }
+                refreshHadithCounts()
+
+                // Phase 2: Library Book Chapters in target language
+                for ((col, items) in bookPlans) {
+                    awaitBatchReady()
+                    if (items.isEmpty()) {
+                        val nativeCount = col.count.coerceAtLeast(1)
+                        val alreadyCount = runCatching { ruhaniRepository.getItemsForBook(col.id).size }.getOrDefault(nativeCount)
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            phaseLabel = when (uiLang) {
+                                AppLanguage.BANGLA -> "কিতাব সংরক্ষণ (${targetLanguage.nativeLabel})"
+                                AppLanguage.URDU -> "کتب محفوظ ہو رہی ہیں (${targetLanguage.nativeLabel})"
+                                AppLanguage.ENGLISH -> "Saving Books (${targetLanguage.nativeLabel})"
+                            },
+                            currentTitle = col.title,
+                            skippedCount = _batchOfflineState.value.skippedCount + alreadyCount
+                        )
+                        continue
+                    }
+
+                    for (item in items) {
+                        awaitBatchReady()
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            phaseLabel = when (uiLang) {
+                                AppLanguage.BANGLA -> "কিতাব অনুবাদ ও ক্যাশ (${targetLanguage.nativeLabel})"
+                                AppLanguage.URDU -> "کتب ترجمہ و کیش (${targetLanguage.nativeLabel})"
+                                AppLanguage.ENGLISH -> "Caching Books (${targetLanguage.nativeLabel})"
+                            },
+                            currentTitle = "${col.title} • ${item.title}"
+                        )
+                        if (BookChapterTranslator.getCachedTranslation(appCtx, item, targetLanguage) != null) {
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                skippedCount = _batchOfflineState.value.skippedCount + 1
+                            )
+                            continue
+                        }
+                        when (BookChapterTranslator.translateChapter(appCtx, col.title, item, targetLanguage)) {
+                            is ChapterTranslationResult.Success -> {
+                                _batchOfflineState.value = _batchOfflineState.value.copy(
+                                    completedCount = _batchOfflineState.value.completedCount + 1
+                                )
+                            }
+                            is ChapterTranslationResult.Error -> {
+                                _batchOfflineState.value = _batchOfflineState.value.copy(
+                                    failedCount = _batchOfflineState.value.failedCount + 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                _batchOfflineState.value = _batchOfflineState.value.copy(
+                    isRunning = false,
+                    isPaused = false,
+                    isCompleted = true,
+                    waitingForWifi = false,
+                    phaseLabel = when (uiLang) {
+                        AppLanguage.BANGLA -> "অফলাইন সংরক্ষণ সম্পন্ন"
+                        AppLanguage.URDU -> "آف لائن ڈاؤن لوڈ مکمل"
+                        AppLanguage.ENGLISH -> "Offline Download Complete"
+                    },
+                    currentTitle = "",
+                    statusMessage = null
+                )
+                refreshStorageStats()
+                _snackbarMessages.tryEmit(
+                    when (uiLang) {
+                        AppLanguage.BANGLA -> "সব হাদিস ও নির্বাচিত ভাষার কিতাব অফলাইনে প্রস্তুত!"
+                        AppLanguage.URDU -> "تمام احادیث اور منتخب زبان کی کتب آف لائن محفوظ ہو گئیں!"
+                        AppLanguage.ENGLISH -> "All hadith packs & selected books saved offline!"
+                    }
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _batchOfflineState.value = _batchOfflineState.value.copy(
+                    isRunning = false,
+                    isPaused = false,
+                    waitingForWifi = false,
+                    statusMessage = e.localizedMessage
+                )
+            }
+        }
     }
 
     fun observeNamazLogsForDate(dateKey: String) =

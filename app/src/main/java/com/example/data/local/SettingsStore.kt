@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 private val Context.shajrahDataStore: DataStore<Preferences> by preferencesDataStore(name = "shajrah_settings")
@@ -670,31 +671,77 @@ class SettingsStore(private val context: Context) {
         selectFont(slot, slot.defaultPresetKey())
     }
 
-    suspend fun importUploadedFontForSlot(slot: FontSlot, uri: Uri): Result<UploadedFont> = withContext(Dispatchers.IO) {
+    data class FontImportResult(
+        val font: UploadedFont,
+        val alreadyExisted: Boolean
+    )
+
+    private fun computeSha256Hex(file: File): String? = runCatching {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    suspend fun importUploadedFontForSlot(slot: FontSlot, uri: Uri): Result<UploadedFont> =
+        importUploadedFontForSlotWithStatus(slot, uri).map { it.font }
+
+    suspend fun importUploadedFontForSlotWithStatus(slot: FontSlot, uri: Uri): Result<FontImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             val displayName = resolveFileName(uri) ?: "${slot.key}_font_${System.currentTimeMillis()}.ttf"
             val ext = displayName.substringAfterLast('.', "ttf").lowercase().takeIf { it in setOf("ttf", "otf") } ?: "ttf"
             val dir = File(context.filesDir, "custom_fonts").apply { mkdirs() }
-            val fontId = "f_${slot.key}_${UUID.randomUUID().toString().take(8)}"
-            val destFile = File(dir, "$fontId.$ext")
+            val tempFile = File(dir, "tmp_${UUID.randomUUID().toString().take(8)}.$ext")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                destFile.outputStream().use { output -> input.copyTo(output) }
+                tempFile.outputStream().use { output -> input.copyTo(output) }
             } ?: error("Unable to read selected font")
 
-            val tf = android.graphics.Typeface.createFromFile(destFile)
+            val tf = android.graphics.Typeface.createFromFile(tempFile)
             if (tf == null) {
-                destFile.delete()
+                tempFile.delete()
                 error("Unsupported font format")
             }
 
             val cleanName = displayName.substringBeforeLast('.').trim().ifBlank { "Custom Font" }
+            val newHash = computeSha256Hex(tempFile)
+            val newSize = tempFile.length()
+
+            val existingList = currentSettings().uploadedFonts
+            val duplicate = existingList.firstOrNull { existing ->
+                if (existing.slot != slot) return@firstOrNull false
+                val existingFile = File(existing.path)
+                val sameName = existing.name.trim().equals(cleanName, ignoreCase = true)
+                val sameHash = newHash != null && existingFile.exists() &&
+                    existingFile.length() == newSize && computeSha256Hex(existingFile) == newHash
+                sameHash || (sameName && existingFile.exists())
+            }
+
+            if (duplicate != null) {
+                tempFile.delete()
+                selectFont(slot, "$UPLOADED_PREFIX${duplicate.id}")
+                return@runCatching FontImportResult(font = duplicate, alreadyExisted = true)
+            }
+
+            val fontId = "f_${slot.key}_${UUID.randomUUID().toString().take(8)}"
+            val destFile = File(dir, "$fontId.$ext")
+            if (!tempFile.renameTo(destFile)) {
+                tempFile.copyTo(destFile, overwrite = true)
+                tempFile.delete()
+            }
+
             val entry = UploadedFont(
                 id = fontId,
                 name = cleanName,
                 path = destFile.absolutePath,
                 slot = slot
             )
-            val updated = currentSettings().uploadedFonts + entry
+            val updated = existingList + entry
 
             context.shajrahDataStore.edit { prefs ->
                 prefs[Keys.UPLOADED_FONTS_JSON] = serializeUploadedFonts(updated)
@@ -709,7 +756,7 @@ class SettingsStore(private val context: Context) {
                     FontSlot.URDU -> prefs[Keys.URDU_FONT_KEY] = fontKey
                 }
             }
-            entry
+            FontImportResult(font = entry, alreadyExisted = false)
         }
     }
 

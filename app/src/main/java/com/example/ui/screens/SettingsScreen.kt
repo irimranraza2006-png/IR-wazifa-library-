@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -90,6 +91,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -375,6 +377,7 @@ fun SettingsScreen(
     var showSupportDialog by remember { mutableStateOf(false) }
     var showDebugLogDialog by remember { mutableStateOf(false) }
     var expandedSection by remember { mutableStateOf<String?>(null) }
+    var activeSettingsPage by remember { mutableStateOf<String?>(null) }
     var settingsSearchQuery by remember { mutableStateOf("") }
     val settingsListState = rememberLazyListState()
     val settingsScope = rememberCoroutineScope()
@@ -383,6 +386,18 @@ fun SettingsScreen(
     var showAdvancedReading by remember { mutableStateOf(false) }
     var showFontSectionInsideAppearance by remember { mutableStateOf(false) }
     var showPerSectionLanguages by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = activeSettingsPage != null) {
+        activeSettingsPage = null
+        settingsSearchQuery = ""
+    }
+
+    LaunchedEffect(activeSettingsPage) {
+        settingsListState.scrollToItem(0)
+        if (activeSettingsPage == "appearance") {
+            showFontSectionInsideAppearance = true
+        }
+    }
     var activeFontSlot by remember(lang) {
         mutableStateOf(
             when (lang) {
@@ -484,25 +499,95 @@ fun SettingsScreen(
                 "রেটিং", "রিভিউ", "ফিডব্যাক", "মতামত", "ریٹنگ", "رائے"
             ).any { it.contains(q) || q.contains(it) }
 
-            // Top Unique Settings Hero Strip
+            val isSearching = q.isNotBlank()
+            val isSubPage = activeSettingsPage != null
+            val showHub = !isSubPage && !isSearching
+            val showAppearance = (isSearching && matchesAppearance) || activeSettingsPage == "appearance"
+            val showReading = (isSearching && matchesReading) || activeSettingsPage == "reading"
+            val showPrayer = (isSearching && matchesPrayer) || activeSettingsPage == "prayer_hijri"
+            val showReminders = (isSearching && matchesReminders) || activeSettingsPage == "amal_reminders"
+            val showData = (isSearching && matchesData) || activeSettingsPage == "data"
+            val showStorage = (isSearching && matchesStorage) || activeSettingsPage == "storage"
+            val showAdmin = isDeveloperAdmin && (isSearching || activeSettingsPage == "admin")
+            val showSupport = (isSearching && matchesSupport) || activeSettingsPage == "support"
+
+            val activePageTitle = when (activeSettingsPage) {
+                "appearance" -> when (lang) {
+                    AppLanguage.BANGLA -> "থিম, ভাষা ও ফন্ট"
+                    AppLanguage.URDU -> "تھیم، زبان اور فونٹس"
+                    AppLanguage.ENGLISH -> "Theme, Language & Fonts"
+                }
+                "reading" -> strings.settingsReadingQuranTitle
+                "prayer_hijri" -> when (lang) {
+                    AppLanguage.BANGLA -> "নামায ও হিজরি"
+                    AppLanguage.URDU -> "نماز اور ہجری"
+                    AppLanguage.ENGLISH -> "Prayer & Hijri"
+                }
+                "amal_reminders" -> when (lang) {
+                    AppLanguage.BANGLA -> "আমল ও রিমাইন্ডার"
+                    AppLanguage.URDU -> "اعمال اور ریمائنڈرز"
+                    AppLanguage.ENGLISH -> "Amal & Reminders"
+                }
+                "data" -> when (lang) {
+                    AppLanguage.BANGLA -> "ক্লাউড সিঙ্ক ও ব্যাকআপ"
+                    AppLanguage.URDU -> "کلاؤڈ سنک اور بیک اپ"
+                    AppLanguage.ENGLISH -> "Cloud Sync & Backup"
+                }
+                "storage" -> when (lang) {
+                    AppLanguage.BANGLA -> "স্টোরেজ ও অফলাইন ফাইল"
+                    AppLanguage.URDU -> "اسٹوریج اور آف لائن فائلیں"
+                    AppLanguage.ENGLISH -> "Storage & Offline Files"
+                }
+                "admin" -> when (lang) {
+                    AppLanguage.BANGLA -> "অ্যাডমিন প্যানেল"
+                    AppLanguage.URDU -> "ایڈمن پینل"
+                    AppLanguage.ENGLISH -> "Admin Panel"
+                }
+                "support" -> when (lang) {
+                    AppLanguage.BANGLA -> "সাপোর্ট, প্রাইভেসি ও লগ"
+                    AppLanguage.URDU -> "سپورٹ، پرائیویسی اور لاگ"
+                    AppLanguage.ENGLISH -> "Support, Privacy & Logs"
+                }
+                else -> strings.settingsTitle
+            }
+            val activePageIcon = when (activeSettingsPage) {
+                "appearance" -> Icons.Filled.Palette
+                "reading" -> Icons.AutoMirrored.Filled.MenuBook
+                "prayer_hijri" -> Icons.Filled.CalendarMonth
+                "amal_reminders" -> Icons.Filled.NotificationsActive
+                "data" -> Icons.Filled.CloudSync
+                "storage" -> Icons.Filled.Folder
+                "admin" -> Icons.Filled.AdminPanelSettings
+                "support" -> Icons.Filled.SupportAgent
+                else -> Icons.Filled.Tune
+            }
+
+            // Top Settings Header (adapts cleanly for Hub vs Dedicated Sub-page)
             item(key = "settings_title") {
                 LiquidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_hero_header"),
-                    cornerRadius = 24.dp,
+                    cornerRadius = 22.dp,
                     strongSurface = true,
-                    borderColor = colors.primaryAccent.copy(alpha = 0.40f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                    borderColor = colors.primaryAccent.copy(alpha = 0.36f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (onBack != null) {
+                        if (isSubPage || onBack != null) {
                             IconButton(
-                                onClick = onBack,
+                                onClick = {
+                                    if (isSubPage) {
+                                        activeSettingsPage = null
+                                        settingsSearchQuery = ""
+                                    } else {
+                                        onBack?.invoke()
+                                    }
+                                },
                                 modifier = Modifier
                                     .size(48.dp)
                                     .testTag("settings_back_btn")
@@ -521,23 +606,23 @@ fun SettingsScreen(
                         Surface(
                             shape = CircleShape,
                             color = colors.primaryAccent.copy(alpha = 0.16f),
-                            modifier = Modifier.size(46.dp)
+                            modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.Tune,
-                                    contentDescription = strings.settingsTitle,
+                                    imageVector = activePageIcon,
+                                    contentDescription = activePageTitle,
                                     tint = colors.primaryAccent,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = strings.settingsTitle,
+                                text = activePageTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.titleText,
                                 fontWeight = FontWeight.ExtraBold,
@@ -545,7 +630,11 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${settings.language.nativeLabel}, ${strings.shajraCardTitle}: ${settings.shajraLanguage.nativeLabel}",
+                                text = if (isSubPage) {
+                                    strings.settingsTitle
+                                } else {
+                                    "${settings.language.nativeLabel} • v${BuildConfig.VERSION_NAME}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.SemiBold,
@@ -553,32 +642,220 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            onClick = {
-                                val nextTheme = if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
-                                onSetThemeAndEyeComfort(nextTheme, EyeComfortMode.OFF)
-                            },
-                            shape = CircleShape,
-                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                            border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("settings_quick_theme_toggle")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (colors.isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                    contentDescription = if (colors.isDark) strings.lightModeDesc else strings.darkModeDesc,
-                                    tint = colors.primaryAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        if (!isSubPage) {
+                            Surface(
+                                onClick = {
+                                    val nextTheme = if (colors.isDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+                                    onSetThemeAndEyeComfort(nextTheme, EyeComfortMode.OFF)
+                                },
+                                shape = CircleShape,
+                                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("settings_quick_theme_toggle")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (colors.isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                        contentDescription = if (colors.isDark) strings.lightModeDesc else strings.darkModeDesc,
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Top Quick Toggles Strip (1-tap Haptics, Keep Screen Awake, Warm Sepia Paper)
+            // Always-OPEN Developer Identity & App Update Card at the very TOP of Settings Hub
+            if (showHub) {
+                item(key = "settings_top_developer_card") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_top_developer_card"),
+                        cornerRadius = 20.dp,
+                        strongSurface = true,
+                        borderColor = colors.secondaryAccent.copy(alpha = 0.35f),
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.developer_avatar),
+                                    contentDescription = IslamicContentBank.DEVELOPER_NAME,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .border(2.dp, colors.secondaryAccent, CircleShape)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = IslamicContentBank.DEVELOPER_NAME,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.Verified,
+                                            contentDescription = "Verified Developer",
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "প্রতিষ্ঠাতা ও ডেভেলপার • IR Wazifa Library"
+                                            AppLanguage.URDU -> "بانی و ڈیولپر • IR Wazifa Library"
+                                            AppLanguage.ENGLISH -> "Founder & Developer • IR Wazifa Library"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME} • Catalog v$catalogVersion",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    onClick = onCheckUpdates,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                                    border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("check_updates_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SystemUpdate,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "আপডেট"
+                                                AppLanguage.URDU -> "اپڈیٹ"
+                                                AppLanguage.ENGLISH -> "Updates"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.primaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { showReleaseNotesDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.glassSurfaceStrong,
+                                    border = BorderStroke(0.9.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_release_notes_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = colors.secondaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "তথ্য"
+                                                AppLanguage.URDU -> "تفصیل"
+                                                AppLanguage.ENGLISH -> "What's New"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { showContactDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.glassSurfaceStrong,
+                                    border = BorderStroke(0.9.dp, colors.glassBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_top_contact_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.SupportAgent,
+                                            contentDescription = null,
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "যোগাযোগ"
+                                                AppLanguage.URDU -> "رابطہ"
+                                                AppLanguage.ENGLISH -> "Contact"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Top Quick Toggles Strip (Hub only — single source of truth for Keep Awake, Haptics, Sepia, Auto Night)
+            if (showHub) {
             item(key = "settings_quick_toggles") {
                 val sepiaOn = settings.eyeComfortMode == EyeComfortMode.WARM_SEPIA
                 Row(
@@ -670,8 +947,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            // Quick Search & XY Bento Category Jump Grid
+            // Quick Search & Category Full-Page Navigation Hub (Hub only — tapping a tile opens a clean full sub-page)
+            if (!isSubPage) {
             item(key = "settings_quick_hub") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -725,31 +1004,23 @@ fun SettingsScreen(
                             .testTag("settings_search_input")
                     )
 
+                    if (showHub) {
                     val bentoTiles = listOf(
                         Triple(
                             "appearance",
                             Icons.Filled.Palette,
                             when (lang) {
-                                AppLanguage.BANGLA -> "থিম ও রঙ"
-                                AppLanguage.URDU -> "تھیم اور رنگ"
-                                AppLanguage.ENGLISH -> "Theme"
-                            }
-                        ),
-                        Triple(
-                            "appearance_lang",
-                            Icons.Filled.Translate,
-                            when (lang) {
-                                AppLanguage.BANGLA -> "ভাষা"
-                                AppLanguage.URDU -> "زبانیں"
-                                AppLanguage.ENGLISH -> "Languages"
+                                AppLanguage.BANGLA -> "থিম ও ফন্ট"
+                                AppLanguage.URDU -> "تھیم اور فونٹ"
+                                AppLanguage.ENGLISH -> "Theme & Fonts"
                             }
                         ),
                         Triple(
                             "reading",
                             Icons.AutoMirrored.Filled.MenuBook,
                             when (lang) {
-                                AppLanguage.BANGLA -> "পড়া ও কুরআন"
-                                AppLanguage.URDU -> "مطالعہ اور قرآن"
+                                AppLanguage.BANGLA -> "কুরআন ও পড়া"
+                                AppLanguage.URDU -> "قرآن اور مطالعہ"
                                 AppLanguage.ENGLISH -> "Reading"
                             }
                         ),
@@ -779,6 +1050,15 @@ fun SettingsScreen(
                                 AppLanguage.URDU -> "سنک اور بیک اپ"
                                 AppLanguage.ENGLISH -> "Backup"
                             }
+                        ),
+                        Triple(
+                            "storage",
+                            Icons.Filled.Folder,
+                            when (lang) {
+                                AppLanguage.BANGLA -> "স্টোরেজ"
+                                AppLanguage.URDU -> "اسٹوریج"
+                                AppLanguage.ENGLISH -> "Storage"
+                            }
                         )
                     )
 
@@ -790,49 +1070,30 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowItems.forEach { (key, icon, label) ->
-                                    val targetSection = if (key == "appearance_lang") "appearance" else key
-                                    val isActive = expandedSection == targetSection && (key != "appearance_lang" || settingsSearchQuery.contains("lang", ignoreCase = true))
                                     Surface(
                                         onClick = {
-                                            expandedSection = targetSection
+                                            activeSettingsPage = key
+                                            expandedSection = key
                                             settingsSearchQuery = ""
-                                            val jumpIdx = when (targetSection) {
-                                                "appearance" -> 3
-                                                "reading" -> 4
-                                                "prayer_hijri" -> 5
-                                                "amal_reminders" -> 6
-                                                "data" -> 7
-                                                else -> 3
-                                            }
-                                            settingsScope.launch {
-                                                settingsListState.animateScrollToItem(jumpIdx)
-                                            }
                                         },
                                         shape = RoundedCornerShape(16.dp),
-                                        color = if (isActive) {
-                                            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
-                                        } else {
-                                            colors.glassSurface
-                                        },
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isActive) colors.primaryAccent else colors.glassBorder
-                                        ),
+                                        color = colors.glassSurfaceStrong,
+                                        border = BorderStroke(0.9.dp, colors.glassBorder),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 64.dp)
+                                            .heightIn(min = 68.dp)
                                             .testTag("settings_bento_$key")
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 11.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = label,
                                                 tint = colors.primaryAccent,
-                                                modifier = Modifier.size(20.dp)
+                                                modifier = Modifier.size(21.dp)
                                             )
                                             Text(
                                                 text = label,
@@ -849,11 +1110,102 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    // Clean Support & Admin shortcut rows on the Hub
+                    Surface(
+                        onClick = { activeSettingsPage = "support" },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(0.9.dp, colors.glassBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("settings_hub_support_row")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SupportAgent,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "সাপোর্ট, প্রাইভেসি ও ডিবাগ লগ"
+                                    AppLanguage.URDU -> "سپورٹ، پرائیویسی اور ڈیبگ لاگ"
+                                    AppLanguage.ENGLISH -> "Support, Privacy & Debug Log"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    if (isDeveloperAdmin) {
+                        Surface(
+                            onClick = { activeSettingsPage = "admin" },
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                            border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("settings_hub_admin_row")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AdminPanelSettings,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "অ্যাডমিন / ডেভেলপার প্যানেল"
+                                        AppLanguage.URDU -> "ایڈمن / ڈیولپر پینل"
+                                        AppLanguage.ENGLISH -> "Admin / Developer Panel"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    }
                 }
+            }
             }
 
             // Category 1: ব্যক্তিগতকরণ, ভাষা ও ফন্ট (Appearance, Language & Fonts + Reopen Welcome)
-            if (matchesAppearance) {
+            if (showAppearance) {
             item(key = "section_appearance_language") {
                 val themeSubtitle = when (settings.themeMode) {
                     AppThemeMode.LIGHT -> strings.themeLight
@@ -869,7 +1221,7 @@ fun SettingsScreen(
                     },
                     subtitle = "$themeSubtitle, ${settings.language.nativeLabel}, $activeFontName",
                     icon = Icons.Filled.Palette,
-                    expanded = q.isNotBlank() || expandedSection == "appearance",
+                    expanded = isSearching || activeSettingsPage == "appearance" || expandedSection == "appearance",
                     onToggle = {
                         expandedSection = if (expandedSection == "appearance") null else "appearance"
                     },
@@ -1821,7 +2173,7 @@ fun SettingsScreen(
             }
 
             // Category 2: কুরআন ও পড়া সেটিংস (Quran & Reading Settings)
-            if (matchesReading) {
+            if (showReading) {
             item(key = "section_reading_quran") {
                 val quranModeSummary = when (settings.quranReadingMode) {
                     QuranReadingMode.PAGE_SLIDE -> strings.quranReadingModeSlide
@@ -1832,7 +2184,7 @@ fun SettingsScreen(
                     title = strings.settingsReadingQuranTitle,
                     subtitle = "${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp, $quranModeSummary",
                     icon = Icons.AutoMirrored.Filled.MenuBook,
-                    expanded = q.isNotBlank() || expandedSection == "reading",
+                    expanded = isSearching || activeSettingsPage == "reading" || expandedSection == "reading",
                     onToggle = {
                         expandedSection = if (expandedSection == "reading") null else "reading"
                     },
@@ -1856,56 +2208,7 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
-                    // Live Reading Preview Card reflecting Arabic font, size, line-height, body font & theme
-                    val previewFonts = LocalAppFonts.current
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.glassSurfaceStrong,
-                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_live_reading_preview_card")
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "লাইভ পড়ার প্রিভিউ (${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp / ${formatDigits(settings.bodyFontSizeSp.roundToInt(), lang)}sp)"
-                                    AppLanguage.URDU -> "لائیو پڑھنے کا پیش منظر (${formatDigits(settings.arabicFontSizeSp.roundToInt(), lang)}sp)"
-                                    AppLanguage.ENGLISH -> "Live Reading Preview (${settings.arabicFontSizeSp.roundToInt()}sp / ${settings.bodyFontSizeSp.roundToInt()}sp)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Text(
-                                    text = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا",
-                                    fontFamily = previewFonts.arabic,
-                                    fontSize = settings.arabicFontSizeSp.sp,
-                                    lineHeight = (settings.arabicFontSizeSp * settings.arabicLineHeightMultiplier).sp,
-                                    color = colors.titleText,
-                                    textAlign = TextAlign.Right,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "নিশ্চয়ই কষ্টের সাথেই স্বস্তি রয়েছে।"
-                                    AppLanguage.URDU -> "بے شک مشکل کے ساتھ آسانی ہے۔"
-                                    AppLanguage.ENGLISH -> "Indeed, with hardship comes ease."
-                                },
-                                fontFamily = previewFonts.activeUi,
-                                fontSize = settings.bodyFontSizeSp.sp,
-                                lineHeight = (settings.bodyFontSizeSp * 1.45f).sp,
-                                color = colors.bodyText
-                            )
-                        }
-                    }
+                    // Live Reading Preview consolidated in Appearance & Fonts to avoid duplicate previews.
 
                     Text(
                         text = strings.quranReadingModeTitle,
@@ -1953,11 +2256,7 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
-                    CompactSwitchRow(
-                        title = strings.keepAwakeToggle,
-                        checked = settings.keepScreenAwake,
-                        onCheckedChange = onSetKeepScreenAwake
-                    )
+                    // Keep Screen Awake toggle lives in the top Hub quick-toggle strip (no duplicate here).
                     CompactSwitchRow(
                         title = strings.defaultTranslationToggle,
                         checked = settings.defaultShowTranslation,
@@ -2148,7 +2447,7 @@ fun SettingsScreen(
             }
 
             // Category 3: নামায ও হিজরি ক্যালেন্ডার (Prayer Location & Hijri Bangladesh Moon Sync)
-            if (matchesPrayer) {
+            if (showPrayer) {
             item(key = "section_prayer_hijri") {
                 val activeCity = remember(settings.prayerCityId) {
                     PrayerTimeCalculator.cityById(settings.prayerCityId)
@@ -2191,7 +2490,7 @@ fun SettingsScreen(
                     },
                     subtitle = "$currentLocationText, ${liveHijri.formatted(lang)}",
                     icon = Icons.Filled.CalendarMonth,
-                    expanded = q.isNotBlank() || expandedSection == "prayer_hijri",
+                    expanded = isSearching || activeSettingsPage == "prayer_hijri" || expandedSection == "prayer_hijri",
                     onToggle = {
                         expandedSection = if (expandedSection == "prayer_hijri") null else "prayer_hijri"
                     },
@@ -2533,7 +2832,7 @@ fun SettingsScreen(
             }
 
             // Category 4: আমল, তাসবীহ, রিমাইন্ডার ও কাস্টম ওযীফা
-            if (matchesReminders) {
+            if (showReminders) {
             item(key = "section_amal_tasbih_reminders") {
                 data class ReminderConfig(
                     val waqtId: String,
@@ -2561,7 +2860,7 @@ fun SettingsScreen(
                     },
                     subtitle = "${formatDigits(activeCount, lang)} ${strings.reminderSectionSub}, ${formatDigits(customAmals.size, lang)} ${strings.amalsCountSuffix}",
                     icon = Icons.Filled.NotificationsActive,
-                    expanded = q.isNotBlank() || expandedSection == "amal_reminders",
+                    expanded = isSearching || activeSettingsPage == "amal_reminders" || expandedSection == "amal_reminders",
                     onToggle = {
                         expandedSection = if (expandedSection == "amal_reminders") null else "amal_reminders"
                     },
@@ -3391,7 +3690,7 @@ fun SettingsScreen(
             // Privacy Dashboard & manual book update button intentionally removed per UX cleanup.
 
             // Category 5: ক্লাউড সিঙ্ক (ঐচ্ছিক), PDF রুটিন ও অ্যাপ আপডেট
-            if (matchesData) {
+            if (showData) {
             item(key = "section_data_sync_updates") {
                 val signedInUser = cloudSyncState.user
                 CompactAccordionCard(
@@ -3410,7 +3709,7 @@ fun SettingsScreen(
                         }
                     },
                     icon = Icons.Filled.SettingsBackupRestore,
-                    expanded = q.isNotBlank() || expandedSection == "data",
+                    expanded = isSearching || activeSettingsPage == "data" || expandedSection == "data",
                     onToggle = {
                         expandedSection = if (expandedSection == "data") null else "data"
                     },
@@ -3577,76 +3876,13 @@ fun SettingsScreen(
                         }
                     }
 
-                    GlassPillButton(
-                        onClick = onCheckUpdates,
-                        selected = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("check_updates_btn"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SystemUpdate,
-                                contentDescription = null,
-                                tint = colors.primaryAccent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.checkUpdatesBtn,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.primaryAccent,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    GlassPillButton(
-                        onClick = { showReleaseNotesDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_release_notes_btn"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.secondaryAccent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "নতুন কী আছে (রিলিজ নোট v${BuildConfig.VERSION_NAME})"
-                                    AppLanguage.URDU -> "نیا کیا ہے؟ (ریلیز نوٹس v${BuildConfig.VERSION_NAME})"
-                                    AppLanguage.ENGLISH -> "What's New (Release Notes v${BuildConfig.VERSION_NAME})"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    // Check Updates & Release Notes consolidated in the always-open Developer card at the top.
                 }
             }
             }
 
             // Offline Storage & File Manager Accordion
-            if (matchesStorage) {
+            if (showStorage) {
             item(key = "section_storage_manager") {
                 val downloadedPacks = hadithCollections.filter { (hadithCollectionCounts[it.collectionId] ?: 0) > 0 }
                 val cacheMb = String.format(Locale.US, "%.1f MB", storageStats.cacheSizeBytes / (1024.0 * 1024.0))
@@ -3663,7 +3899,7 @@ fun SettingsScreen(
                         AppLanguage.ENGLISH -> "Cache: $cacheMb, Offline Hadith: ${downloadedPacks.size} packs"
                     },
                     icon = Icons.Filled.Folder,
-                    expanded = q.isNotBlank() || expandedSection == "storage_manager",
+                    expanded = isSearching || activeSettingsPage == "storage" || expandedSection == "storage_manager",
                     onToggle = {
                         expandedSection = if (expandedSection == "storage_manager") null else "storage_manager"
                     },
@@ -3977,7 +4213,7 @@ fun SettingsScreen(
             }
 
             // Developer Admin Control Card (visible ONLY when signed in with irimranraza2006@gmail.com)
-            if (isDeveloperAdmin) {
+            if (showAdmin) {
                 item(key = "section_admin_controls") {
                     CompactAccordionCard(
                         title = when (lang) {
@@ -3987,7 +4223,7 @@ fun SettingsScreen(
                         },
                         subtitle = "v${BuildConfig.VERSION_NAME} • Catalog v$catalogVersion ($catalogBookCount)",
                         icon = Icons.Filled.AdminPanelSettings,
-                        expanded = q.isNotBlank() || expandedSection == "admin",
+                        expanded = isSearching || activeSettingsPage == "admin" || expandedSection == "admin",
                         onToggle = {
                             expandedSection = if (expandedSection == "admin") null else "admin"
                         },
@@ -4141,7 +4377,7 @@ fun SettingsScreen(
             }
 
             // 5.5 Developer Profile, Contact & Support Card (Imran Raza)
-            if (matchesSupport) {
+            if (showSupport) {
             item(key = "section_developer_support") {
                 fun openWhatsApp(prefillMessage: String) {
                     val encoded = Uri.encode(prefillMessage)
@@ -4155,87 +4391,19 @@ fun SettingsScreen(
 
                 CompactAccordionCard(
                     title = when (lang) {
-                        AppLanguage.BANGLA -> "ডেভেলপার, সাপোর্ট ও প্রাইভেসি"
-                        AppLanguage.URDU -> "ڈیولپر، سپورٹ اور پرائیویسی"
-                        AppLanguage.ENGLISH -> "Developer, Support & Privacy"
+                        AppLanguage.BANGLA -> "সাপোর্ট, প্রাইভেসি ও ডিবাগ লগ"
+                        AppLanguage.URDU -> "سپورٹ، پرائیویسی اور ڈیبگ لاگ"
+                        AppLanguage.ENGLISH -> "Support, Privacy & Debug Log"
                     },
-                    subtitle = "${IslamicContentBank.DEVELOPER_NAME} • v${BuildConfig.VERSION_NAME}",
-                    icon = Icons.Filled.Person,
-                    expanded = q.isNotBlank() || expandedSection == "support",
+                    subtitle = "WhatsApp: ${IslamicContentBank.DEVELOPER_WHATSAPP_RAW}",
+                    icon = Icons.Filled.SupportAgent,
+                    expanded = isSearching || activeSettingsPage == "support" || expandedSection == "support",
                     onToggle = {
                         expandedSection = if (expandedSection == "support") null else "support"
                     },
                     testTag = "settings_developer_card"
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.developer_avatar),
-                                contentDescription = IslamicContentBank.DEVELOPER_NAME,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(66.dp)
-                                    .clip(CircleShape)
-                                    .border(2.dp, colors.secondaryAccent, CircleShape)
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        text = IslamicContentBank.DEVELOPER_NAME,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.Verified,
-                                        contentDescription = "Verified Developer",
-                                        tint = colors.primaryAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "প্রতিষ্ঠাতা ও ডেভেলপার, IR Wazifa Library"
-                                        AppLanguage.URDU -> "بانی و ڈیولپر، IR Wazifa Library"
-                                        AppLanguage.ENGLISH -> "Founder & Developer, IR Wazifa Library"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "WhatsApp: ${IslamicContentBank.DEVELOPER_WHATSAPP_RAW}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.mutedText
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.primaryAccent.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            text = "v${BuildConfig.VERSION_NAME} (IR Wazifa Library)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.primaryAccent,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         Text(
                             text = when (lang) {
                                 AppLanguage.BANGLA -> "কোনো দোয়া, আয়াত বা মাসআলায় বানান ভুল চোখে পড়লে অথবা নতুন কিতাব/ফিচার যুক্ত করতে চাইলে সরাসরি হোয়াটসঅ্যাপে জানান।"
@@ -4369,7 +4537,7 @@ fun SettingsScreen(
             }
 
             // 5.8 In-App Rating & Feedback Card
-            if (matchesRating) {
+            if ((showHub || isSearching) && matchesRating) {
             item(key = "section_rating_feedback") {
                 LiquidGlassCard(
                     modifier = Modifier
@@ -4429,7 +4597,7 @@ fun SettingsScreen(
             }
 
             // Bottom Logout & Delete Account Buttons (cleanly placed at bottom of Settings)
-            if (cloudSyncState.user != null) {
+            if (showHub && cloudSyncState.user != null) {
                 item(key = "section_bottom_logout") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(

@@ -200,9 +200,9 @@ fun NewMoonDuaBanner(
 
     Surface(
         onClick = onOpenDuas,
-        shape = RoundedCornerShape(18.dp),
-        color = accent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
-        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.50f)),
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = if (colors.isDark) 0.17f else 0.10f),
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.42f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_new_moon_dua_banner")
@@ -210,31 +210,31 @@ fun NewMoonDuaBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = if (colors.isDark) 0.28f else 0.18f)),
+                    .background(accent.copy(alpha = if (colors.isDark) 0.26f else 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.NightsStay,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = badgeText,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.titleText,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -242,9 +242,9 @@ fun NewMoonDuaBanner(
                 )
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -252,7 +252,7 @@ fun NewMoonDuaBanner(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             IconButton(
                 onClick = onDismiss,

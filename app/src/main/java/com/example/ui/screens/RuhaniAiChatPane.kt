@@ -12,13 +12,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,6 +106,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -2283,14 +2293,14 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Streaming placeholder — clean, uncluttered single-line Arabic Durood card
+                // Streaming placeholder — refined animated Durood Sharif card
                 if (message.isStreaming && message.text.isBlank()) {
                     val fonts = LocalAppFonts.current
                     val duroodLines = remember {
                         listOf(
-                            "صَلَّی اللّٰہُ عَلٰی مُحَمَّد",
-                            "صَلُّوْا عَلَی الْحَبِیْب",
-                            "ﷺ"
+                            "صَلَّی اللّٰہُ عَلٰی حَبِیْبِہٖ سَیِّدِنَا مُحَمَّدٍ وَّعَلٰی آلِہٖ وَسَلَّمَ",
+                            "صَلَّی اللّٰہُ عَلٰی مُحَمَّد ﷺ",
+                            "اَللّٰھُمَّ صَلِّ عَلٰی سَیِّدِنَا مُحَمَّدٍ وَّعَلٰی آلِہٖ وَبَارِکْ وَسَلِّمْ"
                         )
                     }
                     var duroodIndex by remember { mutableStateOf(0) }
@@ -2300,12 +2310,21 @@ private fun AssistantChatBubble(
                             duroodIndex = (duroodIndex + 1) % duroodLines.size
                         }
                     }
-                    val currentArabic = duroodLines[duroodIndex]
+                    val pulseTransition = rememberInfiniteTransition(label = "durood_badge_pulse")
+                    val badgeAlpha by pulseTransition.animateFloat(
+                        initialValue = 0.55f,
+                        targetValue = 1.0f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "durood_badge_alpha"
+                    )
 
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.06f),
-                        border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.22f)),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.13f else 0.07f),
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f * badgeAlpha)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
@@ -2314,42 +2333,81 @@ private fun AssistantChatBubble(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Text(
-                                    text = currentArabic,
-                                    fontFamily = fonts.arabic,
-                                    fontSize = if (currentArabic == "ﷺ") 32.sp else 24.sp,
-                                    lineHeight = 42.sp,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.primaryAccent.copy(alpha = (if (colors.isDark) 0.22f else 0.12f) * badgeAlpha),
+                                border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.30f))
                             ) {
-                                CircularProgressIndicator(
-                                    color = colors.primaryAccent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = when (lang) {
-                                        AppLanguage.BANGLA -> "উত্তর প্রস্তুত হচ্ছে..."
-                                        AppLanguage.URDU -> "جواب تیار ہو رہا ہے..."
-                                        AppLanguage.ENGLISH -> "Preparing reply..."
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.mutedText,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = colors.primaryAccent.copy(alpha = badgeAlpha),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "দরূদ শরীফ পাঠ করুন"
+                                            AppLanguage.URDU -> "درودِ پاک پڑھیں"
+                                            AppLanguage.ENGLISH -> "Recite Durood Sharif"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
+
+                            AnimatedContent(
+                                targetState = duroodLines[duroodIndex],
+                                transitionSpec = {
+                                    (fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 3 }) togetherWith
+                                        (fadeOut(tween(260)) + slideOutVertically(tween(260)) { -it / 3 })
+                                },
+                                label = "durood_text_rotation"
+                            ) { currentArabic ->
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = currentArabic,
+                                        fontFamily = fonts.arabic,
+                                        fontSize = if (currentArabic.length > 36) 20.sp else 23.sp,
+                                        lineHeight = 38.sp,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+
+                            LinearProgressIndicator(
+                                color = colors.primaryAccent,
+                                trackColor = colors.primaryAccent.copy(alpha = 0.16f),
+                                modifier = Modifier
+                                    .fillMaxWidth(0.68f)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                            )
+
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.BANGLA -> "কিতাব থেকে তথ্য যাচাই ও উত্তর প্রস্তুত হচ্ছে..."
+                                    AppLanguage.URDU -> "کتب سے تصدیق اور جواب کی تیاری جاری ہے..."
+                                    AppLanguage.ENGLISH -> "Verifying books and preparing reply..."
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.mutedText,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 } else if (message.text.isNotBlank()) {

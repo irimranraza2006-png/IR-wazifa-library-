@@ -323,7 +323,7 @@ fun QuranHomeScreen(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
-                    items(searchResults, key = { "q_search_${it.surahNumber}_${it.ayahNumber}" }) { result ->
+                    items(searchResults, key = { "q_search_${it.surahNumber}_${it.ayahNumber}" }, contentType = { "quran_search_result" }) { result ->
                         QuranSearchResultCard(
                             result = result,
                             chapter = chapterById[result.surahNumber],
@@ -530,7 +530,7 @@ fun QuranHomeScreen(
                 // Content based on selected mode
                 when (selectedMode) {
                     0 -> {
-                        items(quran.juzList, key = { "juz_${it.juz}" }) { juzMeta ->
+                        items(quran.juzList, key = { "juz_${it.juz}" }, contentType = { "quran_juz" }) { juzMeta ->
                             JuzListCard(
                                 juzMeta = juzMeta,
                                 arabicFont = fonts.arabic,
@@ -540,7 +540,7 @@ fun QuranHomeScreen(
                     }
 
                     1 -> {
-                        items(quran.chapters, key = { "surah_${it.id}" }) { chapter ->
+                        items(quran.chapters, key = { "surah_${it.id}" }, contentType = { "quran_surah" }) { chapter ->
                             SurahListCard(
                                 chapter = chapter,
                                 arabicFont = fonts.arabic,
@@ -597,7 +597,7 @@ fun QuranHomeScreen(
                         }
 
                         if (translationSubTab == 0) {
-                            items(quran.juzList, key = { "tr_juz_${it.juz}" }) { juzMeta ->
+                            items(quran.juzList, key = { "tr_juz_${it.juz}" }, contentType = { "quran_tr_juz" }) { juzMeta ->
                                 TranslationJuzCard(
                                     juzMeta = juzMeta,
                                     isAvailable = true,
@@ -606,7 +606,7 @@ fun QuranHomeScreen(
                                 )
                             }
                         } else {
-                            items(quran.chapters, key = { "tr_surah_${it.id}" }) { chapter ->
+                            items(quran.chapters, key = { "tr_surah_${it.id}" }, contentType = { "quran_tr_surah" }) { chapter ->
                                 val availRange = quran.availableTranslationSurahs[chapter.id] ?: (1..chapter.ayahCount)
                                 TranslationSurahCard(
                                     chapter = chapter,
