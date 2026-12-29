@@ -1624,13 +1624,15 @@ fun IslamicQuizSubView(
     onRecordQuizRound: (answeredDelta: Int, correctDelta: Int, roundScore: Int) -> Unit = { _, _, _ -> },
     onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
     onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> },
+    onMarkDailyQuizCompleted: (dateKey: String, score: Int, total: Int) -> Unit = { _, _, _ -> },
     onOpenSourceBook: (String) -> Unit = {}
 ) {
     val colors = LocalLiquidGlassColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val lang = LocalAppSettings.current.language
-    val genderMode = LocalAppSettings.current.userGenderMode
-    val hijriOffset = LocalAppSettings.current.hijriDayOffset
+    val settings = LocalAppSettings.current
+    val lang = settings.language
+    val genderMode = settings.userGenderMode
+    val hijriOffset = settings.hijriDayOffset
     val todayKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
     val todayHijriMonth = remember(hijriOffset) {
         com.example.util.HijriDateHelper.fromGregorian(dayOffset = hijriOffset).month
@@ -1639,205 +1641,95 @@ fun IslamicQuizSubView(
         java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
     }
 
-    var quizMode by remember { mutableIntStateOf(0) } // 0 = Daily, 1 = Topic Practice, 2 = Mistake Review
-    val dailyMode = quizMode == 0
-    val reviewMode = quizMode == 2
     var liveAdminQuizzes by remember { mutableStateOf<List<com.example.util.AdminQuizItem>>(emptyList()) }
-    var wrongQuestionIds by remember {
-        mutableStateOf(com.example.util.DailyQuizEngine.getWrongQuestionIds(context))
-    }
-    var reviewSessionIds by remember(quizMode) {
-        mutableStateOf(if (quizMode == 2) wrongQuestionIds else emptyList())
-    }
-
     LaunchedEffect(Unit) {
         liveAdminQuizzes = runCatching { onFetchAdminQuizzes() }
             .onFailure { err -> Log.w("IslamicToolsSubViews", "Failed to fetch admin quizzes", err) }
             .getOrDefault(emptyList())
     }
 
-    val availableTopics = remember(genderMode) {
-        if (genderMode == com.example.data.model.UserGenderMode.FEMALE) {
-            QuizTopic.entries
-        } else {
-            QuizTopic.entries.filter { it != QuizTopic.WOMEN_FIQH }
-        }
-    }
-    var selectedTopic by remember { mutableStateOf(QuizTopic.ALL) }
-
-    val questionEntries = remember(quizMode, selectedTopic, genderMode, liveAdminQuizzes, todayKey, todayHijriMonth, todayDayOfWeek, reviewSessionIds) {
-        when (quizMode) {
-            0 -> com.example.util.DailyQuizEngine.buildDailyQuestions(
-                dateKey = todayKey,
-                genderMode = genderMode,
-                adminQuizzes = liveAdminQuizzes,
-                targetCount = 5,
-                context = context,
-                hijriMonth = todayHijriMonth,
-                dayOfWeek = todayDayOfWeek
-            )
-            2 -> com.example.util.DailyQuizEngine.findQuestionsByIds(
-                ids = reviewSessionIds,
-                genderMode = genderMode,
-                adminQuizzes = liveAdminQuizzes
-            )
-            else -> TaharahKitabBank.FIQH_QUIZ_BANK
-                .filter { genderMode == com.example.data.model.UserGenderMode.FEMALE || it.topic != QuizTopic.WOMEN_FIQH }
-                .filter { selectedTopic == QuizTopic.ALL || it.topic == selectedTopic }
-                .map { it.question to false }
-        }
+    val questionEntries = remember(genderMode, liveAdminQuizzes, todayKey, todayHijriMonth, todayDayOfWeek) {
+        com.example.util.DailyQuizEngine.buildDailyQuestions(
+            dateKey = todayKey,
+            genderMode = genderMode,
+            adminQuizzes = liveAdminQuizzes,
+            targetCount = 5,
+            context = context,
+            hijriMonth = todayHijriMonth,
+            dayOfWeek = todayDayOfWeek
+        )
     }
 
-    var idx by remember(quizMode, selectedTopic) { mutableIntStateOf(0) }
-    var score by remember(quizMode, selectedTopic) { mutableIntStateOf(0) }
-    var selectedOpt by remember(quizMode, selectedTopic) { mutableIntStateOf(-1) }
-    var finished by remember(quizMode, selectedTopic) { mutableStateOf(false) }
-    var answerLog by remember(quizMode, selectedTopic) { mutableStateOf(listOf<String>()) }
+    var savedAnswers by remember(todayKey) {
+        mutableStateOf(com.example.util.DailyQuizEngine.getSavedAnswersForDate(context, todayKey))
+    }
+    val alreadyCompletedToday = settings.quizCompletedDate == todayKey
+
+    val initialUnansweredIndex = remember(questionEntries, savedAnswers) {
+        val firstUnanswered = questionEntries.indexOfFirst { (q, _) -> q.id !in savedAnswers }
+        if (firstUnanswered >= 0) firstUnanswered else 0
+    }
+    var idx by remember(todayKey, questionEntries.size) { mutableIntStateOf(initialUnansweredIndex) }
+    var finished by remember(todayKey, alreadyCompletedToday) { mutableStateOf(alreadyCompletedToday) }
+
+    val earnedScore = remember(questionEntries, savedAnswers) {
+        questionEntries.count { (q, _) -> savedAnswers[q.id] == q.correctIndex }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "quiz_mode_pills") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        0 to when (lang) {
-                            AppLanguage.URDU -> "آج کا کوئز ($todayKey)"
-                            AppLanguage.ENGLISH -> "Today's Quiz ($todayKey)"
-                            AppLanguage.BANGLA -> "আজকের কুইজ ($todayKey)"
-                        },
-                        1 to when (lang) {
-                            AppLanguage.URDU -> "موضوعاتی پریکٹس"
-                            AppLanguage.ENGLISH -> "Topic Practice"
-                            AppLanguage.BANGLA -> "বিষয়ভিত্তিক প্র্যাকটিস"
+        item(key = "quiz_daily_banner") {
+            val adminCount = questionEntries.count { it.second }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.URDU -> if (adminCount > 0) {
+                            "آج کا کوئز ($todayKey) • ایڈمن کے ${formatDigits(adminCount, lang)} سوالات سمیت ${formatDigits(questionEntries.size, lang)} سوالات (ایک بار جواب دینے کے بعد تبدیل نہیں ہو سکتا)"
+                        } else {
+                            "آج کا کوئز ($todayKey) • ${formatDigits(questionEntries.size, lang)} سوالات (ہر سوال کا جواب صرف ایک بار دیا جا سکتا ہے)"
                         }
-                    ).forEach { (modeId, label) ->
-                        val active = quizMode == modeId
-                        Surface(
-                            onClick = { quizMode = modeId },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (active) colors.primaryAccent else colors.glassSurfaceStrong,
-                            border = BorderStroke(1.dp, if (active) colors.primaryAccent else colors.glassBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag(if (modeId == 0) "quiz_mode_daily" else "quiz_mode_practice")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) colors.primaryAccent.contrastOnAccent() else colors.titleText,
-                                    maxLines = 1
-                                )
-                            }
+                        AppLanguage.ENGLISH -> "Today's Quiz ($todayKey) • ${questionEntries.size} questions • One attempt per day; new quiz unlocks after midnight"
+                        AppLanguage.BANGLA -> if (adminCount > 0) {
+                            "আজকের কুইজ ($todayKey) • অ্যাডমিনের ${formatDigits(adminCount, lang)}টিসহ মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন (একবার উত্তর দিলে আর বদলানো যাবে না)"
+                        } else {
+                            "আজকের কুইজ ($todayKey) • মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন • একবার উত্তর দিলে আর পুনরায় খেলা যাবে না"
                         }
-                    }
-                }
-                if (wrongQuestionIds.isNotEmpty() || reviewMode) {
-                    val active = reviewMode
-                    Surface(
-                        onClick = { quizMode = if (reviewMode) 0 else 2 },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (active) colors.secondaryAccent else colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("quiz_mode_mistake_review")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.URDU -> "غلط سوالات کی دہرائی (${formatDigits(wrongQuestionIds.size, lang)})"
-                                    AppLanguage.ENGLISH -> "Review Mistakes (${wrongQuestionIds.size})"
-                                    AppLanguage.BANGLA -> "ভুল রিভিশন (${formatDigits(wrongQuestionIds.size, lang)})"
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (active) colors.secondaryAccent.contrastOnAccent() else colors.secondaryAccent,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.titleText,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
 
-        if (dailyMode) {
-            item(key = "quiz_daily_banner") {
-                val adminCount = questionEntries.count { it.second }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-                    border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.URDU -> if (adminCount > 0) {
-                                "روزانہ نئے سوالات! آج کے سیٹ میں ایڈمن کے ${formatDigits(adminCount, lang)} لائیو سوالات سمیت کل ${formatDigits(questionEntries.size, lang)} سوالات ہیں۔"
-                            } else {
-                                "روزانہ خودکار طور پر نئے ${formatDigits(questionEntries.size, lang)} سوالات آتے ہیں۔ کھیلیں اور کمیونٹی رینکنگ میں آگے بڑھیں!"
-                            }
-                            AppLanguage.ENGLISH -> if (adminCount > 0) {
-                                "Fresh questions every day! Today's set has ${questionEntries.size} questions including $adminCount live admin question(s)."
-                            } else {
-                                "A new set of ${questionEntries.size} questions arrives daily. Play to climb the community leaderboard!"
-                            }
-                            AppLanguage.BANGLA -> if (adminCount > 0) {
-                                "প্রতিদিন নতুন প্রশ্ন আসে! আজকের সেটে অ্যাডমিনের দেওয়া ${formatDigits(adminCount, lang)}টি লাইভ প্রশ্নসহ মোট ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন রয়েছে।"
-                            } else {
-                                "প্রতিদিন স্বয়ংক্রিয়ভাবে নতুন ${formatDigits(questionEntries.size, lang)}টি প্রশ্ন আসে। খেলে জিতুন ও কমিউনিটি র‍্যাংকে এগিয়ে যান!"
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.titleText,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
+        if (finished || alreadyCompletedToday) {
+            val finalScore = if (alreadyCompletedToday && settings.quizCompletedTotal > 0 && savedAnswers.isEmpty()) {
+                settings.quizCompletedScore
+            } else {
+                earnedScore
             }
-        } else if (!reviewMode) {
-            item(key = "quiz_topic_chips") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(availableTopics, key = { it.name }) { topic ->
-                        val sel = selectedTopic == topic
-                        Surface(
-                            onClick = { selectedTopic = topic },
-                            shape = CircleShape,
-                            color = if (sel) colors.primaryAccent else colors.glassSurface,
-                            border = BorderStroke(1.dp, if (sel) colors.primaryAccent else colors.glassBorder),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("quiz_topic_${topic.name}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(
-                                    text = topic.labelFor(lang),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (sel) colors.primaryAccent.contrastOnAccent() else colors.titleText,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
+            val finalTotal = if (alreadyCompletedToday && settings.quizCompletedTotal > 0 && savedAnswers.isEmpty()) {
+                settings.quizCompletedTotal
+            } else {
+                questionEntries.size.coerceAtLeast(1)
             }
-        }
 
-        if (finished) {
             item(key = "quiz_result") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(20.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
                             when (lang) {
-                                AppLanguage.URDU -> "مَا شَاءَ اللّٰهُ — کوئز مکمل ہو گیا"
-                                AppLanguage.ENGLISH -> "Ma Sha Allah — Quiz Complete"
-                                AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — কুইজ সম্পন্ন হয়েছে"
+                                AppLanguage.URDU -> "مَا شَاءَ اللّٰهُ — آج کا کوئز مکمل ہو گیا"
+                                AppLanguage.ENGLISH -> "Ma Sha Allah — Today's Quiz Complete"
+                                AppLanguage.BANGLA -> "مَا شَاءَ اللّٰهُ — আজকের কুইজ সম্পন্ন হয়েছে"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.doneAccent,
@@ -1845,9 +1737,9 @@ fun IslamicQuizSubView(
                         )
                         Text(
                             text = when (lang) {
-                                AppLanguage.URDU -> "آپ کا اسکور: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}"
-                                AppLanguage.ENGLISH -> "Your Score: $score / ${questionEntries.size}"
-                                AppLanguage.BANGLA -> "আপনার স্কোর: ${formatDigits(score, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                AppLanguage.URDU -> "آپ کا اسکور: ${formatDigits(finalScore, lang)} / ${formatDigits(finalTotal, lang)}"
+                                AppLanguage.ENGLISH -> "Your Score: $finalScore / $finalTotal"
+                                AppLanguage.BANGLA -> "আপনার আজকের স্কোর: ${formatDigits(finalScore, lang)} / ${formatDigits(finalTotal, lang)}"
                             },
                             style = MaterialTheme.typography.headlineMedium,
                             color = colors.titleText,
@@ -1855,44 +1747,91 @@ fun IslamicQuizSubView(
                         )
                         Text(
                             text = when (lang) {
-                                AppLanguage.URDU -> "بہترین اسکور: ${formatDigits(maxOf(bestScore, score), lang)}"
-                                AppLanguage.ENGLISH -> "Best Score: ${maxOf(bestScore, score)}"
-                                AppLanguage.BANGLA -> "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, score), lang)}"
+                                AppLanguage.URDU -> "بہترین اسکور: ${formatDigits(maxOf(bestScore, finalScore), lang)}"
+                                AppLanguage.ENGLISH -> "Best Score: ${maxOf(bestScore, finalScore)}"
+                                AppLanguage.BANGLA -> "সর্বোচ্চ স্কোর: ${formatDigits(maxOf(bestScore, finalScore), lang)}"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.primaryAccent
                         )
-                        if (dailyMode) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.primaryAccent.copy(alpha = 0.10f),
+                            border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.25f))
+                        ) {
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.URDU -> "آپ کا آج کا نتیجہ اور جوابات لیڈر بورڈ میں محفوظ ہو رہے ہیں۔"
-                                    AppLanguage.ENGLISH -> "Your result and answers are being saved to the leaderboard."
-                                    AppLanguage.BANGLA -> "আপনার আজকের ফলাফল ও উত্তর লিডারবোর্ডে সংরক্ষিত হচ্ছে।"
+                                    AppLanguage.URDU -> "رات ۱۲ بجے کے بعد نیا کوئز دستیاب ہوگا۔ نیچے تمام سوالات کے جوابات اور کتابی حوالے دیکھ سکتے ہیں۔"
+                                    AppLanguage.ENGLISH -> "New questions arrive after 12:00 AM midnight. Review answers & book references below."
+                                    AppLanguage.BANGLA -> "আজকের কুইজ শেষ! রাত ১২:০০টার পর নতুন কুইজ আসবে। নিচে প্রতিটি প্রশ্নের উত্তর ও বইয়ের রেফারেন্স দেখে নিতে পারেন।"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.mutedText
+                                color = colors.mutedText,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
-                        Button(
-                            onClick = {
-                                idx = 0
-                                score = 0
-                                selectedOpt = -1
-                                finished = false
-                                answerLog = emptyList()
+                    }
+                }
+            }
+
+            // Locked Review List with full book references (Read-only after completion)
+            itemsIndexed(questionEntries, key = { _, pair -> "done_q_${pair.first.id}" }) { qIdx, (q, _) ->
+                val chosen = savedAnswers[q.id]
+                val ref = remember(q.id, lang) { com.example.util.DailyQuizEngine.resolveSourceReference(q, lang) }
+                val isCorrect = chosen == q.correctIndex
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = PaddingValues(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "${formatDigits(qIdx + 1, lang)}. ${q.questionFor(lang)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val correctText = q.optionsFor(lang).getOrNull(q.correctIndex).orEmpty()
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> if (isCorrect) "✓ আপনার উত্তর সঠিক: $correctText" else "সঠিক উত্তর: $correctText"
+                                AppLanguage.URDU -> if (isCorrect) "✓ درست جواب: $correctText" else "صحیح جواب: $correctText"
+                                AppLanguage.ENGLISH -> if (isCorrect) "✓ Correct: $correctText" else "Correct answer: $correctText"
                             },
-                            shape = CircleShape,
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isCorrect) colors.doneAccent else colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(q.explanationFor(lang), style = MaterialTheme.typography.bodySmall, color = colors.mutedText)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.primaryAccent.copy(alpha = 0.09f),
+                            border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                when (lang) {
-                                    AppLanguage.URDU -> "دوبارہ کھیلیں"
-                                    AppLanguage.ENGLISH -> "Play Again"
-                                    AppLanguage.BANGLA -> "আবার খেলুন"
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.BANGLA -> "রেফারেন্স: ${ref.bookCitation}"
+                                        AppLanguage.URDU -> "حوالہ: ${ref.bookCitation}"
+                                        AppLanguage.ENGLISH -> "Reference: ${ref.bookCitation}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.titleText
+                                )
+                                OutlinedButton(
+                                    onClick = { onOpenSourceBook(ref.searchQuery) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "বইয়ে এই অংশ পড়ুন →"
+                                            AppLanguage.URDU -> "کتاب میں یہ حصہ پڑھیں ←"
+                                            AppLanguage.ENGLISH -> "Read in Book →"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.primaryAccent
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -1900,28 +1839,19 @@ fun IslamicQuizSubView(
         } else if (questionEntries.isNotEmpty()) {
             val safeIdx = idx.coerceIn(0, questionEntries.lastIndex)
             val (q, isAdminQuestion) = questionEntries[safeIdx]
-            item(key = "quiz_q_${quizMode}_${selectedTopic.name}_${q.id}") {
+            val selectedOpt = savedAnswers[q.id] ?: -1
+            val answered = selectedOpt != -1
+
+            item(key = "quiz_q_${todayKey}_${q.id}") {
+                val sourceRef = remember(q.id, lang) { com.example.util.DailyQuizEngine.resolveSourceReference(q, lang) }
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, strongSurface = true, contentPadding = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            val quizLbl = when (quizMode) {
-                                0 -> when (lang) {
-                                    AppLanguage.URDU -> "آج کا کوئز"
-                                    AppLanguage.ENGLISH -> "Today's Quiz"
-                                    AppLanguage.BANGLA -> "আজকের কুইজ"
-                                }
-                                2 -> when (lang) {
-                                    AppLanguage.URDU -> "غلط دہرائی"
-                                    AppLanguage.ENGLISH -> "Mistake Review"
-                                    AppLanguage.BANGLA -> "ভুল রিভিশন"
-                                }
-                                else -> selectedTopic.labelFor(lang)
-                            }
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.URDU -> "$quizLbl • سوال ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
-                                    AppLanguage.ENGLISH -> "$quizLbl • Q${safeIdx + 1} / ${questionEntries.size}"
-                                    AppLanguage.BANGLA -> "$quizLbl • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                    AppLanguage.URDU -> "آج کا کوئز • سوال ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
+                                    AppLanguage.ENGLISH -> "Today's Quiz • Q${safeIdx + 1} / ${questionEntries.size}"
+                                    AppLanguage.BANGLA -> "আজকের কুইজ • প্রশ্ন ${formatDigits(safeIdx + 1, lang)} / ${formatDigits(questionEntries.size, lang)}"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.primaryAccent,
@@ -1929,9 +1859,9 @@ fun IslamicQuizSubView(
                             )
                             Text(
                                 text = when (lang) {
-                                    AppLanguage.URDU -> "اسکور: ${formatDigits(score, lang)}"
-                                    AppLanguage.ENGLISH -> "Score: $score"
-                                    AppLanguage.BANGLA -> "স্কোর: ${formatDigits(score, lang)}"
+                                    AppLanguage.URDU -> "اسکور: ${formatDigits(earnedScore, lang)}"
+                                    AppLanguage.ENGLISH -> "Score: $earnedScore"
+                                    AppLanguage.BANGLA -> "স্কোর: ${formatDigits(earnedScore, lang)}"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.doneAccent,
@@ -1958,7 +1888,6 @@ fun IslamicQuizSubView(
                         }
                         Text(q.questionFor(lang), style = MaterialTheme.typography.titleMedium, color = colors.titleText, fontWeight = FontWeight.Bold)
                         q.optionsFor(lang).forEachIndexed { optIdx, optText ->
-                            val answered = selectedOpt != -1
                             val isCorrect = optIdx == q.correctIndex
                             val isChosen = optIdx == selectedOpt
                             val bg = when {
@@ -1967,19 +1896,16 @@ fun IslamicQuizSubView(
                                 else -> colors.glassSurface
                             }
                             Surface(
+                                enabled = !answered,
                                 onClick = {
                                     if (!answered) {
-                                        selectedOpt = optIdx
+                                        com.example.util.DailyQuizEngine.saveAnswerForDate(context, todayKey, q.id, optIdx)
+                                        savedAnswers = com.example.util.DailyQuizEngine.getSavedAnswersForDate(context, todayKey)
                                         if (isCorrect) {
-                                            score++
                                             com.example.util.DailyQuizEngine.clearWrongQuestion(context, q.id)
-                                            wrongQuestionIds = wrongQuestionIds.filter { it != q.id }
                                         } else {
                                             com.example.util.DailyQuizEngine.recordWrongQuestion(context, q.id)
-                                            if (q.id !in wrongQuestionIds) wrongQuestionIds = wrongQuestionIds + q.id
                                         }
-                                        val marker = if (isCorrect) "✓" else "✗"
-                                        answerLog = answerLog + "Q${safeIdx + 1}:$marker"
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -1996,61 +1922,31 @@ fun IslamicQuizSubView(
                                 )
                             }
                         }
-                        if (selectedOpt != -1) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryAccent.copy(alpha = 0.10f), modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(q.explanationFor(lang), style = MaterialTheme.typography.bodySmall, color = colors.titleText)
-                                    val sourceQuery = remember(q.id, selectedTopic, genderMode) {
-                                        when {
-                                            genderMode == com.example.data.model.UserGenderMode.FEMALE && q.id.startsWith("fq2") -> "খাওয়াতীন"
-                                            selectedTopic == QuizTopic.TAHARAH -> "ওযু"
-                                            selectedTopic == QuizTopic.NAMAZ_WUDU -> "নামায"
-                                            selectedTopic == QuizTopic.WOMEN_FIQH -> "খাওয়াতীন"
-                                            else -> "বাহারে শরীয়ত"
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onOpenSourceBook(sourceQuery) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("quiz_read_source_btn")
-                                    ) {
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.BANGLA -> "উৎস পড়ুন ($sourceQuery) →"
-                                                AppLanguage.URDU -> "ماخذ پڑھیں ($sourceQuery) ←"
-                                                AppLanguage.ENGLISH -> "Read Source →"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.primaryAccent
-                                        )
-                                    }
-                                }
-                            }
+
+                        if (answered) {
+                            // 1. NEXT / RESULTS BUTTON ABOVE
                             Button(
                                 onClick = {
                                     if (safeIdx + 1 < questionEntries.size) {
                                         idx = safeIdx + 1
-                                        selectedOpt = -1
                                     } else {
+                                        val finalScore = questionEntries.count { (itemQ, _) -> savedAnswers[itemQ.id] == itemQ.correctIndex }
+                                        val summary = questionEntries.mapIndexed { i, (itemQ, _) ->
+                                            val ok = savedAnswers[itemQ.id] == itemQ.correctIndex
+                                            "Q${i + 1}:${if (ok) "✓" else "✗"}"
+                                        }.joinToString(", ")
                                         finished = true
-                                        if (score > bestScore) onNewBestScore(score)
-                                        onRecordQuizRound(questionEntries.size, score, score)
-                                        onSubmitDailyQuiz(
-                                            todayKey,
-                                            score,
-                                            questionEntries.size,
-                                            answerLog.joinToString(", ")
-                                        )
+                                        if (finalScore > bestScore) onNewBestScore(finalScore)
+                                        onRecordQuizRound(questionEntries.size, finalScore, finalScore)
+                                        onMarkDailyQuizCompleted(todayKey, finalScore, questionEntries.size)
+                                        onSubmitDailyQuiz(todayKey, finalScore, questionEntries.size, summary)
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("quiz_next_question_btn")
                             ) {
                                 Text(
                                     if (safeIdx + 1 < questionEntries.size) {
@@ -2068,6 +1964,57 @@ fun IslamicQuizSubView(
                                     },
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+
+                            // 2. EXPLANATION + BOOK REFERENCE DIRECTLY BELOW THE NEXT BUTTON
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primaryAccent.copy(alpha = 0.10f),
+                                border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.BANGLA -> "উৎস ও রেফারেন্স"
+                                            AppLanguage.URDU -> "ماخذ اور حوالہ"
+                                            AppLanguage.ENGLISH -> "Book Source & Reference"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.primaryAccent
+                                    )
+                                    Text(
+                                        text = sourceRef.bookCitation,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.titleText
+                                    )
+                                    Text(
+                                        text = q.explanationFor(lang),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.mutedText
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onOpenSourceBook(sourceRef.searchQuery) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("quiz_read_source_btn")
+                                    ) {
+                                        Text(
+                                            text = when (lang) {
+                                                AppLanguage.BANGLA -> "বইয়ে এই অংশ পড়ুন →"
+                                                AppLanguage.URDU -> "کتاب میں یہ جگہ پڑھیں ←"
+                                                AppLanguage.ENGLISH -> "Read Section in Book →"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primaryAccent
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

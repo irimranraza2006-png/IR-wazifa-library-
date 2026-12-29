@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -42,6 +44,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Button
@@ -53,10 +57,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +109,32 @@ fun SurahFocusOverlay(
         mutableStateOf(settings.defaultShowTranslation)
     }
     var controlsVisible by remember(amal.id) { mutableStateOf(true) }
+    var autoScrollEnabled by remember(amal.id) { mutableStateOf(false) }
+    var autoScrollHudVisible by remember(amal.id) { mutableStateOf(false) }
+    var autoScrollSpeed by remember(amal.id) { mutableFloatStateOf(1.0f) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(autoScrollEnabled, autoScrollSpeed, amal.id) {
+        if (!autoScrollEnabled) return@LaunchedEffect
+        var lastNanos = 0L
+        while (autoScrollEnabled) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.06f)
+                    val deltaPx = dtSec * 44f * autoScrollSpeed
+                    coroutineScope.launch {
+                        if (listState.canScrollForward) {
+                            listState.scrollBy(deltaPx)
+                        } else {
+                            autoScrollEnabled = false
+                        }
+                    }
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
 
     BackHandler {
         if (!controlsVisible) {
@@ -156,26 +191,58 @@ fun SurahFocusOverlay(
                                         tint = colors.titleText
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     IslamicRichText(
                                         text = amal.title.get(language),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = colors.titleText,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    Text(
-                                        text = "${formatDigits(amal.ayahs.size, language)} ${strings.totalAyahsSuffix}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primaryAccent
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)
+                                    ) {
+                                        Text(
+                                            text = "${formatDigits(amal.ayahs.size, language)} ${strings.totalAyahsSuffix}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.primaryAccent,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                IconButton(
+                                    onClick = {
+                                        if (!autoScrollHudVisible) {
+                                            autoScrollHudVisible = true
+                                            autoScrollEnabled = true
+                                        } else {
+                                            autoScrollEnabled = !autoScrollEnabled
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("focus_autoscroll_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (autoScrollEnabled) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (autoScrollEnabled) "Pause auto-scroll" else "Start auto-scroll",
+                                        tint = if (autoScrollEnabled) colors.doneAccent else colors.primaryAccent
+                                    )
+                                }
                                 IconButton(
                                     onClick = { showTranslations = !showTranslations },
                                     modifier = Modifier
@@ -207,6 +274,7 @@ fun SurahFocusOverlay(
 
                 // Ayah-by-Ayah Distraction-Free Reader (1-tap anywhere toggles chrome visibility)
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .weight(1f)
@@ -217,7 +285,12 @@ fun SurahFocusOverlay(
                         ) {
                             controlsVisible = !controlsVisible
                         },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = if (autoScrollHudVisible) 84.dp else 12.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (controlsVisible) {
@@ -442,6 +515,32 @@ fun SurahFocusOverlay(
                         )
                     }
                 }
+            }
+
+            AnimatedVisibility(
+                visible = autoScrollHudVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            ) {
+                com.example.ui.components.QuranAutoScrollHud(
+                    isRunning = autoScrollEnabled,
+                    speed = autoScrollSpeed,
+                    fontSizeSp = settings.quranArabicFontSizeSp.coerceIn(16f, 34f).toInt(),
+                    onToggleRunning = { autoScrollEnabled = !autoScrollEnabled },
+                    onStepSpeed = { delta ->
+                        autoScrollSpeed = (autoScrollSpeed + delta).coerceIn(0.5f, 3.0f)
+                    },
+                    onStepFontSize = onStepArabicSize,
+                    onDismiss = {
+                        autoScrollEnabled = false
+                        autoScrollHudVisible = false
+                    },
+                    showFontControls = true,
+                    testTagPrefix = "focus_autoscroll_hud"
+                )
             }
         }
     }

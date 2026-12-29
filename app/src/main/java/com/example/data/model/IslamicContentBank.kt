@@ -56,7 +56,11 @@ data class IslamicQuizQuestion(
     val explanationUr: String = "",
     val questionEn: String = "",
     val optionsEn: List<String> = emptyList(),
-    val explanationEn: String = ""
+    val explanationEn: String = "",
+    val referenceBn: String = "",
+    val referenceUr: String = "",
+    val referenceEn: String = "",
+    val sourceQuery: String = ""
 ) {
     fun questionFor(lang: AppLanguage): String = when (lang) {
         AppLanguage.URDU -> questionUr.ifBlank { questionBn }
@@ -74,6 +78,12 @@ data class IslamicQuizQuestion(
         AppLanguage.URDU -> explanationUr.ifBlank { explanationBn }
         AppLanguage.ENGLISH -> explanationEn.ifBlank { explanationBn }
         AppLanguage.BANGLA -> explanationBn
+    }
+
+    fun referenceFor(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> referenceUr.ifBlank { referenceBn }
+        AppLanguage.ENGLISH -> referenceEn.ifBlank { referenceBn }
+        AppLanguage.BANGLA -> referenceBn
     }
 }
 

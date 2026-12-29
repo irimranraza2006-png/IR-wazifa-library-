@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -167,10 +168,15 @@ import com.example.ui.components.DailyHadithCard
 import com.example.ui.components.HomeResumeReadingCard
 import com.example.ui.components.CumulativeDailyQazaAlertCard
 import com.example.ui.components.FridayPriorityDashboardCard
+import com.example.ui.components.HaramainDualShowcase
+import com.example.ui.components.HeroLiveCountdownBlock
+import com.example.ui.components.HeroRotatingDateTicker
+import com.example.ui.components.RotatingDateEntry
 import com.example.util.PrayerQazaMotivationHelper
 import com.example.data.model.ShabEJummahDuroodBank
 import com.example.ui.components.ShabEJummahDuroodDeckCard
 import com.example.util.JummahPhase
+import com.example.util.NaflWindow
 import com.example.util.RightNowKind
 import com.example.util.TimeAwareAmalEngine
 import kotlinx.coroutines.delay
@@ -180,6 +186,7 @@ import java.util.Calendar
 fun HomeScreen(
     uiState: ShajrahUiState,
     onOpenProfile: (String) -> Unit,
+    onOpenAmal: (String, String) -> Unit = { pid, _ -> onOpenProfile(pid) },
     onOpenShajra: () -> Unit,
     onOpenRuhaniIlaj: () -> Unit = {},
     onOpenRuhaniAiChat: (String) -> Unit = {},
@@ -369,10 +376,51 @@ fun HomeScreen(
     val hijriText = remember(hijriDate, language) {
         hijriDate.formatted(language)
     }
-    val secondaryDatesText = remember(nowCalendar, language) {
-        val bangla = com.example.util.MultiCalendarHelper.toBanglaSolar(nowCalendar).formattedShort(language)
-        val greg = com.example.util.MultiCalendarHelper.formatGregorianShort(nowCalendar, language)
-        "$bangla  •  $greg"
+    val banglaDateText = remember(nowCalendar, language) {
+        com.example.util.MultiCalendarHelper.toBanglaSolar(nowCalendar).formattedShort(language)
+    }
+    val gregDateText = remember(nowCalendar, language) {
+        com.example.util.MultiCalendarHelper.formatGregorianShort(nowCalendar, language)
+    }
+    val secondaryDatesText = remember(banglaDateText, gregDateText) {
+        "$banglaDateText  •  $gregDateText"
+    }
+    val rotatingDates = remember(hijriText, banglaDateText, gregDateText, language) {
+        listOf(
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "হিজরি"
+                    AppLanguage.URDU -> "ہجری"
+                    AppLanguage.ENGLISH -> "Hijri"
+                },
+                formattedDate = hijriText
+            ),
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "ইংরেজি"
+                    AppLanguage.URDU -> "عیسوی"
+                    AppLanguage.ENGLISH -> "Greg"
+                },
+                formattedDate = gregDateText
+            ),
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "বাংলা"
+                    AppLanguage.URDU -> "بنگلہ"
+                    AppLanguage.ENGLISH -> "Bangla"
+                },
+                formattedDate = banglaDateText
+            )
+        )
+    }
+    val plusCode = remember(lat, lng) {
+        PrayerTimeCalculator.encodePlusCode(lat, lng)
+    }
+    val gmtLabel = remember(language) {
+        PrayerTimeCalculator.formatGmtOffsetLabel(language)
+    }
+    val kaabaDistKm = remember(lat, lng) {
+        PrayerTimeCalculator.calculateDistanceToKaabaKm(lat, lng).toInt()
     }
     val bdSyncBadge = remember(uiState.settings, language, uiState.hijriSyncRevision) {
         HijriDateHelper.bangladeshSyncBadge(uiState.settings, language)
@@ -889,39 +937,50 @@ fun HomeScreen(
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.End
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                // Left: Location + Plus Code with smooth horizontal marquee
+                                Surface(
+                                    onClick = onOpenQiblaAndPrayer,
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.24f),
+                                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f)),
+                                    modifier = Modifier.weight(1f, fill = false)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LocationOn,
+                                            contentDescription = null,
+                                            tint = goldAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "$plusCode • $homeLocationLabel",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = heroTextSoft,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                                        )
+                                    }
+                                }
+
+                                // Right: Vertically Rotating 3-Calendar Date Ticker + optional status pills
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Surface(
-                                        onClick = onOpenQiblaAndPrayer,
-                                        shape = CircleShape,
-                                        color = Color.Black.copy(alpha = 0.22f),
-                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.LocationOn,
-                                                contentDescription = null,
-                                                tint = goldAccent,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = homeLocationLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = heroTextSoft,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
+                                    HeroRotatingDateTicker(
+                                        entries = rotatingDates,
+                                        accentColor = goldAccent,
+                                        textColor = heroTextSoft,
+                                        onClick = { showFullYearUrsDialog = true }
+                                    )
 
                                     if (uiState.settings.safarModeEnabled) {
                                         Surface(
@@ -937,9 +996,9 @@ fun HomeScreen(
                                                     AppLanguage.ENGLISH -> "Musafir"
                                                     else -> "মুসাফির"
                                                 },
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
@@ -953,7 +1012,7 @@ fun HomeScreen(
                                             modifier = Modifier.testTag("home_streak_pill")
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
@@ -961,7 +1020,7 @@ fun HomeScreen(
                                                     imageVector = Icons.Filled.LocalFireDepartment,
                                                     contentDescription = "Streak",
                                                     tint = heroWarning,
-                                                    modifier = Modifier.size(13.dp)
+                                                    modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
                                                     text = when (language) {
@@ -969,7 +1028,7 @@ fun HomeScreen(
                                                         AppLanguage.URDU -> "${formatDigits(streakSummary.currentStreak, language)} دن"
                                                         AppLanguage.ENGLISH -> "${streakSummary.currentStreak}d"
                                                     },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                                     color = heroTextSoft,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -980,38 +1039,46 @@ fun HomeScreen(
                             }
                         }
 
-                        // CORE ROW (always visible — smoothly compacts from full to ~half height)
+                        // CORE ROW: Twin Haramain Artwork (Kaaba + Madinah) + Live Second Countdown + Amal Progress Ring
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = lerp(6.dp, 0.dp, heroFold)),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            HaramainDualShowcase(
+                                fold = heroFold,
+                                goldAccent = goldAccent,
+                                cyanGleam = cyanGleam,
+                                language = language,
+                                onClick = onOpenQiblaAndPrayer
+                            )
+
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onOpenQiblaAndPrayer() },
-                                verticalArrangement = Arrangement.spacedBy(lerp(3.dp, 1.dp, heroFold))
+                                verticalArrangement = Arrangement.spacedBy(lerp(2.dp, 1.dp, heroFold))
                             ) {
-                                // Active Running Waqt + Remaining Time
+                                // Active Running Waqt Pill
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(7.dp)
+                                            .size(6.dp)
                                             .clip(CircleShape)
                                             .background(heroSuccess)
                                     )
                                     Text(
                                         text = when (language) {
-                                            AppLanguage.BANGLA -> "চলমান: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • বাকি ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)}"
-                                            AppLanguage.URDU -> "جاری وقت: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • باقی ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)}"
-                                            AppLanguage.ENGLISH -> "Active: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)} • ${PrayerTimeCalculator.formatCountdown(activeWaqtRemaining.remainingMinutes, language)} left"
+                                            AppLanguage.BANGLA -> "চলমান: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)}"
+                                            AppLanguage.URDU -> "جاری: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)}"
+                                            AppLanguage.ENGLISH -> "Now: ${waqtDisplayName(activeWaqtRemaining.waqtId, language)}"
                                         },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                         color = cyanGleam,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -1019,80 +1086,87 @@ fun HomeScreen(
                                     )
                                 }
 
-                                // Next Waqt Start Time
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.BANGLA -> "পরবর্তী: ${waqtDisplayName(nextWaqt.waqtId, language)} শুরু ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
-                                        AppLanguage.URDU -> "اگلی نماز: ${waqtDisplayName(nextWaqt.waqtId, language)} شروع ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
-                                        AppLanguage.ENGLISH -> "Next: ${waqtDisplayName(nextWaqt.waqtId, language)} at ${PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)}"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = lerp(17.sp, 15.sp, heroFold),
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                // Live 1-Second Countdown Block (isolated from parent feed recomposition)
+                                HeroLiveCountdownBlock(
+                                    prayerTimes = prayerTimes,
+                                    language = language,
+                                    fold = heroFold,
+                                    cyanGleam = cyanGleam,
+                                    goldAccent = goldAccent,
+                                    onClick = onOpenQiblaAndPrayer
                                 )
 
-                                if (uiState.settings.showHomeSehriIftar) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clipToBounds()
-                                            .layout { measurable, constraints ->
-                                                val placeable = measurable.measure(constraints)
-                                                val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
-                                                layout(placeable.width, targetH) {
-                                                    placeable.placeRelative(0, 0)
+                                // Compact GMT + Qibla Distance / Sehri-Iftar Telemetry (folds smoothly)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clipToBounds()
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            val targetH = (placeable.height * (1f - heroFold)).toInt().coerceAtLeast(0)
+                                            layout(placeable.width, targetH) {
+                                                placeable.placeRelative(0, 0)
+                                            }
+                                        }
+                                        .graphicsLayer { alpha = (1f - heroFold * 1.25f).coerceIn(0f, 1f) }
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "$gmtLabel • কাবা ${formatDigits(prayerTimes.qiblaDegrees.toInt(), language)}° (${formatDigits(kaabaDistKm, language)} কি.মি.)"
+                                                AppLanguage.URDU -> "$gmtLabel • قبلہ ${formatDigits(prayerTimes.qiblaDegrees.toInt(), language)}° (${formatDigits(kaabaDistKm, language)} کلومیٹر)"
+                                                AppLanguage.ENGLISH -> "$gmtLabel • Qibla ${prayerTimes.qiblaDegrees.toInt()}° ($kaabaDistKm km)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = heroTextSoft.copy(alpha = 0.88f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (uiState.settings.showHomeSehriIftar) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.24f),
+                                                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f))
+                                                ) {
+                                                    Text(
+                                                        text = when (language) {
+                                                            AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                            AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                            AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        color = paletteGlow,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
                                                 }
-                                            }
-                                            .graphicsLayer { alpha = (1f - heroFold * 1.25f).coerceIn(0f, 1f) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(top = 2.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = Color.Black.copy(alpha = 0.24f),
-                                                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f))
-                                            ) {
-                                                Text(
-                                                    text = when (language) {
-                                                        AppLanguage.BANGLA -> "সেহরি ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                        AppLanguage.URDU -> "سحر ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                        AppLanguage.ENGLISH -> "Sehri ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.sehriEndMinutes, language)}"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = paletteGlow,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = Color.Black.copy(alpha = 0.24f),
-                                                border = BorderStroke(0.7.dp, heroWarning.copy(alpha = 0.42f))
-                                            ) {
-                                                Text(
-                                                    text = when (language) {
-                                                        AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                        AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                        AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = heroWarning,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.24f),
+                                                    border = BorderStroke(0.7.dp, heroWarning.copy(alpha = 0.42f))
+                                                ) {
+                                                    Text(
+                                                        text = when (language) {
+                                                            AppLanguage.BANGLA -> "ইফতার ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                            AppLanguage.URDU -> "افطار ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                            AppLanguage.ENGLISH -> "Iftar ${PrayerTimeCalculator.formatMinutes12Hour(prayerTimes.iftarMinutes, language)}"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        color = heroWarning,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1100,19 +1174,19 @@ fun HomeScreen(
                                 if (activeMakruh != null) {
                                     val makruhTitle = when (activeMakruh.type) {
                                         ForbiddenTimeType.SUNRISE -> when (language) {
-                                            AppLanguage.BANGLA -> "মাকরূহ সময়: সূর্যোদয়"
-                                            AppLanguage.URDU -> "مکروہ وقت: طلوعِ آفتاب"
-                                            AppLanguage.ENGLISH -> "Makruh Time: Sunrise"
+                                            AppLanguage.BANGLA -> "মাকরূহ: সূর্যোদয়"
+                                            AppLanguage.URDU -> "مکروہ: طلوعِ آفتاب"
+                                            AppLanguage.ENGLISH -> "Makruh: Sunrise"
                                         }
                                         ForbiddenTimeType.ZAWAL -> when (language) {
-                                            AppLanguage.BANGLA -> "মাকরূহ সময়: দ্বিপ্রহর (যাওয়াল)"
-                                            AppLanguage.URDU -> "مکروہ وقت: زوال"
-                                            AppLanguage.ENGLISH -> "Makruh Time: Solar Noon"
+                                            AppLanguage.BANGLA -> "মাকরূহ: যাওয়াল"
+                                            AppLanguage.URDU -> "مکروہ: زوال"
+                                            AppLanguage.ENGLISH -> "Makruh: Solar Noon"
                                         }
                                         ForbiddenTimeType.SUNSET -> when (language) {
-                                            AppLanguage.BANGLA -> "মাকরূহ সময়: সূর্যাস্তের পূর্ব"
-                                            AppLanguage.URDU -> "مکروہ وقت: غروب سے قبل"
-                                            AppLanguage.ENGLISH -> "Makruh Time: Pre-Sunset"
+                                            AppLanguage.BANGLA -> "মাকরূহ: সূর্যাস্ত"
+                                            AppLanguage.URDU -> "مکروہ: غروب"
+                                            AppLanguage.ENGLISH -> "Makruh: Sunset"
                                         }
                                     }
                                     val remText = PrayerTimeCalculator.formatCountdown(activeMakruh.remainingMinutes, language)
@@ -1122,23 +1196,23 @@ fun HomeScreen(
                                         color = heroDanger.copy(alpha = 0.28f),
                                         border = BorderStroke(1.dp, heroDanger.copy(alpha = 0.72f)),
                                         modifier = Modifier
-                                            .padding(top = 4.dp)
+                                            .padding(top = 3.dp)
                                             .testTag("home_makruh_warning_banner")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Warning,
                                                 contentDescription = null,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
+                                                modifier = Modifier.size(13.dp)
                                             )
                                             Text(
                                                 text = "$makruhTitle • $remText",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                 color = Color.White,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -1148,8 +1222,6 @@ fun HomeScreen(
                                     }
                                 }
                             }
-
-                            Spacer(modifier = Modifier.width(8.dp))
 
                             Box(
                                 modifier = Modifier.clickable { onOpenStats() },
@@ -2171,33 +2243,60 @@ fun HomeScreen(
                 }
             }
 
-            // Daily Rotating Quiz Challenge Card
+            // Daily Rotating Quiz Challenge Card (visible all day; non-clickable with earned score once completed until midnight)
             item(key = "home_daily_quiz_card") {
-                val todayDateKey = remember { com.example.util.DailyQuizEngine.todayDateKey() }
-                val quizAccent = colors.secondaryAccent
+                val todayDateKey = remember(calendarDayStamp) { com.example.util.DailyQuizEngine.todayDateKey() }
+                val isQuizDoneToday = uiState.settings.quizCompletedDate == todayDateKey
+                val todayScoreLabel = formatDigits(uiState.settings.quizCompletedScore, language)
+                val todayTotalLabel = formatDigits(uiState.settings.quizCompletedTotal.coerceAtLeast(5), language)
+                val quizAccent = if (isQuizDoneToday) colors.doneAccent else colors.secondaryAccent
                 val bestScoreLabel = formatDigits(uiState.settings.quizBestScore, language)
-                val quizTitle = when (language) {
-                    AppLanguage.URDU -> "آج کا کوئز کھیلیں اور جیتیں"
-                    AppLanguage.ENGLISH -> "Play Today's Quiz & Win"
-                    AppLanguage.BANGLA -> "আজকের কুইজ খেলুন ও জিতুন"
+                val quizTitle = if (isQuizDoneToday) {
+                    when (language) {
+                        AppLanguage.URDU -> "آج کا کوئز مکمل • اسکور: $todayScoreLabel / $todayTotalLabel"
+                        AppLanguage.ENGLISH -> "Today's Quiz Completed • Score: $todayScoreLabel / $todayTotalLabel"
+                        AppLanguage.BANGLA -> "আজকের কুইজ সম্পন্ন • স্কোর: $todayScoreLabel / $todayTotalLabel"
+                    }
+                } else {
+                    when (language) {
+                        AppLanguage.URDU -> "آج کا کوئز کھیلیں اور جیتیں"
+                        AppLanguage.ENGLISH -> "Play Today's Quiz & Win"
+                        AppLanguage.BANGLA -> "আজকের কুইজ খেলুন ও জিতুন"
+                    }
                 }
-                val quizSubtitle = when (language) {
-                    AppLanguage.URDU -> "روزانہ ۵ نئے سوالات ($todayDateKey) • بہترین اسکور: $bestScoreLabel"
-                    AppLanguage.ENGLISH -> "5 new questions daily ($todayDateKey) • Best: $bestScoreLabel"
-                    AppLanguage.BANGLA -> "প্রতিদিন নতুন ৫টি প্রশ্ন ($todayDateKey) • সর্বোচ্চ স্কোর: $bestScoreLabel"
+                val quizSubtitle = if (isQuizDoneToday) {
+                    when (language) {
+                        AppLanguage.URDU -> "رات ۱۲ بجے کے بعد نیا کوئز آئے گا • بہترین اسکور: $bestScoreLabel"
+                        AppLanguage.ENGLISH -> "New quiz unlocks after 12:00 AM • Best: $bestScoreLabel"
+                        AppLanguage.BANGLA -> "রাত ১২টার পর নতুন কুইজ আসবে • সর্বোচ্চ স্কোর: $bestScoreLabel"
+                    }
+                } else {
+                    when (language) {
+                        AppLanguage.URDU -> "روزانہ ۵ نئے سوالات ($todayDateKey) • بہترین اسکور: $bestScoreLabel"
+                        AppLanguage.ENGLISH -> "5 new questions daily ($todayDateKey) • Best: $bestScoreLabel"
+                        AppLanguage.BANGLA -> "প্রতিদিন নতুন ৫টি প্রশ্ন ($todayDateKey) • সর্বোচ্চ স্কোর: $bestScoreLabel"
+                    }
                 }
-                val quizBadge = when (language) {
-                    AppLanguage.URDU -> "روزانہ"
-                    AppLanguage.ENGLISH -> "DAILY"
-                    AppLanguage.BANGLA -> "নতুন"
+                val quizBadge = if (isQuizDoneToday) {
+                    when (language) {
+                        AppLanguage.URDU -> "مکمل ✓"
+                        AppLanguage.ENGLISH -> "DONE ✓"
+                        AppLanguage.BANGLA -> "সম্পন্ন ✓"
+                    }
+                } else {
+                    when (language) {
+                        AppLanguage.URDU -> "روزانہ"
+                        AppLanguage.ENGLISH -> "DAILY"
+                        AppLanguage.BANGLA -> "নতুন"
+                    }
                 }
                 LiquidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenDailyQuiz)
+                        .then(if (!isQuizDoneToday) Modifier.clickable(onClick = onOpenDailyQuiz) else Modifier)
                         .testTag("home_daily_quiz_card"),
                     cornerRadius = 20.dp,
-                    strongSurface = true,
+                    strongSurface = !isQuizDoneToday,
                     borderColor = quizAccent.copy(alpha = if (colors.isDark) 0.42f else 0.30f),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
@@ -2214,7 +2313,7 @@ fun HomeScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
+                                    imageVector = if (isQuizDoneToday) Icons.Filled.CheckCircle else Icons.Filled.EmojiEvents,
                                     contentDescription = quizTitle,
                                     tint = quizAccent,
                                     modifier = Modifier.size(24.dp)
@@ -2257,12 +2356,14 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = quizAccent,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (!isQuizDoneToday) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = quizAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2347,6 +2448,13 @@ fun HomeScreen(
                                     showHijriPopupDialog = true
                                 }
                                 RightNowKind.ADHKAR -> onOpenFreeTasbih()
+                                RightNowKind.NAFL -> when (rightNowRec.naflWindow) {
+                                    NaflWindow.TAHAJJUD -> onOpenAmal("fajr", "fajr_s1_2")
+                                    NaflWindow.ISHRAQ -> onOpenAmal("fajr", "fajr_s4_1")
+                                    NaflWindow.AWWABIN -> onOpenProfile("maghrib")
+                                    NaflWindow.CHASHT -> onOpenProfile("zuhr")
+                                    NaflWindow.NONE -> onOpenQiblaAndPrayer()
+                                }
                                 else -> onOpenQiblaAndPrayer()
                             }
                         },

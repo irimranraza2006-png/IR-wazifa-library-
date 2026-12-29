@@ -779,6 +779,7 @@ fun ShajrahApp(
                                     HomeScreen(
                                         uiState = uiState,
                                         onOpenProfile = { id -> viewModel.openProfile(id) },
+                                        onOpenAmal = { pid, aid -> viewModel.openProfile(pid, highlightAmalId = aid) },
                                         onOpenShajra = viewModel::openShajra,
                                         onOpenRuhaniIlaj = { viewModel.selectTab(MainTab.LIBRARY) },
                                         onOpenRuhaniAiChat = { q ->
@@ -1656,6 +1657,7 @@ private fun ToolsTabRoute(
         onActiveSubViewChange = viewModel::setToolsActiveSubView,
         onFetchAdminQuizzes = viewModel::fetchLiveAdminQuizzes,
         onSubmitDailyQuiz = viewModel::submitDailyQuizAttempt,
+        onMarkDailyQuizCompleted = viewModel::markDailyQuizCompleted,
         onToggleRamadanFastDay = viewModel::toggleRamadanFastDay,
         onSetRamadanTaraweehCount = viewModel::setRamadanTaraweehCount,
         onToggleRamadanQuranJuz = viewModel::toggleRamadanQuranJuz,

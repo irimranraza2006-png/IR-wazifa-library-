@@ -166,6 +166,7 @@ fun IslamicToolsScreen(
     onActiveSubViewChange: (IslamicToolSubView) -> Unit = {},
     onFetchAdminQuizzes: suspend () -> List<com.example.util.AdminQuizItem> = { emptyList() },
     onSubmitDailyQuiz: (dateKey: String, score: Int, totalQuestions: Int, answersSummary: String) -> Unit = { _, _, _, _ -> },
+    onMarkDailyQuizCompleted: (dateKey: String, score: Int, total: Int) -> Unit = { _, _, _ -> },
     onToggleRamadanFastDay: (Int) -> Unit = {},
     onSetRamadanTaraweehCount: (Int) -> Unit = {},
     onToggleRamadanQuranJuz: (Int) -> Unit = {},
@@ -282,6 +283,7 @@ fun IslamicToolsScreen(
                     onRecordQuizRound = onRecordQuizRound,
                     onFetchAdminQuizzes = onFetchAdminQuizzes,
                     onSubmitDailyQuiz = onSubmitDailyQuiz,
+                    onMarkDailyQuizCompleted = onMarkDailyQuizCompleted,
                     onOpenSourceBook = { query -> onOpenRuhaniSearch(query) }
                 )
                 IslamicToolSubView.ESSENTIAL_GUIDES -> EssentialGuidesSubView(onShowMessage = onShowMessage)

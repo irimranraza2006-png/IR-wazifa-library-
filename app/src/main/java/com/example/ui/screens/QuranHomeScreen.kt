@@ -959,7 +959,9 @@ private fun JuzListCard(
                 Text(
                     text = "${strings.quranPagePrefix} ${formatDigits(juzMeta.startPage, lang)}–${formatDigits(juzMeta.endPage, lang)}, ${formatDigits(juzMeta.ayahCount, lang)} ${strings.totalAyahsSuffix}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.mutedText
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

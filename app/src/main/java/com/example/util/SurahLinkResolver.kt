@@ -37,33 +37,12 @@ object SurahLinkResolver {
     private val NIGHT_FOUR_SURAHS = listOf(MULK, YASEEN, WAQIAH, DUKHAN)
 
     private val mapById: Map<String, List<SurahQuickLink>> = mapOf(
-        // Maghrib
+        // Long full Surahs only (short Surahs and inline ayahs already render directly inside their amal cards)
         "maghrib_s3_1" to NIGHT_FOUR_SURAHS,
-        "maghrib_s2_pp1" to listOf(ARAF_54),
-        // Isha
-        "isha_s1_pp1" to listOf(ARAF_54),
         "isha_surah_mulk" to listOf(MULK),
         "isha_surah_yaseen" to listOf(YASEEN),
         "isha_surah_waqiah" to listOf(WAQIAH),
-        "isha_surah_dukhan" to listOf(DUKHAN),
-        "isha_bed_3" to listOf(FATIHA, IKHLAS),
-        "isha_bed_4" to listOf(BAQARAH_START),
-        "isha_bed_5" to listOf(KAHF_END),
-        "isha_bed_6" to THREE_QULS,
-        "isha_bed_7" to listOf(KAFIRUN),
-        // Fajr
-        "fajr_s2_pp1" to listOf(ARAF_54),
-        "fajr_s3_2" to listOf(IKHLAS),
-        "fajr_m10_1" to THREE_QULS,
-        "fajr_m10_3" to listOf(RUM_17),
-        "fajr_m10_4" to listOf(HASHR_END),
-        // Zuhr
-        "zuhr_s1_pp1" to listOf(ARAF_54),
-        // Asr
-        "asr_s1_pp1" to listOf(ARAF_54),
-        "asr_e10_1" to THREE_QULS,
-        "asr_e10_3" to listOf(RUM_17),
-        "asr_e10_4" to listOf(HASHR_END)
+        "isha_surah_dukhan" to listOf(DUKHAN)
     )
 
     fun linksFor(amalId: String): List<SurahQuickLink> = mapById[amalId].orEmpty()

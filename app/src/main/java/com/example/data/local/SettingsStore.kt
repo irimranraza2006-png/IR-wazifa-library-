@@ -259,6 +259,9 @@ class SettingsStore(private val context: Context) {
         val TERMS_CONSENT_ACCEPTED = booleanPreferencesKey("terms_consent_accepted")
         val QUIZ_TOTAL_ANSWERED = intPreferencesKey("quiz_total_answered")
         val QUIZ_TOTAL_CORRECT = intPreferencesKey("quiz_total_correct")
+        val QUIZ_COMPLETED_DATE = stringPreferencesKey("quiz_completed_date")
+        val QUIZ_COMPLETED_SCORE = intPreferencesKey("quiz_completed_score")
+        val QUIZ_COMPLETED_TOTAL = intPreferencesKey("quiz_completed_total")
         val AZAN_SOUND_MODE = stringPreferencesKey("azan_sound_mode")
         val WAQT_END_WARNING_ENABLED = booleanPreferencesKey("waqt_end_warning_enabled")
         val PRE_SUNRISE_ALERT_ENABLED = booleanPreferencesKey("pre_sunrise_alert_enabled")
@@ -387,6 +390,9 @@ class SettingsStore(private val context: Context) {
             quizBestScore = prefs[Keys.QUIZ_BEST_SCORE] ?: 0,
             quizTotalAnswered = prefs[Keys.QUIZ_TOTAL_ANSWERED] ?: 0,
             quizTotalCorrect = prefs[Keys.QUIZ_TOTAL_CORRECT] ?: 0,
+            quizCompletedDate = prefs[Keys.QUIZ_COMPLETED_DATE] ?: "",
+            quizCompletedScore = prefs[Keys.QUIZ_COMPLETED_SCORE] ?: 0,
+            quizCompletedTotal = prefs[Keys.QUIZ_COMPLETED_TOTAL] ?: 0,
             termsConsentAccepted = prefs[Keys.TERMS_CONSENT_ACCEPTED] ?: false,
             jummahChecklistDone = parseStringSet(prefs[Keys.JUMMAH_CHECKLIST_JSON]),
             hijriDayOffset = (prefs[Keys.HIJRI_DAY_OFFSET] ?: 0).coerceIn(-2, 2),
@@ -1553,6 +1559,14 @@ class SettingsStore(private val context: Context) {
             val prevCorrect = prefs[Keys.QUIZ_TOTAL_CORRECT] ?: 0
             prefs[Keys.QUIZ_TOTAL_ANSWERED] = (prevAnswered + answeredDelta.coerceAtLeast(0))
             prefs[Keys.QUIZ_TOTAL_CORRECT] = (prevCorrect + correctDelta.coerceAtLeast(0))
+        }
+    }
+
+    suspend fun markDailyQuizCompleted(dateKey: String, score: Int, total: Int) {
+        context.shajrahDataStore.edit { prefs ->
+            prefs[Keys.QUIZ_COMPLETED_DATE] = dateKey
+            prefs[Keys.QUIZ_COMPLETED_SCORE] = score.coerceAtLeast(0)
+            prefs[Keys.QUIZ_COMPLETED_TOTAL] = total.coerceAtLeast(1)
         }
     }
 

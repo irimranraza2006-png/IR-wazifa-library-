@@ -190,6 +190,7 @@ fun QuranReaderScreen(
     var pinchZoomScale by remember { mutableFloatStateOf(1f) }
     val pinchZoomEnabled = settings.quranPinchZoomEnabled
     var autoScrollEnabled by remember { mutableStateOf(false) }
+    var autoScrollHudVisible by remember { mutableStateOf(false) }
     var autoScrollSpeed by remember { mutableFloatStateOf(1.0f) }
     var ayahSliderValue by remember(request, verses.size) {
         mutableFloatStateOf((request.initialAyah ?: verses.firstOrNull()?.ayahNumber ?: 1).toFloat())
@@ -469,25 +470,50 @@ fun QuranReaderScreen(
         }
     }
 
-    LaunchedEffect(autoScrollEnabled, autoScrollSpeed, readingMode, isLoading) {
+    LaunchedEffect(autoScrollEnabled, autoScrollSpeed, readingMode, isLoading, pages.size) {
         if (!autoScrollEnabled || isLoading) return@LaunchedEffect
-        var lastNanos = 0L
-        while (autoScrollEnabled) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.06f)
-                    val deltaPx = dtSec * 42f * autoScrollSpeed
-                    coroutineScope.launch {
-                        when (readingMode) {
-                            QuranReadingMode.SURAH_CONTINUOUS -> continuousListState.scrollBy(deltaPx)
-                            QuranReadingMode.VERTICAL_SCROLL -> listState.scrollBy(deltaPx)
-                            QuranReadingMode.PAGE_SLIDE -> {
-                                // Smoothly scroll vertically if page overflowed due to larger text; otherwise advance cleanly
+        if (readingMode == QuranReadingMode.PAGE_SLIDE) {
+            while (autoScrollEnabled) {
+                val waitMs = (18_000f / autoScrollSpeed.coerceIn(0.5f, 3.0f)).toLong().coerceIn(4_500L, 42_000L)
+                kotlinx.coroutines.delay(waitMs)
+                if (!autoScrollEnabled) break
+                val next = pagerState.currentPage + 1
+                if (next in pages.indices) {
+                    pagerState.animateScrollToPage(next)
+                } else {
+                    autoScrollEnabled = false
+                    break
+                }
+            }
+        } else {
+            var lastNanos = 0L
+            while (autoScrollEnabled) {
+                withFrameNanos { frameNanos ->
+                    if (lastNanos != 0L) {
+                        val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.06f)
+                        val deltaPx = dtSec * 44f * autoScrollSpeed
+                        coroutineScope.launch {
+                            when (readingMode) {
+                                QuranReadingMode.SURAH_CONTINUOUS -> {
+                                    if (continuousListState.canScrollForward) {
+                                        continuousListState.scrollBy(deltaPx)
+                                    } else {
+                                        autoScrollEnabled = false
+                                    }
+                                }
+                                QuranReadingMode.VERTICAL_SCROLL -> {
+                                    if (listState.canScrollForward) {
+                                        listState.scrollBy(deltaPx)
+                                    } else {
+                                        autoScrollEnabled = false
+                                    }
+                                }
+                                QuranReadingMode.PAGE_SLIDE -> Unit
                             }
                         }
                     }
+                    lastNanos = frameNanos
                 }
-                lastNanos = frameNanos
             }
         }
     }
@@ -1028,27 +1054,51 @@ fun QuranReaderScreen(
                         )
                     }
 
-                    if (readingMode != QuranReadingMode.PAGE_SLIDE) {
-                        IconButton(
-                            onClick = { autoScrollEnabled = !autoScrollEnabled },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("quran_quick_autoscroll_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (autoScrollEnabled) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (autoScrollEnabled) "Pause auto-scroll" else "Start auto-scroll",
-                                tint = if (autoScrollEnabled) colors.doneAccent else colors.bodyText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    if (autoScrollHudVisible) {
+                        com.example.ui.components.QuranAutoScrollHud(
+                            isRunning = autoScrollEnabled,
+                            speed = autoScrollSpeed,
+                            fontSizeSp = effectiveFontSp,
+                            onToggleRunning = { autoScrollEnabled = !autoScrollEnabled },
+                            onStepSpeed = { delta ->
+                                autoScrollSpeed = (autoScrollSpeed + delta).coerceIn(0.5f, 3.0f)
+                            },
+                            onStepFontSize = stepMushafFontSize,
+                            onDismiss = {
+                                autoScrollEnabled = false
+                                autoScrollHudVisible = false
+                            },
+                            showFontControls = false,
+                            testTagPrefix = "quran_reader_autoscroll_hud"
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            if (!autoScrollHudVisible) {
+                                autoScrollHudVisible = true
+                                autoScrollEnabled = true
+                            } else {
+                                autoScrollEnabled = !autoScrollEnabled
+                            }
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("quran_quick_autoscroll_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (autoScrollEnabled) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (autoScrollEnabled) "Pause auto-scroll" else "Start auto-scroll",
+                            tint = if (autoScrollEnabled) colors.doneAccent else colors.bodyText,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
             }
         }
 
-        // Bottom unobtrusive page indicator when controls are hidden
+        // Fullscreen Auto-Scroll HUD or unobtrusive page indicator when controls are hidden
         AnimatedVisibility(
             visible = controlsHidden && currentPage != null,
             enter = fadeIn(),
@@ -1058,19 +1108,43 @@ fun QuranReaderScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 10.dp)
         ) {
-            currentPage?.let { page ->
-                Surface(
-                    shape = CircleShape,
-                    color = colors.glassSurfaceStrong.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, colors.glassBorder)
-                ) {
-                    Text(
-                        text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)}, ${strings.quranParaPrefix} ${formatDigits(page.juzNumber, lang)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (autoScrollHudVisible) {
+                    val effectiveFontSp = (baseMushafFontSp * pinchZoomScale).coerceIn(16f, 32f).toInt()
+                    com.example.ui.components.QuranAutoScrollHud(
+                        isRunning = autoScrollEnabled,
+                        speed = autoScrollSpeed,
+                        fontSizeSp = effectiveFontSp,
+                        onToggleRunning = { autoScrollEnabled = !autoScrollEnabled },
+                        onStepSpeed = { delta ->
+                            autoScrollSpeed = (autoScrollSpeed + delta).coerceIn(0.5f, 3.0f)
+                        },
+                        onStepFontSize = stepMushafFontSize,
+                        onDismiss = {
+                            autoScrollEnabled = false
+                            autoScrollHudVisible = false
+                        },
+                        showFontControls = true,
+                        testTagPrefix = "quran_reader_fs_autoscroll_hud"
                     )
+                }
+                currentPage?.let { page ->
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, colors.glassBorder)
+                    ) {
+                        Text(
+                            text = "${strings.quranPagePrefix} ${formatDigits(page.pageNumber, lang)}, ${strings.quranParaPrefix} ${formatDigits(page.juzNumber, lang)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1899,59 +1973,61 @@ fun QuranReaderScreen(
                     }
                 }
 
-                // Auto-Scroll Toggle & Speed Selector (Scroll & Continuous modes)
-                if (readingMode != QuranReadingMode.PAGE_SLIDE) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "অটো-স্ক্রল (স্বয়ংক্রিয় পড়া)"
-                                    AppLanguage.URDU -> "آٹو اسکرول"
-                                    AppLanguage.ENGLISH -> "Auto-Scroll"
+                // Auto-Scroll Toggle & Speed Selector (available across all reading modes)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.BANGLA -> "অটো-স্ক্রল / অটো-পৃষ্ঠা (স্বয়ংক্রিয় পড়া)"
+                                AppLanguage.URDU -> "آٹو اسکرول / خودکار مطالعہ"
+                                AppLanguage.ENGLISH -> "Auto-Scroll / Auto-Advance"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Switch(
+                            checked = autoScrollEnabled,
+                            onCheckedChange = { enabled ->
+                                autoScrollEnabled = enabled
+                                if (enabled) autoScrollHudVisible = true
+                            },
+                            modifier = Modifier.testTag("quran_sheet_autoscroll_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            0.6f to (if (lang == AppLanguage.ENGLISH) "Slow" else if (lang == AppLanguage.URDU) "آہستہ" else "ধীর"),
+                            1.0f to (if (lang == AppLanguage.ENGLISH) "Medium" else if (lang == AppLanguage.URDU) "درمیانہ" else "মাঝারি"),
+                            1.6f to (if (lang == AppLanguage.ENGLISH) "Fast" else if (lang == AppLanguage.URDU) "تیز" else "দ্রুত")
+                        ).forEach { (spd, label) ->
+                            val selected = kotlin.math.abs(autoScrollSpeed - spd) < 0.1f
+                            GlassPillButton(
+                                onClick = {
+                                    autoScrollSpeed = spd
+                                    autoScrollEnabled = true
+                                    autoScrollHudVisible = true
                                 },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Switch(
-                                checked = autoScrollEnabled,
-                                onCheckedChange = { autoScrollEnabled = it },
-                                modifier = Modifier.testTag("quran_sheet_autoscroll_switch")
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                0.6f to (if (lang == AppLanguage.ENGLISH) "Slow" else if (lang == AppLanguage.URDU) "آہستہ" else "ধীর"),
-                                1.0f to (if (lang == AppLanguage.ENGLISH) "Medium" else if (lang == AppLanguage.URDU) "درمیانہ" else "মাঝারি"),
-                                1.6f to (if (lang == AppLanguage.ENGLISH) "Fast" else if (lang == AppLanguage.URDU) "تیز" else "দ্রুত")
-                            ).forEach { (spd, label) ->
-                                val selected = kotlin.math.abs(autoScrollSpeed - spd) < 0.1f
-                                GlassPillButton(
-                                    onClick = {
-                                        autoScrollSpeed = spd
-                                        autoScrollEnabled = true
-                                    },
-                                    selected = selected,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quran_autoscroll_speed_${spd}"),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) colors.primaryAccent else colors.bodyText,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                }
+                                selected = selected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_autoscroll_speed_${spd}"),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }

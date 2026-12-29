@@ -193,6 +193,20 @@ data class DailyPrayerTimes(
         }
     }
 
+    fun nextWaqtRemainingSeconds(nowCalendar: Calendar = Calendar.getInstance()): Pair<NextPrayerInfo, Int> {
+        val next = nextWaqtInfo(nowCalendar)
+        val nowSecOfDay = nowCalendar.get(Calendar.HOUR_OF_DAY) * 3600 +
+            nowCalendar.get(Calendar.MINUTE) * 60 +
+            nowCalendar.get(Calendar.SECOND)
+        val targetSec = next.targetMinutes * 60
+        val diffSec = if (targetSec > nowSecOfDay) {
+            targetSec - nowSecOfDay
+        } else {
+            (24 * 3600 - nowSecOfDay) + targetSec
+        }.coerceAtLeast(1)
+        return next to diffSec
+    }
+
     /**
      * Resolves whether a daily waqt amal card should be ACTIVE (enabled), UPCOMING, or ENDED:
      * - Fajr: Fajr start -> midday Makruh/Zawal start (right before Zuhr)
@@ -487,6 +501,36 @@ object PrayerTimeCalculator {
             AppLanguage.URDU -> if (h > 0) "${formatDigits(h, lang)} گھنٹہ ${formatDigits(m, lang)} منٹ" else "${formatDigits(m, lang)} منٹ"
             AppLanguage.ENGLISH -> if (h > 0) "${h}h ${m}m" else "${m}m"
         }
+    }
+
+    fun encodePlusCode(latitude: Double, longitude: Double): String {
+        val alphabet = "23456789CFGHJMPQRVWX"
+        val lat = (latitude.coerceIn(-90.0, 90.0) + 90.0).let { if (it >= 180.0) 179.999999 else it }
+        var lng = ((longitude + 180.0) % 360.0).let { if (it < 0.0) it + 360.0 else it }
+        var latVal = (floor(lat * 8000.0)).toLong()
+        var lngVal = (floor(lng * 8000.0)).toLong()
+        val code = CharArray(11)
+        val pairOrder = intArrayOf(9, 7, 5, 3, 1)
+        for (idx in pairOrder) {
+            val lDigit = (lngVal % 20L).toInt()
+            val aDigit = (latVal % 20L).toInt()
+            code[idx] = alphabet[aDigit]
+            code[idx + 1] = alphabet[lDigit]
+            latVal /= 20L
+            lngVal /= 20L
+        }
+        return "${code[0]}${code[1]}${code[2]}${code[3]}${code[4]}${code[5]}${code[6]}${code[7]}+${code[8]}${code[9]}"
+    }
+
+    fun formatGmtOffsetLabel(lang: AppLanguage): String {
+        val tz = java.util.TimeZone.getDefault()
+        val offsetMins = tz.getOffset(System.currentTimeMillis()) / 60_000
+        val sign = if (offsetMins >= 0) "+" else "-"
+        val absMins = kotlin.math.abs(offsetMins)
+        val h = absMins / 60
+        val m = absMins % 60
+        val raw = if (m == 0) "GMT $sign$h" else "GMT $sign$h:${m.toString().padStart(2, '0')}"
+        return raw
     }
 
     private fun hoursToMinutes(hours: Double): Int {

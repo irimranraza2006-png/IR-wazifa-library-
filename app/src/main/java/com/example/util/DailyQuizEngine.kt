@@ -44,6 +44,11 @@ data class QuizSubmissionItem(
     val answersSummary: String
 )
 
+data class QuizSourceReference(
+    val bookCitation: String,
+    val searchQuery: String
+)
+
 data class AmalPeriodStats(
     val today: Int = 0,
     val weekly: Int = 0,
@@ -492,11 +497,117 @@ object DailyQuizEngine {
     private const val KEY_TODAY_DATE = "today_date_key"
     private const val KEY_TODAY_IDS = "today_ids_csv"
     private const val KEY_WRONG_IDS = "wrong_ids_csv"
+    private const val KEY_ANSWERS_DATE = "locked_answers_date"
+    private const val KEY_ANSWERS_JSON = "locked_answers_json"
     private const val MAX_SEEN_HISTORY = 45
     private const val MAX_WRONG_HISTORY = 30
 
     private fun readCsv(prefs: android.content.SharedPreferences, key: String): List<String> =
         prefs.getString(key, "").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun getSavedAnswersForDate(context: Context, dateKey: String): Map<String, Int> {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_ANSWERS_DATE, "") != dateKey) return emptyMap()
+        val raw = prefs.getString(KEY_ANSWERS_JSON, "{}").orEmpty()
+        return runCatching {
+            val obj = org.json.JSONObject(raw)
+            buildMap {
+                obj.keys().forEach { k -> put(k, obj.optInt(k, -1)) }
+            }.filterValues { it >= 0 }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveAnswerForDate(context: Context, dateKey: String, questionId: String, chosenIndex: Int) {
+        if (questionId.isBlank() || chosenIndex < 0) return
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val existingDate = prefs.getString(KEY_ANSWERS_DATE, "")
+        val currentMap = if (existingDate == dateKey) {
+            getSavedAnswersForDate(context, dateKey).toMutableMap()
+        } else {
+            mutableMapOf()
+        }
+        // Strict 1-time lock: ignore subsequent taps for an already-answered question
+        if (questionId in currentMap) return
+        currentMap[questionId] = chosenIndex
+        val obj = org.json.JSONObject()
+        currentMap.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit()
+            .putString(KEY_ANSWERS_DATE, dateKey)
+            .putString(KEY_ANSWERS_JSON, obj.toString())
+            .apply()
+    }
+
+    fun resolveSourceReference(question: IslamicQuizQuestion, lang: com.example.data.model.AppLanguage): QuizSourceReference {
+        val explicitRef = question.referenceFor(lang).trim()
+        val explicitQuery = question.sourceQuery.trim()
+        if (explicitRef.isNotBlank() && explicitQuery.isNotBlank()) {
+            return QuizSourceReference(explicitRef, explicitQuery)
+        }
+        val (bnRef, urRef, enRef, query) = when (question.id) {
+            "q1" -> Quad("বাহারে শরীয়ত (খণ্ড ১, ওযু অধ্যায়) • ওযুর ৪ ফরয ও দলীল (সূরা মায়িদা আয়াত ৬)", "بہارِ شریعت (حصہ ۱، بیانِ وضو)", "Bahar-e-Shariat Vol. 1 • Faraiz of Wudu (Qur'an 5:6)", "ওযু")
+            "q2" -> Quad("বাহারে শরীয়ত (খণ্ড ১, গোসল অধ্যায়) • ফরয গোসলের ৩ ফরয", "بہارِ شریعت (حصہ ۱، بیانِ غسل)", "Bahar-e-Shariat Vol. 1 • Faraiz of Ghusl", "গোসল")
+            "q3" -> Quad("বাহারে শরীয়ত (খণ্ড ১, নামায অধ্যায়) • নামাযের ফরায়েয ও ওয়াজিবাত", "بہارِ شریعت (حصہ ۱، شرائطِ نماز)", "Bahar-e-Shariat Vol. 1 • Essentials of Salah", "নামাযের")
+            "q4" -> Quad("বাহারে শরীয়ত (খণ্ড ১, যাকাত অধ্যায়) • নেসাব ও যাকাতের হার (২.৫%)", "بہارِ شریعت (حصہ ۱، بیانِ زکوٰۃ)", "Bahar-e-Shariat Vol. 1 • Nisab & Zakat Rate", "যাকাত")
+            "q5" -> Quad("বাহারে শরীয়ত (খণ্ড ১, ওযু ভঙ্গের কারণসমূহ)", "بہارِ شریعت (نواقضِ وضو)", "Bahar-e-Shariat Vol. 1 • Nullifiers of Wudu", "ওযু")
+            "q6" -> Quad("বাহারে শরীয়ত (খণ্ড ১, নামাযের মাকরূহ ও নিষিদ্ধ ওয়াক্তসমূহ)", "بہارِ شریعت (مکروہ اوقات)", "Bahar-e-Shariat Vol. 1 • Makruh Prayer Windows", "মাকরূহ")
+            "q7" -> Quad("বাহারে শরীয়ত (খণ্ড ১, জুমুআহ ও ঈদ অধ্যায়)", "بہارِ شریعت (بیانِ جمعہ)", "Bahar-e-Shariat Vol. 1 • Friday Prayer Rules", "জুমুআ")
+            "q8" -> Quad("বাহারে শরীয়ত (খণ্ড ১, তায়াম্মুম অধ্যায়)", "بہارِ شریعت (بیانِ تیمم)", "Bahar-e-Shariat Vol. 1 • Chapter on Tayammum", "তায়াম্মুম")
+            "q9" -> Quad("বাহারে শরীয়ত (খণ্ড ১, কসর ও মুসাফিরের নামায অধ্যায়)", "بہارِ شریعت (مسافر کی نماز)", "Bahar-e-Shariat Vol. 1 • Traveler's Prayer", "মুসাফির")
+            "q10" -> Quad("বাহারে শরীয়ত (খণ্ড ১, সাহু সিজদা অধ্যায়)", "بہارِ شریعت (سجدۂ سہو)", "Bahar-e-Shariat Vol. 1 • Sajdah Sahw", "সিজদা")
+            "fq11" -> Quad("বাহারে শরীয়ত (খণ্ড ১, নাজাসাত অধ্যায়) • অদৃশ্য নাপাকি ৩ বার ধোয়া ও নিংড়ানোর মাসআলা", "بہارِ شریعت (نجاست دھونے کا بیان)", "Bahar-e-Shariat Vol. 1 • Purifying Invisible Impurity (3 washes)", "অদৃশ্য নাপাকি")
+            "fq12" -> Quad("বাহারে শরীয়ত (খণ্ড ১, তাহারাত) • ব্যবহৃত ও আমদানিকৃত কাপড় পাক থাকার হুকুম", "بہارِ شریعت (پرانے کپڑوں کا حکم)", "Bahar-e-Shariat Vol. 1 • Ruling on Used Garments", "ব্যবহৃত")
+            "fq13" -> Quad("ফাতাওয়া রযভীয়্যা ও বাহারে শরীয়ত • নখে পানি-অভেদ্য আবরণ (নেইলপলিশ) ও মেহেদীর পার্থক্য", "فتاویٰ رضویہ و بہارِ شریعت", "Fatawa Razawiyya & Bahar-e-Shariat • Waterproof Nail Barrier", "নেইলপলিশ")
+            "fq14" -> Quad("বাহারে শরীয়ত (খণ্ড ১, নাজাসাত) • প্রবাহিত পানি বা মেশিনে কাপড় পাক করার পদ্ধতি", "بہارِ شریعت (ٹب یا مشین میں دھونا)", "Bahar-e-Shariat Vol. 1 • Washing in Flowing Water / Tub", "মেশিন")
+            "fq15", "fq16", "fq17", "fq18", "fq19", "fq20", "fq21", "fq22", "fq23", "fq24" ->
+                Quad("খাওয়াতীন ফিকহ ও বাহারে শরীয়ত • মা-বোনদের পবিত্রতা, গোসল ও নামাযের মাসআলা", "خواتین فقہ و بہارِ شریعت", "Khawateen Fiqh & Bahar-e-Shariat • Sisters' Fiqh Rulings", "খাওয়াতীন")
+            "occ_rajab_13_ali" -> Quad("শওয়াহিদুন নুবুওয়াহ ও সীরাতে সাহাবা • ১৩ই রজব হযরত আলী رَضِيَ اللّٰهُ عَنْهُ-এর বিলাদত", "شواہد النبوۃ • ولادتِ مولا علی", "Shawahid al-Nubuwwah • Birth of Maula Ali (13 Rajab)", "রজব")
+            "occ_rabi_awwal_12" -> Quad("মাদারেজুন নুবুওয়াত ও সীরাতুন্নবী ﷺ • ১২ই রবিউল আউয়াল বিলাদতে মোস্তফা ﷺ", "مدارج النبوۃ • عید میلاد النبی ﷺ", "Madarij al-Nubuwwah • Blessed Mawlid (12 Rabi al-Awwal)", "মিলাদ")
+            "occ_rabi_akhir_11" -> Quad("বাহজাতুল আসরার • ১১ই রবিউস সানি গাউসুল আযম বড়পীর رَحْمَةُ اللّٰهِ عَلَيْهِ-এর ওফাত ও ঈসালে সওয়াব", "بہجۃ الاسرار • گیارہویں شریف", "Bahjat al-Asrar • Gyarween Sharif (11 Rabi al-Thani)", "গাউসুল আযম")
+            "occ_safar_25_ala_hazrat" -> Quad("হায়াতে আ'লা হযরত ও খুতবাতে রযভীয়্যা • ২৫শে সফর ইমাম আহমদ রেযা খান رَحْمَةُ اللّٰهِ عَلَيْهِ", "حیاتِ اعلیٰ حضرت • ۲۵ صفر", "Hayat-e-Ala Hazrat • Urs of Ala Hazrat (25 Safar)", "আহমদ রেযা")
+            "occ_rajab_6_khwaja" -> Quad("সিয়ারুল আউলিয়া ও আখবারুল আখইয়ার • ৬ই রজব খাজা গরীব নওয়ায رَحْمَةُ اللّٰهِ عَلَيْهِ", "سیر الاولیاء • عرس خواجہ غریب نواز", "Siyar al-Awliya • Urs of Khwaja Gharib Nawaz (6 Rajab)", "খাজা গরীব")
+            "occ_muharram_10_ashura" -> Quad("সহীহ মুসলিম (কিতাবুস সিয়াম, হাদীস ১১৩৪) ও বাহারে শরীয়ত • আশুরার রোযা", "صحیح مسلم و بہارِ شریعت • عاشورہ", "Sahih Muslim #1134 & Bahar-e-Shariat • Fast of Ashura", "আশুরা")
+            "occ_ayyam_beed" -> Quad("সুনানে নাসাঈ (হাদীস ২৪২২) ও তিরমিযী • চান্দ্র মাসের ১৩, ১৪, ১৫ তারিখের রোযা", "سنن نسائی و ترمذی • ایامِ بیض", "Sunan al-Nasa'i #2422 • Ayyam al-Beed Fasts", "রোযা")
+            "occ_juma_kahf" -> Quad("মুসতাদরাকে হাকিম ও বায়হাকী • জুমুআর দিনে সূরা কাহাফ তিলাওয়াতের ফযীলত", "مستدرک حاکم و بیہقی • سورہ کہف", "Mustadrak al-Hakim • Virtue of Surah Al-Kahf on Friday", "জুমুআ")
+            "occ_shaban_15_barat" -> Quad("সুনানে ইবনে মাজাহ (হাদীস ১৩৮৮) ও বায়হাকী • ১৫ই শাবান শবে বরাতের ফযীলত ও ইবাদত", "سنن ابن ماجہ • شب برات", "Sunan Ibn Majah #1388 • Night of 15 Sha'ban", "শাবান")
+            "occ_rajab_27_meraj" -> Quad("সহীহ বুখারী ও মুসলিম (কিতাবুল ঈমান) • ২৭শে রজব শবে মিরাজ ও পাঁচ ওয়াক্ত নামায", "صحیح بخاری و مسلم • معراج النبی ﷺ", "Sahih Bukhari & Muslim • Isra & Mi'raj (27 Rajab)", "মিরাজ")
+            "occ_monday_thursday_fast" -> Quad("জামে তিরমিযী (হাদীস ৭৪৭) • সোম ও বৃহস্পতিবার রোযার ফযীলত", "جامع ترمذی (حدیث ۷۴۷) • پیر و جمعرات", "Jami at-Tirmidhi #747 • Mon & Thu Fasting", "রোযা")
+            "occ_zilhajj_arafah" -> Quad("সহীহ মুসলিম (কিতাবুস সিয়াম, হাদীস ১১৬২) • ৯ই জিলহজ আরাফার রোযা", "صحیح مسلم (حدیث ۱۱۶۲) • یومِ عرفہ", "Sahih Muslim #1162 • Fast of Arafah (9 Dhul Hijjah)", "আরাফা")
+            "occ_shawwal_six" -> Quad("সহীহ মুসলিম (হাদীস ১১৬৪) • রমযানের পর শাওয়ালের ৬ রোযা", "صحیح مسلم (حدیث ۱۱۶۴) • شوال کے ۶ روزے", "Sahih Muslim #1164 • 6 Fasts of Shawwal", "শাওয়াল")
+            "occ_surah_mulk_night" -> Quad("জামে তিরমিযী (হাদীস ২৮৯১) ও আল-অযীফাতুল কারীমা • রাতে সূরা মুলক", "جامع ترمذی (حدیث ۲۸۹۱) • سورہ ملک", "Jami at-Tirmidhi #2891 • Surah Al-Mulk at Night", "মুলক")
+            "occ_tahajjud_virtue" -> Quad("সহীহ মুসলিম (হাদীস ১১৬৩) • ফরযের পর শ্রেষ্ঠ নামায তাহাজ্জুদ", "صحیح مسلم (حدیث ۱۱۶۳) • نمازِ تہجد", "Sahih Muslim #1163 • Excellence of Tahajjud", "তাহাজ্জুদ")
+            "occ_ramadan_qadr" -> Quad("সহীহ বুখারী (হাদীস ২০১৭) • শেষ দশকের বেজোড় রাতে লাইলাতুল কদর", "صحیح بخاری (حدیث ۲۰۱۷) • لیلۃ القدر", "Sahih Bukhari #2017 • Seeking Laylatul Qadr", "কদর")
+            "occ_durood_reward" -> Quad("সহীহ মুসলিম (হাদীস ৪০৮) • একবার দরূদে ১০টি রহমত", "صحیح مسلم (حدیث ۴۰۸) • فضیلتِ درود", "Sahih Muslim #408 • Blessing of Durood Sharif", "দরূদ")
+            "occ_ayat_kursi_prayer" -> Quad("সুনানে নাসাঈ আল-কুবরা (হাদীস ৯৯২৮) • ফরয নামাযের পর আয়াতুল কুরসী", "سنن نسائی کبریٰ • آیت الکرسی", "Sunan al-Nasa'i al-Kubra #9928 • Ayat al-Kursi", "আয়াতুল কুরসি")
+            "occ_salam_reward" -> Quad("জামে তিরমিযী (হাদীস ২৬৮৯) ও আবু দাউদ • সালামের ৩০ নেকি", "جامع ترمذی (حدیث ۲۶۸۹) • فضیلتِ سلام", "Jami at-Tirmidhi #2689 • Reward of Full Salam", "সালাম")
+            "occ_miswak_virtue" -> Quad("মুসনাদে আহমদ ও শুআবুল ঈমান (বায়হাকী) • মেসওয়াকসহ নামাযে ৭০ গুণ সওয়াব", "مسند احمد و شعب الایمان • مسواک", "Musnad Ahmad • 70x Virtue of Miswak Before Salah", "মেসওয়াক")
+            "occ_parents_pleasure" -> Quad("জামে তিরমিযী (হাদীস ১৮৯৯) • পিতা-মাতার সন্তুষ্টিতে আল্লাহর সন্তুষ্টি", "جامع ترمذی (حدیث ۱۸۹۹) • والدین کی رضا", "Jami at-Tirmidhi #1899 • Pleasure of Parents", "পিতা-মাতা")
+            "occ_sadaqah_wealth" -> Quad("সহীহ মুসলিম (হাদীস ২৫৮৮) • সদকায় সম্পদ কমে না", "صحیح مسلم (حدیث ۲۵۸۸) • صدقہ و خیرات", "Sahih Muslim #2588 • Charity Increases Barakah", "সদকা")
+            "occ_ghibat_definition" -> Quad("সহীহ মুসলিম (হাদীস ২৫৮৯) ও বাহারে শরীয়ত • গীবত ও তোহমতের পার্থক্য", "صحیح مسلم (حدیث ۲۵۸۹) • غیبت کا بیان", "Sahih Muslim #2589 • Definition of Ghibah", "গীবত")
+            "occ_istighfar_rizq" -> Quad("সুনানে আবু দাউদ (হাদীস ১৫১৮) ও ইবনে মাজাহ • ইস্তিগফারের বরকত", "سنن ابو داؤد (حدیث ۱۵۱۸) • استغفار", "Sunan Abu Dawud #1518 • Relief via Constant Istighfar", "ইস্তিগফার")
+            "occ_subhanallah_weight" -> Quad("সহীহ বুখারী (হাদীস ৬৪০৬) ও মুসলিম • জিহ্বায় হালকা মীযানে ভারী তাসবীহ", "صحیح بخاری (حدیث ۶۴۰۶) • تسبیح کی فضیلت", "Sahih Bukhari #6406 • Two Beloved Phrases on the Scale", "তাসবীহ")
+            "occ_zamzam_drink" -> Quad("সহীহ বুখারী ও ইবনে মাজাহ • যমযম পানি পানের আদব ও দোয়া", "صحیح بخاری و ابن ماجہ • آبِ زمزم", "Sahih Bukhari • Etiquettes of Zamzam", "যমযম")
+            "occ_quran_letter_reward" -> Quad("জামে তিরমিযী (হাদীস ২৯১০) • কুরআন তিলাওয়াতে প্রতি হরফে ১০ নেকি", "جامع ترمذی (حدیث ۲۹۱۰) • تلاوتِ قرآن", "Jami at-Tirmidhi #2910 • Ten Rewards Per Letter", "কুরআন")
+            "occ_wudu_before_sleep" -> Quad("সহীহ বুখারী (হাদীস ২৪৭) ও আল-অযীফাতুল কারীমা • ঘুমানোর সুন্নাত", "صحیح بخاری (حدیث ۲۴۷) • سونے کی سنتیں", "Sahih Bukhari #247 • Wudu & Dua Before Sleep", "ঘুমানোর")
+            "occ_anger_control" -> Quad("সহীহ বুখারী (হাদীস ৬১১৪) ও মুসলিম • রাগ সংবরণের ফযীলত", "صحیح بخاری (حدیث ۶۱۱۴) • غصہ ضبط کرنا", "Sahih Bukhari #6114 • Controlling Anger", "রাগ")
+            else -> Quad(
+                "বাহারে শরীয়ত ও ইসলামী জ্ঞানভাণ্ডার • দৈনিক মাসআলা ও সীরাত অধ্যায়",
+                "بہارِ شریعت و اسلامی معلومات",
+                "Bahar-e-Shariat & Ahl-e-Sunnat Knowledge Bank",
+                "বাহারে শরীয়ত"
+            )
+        }
+        val text = when (lang) {
+            com.example.data.model.AppLanguage.BANGLA -> bnRef
+            com.example.data.model.AppLanguage.URDU -> urRef
+            com.example.data.model.AppLanguage.ENGLISH -> enRef
+        }
+        return QuizSourceReference(
+            bookCitation = explicitRef.ifBlank { text },
+            searchQuery = explicitQuery.ifBlank { query }
+        )
+    }
+
+    private data class Quad(val a: String, val b: String, val c: String, val d: String)
 
     fun getWrongQuestionIds(context: Context): List<String> {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

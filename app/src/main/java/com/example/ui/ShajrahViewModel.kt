@@ -4381,6 +4381,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun markDailyQuizCompleted(dateKey: String, score: Int, total: Int) {
+        viewModelScope.launch {
+            repository.settingsStore.markDailyQuizCompleted(dateKey, score, total)
+        }
+    }
+
     fun refreshLeaderboard() {
         viewModelScope.launch {
             _leaderboardState.value = _leaderboardState.value.copy(isLoading = true)

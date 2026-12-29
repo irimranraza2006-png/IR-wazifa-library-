@@ -2129,7 +2129,13 @@ private fun AmalGlassCard(
                             text = "${formatDigits(amal.ayahs.size, language)} ${strings.totalAyahsSuffix}",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
                         )
                         GlassPillButton(
                             onClick = onOpenFocusSurah,
@@ -2148,7 +2154,9 @@ private fun AmalGlassCard(
                                 text = strings.readingFocusBtn,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.primaryAccent,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -2386,7 +2394,8 @@ private fun AmalGlassCard(
 
                 if (amal.hasCounter) {
                     val accent = if (isDone) colors.doneAccent else colors.primaryAccent
-                    // Inline +1 quick counter pill (advances step-by-step on multi-step cards; taps off/resets cleanly when already completed!)
+                    val isSingleTapOneCount = targetCount == 1 && !isMultiStep
+                    // Inline +1 quick counter pill (1-count amals complete & auto-collapse in 1 tap!)
                     GlassPillButton(
                         onClick = {
                             if (isDone && currentCount >= targetCount) {
@@ -2395,6 +2404,11 @@ private fun AmalGlassCard(
                                 onQuickIncrement(0, effectiveTotalTarget)
                                 if (settings.hapticEnabled) {
                                     performHapticTap(context, isComplete = false, isMilestone = false)
+                                }
+                            } else if (isSingleTapOneCount) {
+                                onQuickIncrement(1, 1)
+                                if (settings.hapticEnabled) {
+                                    performHapticTap(context, isComplete = true, isMilestone = false)
                                 }
                             } else if (isMultiStep && stepState != null) {
                                 val prevState = stepState
@@ -2433,57 +2447,74 @@ private fun AmalGlassCard(
                                 }
                             }
                         },
-                        selected = currentCount > 0,
+                        selected = isSingleTapOneCount || currentCount > 0,
                         accentColor = accent,
                         modifier = Modifier.testTag("inline_count_${amal.id}"),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = if (isDone && currentCount >= targetCount) Icons.Filled.CheckCircle else Icons.Filled.Add,
-                            contentDescription = if (isDone && currentCount >= targetCount) strings.completedBadge else strings.tapToCount,
+                            imageVector = if (isDone || isSingleTapOneCount) Icons.Filled.CheckCircle else Icons.Filled.Add,
+                            contentDescription = if (isDone) strings.completedBadge else strings.markDone,
                             tint = accent,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         val safeDisplayCount = currentCount.coerceAtMost(targetCount)
-                        val pillText = if (isMultiStep && stepState != null) {
-                            if (stepState.allStepsDone) {
-                                "${formatDigits(stepState.activeStepTarget, language)}/${formatDigits(stepState.activeStepTarget, language)}"
-                            } else {
-                                "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)}"
+                        val pillText = when {
+                            isSingleTapOneCount && isDone -> when (language) {
+                                AppLanguage.BANGLA -> "সম্পন্ন ✓"
+                                AppLanguage.URDU -> "مکمل ✓"
+                                AppLanguage.ENGLISH -> "Done ✓"
                             }
-                        } else {
-                            "${formatDigits(safeDisplayCount, language)}/${formatDigits(targetCount, language)}"
+                            isSingleTapOneCount -> when (language) {
+                                AppLanguage.BANGLA -> "সম্পন্ন করুন (১ বার)"
+                                AppLanguage.URDU -> "مکمل کریں (1 بار)"
+                                AppLanguage.ENGLISH -> "Mark Done (1x)"
+                            }
+                            isMultiStep && stepState != null -> {
+                                if (stepState.allStepsDone) {
+                                    "${formatDigits(stepState.activeStepTarget, language)}/${formatDigits(stepState.activeStepTarget, language)}"
+                                } else {
+                                    "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)}"
+                                }
+                            }
+                            else -> "${formatDigits(safeDisplayCount, language)}/${formatDigits(targetCount, language)}"
                         }
                         Text(
                             text = pillText,
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
-                    // Right-Thumb Floating Orb Launcher (pins mini thumb counter at bottom-right while reading)
-                    GlassPillButton(
-                        onClick = onOpenCounter,
-                        selected = false,
-                        accentColor = accent,
-                        modifier = Modifier.testTag("open_counter_${amal.id}"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.TouchApp,
-                            contentDescription = strings.counterBtn,
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = strings.counterBtn,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    // Right-Thumb Floating Orb Launcher (only for >1 count or multi-step amals)
+                    if (!isSingleTapOneCount) {
+                        GlassPillButton(
+                            onClick = onOpenCounter,
+                            selected = false,
+                            accentColor = accent,
+                            modifier = Modifier.testTag("open_counter_${amal.id}"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = strings.counterBtn,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = strings.counterBtn,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 

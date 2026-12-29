@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Repeat
@@ -73,11 +75,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -189,6 +195,10 @@ fun QuranTranslationReaderScreen(
     var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var showQariMenu by remember { mutableStateOf(false) }
+    var autoScrollEnabled by remember { mutableStateOf(false) }
+    var autoScrollHudVisible by remember { mutableStateOf(false) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(1.0f) }
+    val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
     val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
@@ -380,6 +390,27 @@ fun QuranTranslationReaderScreen(
                         val viewport = listState.layoutInfo.viewportSize.height.takeIf { it > 0 } ?: 1050
                         val delta = (viewport * 0.72f) * if (dir == VolumeKeyDirection.DOWN) 1f else -1f
                         listState.animateScrollBy(delta)
+                    }
+                }
+
+                LaunchedEffect(autoScrollEnabled, autoScrollSpeed, listRows.size) {
+                    if (!autoScrollEnabled || listRows.isEmpty()) return@LaunchedEffect
+                    var lastNanos = 0L
+                    while (autoScrollEnabled) {
+                        withFrameNanos { frameNanos ->
+                            if (lastNanos != 0L) {
+                                val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.06f)
+                                val deltaPx = dtSec * 44f * autoScrollSpeed
+                                coroutineScope.launch {
+                                    if (listState.canScrollForward) {
+                                        listState.scrollBy(deltaPx)
+                                    } else {
+                                        autoScrollEnabled = false
+                                    }
+                                }
+                            }
+                            lastNanos = frameNanos
+                        }
                     }
                 }
 
@@ -1014,6 +1045,39 @@ fun QuranTranslationReaderScreen(
                             }
                         }
 
+                        // Auto-Scroll Toggle Pill
+                        Surface(
+                            onClick = {
+                                if (!autoScrollHudVisible) {
+                                    autoScrollHudVisible = true
+                                    autoScrollEnabled = true
+                                } else {
+                                    autoScrollEnabled = !autoScrollEnabled
+                                }
+                            },
+                            shape = CircleShape,
+                            color = if (autoScrollEnabled) colors.doneAccent.copy(alpha = if (colors.isDark) 0.28f else 0.16f) else colors.glassSurfaceStrong.copy(alpha = 0.90f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (autoScrollEnabled) colors.doneAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quran_tr_autoscroll_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (autoScrollEnabled) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (autoScrollEnabled) "Pause auto-scroll" else "Start auto-scroll",
+                                    tint = if (autoScrollEnabled) colors.doneAccent else colors.primaryAccent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+
                         // Compact Qari selector dropdown pill
                         val shortQariLabel = when (settings.selectedQariId) {
                             "ar.husary" -> when (lang) {
@@ -1160,6 +1224,34 @@ fun QuranTranslationReaderScreen(
             }
         }
 
+        // Floating Auto-Scroll Speed + Font Size HUD (stays accessible in both normal & fullscreen reading)
+        AnimatedVisibility(
+            visible = autoScrollHudVisible && !isLoading && bundle != null,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            com.example.ui.components.QuranAutoScrollHud(
+                isRunning = autoScrollEnabled,
+                speed = autoScrollSpeed,
+                fontSizeSp = settings.quranArabicFontSizeSp.coerceIn(16f, 34f).toInt(),
+                onToggleRunning = { autoScrollEnabled = !autoScrollEnabled },
+                onStepSpeed = { delta ->
+                    autoScrollSpeed = (autoScrollSpeed + delta).coerceIn(0.5f, 3.0f)
+                },
+                onStepFontSize = onStepArabicSize,
+                onDismiss = {
+                    autoScrollEnabled = false
+                    autoScrollHudVisible = false
+                },
+                showFontControls = true,
+                testTagPrefix = "quran_tr_autoscroll_hud"
+            )
+        }
+
         // Bottom spacing inset support
         shareCardPayload?.let { payload ->
             IslamicShareCardDialog(
@@ -1279,6 +1371,8 @@ private fun SurahTranslationIntroCard(
                             text = titleText,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = colors.titleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (metaText.isNotBlank()) {
@@ -1287,6 +1381,8 @@ private fun SurahTranslationIntroCard(
                                 text = metaText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1298,9 +1394,11 @@ private fun SurahTranslationIntroCard(
                         Text(
                             text = "سُورَةُ ${chapter.arabicName}",
                             fontFamily = fonts.arabic,
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
