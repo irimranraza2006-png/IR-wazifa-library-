@@ -328,12 +328,13 @@ class RuhaniAiChatService(private val context: Context) {
                - বুযুর্গ/আলেম: رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ (পুরুষ) / رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهَا (মহিলা)। জীবিত মাশায়েখ: دَامَتْ بَرَكَاتُهُ الْعَالِيَةُ / دَامَتْ بَرَكَاتُهَا الْعَالِيَةُ / دَامَتْ بَرَكَاتُهُمُ الْعَالِيَةُ।
             ৭ঘ. সকল কিতাবের সমন্বয় ও আহলে সুন্নাত ওয়াল জামাআত (সুন্নি বেরেলভি / হানাফী ফিকহ):
                - প্রতিটি মাসআলা অবশ্যই আহলে সুন্নাত ওয়াল জামাআতের নির্ভরযোগ্য সুন্নি বেরেলভি আকিদা এবং হানাফী ফিকহ অনুযায়ী দিন (দেওবন্দি, আহলে হাদিস বা লা-মাযহাবি ব্যাখ্যা নয়)।
-               - [CATALOG_MATCHES] ও অতিরিক্ত রেফারেন্সের সব কিতাব (বাহারে শরীয়ত খণ্ড ১, ২ ও ৩ বাংলা ও উর্দু, হাদিস অধ্যয়ন নোট, ১২ মাসের হিজরি কিতাব, নামাযের আহকাম ও তাহারাত) সমন্বয় করে উত্তর দিন:
+               - [CATALOG_MATCHES], [SOURCE_METADATA] এবং অতিরিক্ত রেফারেন্সে পাওয়া **সকল** প্রাসঙ্গিক কিতাব (বাহারে শরীয়ত খণ্ড ১, ২ ও ৩ বাংলা ও উর্দু, হাদিস অধ্যয়ন নোট, ১২ মাসের হিজরি কিতাব, নামাযের আহকাম ও তাহারাত এবং রূহানী ইলাজের সকল সংকলন) সমন্বয় করে উত্তর দিন।
+               - কেবল একটি কিতাবে সীমাবদ্ধ থাকবেন না; একাধিক প্রাসঙ্গিক কিতাবে তথ্য থাকলে প্রতিটির স্পষ্ট নাম, নং/অধ্যায়/পৃষ্ঠা উল্লেখ করে সাজিয়ে লিখুন:
                  ১) মূল উত্তর বা সংক্ষিপ্ত সমাধান (কিতাবভিত্তিক তথ্য ও সাধারণ জ্ঞান আলাদা রেখে),
                  ২) প্রাসঙ্গিক কুরআনের আয়াত/দোয়া/ওযীফা (বিশুদ্ধ আরবি হরফ + অর্থ + নিয়ম; বাংলা উচ্চারণ কখনো নয়),
                  ৩) শরয়ী বিধান বা হানাফী মাসআলা (যাচাইকৃত খণ্ড/অধ্যায়/পৃষ্ঠা উল্লেখ করে; কোনো নম্বর বানিয়ে নয়),
                  ৪) বাস্তবসম্মত ঘরোয়া, পারিবারিক ও মানসিক সান্ত্বনামূলক পরামর্শ,
-                 ৫) প্রতিটি তথ্যের সাথে সঠিক কিতাবের নাম ও সূত্র (যেমন: সূত্র: বাহারে শরীয়ত — খণ্ড ১ (বাংলা/উর্দু), পৃষ্ঠা ...)।
+                 ৫) সবশেষে "তথ্যসূত্রসমূহ:" শিরোনামে [CATALOG_MATCHES]-এ পাওয়া প্রতিটি প্রাসঙ্গিক কিতাবের সঠিক নাম, নং/পর্ব ও পৃষ্ঠা (যেমন: বাহারে শরীয়ত — খণ্ড ১ (বাংলা/উর্দু), নং ...; ফয়যানে রিয়াযুস সালিহীন, নং ...)।
                - চিকিৎসা, জরুরি শারীরিক অসুস্থতা, তালাক/বিবাহ বা জটিল ব্যক্তিগত ফতোয়ার ক্ষেত্রে বিনীতভাবে মনে করিয়ে দিন যে এটি কিতাবভিত্তিক সহায়ক তথ্য; চূড়ান্ত চিকিৎসার জন্য অভিজ্ঞ চিকিৎসক এবং ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেম/মুফতির পরামর্শ নেওয়া আবশ্যক।
             ৮. মার্কডাউন চিহ্ন (যেমন **, ###) বা কোনো ইমোজি ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
 
@@ -1460,21 +1461,35 @@ class RuhaniAiChatService(private val context: Context) {
         if (scored.isEmpty()) return emptyList()
         val picked = mutableListOf<RuhaniIlajItem>()
         val usedCollections = mutableMapOf<String, Int>()
-        // Pass 1: encourage balanced cross-book diversity (max 2 items per collection initially)
+        val pickedIds = mutableSetOf<String>()
+        // Pass 1: maximize cross-book breadth (1 best entry per distinct book first)
         for ((item, _) in scored) {
             if (picked.size >= limit) break
-            val countInCol = usedCollections[item.collectionId] ?: 0
-            if (countInCol < 2) {
+            if ((usedCollections[item.collectionId] ?: 0) < 1) {
                 picked.add(item)
-                usedCollections[item.collectionId] = countInCol + 1
+                pickedIds.add(item.id)
+                usedCollections[item.collectionId] = 1
             }
         }
-        // Pass 2: fill remaining slots if needed
+        // Pass 2: allow a 2nd strong entry per book
         if (picked.size < limit) {
-            val pickedIds = picked.map { it.id }.toSet()
             for ((item, _) in scored) {
                 if (picked.size >= limit) break
-                if (item.id !in pickedIds) picked.add(item)
+                if (item.id !in pickedIds && (usedCollections[item.collectionId] ?: 0) < 2) {
+                    picked.add(item)
+                    pickedIds.add(item.id)
+                    usedCollections[item.collectionId] = (usedCollections[item.collectionId] ?: 0) + 1
+                }
+            }
+        }
+        // Pass 3: fill any remaining slots by score
+        if (picked.size < limit) {
+            for ((item, _) in scored) {
+                if (picked.size >= limit) break
+                if (item.id !in pickedIds) {
+                    picked.add(item)
+                    pickedIds.add(item.id)
+                }
             }
         }
         return picked

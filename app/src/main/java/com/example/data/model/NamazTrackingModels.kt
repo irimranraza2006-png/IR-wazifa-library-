@@ -33,9 +33,9 @@ enum class PrayerFardStatus(val key: String, val labelBn: String, val labelUr: S
             AppLanguage.BANGLA -> "মিসড"
         }
         QAZA_CONFIRMED -> when (lang) {
-            AppLanguage.URDU -> "قضا"
-            AppLanguage.ENGLISH -> "Qaza"
-            AppLanguage.BANGLA -> "কাজা"
+            AppLanguage.URDU -> "قضا ادا"
+            AppLanguage.ENGLISH -> "Qaza Done"
+            AppLanguage.BANGLA -> "কাজা আদায়"
         }
     }
 

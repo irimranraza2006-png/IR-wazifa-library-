@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     private var initialNaykWaqtKey by mutableStateOf<String?>(null)
     private var initialWaqtProfileId by mutableStateOf<String?>(null)
     private var openHijriPopupOnStart by mutableStateOf(false)
+    private var openNewMoonDuaOnStart by mutableStateOf(false)
     private var openHijriTomorrowOnStart by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
                 initialWaqtProfileId = initialWaqtProfileId,
                 openHijriPopupOnStart = openHijriPopupOnStart,
                 openHijriTomorrowOnStart = openHijriTomorrowOnStart,
+                openNewMoonDuaOnStart = openNewMoonDuaOnStart,
                 notificationLaunchToken = launchToken
             )
         }
@@ -66,6 +68,10 @@ class MainActivity : ComponentActivity() {
         ) == true
         openHijriTomorrowOnStart = openHijriPopupOnStart && targetIntent?.getBooleanExtra(
             WazifaReminderScheduler.EXTRA_OPEN_HIJRI_TOMORROW,
+            false
+        ) == true
+        openNewMoonDuaOnStart = targetIntent?.getBooleanExtra(
+            WazifaReminderScheduler.EXTRA_OPEN_NEW_MOON_DUA,
             false
         ) == true
         openNaykAamalOnStart = waqtId == null && targetIntent?.getBooleanExtra(

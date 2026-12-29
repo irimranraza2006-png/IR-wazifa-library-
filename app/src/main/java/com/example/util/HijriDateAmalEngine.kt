@@ -394,7 +394,7 @@ object HijriDateAmalEngine {
                     bookQuery = "কুন্ড",
                     linkedBookIds = listOf("rajab_kondon_ki_niyaz", "rajab_hazrat_ameer_e_muawiya", "rajab_faizan_e_sultan_sakhi_sarwar", "panj_surah"),
                     isFatihaDay = true,
-                    fatihaHonoreeBn = "ইমাম জাফর সাদিক রহ., আমীরে মুআবিয়া রা. ও সাখী সরওয়ার রহ."
+                    fatihaHonoreeBn = "ইমাম জাফর সাদিক رَحْمَةُ اللّٰهِ عَلَيْهِ, আমীরে মুআবিয়া رَضِيَ اللّٰهُ عَنْهُ ও সাখী সরওয়ার رَحْمَةُ اللّٰهِ عَلَيْهِ"
                 ),
                 25 to SpecialDayEntry(
                     bn = "২৫শে রজব (উরস): হযরত ইমাম মূসা কাযিম رَحْمَةُ اللّٰهِ تَعَالَى عَلَيْهِ — ঈসালে সওয়াব ও ফাতিহা",

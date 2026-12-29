@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import com.example.ui.theme.contrastOnAccent
 
+import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -36,7 +37,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -133,17 +137,47 @@ fun NaykAamalScreen(
 
     val genderMode = settings.userGenderMode
     val deck = remember(catalog, genderMode) { catalog.deckFor(genderMode) }
-    val todayCal = remember { Calendar.getInstance() }
+    val todayCal = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
     val todayKey = remember(todayCal) { store.periodKeyFor(NaykAamalFrequency.DAILY, todayCal) }
     val yesterdayKey = remember(todayCal) { store.yesterdayDateKey(todayCal) }
     val isFridayToday = remember(todayCal) { store.isFriday(todayCal) }
     val isMonthlyWindow = remember(todayCal) { store.isMonthlyWindowOpen(todayCal) }
     val isFemalePauseActive = genderMode == UserGenderMode.FEMALE && settings.sistersPrivateLog.pauseActive
 
-    var activeTab by remember { mutableStateOf(NaykAamalTab.TODAY) }
-    var activeDateKey by remember(initialDateKey, todayKey) {
-        mutableStateOf(if (!initialDateKey.isNullOrBlank() && initialDateKey == yesterdayKey) yesterdayKey else todayKey)
+    fun offsetForDateKey(dateKey: String?): Int {
+        if (dateKey.isNullOrBlank()) return 0
+        val parsed = runCatching {
+            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            sdf.parse(dateKey)
+        }.getOrNull() ?: return 0
+        val targetCal = Calendar.getInstance().apply {
+            time = parsed
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffDays = ((targetCal.timeInMillis - todayCal.timeInMillis) / 86_400_000L).toInt()
+        return diffDays.coerceAtMost(0)
     }
+
+    var activeTab by remember { mutableStateOf(NaykAamalTab.TODAY) }
+    var selectedDateOffsetDays by remember(initialDateKey, todayKey) {
+        mutableIntStateOf(offsetForDateKey(initialDateKey))
+    }
+    val selectedCal = remember(todayCal, selectedDateOffsetDays) {
+        (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, selectedDateOffsetDays) }
+    }
+    val activeDateKey = remember(selectedCal) { store.periodKeyFor(NaykAamalFrequency.DAILY, selectedCal) }
+    val isViewingPastDate = selectedDateOffsetDays < 0
+    val isViewingYesterday = selectedDateOffsetDays == -1
     var selectedWaqtFilter by remember(initialWaqtFilterKey) {
         mutableStateOf(NaykAamalWaqt.fromKey(initialWaqtFilterKey))
     }
@@ -161,11 +195,50 @@ fun NaykAamalScreen(
     }
 
     val dailyPeriodKey = activeDateKey
-    val isViewingYesterday = activeDateKey == yesterdayKey
-    val weeklyPeriodKey = remember(todayCal) { store.periodKeyFor(NaykAamalFrequency.WEEKLY, todayCal) }
-    val monthlyPeriodKey = remember(todayCal) { store.periodKeyFor(NaykAamalFrequency.MONTHLY, todayCal) }
-    val yearlyPeriodKey = remember(todayCal) { store.periodKeyFor(NaykAamalFrequency.YEARLY, todayCal) }
+    val weeklyPeriodKey = remember(selectedCal) { store.periodKeyFor(NaykAamalFrequency.WEEKLY, selectedCal) }
+    val monthlyPeriodKey = remember(selectedCal) { store.periodKeyFor(NaykAamalFrequency.MONTHLY, selectedCal) }
+    val yearlyPeriodKey = remember(selectedCal) { store.periodKeyFor(NaykAamalFrequency.YEARLY, selectedCal) }
     val lifePeriodKey = "lifetime"
+
+    val formattedSelectedDate = remember(selectedCal, lang) {
+        val bnMonths = arrayOf(
+            "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+            "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+        )
+        val urMonths = arrayOf(
+            "جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون",
+            "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"
+        )
+        val enMonths = arrayOf(
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+        )
+        val d = selectedCal.get(Calendar.DAY_OF_MONTH)
+        val m = selectedCal.get(Calendar.MONTH).coerceIn(0, 11)
+        val y = selectedCal.get(Calendar.YEAR)
+        val dStr = formatDigits(d, lang)
+        val yStr = formatDigits(y, lang)
+        when (lang) {
+            AppLanguage.BANGLA -> "$dStr ${bnMonths[m]} $yStr"
+            AppLanguage.URDU -> "$dStr ${urMonths[m]} $yStr"
+            AppLanguage.ENGLISH -> "$d ${enMonths[m]} $y"
+        }
+    }
+    val selectedDateHeadline = remember(selectedDateOffsetDays, formattedSelectedDate, lang) {
+        when (selectedDateOffsetDays) {
+            0 -> when (lang) {
+                AppLanguage.URDU -> "آج • $formattedSelectedDate"
+                AppLanguage.ENGLISH -> "Today • $formattedSelectedDate"
+                AppLanguage.BANGLA -> "আজ • $formattedSelectedDate"
+            }
+            -1 -> when (lang) {
+                AppLanguage.URDU -> "کل • $formattedSelectedDate"
+                AppLanguage.ENGLISH -> "Yesterday • $formattedSelectedDate"
+                AppLanguage.BANGLA -> "গতকাল • $formattedSelectedDate"
+            }
+            else -> formattedSelectedDate
+        }
+    }
 
     val pinnedMap = remember(genderMode, pinRevision) { store.getPinnedWaqtsMap(genderMode) }
 
@@ -465,14 +538,29 @@ fun NaykAamalScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = when (lang) {
-                                            AppLanguage.URDU -> "آج کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
-                                            AppLanguage.ENGLISH -> "Today's Progress ($answeredCount/${dailyItems.size} filled)"
-                                            AppLanguage.BANGLA -> "আজকের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
+                                        text = when {
+                                            selectedDateOffsetDays == 0 -> when (lang) {
+                                                AppLanguage.URDU -> "آج کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
+                                                AppLanguage.ENGLISH -> "Today's Progress ($answeredCount/${dailyItems.size} filled)"
+                                                AppLanguage.BANGLA -> "আজকের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
+                                            }
+                                            selectedDateOffsetDays == -1 -> when (lang) {
+                                                AppLanguage.URDU -> "کل کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
+                                                AppLanguage.ENGLISH -> "Yesterday's Progress ($answeredCount/${dailyItems.size} filled)"
+                                                AppLanguage.BANGLA -> "গতকালের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
+                                            }
+                                            else -> when (lang) {
+                                                AppLanguage.URDU -> "$formattedSelectedDate (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
+                                                AppLanguage.ENGLISH -> "$formattedSelectedDate ($answeredCount/${dailyItems.size} filled)"
+                                                AppLanguage.BANGLA -> "$formattedSelectedDate (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
+                                            }
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colors.titleText,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Text(
                                         text = "${formatDigits((progressRatio * 100).toInt(), lang)}%",
@@ -546,44 +634,179 @@ fun NaykAamalScreen(
                         }
                     }
 
-                    // Date Switch (Today vs Yesterday Pending)
+                    // Date Navigation (navigate to any past date to fill missed Nayk Aamal)
                     item(key = "date_switch_row") {
-                        Row(
+                        LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            cornerRadius = 18.dp,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                         ) {
-                            listOf(
-                                todayKey to when (lang) {
-                                    AppLanguage.URDU -> "آج ($todayKey)"
-                                    AppLanguage.ENGLISH -> "Today ($todayKey)"
-                                    AppLanguage.BANGLA -> "আজ ($todayKey)"
-                                },
-                                yesterdayKey to when (lang) {
-                                    AppLanguage.URDU -> if (yesterdayPendingCount > 0) "کل (${formatDigits(yesterdayPendingCount, lang)} باقی)" else "کل"
-                                    AppLanguage.ENGLISH -> if (yesterdayPendingCount > 0) "Yesterday ($yesterdayPendingCount left)" else "Yesterday"
-                                    AppLanguage.BANGLA -> if (yesterdayPendingCount > 0) "গতকাল (${formatDigits(yesterdayPendingCount, lang)} বাকি)" else "গতকাল"
-                                }
-                            ).forEach { (dKey, label) ->
-                                val selected = activeDateKey == dKey
-                                Surface(
-                                    onClick = { activeDateKey = dKey },
-                                    shape = CircleShape,
-                                    color = if (selected) colors.primaryAccent else colors.glassSurface,
-                                    border = BorderStroke(1.dp, if (selected) colors.primaryAccent else colors.glassBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("nayk_date_${if (dKey == todayKey) "today" else "yesterday"}")
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    IconButton(
+                                        onClick = { selectedDateOffsetDays -= 1 },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("nayk_date_prev_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ChevronLeft,
+                                            contentDescription = "Previous day",
+                                            tint = colors.titleText
                                         )
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            val dlg = DatePickerDialog(
+                                                context,
+                                                { _, y, m, d ->
+                                                    val picked = Calendar.getInstance().apply {
+                                                        set(y, m, d, 12, 0, 0)
+                                                        set(Calendar.MILLISECOND, 0)
+                                                    }
+                                                    val diff = ((picked.timeInMillis - todayCal.timeInMillis) / 86_400_000L).toInt()
+                                                    selectedDateOffsetDays = diff.coerceAtMost(0)
+                                                },
+                                                selectedCal.get(Calendar.YEAR),
+                                                selectedCal.get(Calendar.MONTH),
+                                                selectedCal.get(Calendar.DAY_OF_MONTH)
+                                            )
+                                            dlg.datePicker.maxDate = todayCal.timeInMillis
+                                            dlg.show()
+                                        },
+                                        shape = CircleShape,
+                                        color = if (isViewingPastDate) colors.primaryAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isViewingPastDate) colors.primaryAccent.copy(alpha = 0.45f) else colors.glassBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("nayk_date_picker_pill")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CalendarMonth,
+                                                contentDescription = null,
+                                                tint = colors.primaryAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = selectedDateHeadline,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.titleText,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { if (selectedDateOffsetDays < 0) selectedDateOffsetDays += 1 },
+                                        enabled = selectedDateOffsetDays < 0,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("nayk_date_next_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ChevronRight,
+                                            contentDescription = "Next day",
+                                            tint = if (selectedDateOffsetDays < 0) colors.titleText else colors.mutedText.copy(alpha = 0.35f)
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = isViewingPastDate || yesterdayPendingCount > 0) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        if (isViewingPastDate) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "پچھلی تاریخ کے باقی ماندہ اعمال پُر کریں"
+                                                    AppLanguage.ENGLISH -> "Filling missed deeds for past date"
+                                                    AppLanguage.BANGLA -> "পূর্ববর্তী তারিখের বাদ পড়া আমল পূরণ করছেন"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.primaryAccent,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Surface(
+                                                onClick = { selectedDateOffsetDays = 0 },
+                                                shape = CircleShape,
+                                                color = colors.primaryAccent,
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("nayk_date_jump_today_btn")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                                ) {
+                                                    Text(
+                                                        text = when (lang) {
+                                                            AppLanguage.URDU -> "آج پر واپس"
+                                                            AppLanguage.ENGLISH -> "Today"
+                                                            AppLanguage.BANGLA -> "আজে ফিরুন"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.primaryAccent.contrastOnAccent(),
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        } else if (yesterdayPendingCount > 0) {
+                                            Text(
+                                                text = when (lang) {
+                                                    AppLanguage.URDU -> "کل کے ${formatDigits(yesterdayPendingCount, lang)} اعمال باقی ہیں"
+                                                    AppLanguage.ENGLISH -> "$yesterdayPendingCount unanswered from yesterday"
+                                                    AppLanguage.BANGLA -> "গতকালের ${formatDigits(yesterdayPendingCount, lang)}টি আমল বাকি আছে"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.mutedText,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Surface(
+                                                onClick = { selectedDateOffsetDays = -1 },
+                                                shape = CircleShape,
+                                                color = colors.glassSurfaceStrong,
+                                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("nayk_date_yesterday")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                                ) {
+                                                    Text(
+                                                        text = when (lang) {
+                                                            AppLanguage.URDU -> "کل کھولیں"
+                                                            AppLanguage.ENGLISH -> "Open yesterday"
+                                                            AppLanguage.BANGLA -> "গতকাল দেখুন"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.primaryAccent,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -666,7 +889,7 @@ fun NaykAamalScreen(
                     }
 
                     // Auto-show Weekly Questions on Friday (when viewing Today & unfiltered)
-                    if (!isViewingYesterday && selectedWaqtFilter == null && isFridayToday && weeklyItems.isNotEmpty()) {
+                    if (!isViewingPastDate && selectedWaqtFilter == null && isFridayToday && weeklyItems.isNotEmpty()) {
                         item(key = "friday_weekly_banner") {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -702,7 +925,7 @@ fun NaykAamalScreen(
                     }
 
                     // Auto-show Monthly Questions on 29th & 30th (auto-hide once all completed!)
-                    if (!isViewingYesterday && selectedWaqtFilter == null && isMonthlyWindow && !monthlyAllDone && monthlyItems.isNotEmpty()) {
+                    if (!isViewingPastDate && selectedWaqtFilter == null && isMonthlyWindow && !monthlyAllDone && monthlyItems.isNotEmpty()) {
                         item(key = "monthly_window_banner") {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),

@@ -134,7 +134,8 @@ data class DailyPrayerTimes(
     fun activeWaqtId(nowCalendar: Calendar = Calendar.getInstance()): String {
         val nowMins = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
         return when {
-            nowMins in fajrMinutes until sunriseMinutes -> "fajr"
+            nowMins in fajrMinutes until zawalForbiddenStart -> "fajr"
+            nowMins in zawalForbiddenStart until zuhrMinutes -> "zuhr"
             nowMins in zuhrMinutes until asrMinutes -> "zuhr"
             nowMins in asrMinutes until maghribMinutes -> "asr"
             nowMins in maghribMinutes until ishaMinutes -> "maghrib"
@@ -151,8 +152,13 @@ data class DailyPrayerTimes(
                 endsAtMinutes = sunriseMinutes,
                 remainingMinutes = (sunriseMinutes - nowMins).coerceAtLeast(1)
             )
-            nowMins in sunriseMinutes until zuhrMinutes -> ActiveWaqtRemainingInfo(
+            nowMins in sunriseMinutes until zawalForbiddenStart -> ActiveWaqtRemainingInfo(
                 waqtId = "fajr",
+                endsAtMinutes = zawalForbiddenStart,
+                remainingMinutes = (zawalForbiddenStart - nowMins).coerceAtLeast(1)
+            )
+            nowMins in zawalForbiddenStart until zuhrMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "zuhr",
                 endsAtMinutes = zuhrMinutes,
                 remainingMinutes = (zuhrMinutes - nowMins).coerceAtLeast(1)
             )
@@ -186,6 +192,69 @@ data class DailyPrayerTimes(
             )
         }
     }
+
+    /**
+     * Resolves whether a daily waqt amal card should be ACTIVE (enabled), UPCOMING, or ENDED:
+     * - Fajr: Fajr start -> midday Makruh/Zawal start (right before Zuhr)
+     * - Zuhr: Zuhr start -> Asr start
+     * - Asr: Asr start -> Maghrib start
+     * - Maghrib: Maghrib start -> Isha start
+     * - Isha: Isha start (including past midnight) -> Fajr start
+     * - Juma: Friday Zuhr window
+     * - Anytime: always ACTIVE
+     */
+    fun waqtWindowStatus(
+        waqtId: String,
+        nowCalendar: Calendar = Calendar.getInstance()
+    ): WaqtWindowStatus {
+        val nowMins = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+        val isFridayNow = nowCalendar.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        return when (waqtId.lowercase()) {
+            "fajr" -> when {
+                nowMins in fajrMinutes until zawalForbiddenStart -> WaqtWindowStatus.ACTIVE
+                nowMins < fajrMinutes -> WaqtWindowStatus.UPCOMING
+                else -> WaqtWindowStatus.ENDED
+            }
+            "zuhr" -> when {
+                nowMins in zuhrMinutes until asrMinutes -> WaqtWindowStatus.ACTIVE
+                nowMins < zuhrMinutes -> WaqtWindowStatus.UPCOMING
+                else -> WaqtWindowStatus.ENDED
+            }
+            "juma" -> when {
+                !isFridayNow -> WaqtWindowStatus.UPCOMING
+                nowMins in zuhrMinutes until asrMinutes -> WaqtWindowStatus.ACTIVE
+                nowMins < zuhrMinutes -> WaqtWindowStatus.UPCOMING
+                else -> WaqtWindowStatus.ENDED
+            }
+            "asr" -> when {
+                nowMins in asrMinutes until maghribMinutes -> WaqtWindowStatus.ACTIVE
+                nowMins < asrMinutes -> WaqtWindowStatus.UPCOMING
+                else -> WaqtWindowStatus.ENDED
+            }
+            "maghrib" -> when {
+                nowMins in maghribMinutes until ishaMinutes -> WaqtWindowStatus.ACTIVE
+                nowMins < maghribMinutes -> WaqtWindowStatus.UPCOMING
+                else -> WaqtWindowStatus.ENDED
+            }
+            "isha" -> if (nowMins >= ishaMinutes || nowMins < fajrMinutes) {
+                WaqtWindowStatus.ACTIVE
+            } else {
+                WaqtWindowStatus.UPCOMING
+            }
+            else -> WaqtWindowStatus.ACTIVE
+        }
+    }
+
+    fun isWaqtCardActive(
+        waqtId: String,
+        nowCalendar: Calendar = Calendar.getInstance()
+    ): Boolean = waqtWindowStatus(waqtId, nowCalendar) == WaqtWindowStatus.ACTIVE
+}
+
+enum class WaqtWindowStatus {
+    ACTIVE,
+    UPCOMING,
+    ENDED
 }
 
 data class ActiveWaqtRemainingInfo(

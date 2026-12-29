@@ -187,6 +187,7 @@ fun HomeScreen(
     onOpenFreeTasbihPreset: (tasbihId: String, target: Int) -> Unit = { _, _ -> },
     openHijriPopupOnStart: Boolean = false,
     openHijriTomorrowOnStart: Boolean = false,
+    openNewMoonDuaOnStart: Boolean = false,
     hijriLaunchToken: Int = 0,
     onOpenQiblaAndPrayer: () -> Unit = {},
     onOpenStats: () -> Unit = {},
@@ -233,15 +234,20 @@ fun HomeScreen(
     var moodSharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var showHijriTomorrowTab by remember { mutableStateOf(openHijriTomorrowOnStart) }
     var showHijriPopupDialog by remember { mutableStateOf(false) }
+    var showNewMoonDuaDialog by remember { mutableStateOf(false) }
+    var dismissedMoonMonthKey by remember { mutableStateOf("") }
     var showFullYearUrsDialog by remember { mutableStateOf(false) }
     var showDualFatihaDialog by remember { mutableStateOf(false) }
     var hijriPopupDismissedLocally by remember { mutableStateOf(false) }
     var activeAdminNotice by remember { mutableStateOf<com.example.data.repository.AdminNoticeItem?>(null) }
 
-    LaunchedEffect(openHijriPopupOnStart, openHijriTomorrowOnStart, hijriLaunchToken) {
+    LaunchedEffect(openHijriPopupOnStart, openHijriTomorrowOnStart, openNewMoonDuaOnStart, hijriLaunchToken) {
         if (openHijriPopupOnStart) {
             showHijriTomorrowTab = openHijriTomorrowOnStart
             showHijriPopupDialog = true
+        }
+        if (openNewMoonDuaOnStart) {
+            showNewMoonDuaDialog = true
         }
     }
 
@@ -1364,6 +1370,24 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val moonMonthKey = "${hijriDate.year}-${hijriDate.month}"
+            if (com.example.ui.components.NewMoonDuaBank.isSightingWindow(
+                    hijri = hijriDate,
+                    nowMinutes = calendarMinuteStamp,
+                    maghribMinutes = prayerTimes.maghribMinutes,
+                    hijriNewDayAtMaghrib = uiState.settings.hijriNewDayAtMaghrib
+                ) && dismissedMoonMonthKey != moonMonthKey
+            ) {
+                item(key = "home_new_moon_dua_banner") {
+                    com.example.ui.components.NewMoonDuaBanner(
+                        hijriDate = hijriDate,
+                        language = language,
+                        onOpenDuas = { showNewMoonDuaDialog = true },
+                        onDismiss = { dismissedMoonMonthKey = moonMonthKey }
+                    )
+                }
+            }
+
             if (specialDayNote != null) {
                 item(key = "home_special_day_banner") {
                     Surface(
@@ -1635,18 +1659,40 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
-                        border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.doneAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
+                        IconButton(
+                            onClick = { showNewMoonDuaDialog = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("home_open_new_moon_dua_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NightsStay,
+                                contentDescription = when (language) {
+                                    AppLanguage.BANGLA -> "নতুন চাঁদ দেখার দোয়া"
+                                    AppLanguage.URDU -> "نیا چاند دیکھنے کی دعا"
+                                    AppLanguage.ENGLISH -> "New Moon sighting dua"
+                                },
+                                tint = colors.secondaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                            border = BorderStroke(0.8.dp, colors.doneAccent.copy(alpha = 0.30f))
+                        ) {
+                            Text(
+                                text = "${formatDigits(todayCompleted, language)} / ${formatDigits(todayTotal, language)} ${strings.completedLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1655,21 +1701,29 @@ fun HomeScreen(
             when (uiState.settings.homeWaqtCardStyle) {
                 com.example.data.model.HomeWaqtCardStyle.COMPACT_LIST -> {
                     items(dailyProfiles, key = { "waqt_row_${it.id}" }) { profile ->
-                        val isCurrentWaqt = profile.id == currentWaqt
+                        val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
+                        val isWindowActive = windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
+                        val isCurrentWaqt = profile.id == currentWaqt && isWindowActive
                         val total = profile.trackableAmals.size.coerceAtLeast(1)
                         val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
                         val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                         val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
                         Surface(
                             onClick = { onOpenProfile(profile.id) },
+                            enabled = isWindowActive,
                             shape = RoundedCornerShape(16.dp),
                             color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.16f else 0.08f) else colors.glassSurfaceStrong,
                             border = BorderStroke(
                                 width = if (isCurrentWaqt) 1.4.dp else 1.dp,
-                                color = if (isCurrentWaqt) visual.tint else colors.glassBorder
+                                color = when {
+                                    !isWindowActive -> colors.glassBorder.copy(alpha = 0.55f)
+                                    isCurrentWaqt -> visual.tint
+                                    else -> colors.glassBorder
+                                }
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer { alpha = if (isWindowActive) 1f else 0.50f }
                                 .testTag("profile_card_${profile.id}")
                         ) {
                             Row(
@@ -1683,13 +1737,13 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(11.dp))
-                                        .background(visual.tint.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                                        .background(visual.tint.copy(alpha = if (!isWindowActive) 0.08f else if (colors.isDark) 0.22f else 0.13f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = visual.icon,
                                         contentDescription = null,
-                                        tint = visual.tint,
+                                        tint = if (isWindowActive) visual.tint else colors.mutedText,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -1705,7 +1759,7 @@ fun HomeScreen(
                                         Text(
                                             text = profile.title.get(language),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = colors.titleText,
+                                            color = if (isWindowActive) colors.titleText else colors.mutedText,
                                             fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1715,8 +1769,35 @@ fun HomeScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
-                                                com.example.ui.components.FardStatusBadge(status = st)
+                                            if (!isWindowActive) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = colors.glassSurfaceStrong,
+                                                    border = BorderStroke(0.8.dp, colors.glassBorder)
+                                                ) {
+                                                    Text(
+                                                        text = when (windowStatus) {
+                                                            com.example.util.WaqtWindowStatus.ENDED -> when (language) {
+                                                                AppLanguage.BANGLA -> "সময় শেষ"
+                                                                AppLanguage.URDU -> "وقت ختم"
+                                                                AppLanguage.ENGLISH -> "Ended"
+                                                            }
+                                                            else -> when (language) {
+                                                                AppLanguage.BANGLA -> "আসন্ন"
+                                                                AppLanguage.URDU -> "آنے والا"
+                                                                AppLanguage.ENGLISH -> "Upcoming"
+                                                            }
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.mutedText,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
+                                                    com.example.ui.components.FardStatusBadge(status = st)
+                                                }
                                             }
                                             Text(
                                                 text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
@@ -1738,7 +1819,7 @@ fun HomeScreen(
                                                 .fillMaxWidth(ratio)
                                                 .height(4.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isCurrentWaqt) visual.tint else colors.primaryAccent)
+                                                .background(if (!isWindowActive) colors.mutedText else if (isCurrentWaqt) visual.tint else colors.primaryAccent)
                                         )
                                     }
                                 }
@@ -1753,21 +1834,29 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowProfiles.forEach { profile ->
-                                val isCurrentWaqt = profile.id == currentWaqt
+                                val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
+                                val isWindowActive = windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
+                                val isCurrentWaqt = profile.id == currentWaqt && isWindowActive
                                 val total = profile.trackableAmals.size.coerceAtLeast(1)
                                 val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
                                 val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
                                 Surface(
                                     onClick = { onOpenProfile(profile.id) },
+                                    enabled = isWindowActive,
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.20f else 0.10f) else colors.glassSurfaceStrong,
                                     border = BorderStroke(
                                         if (isCurrentWaqt) 1.4.dp else 1.dp,
-                                        if (isCurrentWaqt) visual.tint else colors.glassBorder
+                                        when {
+                                            !isWindowActive -> colors.glassBorder.copy(alpha = 0.55f)
+                                            isCurrentWaqt -> visual.tint
+                                            else -> colors.glassBorder
+                                        }
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 52.dp)
+                                        .graphicsLayer { alpha = if (isWindowActive) 1f else 0.50f }
                                         .testTag("profile_card_${profile.id}")
                                 ) {
                                     Row(
@@ -1791,7 +1880,7 @@ fun HomeScreen(
                                             Text(
                                                 text = profile.title.get(language),
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = colors.titleText,
+                                                color = if (isWindowActive) colors.titleText else colors.mutedText,
                                                 fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1801,15 +1890,35 @@ fun HomeScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
-                                                com.example.ui.components.FardStatusBadge(status = st)
+                                            if (!isWindowActive) {
+                                                Text(
+                                                    text = when (windowStatus) {
+                                                        com.example.util.WaqtWindowStatus.ENDED -> when (language) {
+                                                            AppLanguage.BANGLA -> "শেষ"
+                                                            AppLanguage.URDU -> "ختم"
+                                                            AppLanguage.ENGLISH -> "Ended"
+                                                        }
+                                                        else -> when (language) {
+                                                            AppLanguage.BANGLA -> "আসন্ন"
+                                                            AppLanguage.URDU -> "آنے والا"
+                                                            AppLanguage.ENGLISH -> "Soon"
+                                                        }
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.mutedText,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            } else {
+                                                namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
+                                                    com.example.ui.components.FardStatusBadge(status = st)
+                                                }
+                                                Text(
+                                                    text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isCurrentWaqt) visual.tint else colors.mutedText,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
-                                            Text(
-                                                text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isCurrentWaqt) visual.tint else colors.mutedText,
-                                                fontWeight = FontWeight.Bold
-                                            )
                                         }
                                     }
                                 }
@@ -1828,12 +1937,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             rowProfiles.forEach { profile ->
-                                val isCurrentWaqt = profile.id == currentWaqt
+                                val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
+                                val isCurrentWaqt = profile.id == currentWaqt && windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
                                 CompactWaqtGridCard(
                                     profile = profile,
                                     progressMap = uiState.progressMap,
                                     language = language,
                                     isActiveWaqt = isCurrentWaqt,
+                                    windowStatus = windowStatus,
                                     fardStatus = namazStatusByWaqt[profile.id],
                                     onClick = { onOpenProfile(profile.id) },
                                     modifier = Modifier.weight(1f)
@@ -2893,6 +3004,15 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    if (showNewMoonDuaDialog) {
+        com.example.ui.components.NewMoonDuaDialog(
+            hijriDate = hijriDate,
+            language = language,
+            onDismiss = { showNewMoonDuaDialog = false },
+            onShowMessage = onShowMessage
+        )
     }
 
     if (showHijriPopupDialog) {

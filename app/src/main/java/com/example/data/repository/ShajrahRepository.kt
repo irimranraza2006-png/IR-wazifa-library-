@@ -144,21 +144,32 @@ class ShajrahRepository(
         )
     }
 
-    suspend fun checkAndApplyDailyAutoReset() {
+    suspend fun checkAndApplyDailyAutoReset(fajrMinutes: Int = 300) {
         val settings = settingsStore.currentSettings()
         if (settings.dailyResetMode == DailyResetMode.MANUAL) return
-        val currentStamp = computeResetStamp(settings.dailyResetMode)
+
+        val currentNonIshaStamp = computeResetStamp(settings.dailyResetMode, fajrMinutes)
         if (settings.lastResetStamp.isEmpty()) {
-            settingsStore.updateLastResetStamp(currentStamp)
-        } else if (settings.lastResetStamp != currentStamp) {
-            dao.clearAllProgress()
-            settingsStore.updateLastResetStamp(currentStamp)
+            settingsStore.updateLastResetStamp(currentNonIshaStamp)
+        } else if (settings.lastResetStamp != currentNonIshaStamp) {
+            dao.clearNonIshaProgress()
+            settingsStore.updateLastResetStamp(currentNonIshaStamp)
+        }
+
+        // Isha wazaif/amals remain active past midnight until Fajr begins, so always reset Isha at Fajr.
+        val currentIshaStamp = computeResetStamp(DailyResetMode.FAJR, fajrMinutes)
+        if (settings.lastIshaResetStamp.isEmpty()) {
+            settingsStore.updateLastIshaResetStamp(currentIshaStamp)
+        } else if (settings.lastIshaResetStamp != currentIshaStamp) {
+            dao.clearIshaProgress()
+            settingsStore.updateLastIshaResetStamp(currentIshaStamp)
         }
     }
 
-    private fun computeResetStamp(mode: DailyResetMode): String {
+    private fun computeResetStamp(mode: DailyResetMode, fajrMinutes: Int = 300): String {
         val cal = Calendar.getInstance()
-        if (mode == DailyResetMode.FAJR && cal.get(Calendar.HOUR_OF_DAY) < 4) {
+        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        if (mode == DailyResetMode.FAJR && nowMinutes < fajrMinutes.coerceIn(180, 480)) {
             cal.add(Calendar.DAY_OF_YEAR, -1)
         }
         return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}-${mode.key}"
@@ -206,7 +217,12 @@ class ShajrahRepository(
     suspend fun resetTodayProgress() {
         dao.clearAllProgress()
         val settings = settingsStore.currentSettings()
-        settingsStore.updateLastResetStamp(computeResetStamp(settings.dailyResetMode))
+        val city = com.example.util.PrayerTimeCalculator.cityById(settings.prayerCityId)
+        val lat = settings.gpsLatitude ?: city.latitude
+        val lng = settings.gpsLongitude ?: city.longitude
+        val fajrMin = com.example.util.PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance()).fajrMinutes
+        settingsStore.updateLastResetStamp(computeResetStamp(settings.dailyResetMode, fajrMin))
+        settingsStore.updateLastIshaResetStamp(computeResetStamp(DailyResetMode.FAJR, fajrMin))
     }
 
     suspend fun toggleBookmark(amalId: String, currentlyBookmarked: Boolean) {

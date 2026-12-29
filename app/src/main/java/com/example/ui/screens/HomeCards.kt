@@ -464,6 +464,7 @@ internal fun CompactWaqtGridCard(
     progressMap: Map<String, AmalProgress>,
     language: AppLanguage,
     isActiveWaqt: Boolean,
+    windowStatus: com.example.util.WaqtWindowStatus = com.example.util.WaqtWindowStatus.ACTIVE,
     fardStatus: com.example.data.model.PrayerFardStatus? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -486,7 +487,9 @@ internal fun CompactWaqtGridCard(
         label = "waqt_card_press"
     )
 
+    val isWindowActive = windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
     val borderCol = when {
+        !isWindowActive -> colors.glassBorder.copy(alpha = 0.55f)
         isActiveWaqt -> visual.tint
         isAllDone -> colors.doneAccent.copy(alpha = 0.50f)
         else -> colors.glassBorder
@@ -495,20 +498,22 @@ internal fun CompactWaqtGridCard(
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                scaleX = if (isWindowActive) pressScale else 1f
+                scaleY = if (isWindowActive) pressScale else 1f
+                alpha = if (isWindowActive) 1f else 0.50f
             }
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        visual.tint.copy(alpha = if (colors.isDark) (if (isActiveWaqt) 0.20f else 0.11f) else (if (isActiveWaqt) 0.13f else 0.06f)),
+                        visual.tint.copy(alpha = if (!isWindowActive) 0.04f else if (colors.isDark) (if (isActiveWaqt) 0.20f else 0.11f) else (if (isActiveWaqt) 0.13f else 0.06f)),
                         colors.glassSurfaceStrong
                     )
                 )
             )
-            .border(BorderStroke(if (isActiveWaqt) 1.6.dp else 1.dp, borderCol), shape)
+            .border(BorderStroke(if (isActiveWaqt && isWindowActive) 1.6.dp else 1.dp, borderCol), shape)
             .clickable(
+                enabled = isWindowActive,
                 interactionSource = interactionSource,
                 indication = ripple(color = visual.tint),
                 onClick = onClick
@@ -542,7 +547,33 @@ internal fun CompactWaqtGridCard(
                     )
                 }
 
-                if (isActiveWaqt) {
+                if (!isWindowActive) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(0.8.dp, colors.glassBorder)
+                    ) {
+                        Text(
+                            text = when (windowStatus) {
+                                com.example.util.WaqtWindowStatus.ENDED -> when (language) {
+                                    AppLanguage.BANGLA -> "সময় শেষ"
+                                    AppLanguage.URDU -> "وقت ختم"
+                                    AppLanguage.ENGLISH -> "Ended"
+                                }
+                                else -> when (language) {
+                                    AppLanguage.BANGLA -> "আসন্ন"
+                                    AppLanguage.URDU -> "آنے والا"
+                                    AppLanguage.ENGLISH -> "Upcoming"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                } else if (isActiveWaqt) {
                     Surface(
                         shape = CircleShape,
                         color = visual.tint.copy(alpha = if (colors.isDark) 0.26f else 0.15f),

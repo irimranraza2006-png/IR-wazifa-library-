@@ -359,7 +359,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val cacheSize = computeDirectorySize(context.cacheDir)
-            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v64.json.gz")
+            val catalogFile = java.io.File(context.filesDir, "ruhani_ilaj_synced_v75.json.gz")
             val catalogSize = if (catalogFile.exists()) catalogFile.length() else 0L
             val dbDir = context.getDatabasePath("shajrah_db").parentFile
             val dbSize = computeDirectorySize(dbDir)
@@ -511,8 +511,8 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             com.example.util.HijriDateHelper.ensureLoaded(getApplication())
             repository.loadBuiltInProfiles()
-            repository.checkAndApplyDailyAutoReset()
             val initialSettings = repository.settingsFlow.first()
+            repository.checkAndApplyDailyAutoReset(computeCurrentFajrMinutes(initialSettings))
             WazifaReminderScheduler.syncAllReminders(getApplication(), initialSettings)
             launch {
                 runCatching { sheetAnalyticsRepository.syncReturningUserIfNeeded(initialSettings) }
@@ -4525,8 +4525,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             _activeDateKeyFlow.value = currentKey
         }
         viewModelScope.launch {
-            repository.checkAndApplyDailyAutoReset()
+            val s = repository.settingsFlow.first()
+            repository.checkAndApplyDailyAutoReset(computeCurrentFajrMinutes(s))
         }
+    }
+
+    private fun computeCurrentFajrMinutes(settings: AppSettings): Int {
+        val city = PrayerTimeCalculator.cityById(settings.prayerCityId)
+        val lat = settings.gpsLatitude ?: city.latitude
+        val lng = settings.gpsLongitude ?: city.longitude
+        return PrayerTimeCalculator.calculate(lat, lng, Calendar.getInstance()).fajrMinutes
     }
 
     val qazaTransactionsFlow: StateFlow<List<QazaTransactionEntity>> =

@@ -347,7 +347,7 @@ private fun statusAccentColor(status: PrayerFardStatus): Color {
         PrayerFardStatus.PENDING -> colors.mutedText
         PrayerFardStatus.PRAYED -> colors.doneAccent
         PrayerFardStatus.MISSED -> MaterialTheme.colorScheme.error
-        PrayerFardStatus.QAZA_CONFIRMED -> colors.secondaryAccent
+        PrayerFardStatus.QAZA_CONFIRMED -> colors.doneAccent
     }
 }
 

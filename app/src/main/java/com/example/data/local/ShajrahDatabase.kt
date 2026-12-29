@@ -69,6 +69,12 @@ interface ShajrahDao {
     @Query("DELETE FROM amal_progress")
     suspend fun clearAllProgress()
 
+    @Query("DELETE FROM amal_progress WHERE amalId NOT LIKE 'isha_%'")
+    suspend fun clearNonIshaProgress()
+
+    @Query("DELETE FROM amal_progress WHERE amalId LIKE 'isha_%'")
+    suspend fun clearIshaProgress()
+
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeBookmarks(): Flow<List<BookmarkEntity>>
 

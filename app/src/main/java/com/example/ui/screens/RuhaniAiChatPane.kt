@@ -599,8 +599,15 @@ fun RuhaniAiChatPane(
                             val recommendedItems = remember(msg.recommendedItemIds, itemById) {
                                 msg.recommendedItemIds.mapNotNull { itemById[it] }
                             }
+                            val precedingUserQuery = remember(msg.id, chatState.messages) {
+                                val idx = chatState.messages.indexOfFirst { it.id == msg.id }
+                                if (idx > 0) {
+                                    chatState.messages.take(idx).lastOrNull { it.role == RuhaniChatRole.USER }?.text
+                                } else null
+                            }
                             AssistantChatBubble(
                                 message = msg,
+                                userQuery = precedingUserQuery,
                                 recommendedItems = recommendedItems,
                                 assignedCountByItemId = assignedCountByItemId,
                                 showQuickFollowUps = !chatState.isGenerating && msg.id == lastCompletedAssistantId,
@@ -2065,6 +2072,7 @@ private fun StructuredAiReplyBody(
 @Composable
 private fun AssistantChatBubble(
     message: RuhaniChatMessage,
+    userQuery: String? = null,
     recommendedItems: List<RuhaniIlajItem>,
     assignedCountByItemId: Map<String, Int>,
     showQuickFollowUps: Boolean,
@@ -2224,9 +2232,12 @@ private fun AssistantChatBubble(
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
+                                val friendlyError = remember(message.errorDetail, lang) {
+                                    formatFriendlyAiError(message.errorDetail.orEmpty(), lang)
+                                }
                                 Text(
-                                    text = "${strings.ruhaniAiErrorPrefix}: ${message.errorDetail}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = friendlyError,
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 17.sp),
                                     color = colors.titleText,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -2272,29 +2283,29 @@ private fun AssistantChatBubble(
                     }
                 }
 
-                // Streaming placeholder — prominent serene Arabic Durood Sharif reading card
+                // Streaming placeholder — clean, uncluttered single-line Arabic Durood card
                 if (message.isStreaming && message.text.isBlank()) {
                     val fonts = LocalAppFonts.current
-                    val duroodPairs = remember {
+                    val duroodLines = remember {
                         listOf(
-                            "صَلُّوا عَلَى الْحَبِيبِ" to "صَلَّى اللَّهُ تَعَالَى عَلَى مُحَمَّدٍ صَلَّى اللّٰهُ تَعَالَى عَلَيْهِ وَسَلَّمَ",
-                            "صَلَّى اللَّهُ تَعَالَى عَلَيْهِ وَآلِهِ وَسَلَّمَ" to "عَلَيْهِ الصَّلَاةُ وَالسَّلَامُ",
-                            "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ" to "وَعَلَى آلِ مُحَمَّدٍ وَسَلِّمْ"
+                            "صَلَّی اللّٰہُ عَلٰی مُحَمَّد",
+                            "صَلُّوْا عَلَی الْحَبِیْب",
+                            "ﷺ"
                         )
                     }
                     var duroodIndex by remember { mutableStateOf(0) }
                     LaunchedEffect(Unit) {
                         while (true) {
-                            delay(3400L)
-                            duroodIndex = (duroodIndex + 1) % duroodPairs.size
+                            delay(2800L)
+                            duroodIndex = (duroodIndex + 1) % duroodLines.size
                         }
                     }
-                    val (topArabic, bottomArabic) = duroodPairs[duroodIndex]
+                    val currentArabic = duroodLines[duroodIndex]
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
-                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.28f)),
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.06f),
+                        border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.22f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
@@ -2303,52 +2314,40 @@ private fun AssistantChatBubble(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
-                                    text = topArabic,
+                                    text = currentArabic,
                                     fontFamily = fonts.arabic,
-                                    fontSize = 24.sp,
+                                    fontSize = if (currentArabic == "ﷺ") 32.sp else 24.sp,
                                     lineHeight = 42.sp,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Text(
-                                    text = bottomArabic,
-                                    fontFamily = fonts.arabic,
-                                    fontSize = 20.sp,
-                                    lineHeight = 36.sp,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(
                                     color = colors.primaryAccent,
                                     strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = when (lang) {
-                                        AppLanguage.BANGLA -> "দরূদ শরীফ পড়ুন — উত্তর প্রস্তুত হচ্ছে..."
-                                        AppLanguage.URDU -> "درود شریف پڑھیں — جواب تیار ہو رہا ہے..."
-                                        AppLanguage.ENGLISH -> "Recite Durood Sharif — preparing your reply..."
+                                        AppLanguage.BANGLA -> "উত্তর প্রস্তুত হচ্ছে..."
+                                        AppLanguage.URDU -> "جواب تیار ہو رہا ہے..."
+                                        AppLanguage.ENGLISH -> "Preparing reply..."
                                     },
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = colors.mutedText,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -2406,11 +2405,12 @@ private fun AssistantChatBubble(
                                 onOpenBookBySource = onOpenBookBySource
                             )
                         }
-                        val matchedGuide = remember(message.id, message.text, settings.userGenderMode) {
+                        val matchedGuide = remember(message.id, message.text, userQuery, settings.userGenderMode) {
                             if (message.isStreaming) null
                             else com.example.ui.components.VisualGuideTopic.detectForText(
                                 text = message.text,
-                                gender = settings.userGenderMode
+                                gender = settings.userGenderMode,
+                                userQuery = userQuery
                             )
                         }
                         if (matchedGuide != null) {
@@ -3147,3 +3147,32 @@ private fun VerifiedQuoteCard(
     }
 }
 
+private fun formatFriendlyAiError(raw: String, lang: AppLanguage): String {
+    val low = raw.lowercase()
+    val isOffline = "unknownhost" in low ||
+        "unable to resolve host" in low ||
+        "network" in low ||
+        "no address" in low ||
+        "offline" in low ||
+        "socket" in low ||
+        "timeout" in low ||
+        "connect" in low
+    val isRateLimit = "429" in low || "quota" in low || "rate" in low || "resource" in low
+    return when {
+        isOffline -> when (lang) {
+            AppLanguage.BANGLA -> "ইন্টারনেট সংযোগ নেই। অফলাইন লাইব্রেরি থেকে নিচে প্রাসঙ্গিক তথ্য দেওয়া হয়েছে — সংযোগ চালু হলে আবার চেষ্টা করুন।"
+            AppLanguage.URDU -> "انٹرنیٹ کنکشن دستیاب نہیں۔ نیچے آف لائن لائبریری سے معلومات دی گئی ہیں — انٹرنیٹ آن کر کے دوبارہ کوشش کریں۔"
+            AppLanguage.ENGLISH -> "No internet connection. Offline library results are shown below — reconnect and tap retry for online AI."
+        }
+        isRateLimit -> when (lang) {
+            AppLanguage.BANGLA -> "এখন অনেক অনুরোধ চলছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            AppLanguage.URDU -> "اس وقت بہت زیادہ درخواستیں ہیں۔ برائے مہربانی کچھ دیر بعد دوبارہ کوشش کریں۔"
+            AppLanguage.ENGLISH -> "Service is temporarily busy. Please try again shortly."
+        }
+        else -> when (lang) {
+            AppLanguage.BANGLA -> "অনলাইন এআই-তে সাময়িকভাবে সংযোগ পাওয়া যায়নি। নিচে অফলাইন লাইব্রেরির তথ্য দেখুন অথবা আবার চেষ্টা করুন।"
+            AppLanguage.URDU -> "آن لائن AI سے عارضی طور پر رابطہ نہ ہو سکا۔ نیچے آف لائن لائبریری کی معلومات دیکھیں یا دوبارہ کوشش کریں۔"
+            AppLanguage.ENGLISH -> "Could not reach online AI right now. Check offline results below or tap retry."
+        }
+    }
+}

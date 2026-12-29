@@ -267,6 +267,7 @@ data class AppSettings(
     val quranReadingMode: QuranReadingMode = QuranReadingMode.PAGE_SLIDE,
     val dailyResetMode: DailyResetMode = DailyResetMode.MIDNIGHT,
     val lastResetStamp: String = "",
+    val lastIshaResetStamp: String = "",
     val fajrReminderEnabled: Boolean = false,
     val fajrReminderHour: Int = 5,
     val fajrReminderMinute: Int = 30,

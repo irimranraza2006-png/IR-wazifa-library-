@@ -3223,48 +3223,6 @@
           }
         }
       ]
-    },
-    {
-      "id": "isha_s4",
-      "serial": "4",
-      "title": {
-        "bn": "বিভাগ ৪: রাতে ঘুম ভাঙলে তাহাজ্জুদ নামাজ",
-        "ur": "حصہ 4: رات میں آنکھ کھلے تو نمازِ تہجد",
-        "en": "Section 4: Tahajjud Prayer Upon Waking at Night"
-      },
-      "note": {
-        "bn": "রাতের শেষভাগের নফল ইবাদত।",
-        "ur": "رات کے آخری حصے کی نفل عبادت۔",
-        "en": "Late-night voluntary prayer before true dawn."
-      },
-      "amals": [
-        {
-          "id": "isha_s4_1",
-          "serial": "1",
-          "title": {
-            "bn": "তাহাজ্জুদ নামাজ",
-            "ur": "نمازِ تہجد",
-            "en": "Tahajjud Prayer"
-          },
-          "countTarget": 2,
-          "countLabel": {
-            "bn": "২–১২ রাকাত",
-            "ur": "2 تا 12 رکعت",
-            "en": "2–12 Rak'ahs"
-          },
-          "isInfoOnly": true,
-          "translation": {
-            "bn": "এশার নামাজের পর কিছুক্ষণ ঘুমিয়ে রাতের যেকোনো সময় সুবহে সাদিকের পূর্বে চোখ খুললে অজু করে কমপক্ষে ২ রাকাত তাহাজ্জুদ নামাজ আদায় করুন। সুন্নত হলো ৮ রাকাত এবং মাশায়েখে কিরামের আমল ১২ রাকাত।",
-            "ur": "نمازِ عشاء پڑھنے کے بعد کچھ دیر سو کر صبحِ صادق سے پہلے جب آنکھ کھلے وضو کر کے کم از کم 2 رکعت (سنت 8 اور معمولِ مشائخ 12 رکعت) تہجد پڑھ لیں۔",
-            "en": "After sleeping following Isha prayer, whenever you wake before true dawn (Subh-e-Sadiq), perform Wudu and pray at least 2 rak'ahs of Tahajjud (Sunnah is 8 rak'ahs; Mashayikh practice is 12 rak'ahs)."
-          },
-          "virtue": {
-            "bn": "প্রতি রাকাতে ৩ বার করে সূরা ইখলাস পড়লে যত রাকাত পড়বেন ততবার কুরআন খতমের মহান সওয়াব লাভ হবে।",
-            "ur": "ہر رکعت میں تین تین بار سورۂ اخلاص پڑھنے سے ہر رکعت پر ایک ختمِ قرآن کا ثواب ملتا ہے۔",
-            "en": "Reciting Surah Al-Ikhlas 3 times per rak'ah earns the reward of a full Quran completion for each rak'ah."
-          }
-        }
-      ]
     }
   ]
 }

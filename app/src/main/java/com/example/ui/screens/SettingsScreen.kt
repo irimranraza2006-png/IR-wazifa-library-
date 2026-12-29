@@ -2634,6 +2634,15 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "বিঃদ্রঃ: রাত ১২টায় রিসেট চালু থাকলেও এশার ওজিফা ও আমলগুলো ফজরের ওয়াক্ত শুরু হওয়ার পর রিসেট হয়।"
+                            AppLanguage.URDU -> "نوٹ: رات ۱۲ بجے ری سیٹ منتخب ہونے پر بھی عشاء کے وظائف فجر شروع ہونے پر ری سیٹ ہوتے ہیں۔"
+                            AppLanguage.ENGLISH -> "Note: Even with Midnight reset enabled, Isha wazaif remain active until Fajr begins."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
 
                     GlassPillButton(
                         onClick = { showResetConfirm = true },

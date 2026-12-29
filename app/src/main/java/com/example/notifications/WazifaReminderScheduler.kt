@@ -133,6 +133,9 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                                 showSmartFollowUpNotification(appContext, baseWaqt, settings, isExcusedPause)
                             }
                         }
+                        waqtId == WazifaReminderScheduler.WAQT_NEW_MOON_SIGHTING -> {
+                            showNewMoonSightingNotification(appContext, settings)
+                        }
                         waqtId == WazifaReminderScheduler.WAQT_HIJRI_TODAY ||
                             waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW -> {
                             if (settings.hijriAmalReminderEnabled) {
@@ -266,6 +269,99 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                 .setContentText(contentPreview)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(plan.notificationBody(lang, isExcusedPause)))
                 .setPriority(priority)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+        )
+    }
+
+    private suspend fun showNewMoonSightingNotification(
+        context: Context,
+        settings: AppSettings
+    ) {
+        HijriDateHelper.ensureLoaded(context)
+        val now = Calendar.getInstance()
+        val postMaghribHijri = HijriDateHelper.fromSettings(settings, now)
+        val preMaghribHijri = HijriDateHelper.fromSettings(
+            settings.copy(hijriNewDayAtMaghrib = false),
+            now
+        )
+        val isSightingEvening = postMaghribHijri.day == 1 ||
+            preMaghribHijri.day in listOf(29, 30) ||
+            postMaghribHijri.day in listOf(29, 30)
+        if (!isSightingEvening) return
+
+        val lang = settings.language
+        val isNewMonth = postMaghribHijri.day == 1
+        val monthName = (if (isNewMonth) postMaghribHijri else preMaghribHijri).monthName(lang)
+        val activeMonth = if (isNewMonth) postMaghribHijri.month else ((preMaghribHijri.month % 12) + 1)
+
+        val title = if (isNewMonth) {
+            when (lang) {
+                AppLanguage.BANGLA -> "নতুন চাঁদ উঠেছে — $monthName শুরু"
+                AppLanguage.URDU -> "نیا چاند طلوع ہوگیا — $monthName شروع"
+                AppLanguage.ENGLISH -> "New Moon Sighted — $monthName Begins"
+            }
+        } else {
+            when (lang) {
+                AppLanguage.BANGLA -> "নতুন চাঁদ দেখার সময় (মাগরিবের পর)"
+                AppLanguage.URDU -> "رویتِ ہلال کا وقت (مغرب کے بعد)"
+                AppLanguage.ENGLISH -> "New Moon Sighting Window (After Maghrib)"
+            }
+        }
+
+        val monthExtra = if (activeMonth == 7 || activeMonth == 8) {
+            when (lang) {
+                AppLanguage.BANGLA -> " ও রজব-শাবানের বিশেষ দোয়া"
+                AppLanguage.URDU -> " اور رجب و شعبان کی خاص دعا"
+                AppLanguage.ENGLISH -> " & special Rajab-Sha'ban dua"
+            }
+        } else {
+            ""
+        }
+        val body = when (lang) {
+            AppLanguage.BANGLA -> if (isNewMonth) {
+                "নতুন চাঁদ দেখার দোয়া$monthExtra পড়ে নিন। এটি আগামীকাল মাগরিব পর্যন্ত হোম স্ক্রিনে থাকবে।"
+            } else {
+                "আজ ২৯/৩০ তারিখ — নতুন চাঁদ দেখা গেলে দোয়া$monthExtra পড়ে নিন। পড়তে ট্যাপ করুন।"
+            }
+            AppLanguage.URDU -> if (isNewMonth) {
+                "نیا چاند دیکھنے کی مسنون دعا$monthExtra پڑھ لیں۔ کل مغرب تک ہوم اسکرین پر موجود رہے گی۔"
+            } else {
+                "آج ۲۹/۳۰ تاریخ ہے — نیا چاند نظر آئے تو مسنون دعا$monthExtra پڑھ لیں۔"
+            }
+            AppLanguage.ENGLISH -> if (isNewMonth) {
+                "Read the New Moon sighting dua$monthExtra. Visible on Home until tomorrow's Maghrib."
+            } else {
+                "29th/30th evening — if the crescent is sighted, tap to read the New Moon dua$monthExtra."
+            }
+        }
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val strings = AppStrings.forLanguage(lang)
+        ensureChannel(nm, strings)
+
+        val notificationId = 2029
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_NEW_MOON_DUA, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        notifySafe(
+            nm,
+            notificationId,
+            NotificationCompat.Builder(context, WazifaReminderScheduler.CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
@@ -1055,6 +1151,8 @@ object WazifaReminderScheduler {
     const val EXTRA_NAYK_AAMAL_WAQT = "extra_nayk_aamal_waqt"
     const val EXTRA_OPEN_HIJRI_POPUP = "extra_open_hijri_popup"
     const val EXTRA_OPEN_HIJRI_TOMORROW = "extra_open_hijri_tomorrow"
+    const val WAQT_NEW_MOON_SIGHTING = "new_moon_sighting"
+    const val EXTRA_OPEN_NEW_MOON_DUA = "extra_open_new_moon_dua"
 
     fun ensureAllChannels(context: Context, language: AppLanguage) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1227,6 +1325,15 @@ object WazifaReminderScheduler {
         // Daily Hijri Today (07:30) and Tomorrow Preview (18:45) book-amal reminders
         updateSingleReminder(context, WAQT_HIJRI_TODAY, settings.hijriAmalReminderEnabled, 7, 30)
         updateSingleReminder(context, WAQT_HIJRI_TOMORROW, settings.hijriAmalReminderEnabled, 18, 45)
+        // New Moon sighting check right after Maghrib (fires only on 29th, 30th, and 1st of the Hijri month)
+        val moonAlertMin = (times.maghribMinutes + 5).coerceAtMost(23 * 60 + 45)
+        updateSingleReminder(
+            context = context,
+            waqtId = WAQT_NEW_MOON_SIGHTING,
+            enabled = true,
+            hour = moonAlertMin / 60,
+            minute = moonAlertMin % 60
+        )
         // Morning "Yesterday's Pending Nayk Aamal" check at 08:30
         updateSingleReminder(context, WAQT_NAYK_AAMAL_YESTERDAY, settings.naykAamalReminderEnabled, 8, 30)
 

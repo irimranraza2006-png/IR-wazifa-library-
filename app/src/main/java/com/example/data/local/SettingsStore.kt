@@ -158,6 +158,7 @@ class SettingsStore(private val context: Context) {
         val QURAN_READING_MODE = stringPreferencesKey("quran_reading_mode")
         val DAILY_RESET_MODE = stringPreferencesKey("daily_reset_mode")
         val LAST_RESET_STAMP = stringPreferencesKey("last_reset_stamp")
+        val LAST_ISHA_RESET_STAMP = stringPreferencesKey("last_isha_reset_stamp")
         val FAJR_REMINDER_ENABLED = booleanPreferencesKey("fajr_reminder_enabled")
         val FAJR_REMINDER_HOUR = intPreferencesKey("fajr_reminder_hour")
         val FAJR_REMINDER_MIN = intPreferencesKey("fajr_reminder_min")
@@ -339,6 +340,7 @@ class SettingsStore(private val context: Context) {
             quranReadingMode = QuranReadingMode.fromKey(prefs[Keys.QURAN_READING_MODE]),
             dailyResetMode = DailyResetMode.fromKey(prefs[Keys.DAILY_RESET_MODE]),
             lastResetStamp = prefs[Keys.LAST_RESET_STAMP] ?: "",
+            lastIshaResetStamp = prefs[Keys.LAST_ISHA_RESET_STAMP] ?: "",
             fajrReminderEnabled = prefs[Keys.FAJR_REMINDER_ENABLED] ?: false,
             fajrReminderHour = prefs[Keys.FAJR_REMINDER_HOUR] ?: 5,
             fajrReminderMinute = prefs[Keys.FAJR_REMINDER_MIN] ?: 30,
@@ -754,6 +756,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateLastResetStamp(stamp: String) {
         context.shajrahDataStore.edit { it[Keys.LAST_RESET_STAMP] = stamp }
+    }
+
+    suspend fun updateLastIshaResetStamp(stamp: String) {
+        context.shajrahDataStore.edit { it[Keys.LAST_ISHA_RESET_STAMP] = stamp }
     }
 
     suspend fun updateWaqtReminder(

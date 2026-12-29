@@ -132,12 +132,25 @@ fun TasbihCounterSheet(
         mutableIntStateOf(progress?.currentCount ?: 0)
     }
     var isFullScreenMode by remember(amal.id) { mutableStateOf(false) }
+    var stepAdvanceHint by remember(amal.id) { mutableStateOf<String?>(null) }
 
     val activeStepState = remember(stepSpecs, currentCount) {
         if (isMultiStep) com.example.util.AmalStepHelper.computeState(stepSpecs, currentCount) else null
     }
-    val ratio = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val reached = currentCount >= targetCount
+    val displayCurrent = if (isMultiStep && activeStepState != null && !reached) {
+        activeStepState.activeStepCurrent
+    } else if (isMultiStep && activeStepState != null && reached) {
+        activeStepState.activeStepTarget
+    } else {
+        currentCount
+    }
+    val displayTarget = if (isMultiStep && activeStepState != null) {
+        activeStepState.activeStepTarget.coerceAtLeast(1)
+    } else {
+        targetCount.coerceAtLeast(1)
+    }
+    val displayRatio = (displayCurrent.toFloat() / displayTarget.toFloat()).coerceIn(0f, 1f)
 
     fun handleIncrement() {
         if (currentCount >= targetCount) return
@@ -146,12 +159,27 @@ fun TasbihCounterSheet(
         val next = (prevCount + 1).coerceAtMost(targetCount)
         currentCount = next
         onUpdateCount(next, targetCount)
+
+        val isComplete = next == targetCount
+        val nextState = if (isMultiStep) com.example.util.AmalStepHelper.computeState(stepSpecs, next) else null
+        val stepFinished = prevState != null && nextState != null && !isComplete &&
+            nextState.activeStepIndex > prevState.activeStepIndex
+
+        if (stepFinished && prevState != null && nextState != null) {
+            stepAdvanceHint = when (language) {
+                com.example.data.model.AppLanguage.BANGLA ->
+                    "ধাপ ${formatDigits(prevState.activeStepIndex + 1, language)} সম্পন্ন! কাউন্টার রিসেট হয়েছে — এখন ধাপ ${formatDigits(nextState.activeStepIndex + 1, language)} (১ থেকে) শুরু করুন"
+                com.example.data.model.AppLanguage.URDU ->
+                    "مرحلہ ${formatDigits(prevState.activeStepIndex + 1, language)} مکمل! کاؤنٹر ری سیٹ ہوگیا — اب مرحلہ ${formatDigits(nextState.activeStepIndex + 1, language)} شروع کریں"
+                com.example.data.model.AppLanguage.ENGLISH ->
+                    "Step ${prevState.activeStepIndex + 1} complete! Counter reset — start Step ${nextState.activeStepIndex + 1} from 1"
+            }
+        } else if (isComplete || (nextState != null && nextState.activeStepCurrent >= 3)) {
+            stepAdvanceHint = null
+        }
+
         if (settings.hapticEnabled) {
-            val isComplete = next == targetCount
-            val stepFinished = prevState != null && !isComplete &&
-                next >= prevState.steps.take(prevState.activeStepIndex + 1).sumOf { it.target } &&
-                prevCount < prevState.steps.take(prevState.activeStepIndex + 1).sumOf { it.target }
-            val isMilestone = !isComplete && (stepFinished || (targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)))
+            val isMilestone = !isComplete && (stepFinished || (displayTarget >= 50 && (displayCurrent + 1) % 33 == 0))
             performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
         }
     }
@@ -160,21 +188,28 @@ fun TasbihCounterSheet(
         if (currentCount > 0) {
             val next = currentCount - 1
             currentCount = next
+            stepAdvanceHint = null
             onUpdateCount(next, targetCount)
         }
     }
 
     fun handleReset() {
         currentCount = 0
+        stepAdvanceHint = null
         onUpdateCount(0, targetCount)
     }
 
     if (isFullScreenMode) {
+        val fullTitle = if (isMultiStep && activeStepState != null) {
+            "${amal.title.get(language)} • ${activeStepState.activeStep.label}"
+        } else {
+            amal.title.get(language)
+        }
         FullScreenTasbihDialog(
-            amalTitle = amal.title.get(language),
-            currentCount = currentCount,
-            targetCount = targetCount,
-            ratio = ratio,
+            amalTitle = fullTitle,
+            currentCount = displayCurrent,
+            targetCount = displayTarget,
+            ratio = displayRatio,
             reached = reached,
             onTapIncrement = ::handleIncrement,
             onDecrement = ::handleDecrement,
@@ -377,28 +412,61 @@ fun TasbihCounterSheet(
                     border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = "${activeStepState.activeStep.label}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${formatDigits(activeStepState.activeStepCurrent, language)}/${formatDigits(activeStepState.activeStepTarget, language)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (language) {
+                                    com.example.data.model.AppLanguage.BANGLA ->
+                                        "ধাপ ${formatDigits(activeStepState.activeStepIndex + 1, language)}/${formatDigits(activeStepState.steps.size, language)} • ${activeStepState.activeStep.label}"
+                                    com.example.data.model.AppLanguage.URDU ->
+                                        "مرحلہ ${formatDigits(activeStepState.activeStepIndex + 1, language)}/${formatDigits(activeStepState.steps.size, language)} • ${activeStepState.activeStep.label}"
+                                    com.example.data.model.AppLanguage.ENGLISH ->
+                                        "Step ${activeStepState.activeStepIndex + 1}/${activeStepState.steps.size} • ${activeStepState.activeStep.label}"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${formatDigits(displayCurrent, language)}/${formatDigits(displayTarget, language)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.titleText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = stepAdvanceHint != null) {
+                    stepAdvanceHint?.let { hint ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                            border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tasbih_step_reset_hint")
+                        ) {
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.doneAccent,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 }
             } else if (amal.counterPresets.isNotEmpty()) {
@@ -502,7 +570,7 @@ fun TasbihCounterSheet(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressRing(
-                    progress = ratio,
+                    progress = displayRatio,
                     strokeWidth = 11.dp,
                     progressColor = if (reached) colors.doneAccent else colors.primaryAccent,
                     secondaryColor = if (reached) colors.doneAccent else colors.secondaryAccent,
@@ -515,13 +583,13 @@ fun TasbihCounterSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = formatDigits(currentCount, language),
+                            text = formatDigits(displayCurrent, language),
                             fontSize = 46.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (reached) colors.doneAccent else colors.titleText
                         )
                         Text(
-                            text = "/ ${formatDigits(targetCount, language)}",
+                            text = "/ ${formatDigits(displayTarget, language)}",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.mutedText,
                             fontWeight = FontWeight.SemiBold

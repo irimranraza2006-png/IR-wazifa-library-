@@ -409,37 +409,82 @@ enum class VisualGuideTopic(
             )
         }
 
-        fun detectForText(text: String, gender: UserGenderMode): VisualGuideTopic? {
-            val lower = text.lowercase()
+        fun detectForText(
+            text: String,
+            gender: UserGenderMode,
+            userQuery: String? = null
+        ): VisualGuideTopic? {
+            val queryNorm = userQuery?.trim()?.lowercase().orEmpty()
+            // Never trigger practical 2D posture/method cards just because a casual AI reply mentions "নামাজ" or "ওজু".
+            // When we have the user's question, require BOTH the specific topic AND genuine method/how-to/fard intent.
+            val checkSource = if (queryNorm.isNotBlank()) queryNorm else text.lowercase()
+
+            // Skip casual wazifa/dua/fazilat/time/routine/after-prayer questions
+            val casualNonGuideHints = listOf(
+                "ওজিফা", "ওযীফা", "অযীফা", "wazifa", "দোয়া", "দোয়া", "dua",
+                "ফজিলত", "ফযীলত", "fazilat", "faza'il", "virtue",
+                "নামাজের পর", "নামাযের পর", "after salah", "after prayer", "after namaz",
+                "নামাজের সময়", "নামাযের সময়", "ওয়াক্ত", "time of", "prayer time",
+                "ওজু অবস্থায়", "অযু অবস্থায়", "ঘুমের", "রিজিক", "রিযিক", "চাঁদ", "হিজরি",
+                "সফর", "রজব", "শাবান", "রমযান", "ইস্তিগফার", "দরুদ", "দরূদ", "তাসবীহ"
+            )
+            val practicalIntentHints = listOf(
+                "পদ্ধতি", "নিয়ম", "নিয়ম", "কীভাবে", "কিভাবে", "কেমন করে", "ফরয", "ফরজ",
+                "ওয়াজিব", "ওয়াজিব", "সুন্নত পদ্ধতি", "তরিকা", "তরিকাহ", "প্র্যাকটিক্যাল",
+                "চিত্র", "গাইড", "২ডি", "2d", "ছবি", "ডায়াগ্রাম", "ডায়াগ্রাম",
+                "কোথায় হাত", "কোথায় হাত", "হাত বাঁধ", "রুকু", "সিজদা", "কা‘দা", "কাদা",
+                "কয়টি ফরয", "কয়টি ফরয", "কয়টা ফরয", "কয়টা ফরয", "সীমানা", "মাসআলা",
+                "শিখতে চাই", "দেখাও", "বোঝাও", "ব্যাখ্যা",
+                "how to", "method", "steps", "step by step", "posture", "guide", "diagram",
+                "fard", "obligatory", "procedure", "way to", "tarika", "tariqa", "learn",
+                "طریقہ", "فرائض", "کیسے", "ارکان", "وضو کا", "غسل کا", "تیمم کا", "نماز کا"
+            )
+            val hasPracticalIntent = practicalIntentHints.any { checkSource.contains(it) }
+            val hasCasualNonGuide = queryNorm.isNotBlank() &&
+                casualNonGuideHints.any { queryNorm.contains(it) } &&
+                !listOf("পদ্ধতি", "নিয়ম", "নিয়ম", "কীভাবে", "কিভাবে", "how to", "method", "steps", "চিত্র", "2d", "২ডি", "طریقہ", "ফযীলত নয়", "ফরয", "ফরজ", "fard")
+                    .any { hint -> queryNorm.contains(hint) && !queryNorm.contains("নামাজের পর") && !queryNorm.contains("নামাযের পর") }
+
+            if (queryNorm.isNotBlank() && (!hasPracticalIntent || hasCasualNonGuide)) {
+                return null
+            }
+            if (queryNorm.isBlank() && !hasPracticalIntent) {
+                return null
+            }
+
             return when {
-                lower.contains("তায়াম্মুম") || lower.contains("তায়াম্মুম") || lower.contains("তায়ামুম") ||
-                    lower.contains("tayammum") || lower.contains("تیمم") ->
+                checkSource.contains("তায়াম্মুম") || checkSource.contains("তায়াম্মুম") || checkSource.contains("তায়ামুম") ||
+                    checkSource.contains("tayammum") || checkSource.contains("تیمم") ->
                     TAYAMMUM
-                lower.contains("মাসাহ") || lower.contains("খুফফাইন") || lower.contains("চামড়ার মোজা") ||
-                    lower.contains("ব্যান্ডেজ") || lower.contains("masah") || lower.contains("khuff") ||
-                    lower.contains("مسح") || lower.contains("موزوں") ->
+                checkSource.contains("মাসাহ") || checkSource.contains("খুফফাইন") || checkSource.contains("চামড়ার মোজা") ||
+                    checkSource.contains("চামড়ার মোজা") || checkSource.contains("ব্যান্ডেজ") || checkSource.contains("masah") ||
+                    checkSource.contains("khuff") || checkSource.contains("مسح") || checkSource.contains("موزوں") ->
                     MASAH
-                lower.contains("সিজদায়ে সাহু") || lower.contains("সাহু সিজদা") || lower.contains("কুনুত") ||
-                    lower.contains("বিতর") || lower.contains("sajdah sahw") || lower.contains("sahw") ||
-                    lower.contains("qunoot") || lower.contains("witr") || lower.contains("سجدہ سہو") ||
-                    lower.contains("وتر") || lower.contains("قنوت") ->
+                checkSource.contains("সিজদায়ে সাহু") || checkSource.contains("সিজদায়ে সাহু") || checkSource.contains("সাহু সিজদা") ||
+                    checkSource.contains("সিজদায়ে") || checkSource.contains("দোয়ায়ে কুনুত") || checkSource.contains("কুনুত") ||
+                    checkSource.contains("sajdah sahw") || checkSource.contains("sahw") || checkSource.contains("qunoot") ||
+                    checkSource.contains("سجدہ سہو") || checkSource.contains("قنوت") ||
+                    (checkSource.contains("বিতর") && hasPracticalIntent) || (checkSource.contains("witr") && hasPracticalIntent) ->
                     SAJDAH_SAHW_WITR
-                lower.contains("গোসল") || lower.contains("গুসল") || lower.contains("ঘুসল") ||
-                    lower.contains("ghusl") || lower.contains("غسل") || lower.contains("ফরয গোসল") ->
+                checkSource.contains("গোসল") || checkSource.contains("গুসল") || checkSource.contains("ঘুসল") ||
+                    checkSource.contains("ghusl") || checkSource.contains("غسل") || checkSource.contains("ফরয গোসল") ->
                     GHUSL
-                lower.contains("ওযু") || lower.contains("অযু") || lower.contains("ওজু") ||
-                    lower.contains("wudu") || lower.contains("wuzu") || lower.contains("وضو") ->
+                checkSource.contains("ওযু") || checkSource.contains("অযু") || checkSource.contains("ওজু") ||
+                    checkSource.contains("অজু") || checkSource.contains("wudu") || checkSource.contains("wuzu") ||
+                    checkSource.contains("وضو") ->
                     WUDU
-                lower.contains("নামাজ") || lower.contains("নামায") || lower.contains("রুকু") ||
-                    lower.contains("সিজদা") || lower.contains("তাকবীর") || lower.contains("কিয়াম") ||
-                    lower.contains("namaz") || lower.contains("salah") || lower.contains("prayer") ||
-                    lower.contains("نماز") || lower.contains("رکوع") || lower.contains("سجدہ") -> {
+                checkSource.contains("নামাজ") || checkSource.contains("নামায") || checkSource.contains("রুকু") ||
+                    checkSource.contains("সিজদা") || checkSource.contains("তাকবীর") || checkSource.contains("কিয়াম") ||
+                    checkSource.contains("কিয়াম") || checkSource.contains("namaz") || checkSource.contains("salah") ||
+                    checkSource.contains("salat") || checkSource.contains("prayer") || checkSource.contains("نماز") ||
+                    checkSource.contains("رکوع") || checkSource.contains("سجدہ") -> {
                     when {
-                        lower.contains("মহিলা") || lower.contains("নারী") || lower.contains("মেয়ে") ||
-                            lower.contains("خواتین") || lower.contains("عورت") || lower.contains("female") ->
+                        checkSource.contains("মহিলা") || checkSource.contains("নারী") || checkSource.contains("মেয়ে") ||
+                            checkSource.contains("মেয়ে") || checkSource.contains("خواتین") || checkSource.contains("عورت") ||
+                            checkSource.contains("female") || checkSource.contains("women") || checkSource.contains("sister") ->
                             NAMAZ_FEMALE
-                        lower.contains("পুরুষ") || lower.contains("ছেলে") || lower.contains("مرد") ||
-                            lower.contains("male") ->
+                        checkSource.contains("পুরুষ") || checkSource.contains("ছেলে") || checkSource.contains("مرد") ||
+                            checkSource.contains("male") || checkSource.contains("men") || checkSource.contains("brother") ->
                             NAMAZ_MALE
                         gender == UserGenderMode.FEMALE -> NAMAZ_FEMALE
                         else -> NAMAZ_MALE

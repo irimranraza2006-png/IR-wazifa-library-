@@ -145,6 +145,7 @@ fun ShajrahApp(
     initialWaqtProfileId: String? = null,
     openHijriPopupOnStart: Boolean = false,
     openHijriTomorrowOnStart: Boolean = false,
+    openNewMoonDuaOnStart: Boolean = false,
     notificationLaunchToken: Int = 0,
     viewModel: ShajrahViewModel = viewModel()
 ) {
@@ -779,6 +780,7 @@ fun ShajrahApp(
                                         },
                                         openHijriPopupOnStart = openHijriPopupOnStart,
                                         openHijriTomorrowOnStart = openHijriTomorrowOnStart,
+                                        openNewMoonDuaOnStart = openNewMoonDuaOnStart,
                                         hijriLaunchToken = notificationLaunchToken,
                                         onOpenQiblaAndPrayer = viewModel::openQiblaScreen,
                                         onOpenStats = viewModel::openStatsScreen,

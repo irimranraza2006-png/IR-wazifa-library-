@@ -2447,7 +2447,11 @@ private fun AmalGlassCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         val safeDisplayCount = currentCount.coerceAtMost(targetCount)
                         val pillText = if (isMultiStep && stepState != null) {
-                            "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)} • ${formatDigits(safeDisplayCount, language)}/${formatDigits(effectiveTotalTarget, language)}"
+                            if (stepState.allStepsDone) {
+                                "${formatDigits(stepState.activeStepTarget, language)}/${formatDigits(stepState.activeStepTarget, language)}"
+                            } else {
+                                "${formatDigits(stepState.activeStepCurrent, language)}/${formatDigits(stepState.activeStepTarget, language)}"
+                            }
                         } else {
                             "${formatDigits(safeDisplayCount, language)}/${formatDigits(targetCount, language)}"
                         }

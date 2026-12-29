@@ -106,9 +106,9 @@ object AmalLinkHelper {
             }
         }
 
-        // Tahajjud
+        // Tahajjud (located exclusively in Fajr)
         if (
-            id == "fajr_s1_2" || id == "isha_s4_1" ||
+            id == "fajr_s1_2" ||
             titleNorm.contains("তাহাজ্জুদ") || titleNorm.contains("tahajjud")
         ) {
             result.add(numTahajjud)
