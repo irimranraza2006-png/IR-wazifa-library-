@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -112,6 +113,7 @@ import com.example.data.model.QuranReaderRequest
 import com.example.data.model.QuranReadingMode
 import com.example.data.model.QuranTapTranslationResult
 import com.example.data.model.QuranVerse
+import com.example.data.model.IslamicContentBank
 import com.example.i18n.formatDigits
 import com.example.ui.components.ArabicAyahWithCircleMarker
 import com.example.ui.components.AuthenticHafeziPageView
@@ -119,6 +121,8 @@ import com.example.ui.components.ContinuousQuranSurahCanvas
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.IslamicRichText
 import com.example.util.QuranAudioPlayer
+import com.example.util.QuranVolumeKeyBridge
+import com.example.util.VolumeKeyDirection
 import com.example.ui.components.QuranTafsirModalSheet
 import com.example.ui.components.SurahQueueBanner
 import com.example.ui.components.TafsirSheetRequest
@@ -163,6 +167,7 @@ fun QuranReaderScreen(
     onSetQuranLanguage: (AppLanguage) -> Unit = {},
     onSetTafsirLanguage: (AppLanguage) -> Unit = {},
     onSetEyeComfortMode: (com.example.data.model.EyeComfortMode) -> Unit = {},
+    onSetSelectedQariId: (String) -> Unit = {},
     onJumpToPage: (Int) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onJumpQueueIndex: (Int) -> Unit = {},
@@ -276,6 +281,50 @@ fun QuranReaderScreen(
     val listState = rememberLazyListState()
     val continuousListState = rememberLazyListState()
     val pagerState = rememberPagerState(initialPage = initialPageIndex) { pages.size }
+
+    val volumeBridgeActive = !com.example.ui.components.isHaizModeActive(settings) &&
+        !isLoading &&
+        pages.isNotEmpty() &&
+        !showReadingSettingsSheet &&
+        !showGoToPageDialog &&
+        tappedVerse == null &&
+        activeTafsirRequest == null
+
+    DisposableEffect(volumeBridgeActive) {
+        if (volumeBridgeActive) {
+            QuranVolumeKeyBridge.acquire()
+            onDispose { QuranVolumeKeyBridge.release() }
+        } else {
+            onDispose { }
+        }
+    }
+
+    val latestReadingMode by rememberUpdatedState(readingMode)
+    val latestPagesSize by rememberUpdatedState(pages.size)
+    LaunchedEffect(volumeBridgeActive) {
+        if (!volumeBridgeActive) return@LaunchedEffect
+        QuranVolumeKeyBridge.events.collect { dir ->
+            when (latestReadingMode) {
+                QuranReadingMode.PAGE_SLIDE -> {
+                    val cur = pagerState.currentPage
+                    val next = if (dir == VolumeKeyDirection.DOWN) cur + 1 else cur - 1
+                    if (next in 0 until latestPagesSize) {
+                        pagerState.animateScrollToPage(next)
+                    }
+                }
+                QuranReadingMode.VERTICAL_SCROLL -> {
+                    val viewport = listState.layoutInfo.viewportSize.height.takeIf { it > 0 } ?: 1050
+                    val delta = (viewport * 0.72f) * if (dir == VolumeKeyDirection.DOWN) 1f else -1f
+                    listState.animateScrollBy(delta)
+                }
+                QuranReadingMode.SURAH_CONTINUOUS -> {
+                    val viewport = continuousListState.layoutInfo.viewportSize.height.takeIf { it > 0 } ?: 1050
+                    val delta = (viewport * 0.72f) * if (dir == VolumeKeyDirection.DOWN) 1f else -1f
+                    continuousListState.animateScrollBy(delta)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(pages, surahChunks, initialPageIndex, readingMode, focusedVerse) {
         if (pages.isEmpty()) return@LaunchedEffect
@@ -1788,6 +1837,62 @@ fun QuranReaderScreen(
                                     color = if (selected) colors.primaryAccent else colors.bodyText,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Compact Qari (Reciter) 1-line selector
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "ক্বারী (তিলাওয়াত)"
+                            AppLanguage.URDU -> "قاری (تلاوت)"
+                            AppLanguage.ENGLISH -> "Reciter (Qari)"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IslamicContentBank.QARI_OPTIONS.forEach { qari ->
+                            val selected = settings.selectedQariId == qari.id
+                            val shortName = when (qari.id) {
+                                "ar.alafasy" -> when (lang) {
+                                    AppLanguage.BANGLA -> "আফাসী"
+                                    AppLanguage.URDU -> "عفاسی"
+                                    AppLanguage.ENGLISH -> "Alafasy"
+                                }
+                                "ar.husary" -> when (lang) {
+                                    AppLanguage.BANGLA -> "হুসারী"
+                                    AppLanguage.URDU -> "حصری"
+                                    AppLanguage.ENGLISH -> "Husary"
+                                }
+                                else -> when (lang) {
+                                    AppLanguage.BANGLA -> "সুদাইস"
+                                    AppLanguage.URDU -> "سدیس"
+                                    AppLanguage.ENGLISH -> "Sudais"
+                                }
+                            }
+                            GlassPillButton(
+                                onClick = { onSetSelectedQariId(qari.id) },
+                                selected = selected,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quran_sheet_qari_${qari.id}"),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = shortName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent else colors.bodyText,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

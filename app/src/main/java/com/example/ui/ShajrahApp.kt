@@ -421,6 +421,7 @@ fun ShajrahApp(
                                     onStepArabicSize = viewModel::stepQuranArabicFontSize,
                                     onSetQuranLanguage = viewModel::setQuranLanguage,
                                     onSetTafsirLanguage = viewModel::setTafsirLanguage,
+                                    onSetSelectedQariId = viewModel::setSelectedQariId,
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
                                     },
@@ -457,6 +458,7 @@ fun ShajrahApp(
                                     onSetQuranLanguage = viewModel::setQuranLanguage,
                                     onSetTafsirLanguage = viewModel::setTafsirLanguage,
                                     onSetEyeComfortMode = viewModel::setEyeComfortMode,
+                                    onSetSelectedQariId = viewModel::setSelectedQariId,
                                     onJumpToPage = viewModel::openQuranPage,
                                     onAskAiAboutAyah = { q ->
                                         viewModel.openRuhaniIlaj(initialQuery = q, startInAiChat = true)
@@ -538,6 +540,7 @@ fun ShajrahApp(
                                 onOpenUserProfile = viewModel::openUserProfile,
                                 batchDownloadState = batchOfflineState,
                                 onStartBatchDownload = viewModel::startBatchOfflineDownload,
+                                onEnqueueBatchDownload = viewModel::enqueueBatchOfflineLanguages,
                                 onPauseBatchDownload = viewModel::pauseBatchOfflineDownload,
                                 onResumeBatchDownload = viewModel::resumeBatchOfflineDownload,
                                 onCancelBatchDownload = viewModel::cancelBatchOfflineDownload,
@@ -1587,6 +1590,7 @@ private fun LibraryTabRoute(
         onOpenUserProfile = viewModel::openUserProfile,
         batchDownloadState = batchOfflineState,
         onStartBatchDownload = viewModel::startBatchOfflineDownload,
+        onEnqueueBatchDownload = viewModel::enqueueBatchOfflineLanguages,
         onPauseBatchDownload = viewModel::pauseBatchOfflineDownload,
         onResumeBatchDownload = viewModel::resumeBatchOfflineDownload,
         onCancelBatchDownload = viewModel::cancelBatchOfflineDownload,
@@ -1709,6 +1713,7 @@ private fun SettingsTabRoute(
         onSetDefaultShowTranslation = viewModel::setDefaultShowTranslation,
         onSetDefaultShowVirtue = viewModel::setDefaultShowVirtue,
         onSetTapToTranslateQuran = viewModel::setTapToTranslateQuran,
+        onSetSelectedQariId = viewModel::setSelectedQariId,
         onApplyReadingPreset = viewModel::applyReadingPreset,
         onResetLayoutSizes = viewModel::resetLayoutSizes,
         onResetAppearanceDefaults = viewModel::resetAppearanceDefaults,

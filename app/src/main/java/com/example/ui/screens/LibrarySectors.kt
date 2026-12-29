@@ -537,16 +537,16 @@ internal fun LibrarySectorGrid(
                         (sector == LibrarySector.BAHAR_E_SHARIAT)
                     Surface(
                         onClick = { onSelectSector(sector) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = vis.endColor,
                         border = BorderStroke(
-                            if (isTopHighlight) 1.6.dp else 0.9.dp,
-                            if (isTopHighlight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f)
+                            if (isTopHighlight) 1.4.dp else 0.85.dp,
+                            if (isTopHighlight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f)
                         ),
-                        shadowElevation = if (isTopHighlight) 5.dp else 2.dp,
+                        shadowElevation = if (isTopHighlight) 4.dp else 2.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 104.dp)
+                            .heightIn(min = 86.dp)
                             .testTag("library_sector_card_${sector.key}")
                     ) {
                         Box(
@@ -555,11 +555,11 @@ internal fun LibrarySectorGrid(
                                 .background(
                                     Brush.linearGradient(listOf(vis.startColor, vis.endColor))
                                 )
-                                .padding(13.dp)
+                                .padding(horizontal = 11.dp, vertical = 10.dp)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -568,8 +568,8 @@ internal fun LibrarySectorGrid(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
                                             .background(Color.White.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -577,7 +577,7 @@ internal fun LibrarySectorGrid(
                                             imageVector = vis.icon,
                                             contentDescription = null,
                                             tint = Color.White,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                     val badgeText = when {
@@ -606,7 +606,7 @@ internal fun LibrarySectorGrid(
                                     }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
                                         text = sectorTitleFor(sector, lang),
                                         style = MaterialTheme.typography.titleSmall,
@@ -621,7 +621,7 @@ internal fun LibrarySectorGrid(
                                             AppLanguage.ENGLISH -> vis.subtitleEn
                                             else -> vis.subtitleBn
                                         },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = Color.White.copy(alpha = 0.86f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -649,29 +649,29 @@ internal fun WomenNamazGuideBanner(
     val rose = if (colors.isDark) Color(0xFFF472B6) else Color(0xFFBE185D)
     Surface(
         onClick = onOpenNamazAhkam,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = rose.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
-        border = BorderStroke(1.2.dp, rose.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, rose.copy(alpha = 0.45f)),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 50.dp)
             .testTag("women_namaz_guide_banner")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(rose),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.MenuBook, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.MenuBook, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -680,9 +680,11 @@ internal fun WomenNamazGuideBanner(
                         AppLanguage.URDU -> "خواتین کی نماز کا طریقہ"
                         AppLanguage.ENGLISH -> "Women's Namaz Guide (Ahkam)"
                     },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.titleText,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = when (lang) {
@@ -691,10 +693,12 @@ internal fun WomenNamazGuideBanner(
                         AppLanguage.ENGLISH -> "Wudu, ghusl, hijab & prayer rulings"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.mutedText
+                    color = colors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = rose)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = rose, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -710,25 +714,25 @@ internal fun MonthlyMagazinesShelfBanner(
     val accent = if (colors.isDark) Color(0xFF38BDF8) else Color(0xFF0E7490)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-        border = BorderStroke(1.1.dp, accent.copy(alpha = 0.42f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 52.dp)
             .testTag("library_magazines_shelf_banner")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(accent),
                 contentAlignment = Alignment.Center
             ) {
@@ -736,21 +740,21 @@ internal fun MonthlyMagazinesShelfBanner(
                     imageVector = Icons.Filled.AutoStories,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = when (lang) {
-                            AppLanguage.BANGLA -> "মাহনামা ম্যাগাজিন শেল্ফ"
-                            AppLanguage.URDU -> "ماہنامہ میگزین شیلف"
-                            AppLanguage.ENGLISH -> "Monthly Magazines Shelf"
+                            AppLanguage.BANGLA -> "মাহনামা ম্যাগাজিন"
+                            AppLanguage.URDU -> "ماہنامہ میگزین"
+                            AppLanguage.ENGLISH -> "Magazines"
                         },
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         color = colors.titleText,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,

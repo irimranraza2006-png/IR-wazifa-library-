@@ -251,11 +251,12 @@ internal fun CurrentHijriMonthBanner(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colors.glassSurfaceStrong,
         border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.42f)),
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .testTag("library_current_month_banner")
     ) {
         Row(
@@ -264,19 +265,19 @@ internal fun CurrentHijriMonthBanner(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                            colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.10f else 0.05f)
+                            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.11f),
+                            colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.08f else 0.04f)
                         )
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(colors.primaryAccent),
                 contentAlignment = Alignment.Center
             ) {
@@ -284,12 +285,12 @@ internal fun CurrentHijriMonthBanner(
                     imageVector = Icons.Filled.CalendarMonth,
                     contentDescription = null,
                     tint = colors.primaryAccent.contrastOnAccent(),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +302,7 @@ internal fun CurrentHijriMonthBanner(
                             AppLanguage.URDU -> "جاری مہینہ: $monthTitle"
                             AppLanguage.ENGLISH -> "Current: $monthTitle"
                         },
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -313,22 +314,18 @@ internal fun CurrentHijriMonthBanner(
                             color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.28f else 0.15f)
                         ) {
                             Text(
-                                text = when (lang) {
-                                    AppLanguage.BANGLA -> "${formatDigits(bookCount, lang)}টি বই"
-                                    AppLanguage.URDU -> "${formatDigits(bookCount, lang)} کتب"
-                                    AppLanguage.ENGLISH -> "$bookCount books"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
+                                text = formatDigits(bookCount, lang),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = colors.primaryAccent,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
                     }
                 }
                 Text(
                     text = note,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -338,7 +335,7 @@ internal fun CurrentHijriMonthBanner(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = colors.primaryAccent,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }

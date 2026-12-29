@@ -62,6 +62,9 @@ data class BatchOfflineDownloadState(
     val wifiOnly: Boolean = true,
     val waitingForWifi: Boolean = false,
     val targetLanguage: AppLanguage = AppLanguage.BANGLA,
+    val selectedLanguages: Set<AppLanguage> = setOf(AppLanguage.BANGLA),
+    val queuedLanguages: List<AppLanguage> = emptyList(),
+    val completedLanguages: Set<AppLanguage> = emptySet(),
     val phaseLabel: String = "",
     val currentTitle: String = "",
     val completedCount: Int = 0,
@@ -119,6 +122,9 @@ fun BatchOfflineDownloadBanner(
                     modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    val queueTag = if (state.queuedLanguages.isNotEmpty()) {
+                        " (+${formatDigits(state.queuedLanguages.size, language)})"
+                    } else ""
                     Text(
                         text = when {
                             state.waitingForWifi -> when (language) {
@@ -137,7 +143,7 @@ fun BatchOfflineDownloadBanner(
                                     AppLanguage.URDU -> "آف لائن محفوظ ہو رہا ہے"
                                     AppLanguage.ENGLISH -> "Downloading offline"
                                 }
-                            }} • ${formatDigits(percent, language)}%"
+                            }}$queueTag • ${formatDigits(percent, language)}%"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.titleText,
@@ -163,7 +169,7 @@ fun BatchOfflineDownloadBanner(
                 ) {
                     Icon(
                         imageVector = if (state.isPaused || state.waitingForWifi) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        contentDescription = null,
+                        contentDescription = if (state.isPaused || state.waitingForWifi) "Resume" else "Pause",
                         tint = accent,
                         modifier = Modifier.size(20.dp)
                     )
@@ -187,7 +193,8 @@ fun BatchOfflineDownloadBanner(
 fun BatchOfflineDownloadDialog(
     state: BatchOfflineDownloadState,
     defaultLanguage: AppLanguage,
-    onStart: (AppLanguage, Boolean) -> Unit,
+    onStart: (Set<AppLanguage>, Boolean) -> Unit,
+    onEnqueueLanguages: (Set<AppLanguage>) -> Unit = {},
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -196,10 +203,30 @@ fun BatchOfflineDownloadDialog(
 ) {
     val colors = LocalLiquidGlassColors.current
     val appLang = LocalAppSettings.current.language
-    var selectedLang by remember(state.isActiveOrPaused, defaultLanguage) {
-        mutableStateOf(if (state.isActiveOrPaused) state.targetLanguage else defaultLanguage)
+    var selectedLangs by remember(state.isActiveOrPaused, defaultLanguage) {
+        mutableStateOf(
+            if (state.isActiveOrPaused) {
+                state.selectedLanguages.ifEmpty { setOf(state.targetLanguage) }
+            } else {
+                setOf(defaultLanguage)
+            }
+        )
     }
     var wifiOnly by remember(state.wifiOnly) { mutableStateOf(state.wifiOnly) }
+
+    val committedLangs = remember(state.isActiveOrPaused, state.targetLanguage, state.queuedLanguages, state.completedLanguages) {
+        if (!state.isActiveOrPaused) emptySet()
+        else buildSet {
+            add(state.targetLanguage)
+            addAll(state.queuedLanguages)
+            addAll(state.completedLanguages)
+        }
+    }
+    val newlyStagedLangs = remember(state.isActiveOrPaused, selectedLangs, committedLangs) {
+        if (!state.isActiveOrPaused) emptySet()
+        else selectedLangs.filter { it !in committedLangs }.toSet()
+    }
+    val allSelected = selectedLangs.containsAll(AppLanguage.entries)
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -248,9 +275,9 @@ fun BatchOfflineDownloadDialog(
                         )
                         Text(
                             text = when (appLang) {
-                                AppLanguage.BANGLA -> "সব হাদিস প্যাক ও নির্বাচিত ভাষার অনুবাদ ক্যাশ"
-                                AppLanguage.URDU -> "تمام حدیث پیکس اور منتخب زبان کے تراجم"
-                                AppLanguage.ENGLISH -> "All hadith packs & chapter translations"
+                                AppLanguage.BANGLA -> "সব হাদিস প্যাক ও একাধিক ভাষার বই একসাথে"
+                                AppLanguage.URDU -> "تمام حدیث پیکس اور متعدد زبانوں کی کتب"
+                                AppLanguage.ENGLISH -> "All hadith packs & multi-language books"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.mutedText,
@@ -271,50 +298,123 @@ fun BatchOfflineDownloadDialog(
                     }
                 }
 
-                // Target Language Picker
+                // Multi-Language & All-Languages Selector (live queueing supported while downloading!)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = when (appLang) {
-                            AppLanguage.BANGLA -> "ভাষা নির্বাচন করুন"
-                            AppLanguage.URDU -> "زبان منتخب کریں"
-                            AppLanguage.ENGLISH -> "Choose language"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.titleText,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.BANGLA -> if (state.isActiveOrPaused) "আরও ভাষা যোগ করুন" else "ভাষা নির্বাচন (একাধিক বা সব)"
+                                AppLanguage.URDU -> if (state.isActiveOrPaused) "مزید زبانیں شامل کریں" else "زبانیں منتخب کریں"
+                                AppLanguage.ENGLISH -> if (state.isActiveOrPaused) "Queue More Languages" else "Select Languages (Multi / All)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.titleText,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = {
+                                selectedLangs = if (allSelected) {
+                                    if (state.isActiveOrPaused) committedLangs.ifEmpty { setOf(defaultLanguage) }
+                                    else setOf(defaultLanguage)
+                                } else {
+                                    AppLanguage.entries.toSet()
+                                }
+                            },
+                            shape = CircleShape,
+                            color = if (allSelected) colors.primaryAccent else colors.glassSurface,
+                            border = BorderStroke(0.9.dp, if (allSelected) colors.primaryAccent else colors.glassBorder),
+                            modifier = Modifier.testTag("batch_dl_lang_all")
+                        ) {
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.BANGLA -> "সব ভাষা"
+                                    AppLanguage.URDU -> "تمام زبانیں"
+                                    AppLanguage.ENGLISH -> "All"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (allSelected) colors.primaryAccent.contrastOnAccent() else colors.primaryAccent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AppLanguage.entries.forEach { langOption ->
-                            val selected = selectedLang == langOption
+                            val isLockedCommitted = state.isActiveOrPaused && langOption in committedLangs
+                            val isDone = state.isActiveOrPaused && langOption in state.completedLanguages
+                            val selected = langOption in selectedLangs || isLockedCommitted
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) {
+                                color = if (isDone) {
+                                    colors.doneAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                } else if (selected) {
                                     colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
                                 } else {
                                     colors.glassSurface
                                 },
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) colors.primaryAccent else colors.glassBorder
+                                    if (isDone) colors.doneAccent
+                                    else if (selected) colors.primaryAccent
+                                    else colors.glassBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !state.isActiveOrPaused) { selectedLang = langOption }
+                                    .clickable(enabled = !isLockedCommitted) {
+                                        selectedLangs = if (langOption in selectedLangs) {
+                                            if (selectedLangs.size > 1) selectedLangs - langOption else selectedLangs
+                                        } else {
+                                            selectedLangs + langOption
+                                        }
+                                    }
                                     .testTag("batch_dl_lang_${langOption.name.lowercase()}")
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                ) {
                                     Text(
                                         text = langOption.nativeLabel,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) colors.primaryAccent else colors.bodyText,
+                                        color = if (isDone) colors.doneAccent else if (selected) colors.primaryAccent else colors.bodyText,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1
                                     )
+                                    if (state.isActiveOrPaused && isLockedCommitted) {
+                                        Text(
+                                            text = when {
+                                                isDone -> when (appLang) {
+                                                    AppLanguage.BANGLA -> "সম্পন্ন"
+                                                    AppLanguage.URDU -> "مکمل"
+                                                    AppLanguage.ENGLISH -> "Done"
+                                                }
+                                                langOption == state.targetLanguage -> when (appLang) {
+                                                    AppLanguage.BANGLA -> "চলছে"
+                                                    AppLanguage.URDU -> "جاری"
+                                                    AppLanguage.ENGLISH -> "Active"
+                                                }
+                                                else -> when (appLang) {
+                                                    AppLanguage.BANGLA -> "কিউ"
+                                                    AppLanguage.URDU -> "قطار"
+                                                    AppLanguage.ENGLISH -> "Queued"
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isDone) colors.doneAccent else colors.primaryAccent,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -450,6 +550,20 @@ fun BatchOfflineDownloadDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            if (state.queuedLanguages.isNotEmpty()) {
+                                Text(
+                                    text = when (appLang) {
+                                        AppLanguage.BANGLA -> "পরবর্তী কিউ: ${state.queuedLanguages.joinToString(", ") { it.nativeLabel }}"
+                                        AppLanguage.URDU -> "اگلی قطار: ${state.queuedLanguages.joinToString("، ") { it.nativeLabel }}"
+                                        AppLanguage.ENGLISH -> "Up next: ${state.queuedLanguages.joinToString(", ") { it.nativeLabel }}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primaryAccent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = when (appLang) {
                                     AppLanguage.BANGLA -> "নতুন: ${formatDigits(state.completedCount, appLang)} • আগে থেকে ছিল: ${formatDigits(state.skippedCount, appLang)}${if (state.failedCount > 0) " • ব্যর্থ: ${formatDigits(state.failedCount, appLang)}" else ""}"
@@ -471,9 +585,9 @@ fun BatchOfflineDownloadDialog(
                 } else {
                     Text(
                         text = when (appLang) {
-                            AppLanguage.BANGLA -> "আগে থেকে থাকা বই ও হাদিস প্যাক স্বয়ংক্রিয়ভাবে স্কিপ হবে। ডায়ালগ বন্ধ করলেও ব্যাকগ্রাউন্ডে নিরাপদে চলবে।"
-                            AppLanguage.URDU -> "پہلے سے محفوظ کتب اور حدیث پیکس خودکار چھوڑ دیے جائیں گے۔ ڈائیلاگ بند کرنے پر بھی پسِ منظر میں جاری رہے گا۔"
-                            AppLanguage.ENGLISH -> "Already-saved books and hadith packs are skipped automatically. Continues smoothly even if you close this dialog."
+                            AppLanguage.BANGLA -> "ডাউনলোড চলা অবস্থায়ও নতুন ভাষা কিউতে যোগ করা যাবে। আগে থেকে থাকা বই স্বয়ংক্রিয়ভাবে স্কিপ হবে।"
+                            AppLanguage.URDU -> "ڈاؤن لوڈ کے دوران بھی مزید زبانیں قطار میں شامل کی جا سکتی ہیں۔"
+                            AppLanguage.ENGLISH -> "You can queue more languages even while downloading. Existing items are skipped automatically."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedText
@@ -482,6 +596,37 @@ fun BatchOfflineDownloadDialog(
 
                 // Action Buttons
                 if (state.isActiveOrPaused) {
+                    if (newlyStagedLangs.isNotEmpty()) {
+                        Button(
+                            onClick = { onEnqueueLanguages(newlyStagedLangs) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.doneAccent,
+                                contentColor = colors.doneAccent.contrastOnAccent()
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("batch_dl_enqueue_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.BANGLA -> "কিউতে যোগ করুন (${newlyStagedLangs.joinToString(", ") { it.nativeLabel }})"
+                                    AppLanguage.URDU -> "قطار میں شامل کریں (${newlyStagedLangs.joinToString("، ") { it.nativeLabel }})"
+                                    AppLanguage.ENGLISH -> "Add to Queue (${newlyStagedLangs.joinToString(", ") { it.nativeLabel }})"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -560,7 +705,7 @@ fun BatchOfflineDownloadDialog(
                             )
                         }
                         Button(
-                            onClick = { onStart(selectedLang, wifiOnly) },
+                            onClick = { onStart(selectedLangs, wifiOnly) },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.primaryAccent,
@@ -580,9 +725,9 @@ fun BatchOfflineDownloadDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when (appLang) {
-                                    AppLanguage.BANGLA -> "ডাউনলোড শুরু করুন"
-                                    AppLanguage.URDU -> "ڈاؤن لوڈ شروع کریں"
-                                    AppLanguage.ENGLISH -> "Start Download"
+                                    AppLanguage.BANGLA -> "ডাউনলোড শুরু (${formatDigits(selectedLangs.size, appLang)})"
+                                    AppLanguage.URDU -> "شروع کریں (${formatDigits(selectedLangs.size, appLang)})"
+                                    AppLanguage.ENGLISH -> "Download (${selectedLangs.size})"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1

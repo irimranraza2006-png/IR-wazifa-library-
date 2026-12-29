@@ -352,7 +352,11 @@ fun HomeScreen(
     val dailyProfiles = remember(uiState.profiles) {
         uiState.profiles.filter { it.id != "juma" }
     }
-    val dailyRows = remember(dailyProfiles) { dailyProfiles.chunked(2) }
+    val activeDailyProfiles = remember(dailyProfiles, prayerTimes, calendarMinuteStamp) {
+        dailyProfiles.filter {
+            prayerTimes.waqtWindowStatus(it.id, nowCalendar) == com.example.util.WaqtWindowStatus.ACTIVE
+        }
+    }
     val jumaProfile = remember(uiState.profiles) {
         uiState.profiles.firstOrNull { it.id == "juma" }
     }
@@ -1729,262 +1733,193 @@ fun HomeScreen(
                 }
             }
 
-            // Daily Waqt Profiles styled according to user's chosen HomeWaqtCardStyle
-            when (uiState.settings.homeWaqtCardStyle) {
-                com.example.data.model.HomeWaqtCardStyle.COMPACT_LIST -> {
-                    items(dailyProfiles, key = { "waqt_row_${it.id}" }) { profile ->
-                        val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
-                        val isWindowActive = windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
-                        val isCurrentWaqt = profile.id == currentWaqt && isWindowActive
-                        val total = profile.trackableAmals.size.coerceAtLeast(1)
-                        val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
-                        val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                        val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
-                        Surface(
-                            onClick = { onOpenProfile(profile.id) },
-                            enabled = isWindowActive,
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.16f else 0.08f) else colors.glassSurfaceStrong,
-                            border = BorderStroke(
-                                width = if (isCurrentWaqt) 1.4.dp else 1.dp,
-                                color = when {
-                                    !isWindowActive -> colors.glassBorder.copy(alpha = 0.55f)
-                                    isCurrentWaqt -> visual.tint
-                                    else -> colors.glassBorder
-                                }
-                            ),
+            // Active Waqt Profile(s) only — ended & upcoming cards are hidden for a clean, focused Home
+            if (activeDailyProfiles.isEmpty()) {
+                item(key = "home_active_waqt_gap_card") {
+                    Surface(
+                        onClick = onOpenQiblaAndPrayer,
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.glassSurfaceStrong,
+                        border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("home_active_waqt_gap_card")
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .graphicsLayer { alpha = if (isWindowActive) 1f else 0.50f }
-                                .testTag("profile_card_${profile.id}")
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(visual.tint.copy(alpha = if (!isWindowActive) 0.08f else if (colors.isDark) 0.22f else 0.13f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = visual.icon,
-                                        contentDescription = null,
-                                        tint = if (isWindowActive) visual.tint else colors.mutedText,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                Icon(
+                                    imageVector = Icons.Filled.AccessTime,
+                                    contentDescription = null,
+                                    tint = colors.primaryAccent,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = waqtDisplayName(nextWaqt.waqtId, language),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when (language) {
+                                        AppLanguage.BANGLA -> "পরবর্তী ওয়াক্ত • ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.URDU -> "اگلا وقت • ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                        AppLanguage.ENGLISH -> "Next Waqt • ${PrayerTimeCalculator.formatCountdown(nextWaqt.remainingMinutes, language)}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colors.primaryAccent
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(activeDailyProfiles, key = { "waqt_row_${it.id}" }) { profile ->
+                    val total = profile.trackableAmals.size.coerceAtLeast(1)
+                    val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+                    val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
+                    val isPrimaryCurrent = profile.id == currentWaqt
+                    val cardAccent = if (isPrimaryCurrent) visual.tint else colors.primaryAccent
+
+                    Surface(
+                        onClick = { onOpenProfile(profile.id) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isPrimaryCurrent) {
+                            cardAccent.copy(alpha = if (colors.isDark) 0.16f else 0.08f)
+                        } else {
+                            colors.glassSurfaceStrong
+                        },
+                        border = BorderStroke(
+                            width = if (isPrimaryCurrent) 1.35.dp else 1.dp,
+                            color = if (isPrimaryCurrent) cardAccent else colors.glassBorder
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .testTag("profile_card_${profile.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cardAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = visual.icon,
+                                    contentDescription = null,
+                                    tint = cardAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
                                             text = profile.title.get(language),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = if (isWindowActive) colors.titleText else colors.mutedText,
-                                            fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = colors.titleText,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                                            border = BorderStroke(0.75.dp, colors.doneAccent.copy(alpha = 0.45f))
                                         ) {
-                                            if (!isWindowActive) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = colors.glassSurfaceStrong,
-                                                    border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.7f))
-                                                ) {
-                                                    Text(
-                                                        text = when (windowStatus) {
-                                                            com.example.util.WaqtWindowStatus.ENDED -> when (language) {
-                                                                AppLanguage.BANGLA -> "শেষ"
-                                                                AppLanguage.URDU -> "ختم"
-                                                                AppLanguage.ENGLISH -> "Ended"
-                                                            }
-                                                            else -> when (language) {
-                                                                AppLanguage.BANGLA -> "আসন্ন"
-                                                                AppLanguage.URDU -> "آنے والا"
-                                                                AppLanguage.ENGLISH -> "Soon"
-                                                            }
-                                                        },
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = colors.mutedText,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            } else {
-                                                namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
-                                                    com.example.ui.components.FardStatusBadge(status = st)
-                                                }
-                                            }
                                             Text(
-                                                text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
+                                                text = when (language) {
+                                                    AppLanguage.BANGLA -> "চলমান"
+                                                    AppLanguage.URDU -> "جاری"
+                                                    AppLanguage.ENGLISH -> "Active"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (isCurrentWaqt) visual.tint else colors.mutedText,
-                                                fontWeight = FontWeight.Bold
+                                                color = colors.doneAccent,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
+                                            com.example.ui.components.FardStatusBadge(status = st)
+                                        }
+                                        Text(
+                                            text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cardAccent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = cardAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.glassBorder.copy(alpha = 0.5f))
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .fillMaxWidth(ratio)
                                             .height(4.dp)
                                             .clip(CircleShape)
-                                            .background(colors.glassBorder.copy(alpha = 0.5f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(ratio)
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                                .background(if (!isWindowActive) colors.mutedText else if (isCurrentWaqt) visual.tint else colors.primaryAccent)
-                                        )
-                                    }
+                                            .background(cardAccent)
+                                    )
                                 }
-                            }
-                        }
-                    }
-                }
-                com.example.data.model.HomeWaqtCardStyle.MINIMAL -> {
-                    items(dailyRows, key = { row -> "min_" + row.joinToString("_") { it.id } }) { rowProfiles ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowProfiles.forEach { profile ->
-                                val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
-                                val isWindowActive = windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
-                                val isCurrentWaqt = profile.id == currentWaqt && isWindowActive
-                                val total = profile.trackableAmals.size.coerceAtLeast(1)
-                                val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
-                                val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
-                                Surface(
-                                    onClick = { onOpenProfile(profile.id) },
-                                    enabled = isWindowActive,
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isCurrentWaqt) visual.tint.copy(alpha = if (colors.isDark) 0.20f else 0.10f) else colors.glassSurfaceStrong,
-                                    border = BorderStroke(
-                                        if (isCurrentWaqt) 1.4.dp else 1.dp,
-                                        when {
-                                            !isWindowActive -> colors.glassBorder.copy(alpha = 0.55f)
-                                            isCurrentWaqt -> visual.tint
-                                            else -> colors.glassBorder
-                                        }
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 52.dp)
-                                        .graphicsLayer { alpha = if (isWindowActive) 1f else 0.50f }
-                                        .testTag("profile_card_${profile.id}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            if (isCurrentWaqt) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(visual.tint)
-                                                )
-                                            }
-                                            Text(
-                                                text = profile.title.get(language),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (isWindowActive) colors.titleText else colors.mutedText,
-                                                fontWeight = if (isCurrentWaqt) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (!isWindowActive) {
-                                                Text(
-                                                    text = when (windowStatus) {
-                                                        com.example.util.WaqtWindowStatus.ENDED -> when (language) {
-                                                            AppLanguage.BANGLA -> "শেষ"
-                                                            AppLanguage.URDU -> "ختم"
-                                                            AppLanguage.ENGLISH -> "Ended"
-                                                        }
-                                                        else -> when (language) {
-                                                            AppLanguage.BANGLA -> "আসন্ন"
-                                                            AppLanguage.URDU -> "آنے والا"
-                                                            AppLanguage.ENGLISH -> "Soon"
-                                                        }
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.mutedText,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            } else {
-                                                namazStatusByWaqt[profile.id]?.takeIf { it != com.example.data.model.PrayerFardStatus.PENDING }?.let { st ->
-                                                    com.example.ui.components.FardStatusBadge(status = st)
-                                                }
-                                                Text(
-                                                    text = "${formatDigits(completed, language)}/${formatDigits(total, language)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isCurrentWaqt) visual.tint else colors.mutedText,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (rowProfiles.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-                com.example.data.model.HomeWaqtCardStyle.GRID -> {
-                    // 2-Column Editorial Tonal Grid for the 6 Daily Waqt Profiles
-                    items(dailyRows, key = { row -> row.joinToString("_") { it.id } }) { rowProfiles ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowProfiles.forEach { profile ->
-                                val windowStatus = prayerTimes.waqtWindowStatus(profile.id, nowCalendar)
-                                val isCurrentWaqt = profile.id == currentWaqt && windowStatus == com.example.util.WaqtWindowStatus.ACTIVE
-                                CompactWaqtGridCard(
-                                    profile = profile,
-                                    progressMap = uiState.progressMap,
-                                    language = language,
-                                    isActiveWaqt = isCurrentWaqt,
-                                    windowStatus = windowStatus,
-                                    fardStatus = namazStatusByWaqt[profile.id],
-                                    onClick = { onOpenProfile(profile.id) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowProfiles.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }

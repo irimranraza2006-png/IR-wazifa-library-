@@ -231,6 +231,7 @@ fun SettingsScreen(
     onSetDefaultShowTranslation: (Boolean) -> Unit,
     onSetDefaultShowVirtue: (Boolean) -> Unit,
     onSetTapToTranslateQuran: (Boolean) -> Unit,
+    onSetSelectedQariId: (String) -> Unit = {},
     onApplyReadingPreset: (String) -> Unit = {},
     onResetLayoutSizes: () -> Unit,
     onResetAppearanceDefaults: () -> Unit = {},
@@ -2254,6 +2255,49 @@ fun SettingsScreen(
                         switchTag = "tap_to_translate_switch"
                     )
 
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.BANGLA -> "তিলাওয়াতের ক্বারী"
+                            AppLanguage.URDU -> "تلاوت کے قاری"
+                            AppLanguage.ENGLISH -> "Quran Reciter (Qari)"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IslamicContentBank.QARI_OPTIONS.forEach { qari ->
+                            val shortName = when (qari.id) {
+                                "ar.alafasy" -> when (lang) {
+                                    AppLanguage.BANGLA -> "আফাসী"
+                                    AppLanguage.URDU -> "عفاسی"
+                                    AppLanguage.ENGLISH -> "Alafasy"
+                                }
+                                "ar.husary" -> when (lang) {
+                                    AppLanguage.BANGLA -> "হুসারী"
+                                    AppLanguage.URDU -> "حصری"
+                                    AppLanguage.ENGLISH -> "Husary"
+                                }
+                                else -> when (lang) {
+                                    AppLanguage.BANGLA -> "সুদাইস"
+                                    AppLanguage.URDU -> "سدیس"
+                                    AppLanguage.ENGLISH -> "Sudais"
+                                }
+                            }
+                            CompactSegmentChip(
+                                label = shortName,
+                                selected = settings.selectedQariId == qari.id,
+                                onClick = { onSetSelectedQariId(qari.id) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_qari_${qari.id}")
+                            )
+                        }
+                    }
+
                     HorizontalDivider(color = colors.glassBorder.copy(alpha = 0.5f))
 
                     // Keep Screen Awake toggle lives in the top Hub quick-toggle strip (no duplicate here).
@@ -3328,7 +3372,7 @@ fun SettingsScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {

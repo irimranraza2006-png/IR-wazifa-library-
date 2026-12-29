@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -61,11 +62,13 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -312,7 +315,8 @@ fun RuhaniIlajScreen(
     onOpenNamazAhkam: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
     batchDownloadState: BatchOfflineDownloadState = BatchOfflineDownloadState(),
-    onStartBatchDownload: (AppLanguage, Boolean) -> Unit = { _, _ -> },
+    onStartBatchDownload: (Set<AppLanguage>, Boolean) -> Unit = { _, _ -> },
+    onEnqueueBatchDownload: (Set<AppLanguage>) -> Unit = {},
     onPauseBatchDownload: () -> Unit = {},
     onResumeBatchDownload: () -> Unit = {},
     onCancelBatchDownload: () -> Unit = {},
@@ -392,6 +396,8 @@ fun RuhaniIlajScreen(
             onInitialSectorConsumed()
         }
     }
+    var showBookSearchBar by remember { mutableStateOf(false) }
+    var isBaharSearchExpanded by remember { mutableStateOf(false) }
     var showBookFontControls by remember { mutableStateOf(false) }
     var isBookPdfMode by remember { mutableStateOf(false) }
     var showBookTocDialog by remember { mutableStateOf(false) }
@@ -469,6 +475,8 @@ fun RuhaniIlajScreen(
         cameFromBaharIndex = fromBaharIndex
         selectedBookId = resolvedId
         bookQuery = ""
+        showBookSearchBar = false
+        showBookFontControls = false
         selectedCategory = RuhaniCategory.ALL
         bookBookmarksOnly = false
         showDuroodIntro = false
@@ -481,6 +489,7 @@ fun RuhaniIlajScreen(
     fun openBaharIndex(colId: String) {
         baharIndexBookId = resolveCollectionIdForLanguage(catalog.collections, colId, bookLang)
         baharIndexQuery = ""
+        isBaharSearchExpanded = false
         selectedBookId = null
         showAiChat = false
         activeAiScope = null
@@ -513,6 +522,8 @@ fun RuhaniIlajScreen(
         }
         selectedBookId = null
         bookQuery = ""
+        showBookSearchBar = false
+        showBookFontControls = false
         selectedCategory = RuhaniCategory.ALL
         bookBookmarksOnly = false
         showDuroodIntro = false
@@ -523,6 +534,7 @@ fun RuhaniIlajScreen(
             cameFromBaharIndex = false
         } else {
             baharIndexBookId = null
+            isBaharSearchExpanded = false
         }
         if (cameFromMonthNumber != null) {
             selectedMonthNumber = cameFromMonthNumber
@@ -587,6 +599,7 @@ fun RuhaniIlajScreen(
             isInBaharIndex -> {
                 baharIndexBookId = null
                 baharIndexQuery = ""
+                isBaharSearchExpanded = false
             }
             isInMonthDetail -> selectedMonthNumber = null
             selectedSector != null -> selectedSector = null
@@ -657,6 +670,19 @@ fun RuhaniIlajScreen(
         value = if (q.isEmpty()) emptyList() else onSearchItems(q)
     }
 
+    val baharItems by produceState<List<RuhaniIlajItem>>(
+        initialValue = emptyList(),
+        key1 = baharIndexBookId,
+        key2 = catalog.version
+    ) {
+        val activeBaharId = baharIndexBookId
+        value = if (activeBaharId == null) emptyList() else onLoadBookItems(activeBaharId).sortedBy { it.serial }
+    }
+    val baharLastReadItem = remember(baharIndexBookId, baharItems, bookLastReadMap) {
+        val lastId = baharIndexBookId?.let { bookLastReadMap[it] }
+        if (lastId.isNullOrBlank()) null else baharItems.firstOrNull { it.id == lastId }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -690,6 +716,7 @@ fun RuhaniIlajScreen(
                                 isInBaharIndex -> {
                                     baharIndexBookId = null
                                     baharIndexQuery = ""
+                                    isBaharSearchExpanded = false
                                 }
                                 isInMonthDetail -> selectedMonthNumber = null
                                 selectedSector != null -> selectedSector = null
@@ -802,68 +829,189 @@ fun RuhaniIlajScreen(
 
                 if (showAiChat) {
                     if (aiChatState.messages.isNotEmpty()) {
-                        Surface(
+                        IconButton(
                             onClick = onClearAiChat,
-                            shape = CircleShape,
-                            color = colors.glassSurface,
-                            border = BorderStroke(1.dp, colors.glassBorder),
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .size(48.dp)
                                 .testTag("ruhani_ai_new_chat_btn")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteSweep,
-                                    contentDescription = strings.ruhaniAiNewChatDesc,
-                                    tint = colors.primaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = strings.ruhaniAiNewChatDesc,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.titleText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.DeleteSweep,
+                                contentDescription = strings.ruhaniAiNewChatDesc,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
-                } else if (isInIsolatedBook || isInExternalSearch) {
-                    // Multi-select toggle pill inside a book
-                    Surface(
+                } else if (isInIsolatedBook && selectedBookMeta != null) {
+                    IconButton(
+                        onClick = {
+                            showBookSearchBar = !showBookSearchBar
+                            if (!showBookSearchBar) bookQuery = ""
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("book_search_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (showBookSearchBar) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = strings.ruhaniBookSearchPlaceholder,
+                            tint = if (showBookSearchBar || bookQuery.isNotEmpty()) colors.primaryAccent else colors.titleText,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { openScopedAi(buildBookAiScope(selectedBookMeta, lang)) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("book_scoped_ai_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = when (lang) {
+                                AppLanguage.BANGLA -> "এই বই নিয়ে এআই চ্যাট"
+                                AppLanguage.URDU -> "اس کتاب کے بارے میں AI"
+                                AppLanguage.ENGLISH -> "Book AI"
+                            },
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = {
                             multiSelectMode = !multiSelectMode
                             if (!multiSelectMode) selectedBatchIds.clear()
                         },
-                        shape = CircleShape,
-                        color = if (multiSelectMode) colors.primaryAccent else colors.glassSurface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (multiSelectMode) colors.primaryAccent else colors.glassBorder
-                        ),
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .size(48.dp)
                             .testTag("ruhani_multi_select_toggle")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (multiSelectMode) colors.primaryAccent
+                                    else Color.Transparent
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Checklist,
-                                contentDescription = strings.ruhaniMultiSelectBtn,
-                                tint = if (multiSelectMode) colors.primaryAccent.contrastOnAccent() else colors.primaryAccent,
-                                modifier = Modifier.size(16.dp)
+                                contentDescription = if (multiSelectMode) strings.ruhaniMultiSelectDoneBtn else strings.ruhaniMultiSelectBtn,
+                                tint = if (multiSelectMode) colors.primaryAccent.contrastOnAccent() else colors.titleText,
+                                modifier = Modifier.size(21.dp)
                             )
-                            Text(
-                                text = if (multiSelectMode) strings.ruhaniMultiSelectDoneBtn else strings.ruhaniMultiSelectBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (multiSelectMode) colors.primaryAccent.contrastOnAccent() else colors.titleText,
-                                fontWeight = FontWeight.Bold
+                        }
+                    }
+                } else if (isInExternalSearch) {
+                    IconButton(
+                        onClick = {
+                            multiSelectMode = !multiSelectMode
+                            if (!multiSelectMode) selectedBatchIds.clear()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ruhani_multi_select_toggle")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (multiSelectMode) colors.primaryAccent
+                                    else Color.Transparent
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Checklist,
+                                contentDescription = if (multiSelectMode) strings.ruhaniMultiSelectDoneBtn else strings.ruhaniMultiSelectBtn,
+                                tint = if (multiSelectMode) colors.primaryAccent.contrastOnAccent() else colors.titleText,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                } else if (isInBaharIndex && baharIndexBookId != null) {
+                    val activeBaharId = baharIndexBookId!!
+                    IconButton(
+                        onClick = {
+                            isBaharSearchExpanded = !isBaharSearchExpanded
+                            if (!isBaharSearchExpanded) baharIndexQuery = ""
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bahar_index_search_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isBaharSearchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = when (lang) {
+                                AppLanguage.BANGLA -> "বাব খুঁজুন"
+                                AppLanguage.URDU -> "باب تلاش کریں"
+                                AppLanguage.ENGLISH -> "Search chapters"
+                            },
+                            tint = if (isBaharSearchExpanded || baharIndexQuery.isNotEmpty()) colors.primaryAccent else colors.titleText,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    if (baharIndexMeta != null) {
+                        IconButton(
+                            onClick = { openScopedAi(buildBookAiScope(baharIndexMeta, lang)) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("bahar_scoped_ai_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "এই বই নিয়ে এআই চ্যাট"
+                                    AppLanguage.URDU -> "اس کتاب کے بارے میں AI"
+                                    AppLanguage.ENGLISH -> "Book AI"
+                                },
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            pendingTargetSerial = null
+                            openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bahar_index_read_start_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MenuBook,
+                            contentDescription = when (lang) {
+                                AppLanguage.BANGLA -> "শুরু থেকে পড়ুন"
+                                AppLanguage.URDU -> "شروع سے پڑھیں"
+                                AppLanguage.ENGLISH -> "Read from Start"
+                            },
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    if (baharLastReadItem != null) {
+                        IconButton(
+                            onClick = {
+                                pendingTargetSerial = baharLastReadItem.serial
+                                openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("bahar_index_resume_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = when (lang) {
+                                    AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
+                                    AppLanguage.URDU -> "جاری رکھیں"
+                                    AppLanguage.ENGLISH -> "Resume"
+                                },
+                                tint = colors.doneAccent,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -1218,11 +1366,13 @@ fun RuhaniIlajScreen(
                     }
                     val hasIntroCard = bookQuery.isBlank() &&
                         (selectedBookMeta.intro.isNotBlank() || selectedBookMeta.hadiths.isNotEmpty())
-                    val headerCount = 4 + // search bar + book AI button + view mode toggle + quick chips
+                    val showSearchRow = showBookSearchBar || bookQuery.isNotEmpty()
+                    val hasChipsRow = activeBookChips.isNotEmpty() || bookAvailableCategories.size > 1
+                    val headerCount = 1 + // book_compact_toolbar
+                        (if (showSearchRow) 1 else 0) +
                         (if (showBookFontControls) 1 else 0) +
-                        (if (savedResumeIdx >= 0) 1 else 0) +
-                        (if (bookAvailableCategories.size > 1) 1 else 0) +
-                        (if (hasIntroCard) 1 else 0)
+                        (if (hasChipsRow) 1 else 0) +
+                        (if (hasIntroCard && showDuroodIntro) 1 else 0)
 
                     LazyColumn(
                         state = bookListState,
@@ -1230,18 +1380,157 @@ fun RuhaniIlajScreen(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = 6.dp,
+                            top = 4.dp,
                             bottom = if (multiSelectMode && selectedBatchIds.isNotEmpty()) 112.dp else 136.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (isBookPdfMode) 4.dp else 12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isBookPdfMode) 4.dp else 10.dp)
                     ) {
-                        // Search inside THIS book ONLY + compact Font-Size toggle button
-                        item(key = "book_search_bar") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Single sleek icon-only micro-toolbar row
+                        item(key = "book_compact_toolbar") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.glassSurfaceStrong,
+                                border = BorderStroke(0.85.dp, colors.glassBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("book_compact_toolbar")
                             ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            if (isBookPdfMode) {
+                                                forceAmalCardMode = true
+                                                isBookPdfMode = false
+                                            } else {
+                                                forceAmalCardMode = false
+                                                isBookPdfMode = true
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("book_mode_toggle_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isBookPdfMode) Icons.Filled.ViewAgenda else Icons.Filled.MenuBook,
+                                            contentDescription = if (isBookPdfMode) "Card view" else "Book view",
+                                            tint = colors.primaryAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+
+                                    if (filteredBookItems.size > 1) {
+                                        IconButton(
+                                            onClick = { showBookTocDialog = true },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("book_toc_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.List,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.BANGLA -> "সূচিপত্র"
+                                                    AppLanguage.URDU -> "فہرست"
+                                                    AppLanguage.ENGLISH -> "Contents"
+                                                },
+                                                tint = colors.titleText,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (savedResumeIdx >= 0) {
+                                        IconButton(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    bookListState.animateScrollToItem(headerCount + savedResumeIdx)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("book_resume_last_read_banner")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PlayArrow,
+                                                contentDescription = when (lang) {
+                                                    AppLanguage.BANGLA -> "শেষ পঠিত অংশ থেকে পড়ুন"
+                                                    AppLanguage.URDU -> "آخری پڑھا ہوا حصہ"
+                                                    AppLanguage.ENGLISH -> "Resume last read"
+                                                },
+                                                tint = colors.doneAccent,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = { bookBookmarksOnly = !bookBookmarksOnly },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("book_bookmarks_filter_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (bookBookmarksOnly) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                            contentDescription = when (lang) {
+                                                AppLanguage.BANGLA -> "সংরক্ষিত বুকমার্ক"
+                                                AppLanguage.URDU -> "محفوظ بُک مارکس"
+                                                AppLanguage.ENGLISH -> "Saved items"
+                                            },
+                                            tint = if (bookBookmarksOnly) colors.secondaryAccent else colors.titleText,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { showBookFontControls = !showBookFontControls },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("book_font_toggle_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.FormatSize,
+                                            contentDescription = "Text Size",
+                                            tint = if (showBookFontControls) colors.primaryAccent else colors.titleText,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+
+                                    if (hasIntroCard) {
+                                        IconButton(
+                                            onClick = { showDuroodIntro = !showDuroodIntro },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("book_intro_toggle_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Info,
+                                                contentDescription = strings.ruhaniDuroodPearlsTitle,
+                                                tint = if (showDuroodIntro) colors.secondaryAccent else colors.mutedText,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.weight(1f))
+
+                                    Text(
+                                        text = formatDigits(filteredBookItems.size, lang),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.mutedText,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Collapsible Book Search Bar (opened from Top Bar search icon)
+                        if (showSearchRow) {
+                            item(key = "book_search_bar") {
                                 OutlinedTextField(
                                     value = bookQuery,
                                     onValueChange = { bookQuery = it },
@@ -1276,7 +1565,7 @@ fun RuhaniIlajScreen(
                                         }
                                     },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = colors.primaryAccent,
                                         unfocusedBorderColor = colors.glassBorder,
@@ -1286,65 +1575,10 @@ fun RuhaniIlajScreen(
                                         unfocusedTextColor = colors.titleText
                                     ),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("ruhani_search_input")
                                 )
-
-                                Surface(
-                                    onClick = { showBookFontControls = !showBookFontControls },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (showBookFontControls) {
-                                        colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
-                                    } else {
-                                        colors.glassSurface
-                                    },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (showBookFontControls) colors.primaryAccent else colors.glassBorder
-                                    ),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("book_font_toggle_btn")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.FormatSize,
-                                            contentDescription = "Text Size",
-                                            tint = if (showBookFontControls) colors.primaryAccent else colors.titleText,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
                             }
-                        }
-
-                        // Focused Book-Scoped AI Chat Action Button
-                        item(key = "book_scoped_ai_btn") {
-                            BookScopedAiBannerButton(
-                                lang = lang,
-                                onClick = {
-                                    openScopedAi(buildBookAiScope(selectedBookMeta, lang))
-                                }
-                            )
-                        }
-
-                        // Cards vs Full-Screen Book Reader toggle + TOC quick-jump button
-                        item(key = "book_view_mode_toggle_row") {
-                            BookReadingModeToggleRow(
-                                isBookPdfMode = isBookPdfMode,
-                                itemCount = filteredBookItems.size,
-                                lang = lang,
-                                onSelectMode = { wantsBook ->
-                                    if (wantsBook) {
-                                        forceAmalCardMode = false
-                                        isBookPdfMode = true
-                                    } else {
-                                        forceAmalCardMode = true
-                                        isBookPdfMode = false
-                                    }
-                                },
-                                onOpenToc = { showBookTocDialog = true }
-                            )
                         }
 
                         // Collapsible Quick Font Size Bar (A- / Slider / A+)
@@ -1412,106 +1646,9 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        // Last-Read Resume Banner inside this book
-                        if (savedResumeIdx >= 0) {
-                            item(key = "book_resume_last_read_banner") {
-                                val resumeItem = filteredBookItems[savedResumeIdx]
-                                Surface(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            bookListState.animateScrollToItem(headerCount + savedResumeIdx)
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.doneAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
-                                    border = BorderStroke(1.dp, colors.doneAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("book_resume_last_read_banner")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = null,
-                                            tint = colors.doneAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = when (lang) {
-                                                    AppLanguage.BANGLA -> "শেষ পঠিত অংশ, পড়া চালিয়ে যান"
-                                                    AppLanguage.URDU -> "آخری پڑھا ہوا حصہ، مطالعہ جاری رکھیں"
-                                                    AppLanguage.ENGLISH -> "Last Read: Continue Reading"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.doneAccent,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = resumeItem.title,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.titleText,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = colors.doneAccent
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Book-specific quick topic chips
-                        item(key = "book_quick_chips") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                activeBookChips.forEach { (chipLabel, chipQuery) ->
-                                    val isSelected = bookQuery.trim().equals(chipQuery, ignoreCase = true)
-                                    Surface(
-                                        onClick = { bookQuery = if (isSelected) "" else chipQuery },
-                                        shape = CircleShape,
-                                        color = if (isSelected) {
-                                            colors.primaryAccent
-                                        } else {
-                                            colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
-                                        },
-                                        border = BorderStroke(
-                                            0.85.dp,
-                                            if (isSelected) colors.primaryAccent else colors.primaryAccent.copy(alpha = 0.24f)
-                                        ),
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Text(
-                                            text = chipLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isSelected) colors.primaryAccent.contrastOnAccent() else colors.primaryAccent,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Category Filter Chips (only categories present inside THIS book)
-                        if (bookAvailableCategories.size > 1) {
-                            item(key = "book_category_chips") {
+                        // Single unified scrollable chip row (Categories + Quick topics)
+                        if (hasChipsRow) {
+                            item(key = "book_combined_chips") {
                                 val allCategoryLabels = mapOf(
                                     RuhaniCategory.HEALTH to strings.ruhaniCatHealth,
                                     RuhaniCategory.PROTECTION to strings.ruhaniCatProtection,
@@ -1524,29 +1661,59 @@ fun RuhaniIlajScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val cats = listOf(RuhaniCategory.ALL to strings.ruhaniAllTab) +
-                                        bookAvailableCategories.mapNotNull { c ->
-                                            allCategoryLabels[c]?.let { label -> c to label }
+                                    if (bookAvailableCategories.size > 1) {
+                                        val cats = listOf(RuhaniCategory.ALL to strings.ruhaniAllTab) +
+                                            bookAvailableCategories.mapNotNull { c ->
+                                                allCategoryLabels[c]?.let { label -> c to label }
+                                            }
+                                        cats.forEach { (cat, label) ->
+                                            val active = selectedCategory == cat
+                                            Surface(
+                                                onClick = { selectedCategory = cat },
+                                                shape = CircleShape,
+                                                color = if (active) colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.26f else 0.16f) else colors.glassSurface,
+                                                border = BorderStroke(
+                                                    0.85.dp,
+                                                    if (active) colors.secondaryAccent.copy(alpha = 0.65f) else colors.glassBorder
+                                                ),
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (active) colors.secondaryAccent else colors.mutedText,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
+                                            }
                                         }
-                                    cats.forEach { (cat, label) ->
-                                        val active = selectedCategory == cat
+                                    }
+
+                                    activeBookChips.forEach { (chipLabel, chipQuery) ->
+                                        val isSelected = bookQuery.trim().equals(chipQuery, ignoreCase = true)
                                         Surface(
-                                            onClick = { selectedCategory = cat },
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (active) colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.26f else 0.16f) else colors.glassSurface,
+                                            onClick = { bookQuery = if (isSelected) "" else chipQuery },
+                                            shape = CircleShape,
+                                            color = if (isSelected) {
+                                                colors.primaryAccent
+                                            } else {
+                                                colors.primaryAccent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+                                            },
                                             border = BorderStroke(
-                                                1.dp,
-                                                if (active) colors.secondaryAccent.copy(alpha = 0.65f) else colors.glassBorder
-                                            )
+                                                0.85.dp,
+                                                if (isSelected) colors.primaryAccent else colors.primaryAccent.copy(alpha = 0.24f)
+                                            ),
+                                            modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
                                             Text(
-                                                text = label,
+                                                text = chipLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (active) colors.secondaryAccent else colors.mutedText,
-                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                color = if (isSelected) colors.primaryAccent.contrastOnAccent() else colors.primaryAccent,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                             )
                                         }
                                     }
@@ -1554,75 +1721,36 @@ fun RuhaniIlajScreen(
                             }
                         }
 
-                        // Book Intro & Hadith Pearls (strictly for this single book)
-                        if (bookQuery.isBlank() && (selectedBookMeta.intro.isNotBlank() || selectedBookMeta.hadiths.isNotEmpty())) {
+                        // Book Intro & Hadith Pearls (shown only when Info icon is tapped)
+                        if (hasIntroCard && showDuroodIntro) {
                             item(key = "book_intro_card") {
                                 LiquidGlassCard(
                                     modifier = Modifier.fillMaxWidth(),
-                                    cornerRadius = 18.dp,
+                                    cornerRadius = 16.dp,
                                     borderColor = colors.secondaryAccent.copy(alpha = 0.28f),
-                                    onClick = { showDuroodIntro = !showDuroodIntro },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.MenuBook,
-                                                    contentDescription = null,
-                                                    tint = colors.secondaryAccent,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Text(
-                                                    text = strings.ruhaniDuroodPearlsTitle,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = colors.titleText,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = if (showDuroodIntro) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                contentDescription = null,
-                                                tint = colors.mutedText
+                                        if (selectedBookMeta.intro.isNotBlank()) {
+                                            IslamicRichText(
+                                                text = selectedBookMeta.intro,
+                                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                                color = colors.bodyText
                                             )
                                         }
-
-                                        AnimatedVisibility(
-                                            visible = showDuroodIntro,
-                                            enter = fadeIn() + expandVertically(),
-                                            exit = fadeOut() + shrinkVertically()
-                                        ) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                if (selectedBookMeta.intro.isNotBlank()) {
-                                                    IslamicRichText(
-                                                        text = selectedBookMeta.intro,
-                                                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
-                                                        color = colors.bodyText
-                                                    )
-                                                }
-                                                selectedBookMeta.hadiths.forEach { hadith ->
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = colors.arabicSurface,
-                                                        border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.65f)),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        IslamicRichText(
-                                                            text = hadith,
-                                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
-                                                            color = colors.bodyText,
-                                                            modifier = Modifier.padding(10.dp)
-                                                        )
-                                                    }
-                                                }
+                                        selectedBookMeta.hadiths.forEach { hadith ->
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = colors.arabicSurface,
+                                                border = BorderStroke(0.75.dp, colors.glassBorder.copy(alpha = 0.65f)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                IslamicRichText(
+                                                    text = hadith,
+                                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                                    color = colors.bodyText,
+                                                    modifier = Modifier.padding(10.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1893,16 +2021,6 @@ fun RuhaniIlajScreen(
                 // 3.5 BAHAR-E-SHARIAT BAB / CHAPTER INDEX SCREEN (before opening FullScreenBookReader)
                 baharIndexBookId != null && selectedBookId == null -> {
                     val activeBaharId = baharIndexBookId!!
-                    val activeBaharMeta = remember(catalog.collections, activeBaharId) {
-                        catalog.collections.firstOrNull { it.id == activeBaharId }
-                    }
-                    val baharItems by produceState<List<RuhaniIlajItem>>(
-                        initialValue = emptyList(),
-                        key1 = activeBaharId,
-                        key2 = catalog.version
-                    ) {
-                        value = onLoadBookItems(activeBaharId).sortedBy { it.serial }
-                    }
                     var debouncedBaharIndexQuery by remember { mutableStateOf("") }
                     LaunchedEffect(baharIndexQuery) {
                         val next = baharIndexQuery.trim()
@@ -1922,86 +2040,16 @@ fun RuhaniIlajScreen(
                                 it.serial.toString().contains(q)
                         }
                     }
-                    val lastReadId = bookLastReadMap[activeBaharId]
-                    val lastReadItem = remember(baharItems, lastReadId) {
-                        if (lastReadId.isNullOrBlank()) null
-                        else baharItems.firstOrNull { it.id == lastReadId }
-                    }
 
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("bahar_bab_index_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 124.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 124.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        item(key = "bahar_index_actions") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (activeBaharMeta != null) {
-                                    BookScopedAiBannerButton(
-                                        lang = lang,
-                                        onClick = { openScopedAi(buildBookAiScope(activeBaharMeta, lang)) }
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            pendingTargetSerial = null
-                                            openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colors.primaryAccent,
-                                            contentColor = colors.primaryAccent.contrastOnAccent()
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("bahar_index_read_start_btn")
-                                    ) {
-                                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.BANGLA -> "শুরু থেকে পড়ুন"
-                                                AppLanguage.URDU -> "شروع سے پڑھیں"
-                                                AppLanguage.ENGLISH -> "Read from Start"
-                                            },
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    if (lastReadItem != null) {
-                                        Button(
-                                            onClick = {
-                                                pendingTargetSerial = lastReadItem.serial
-                                                openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = colors.doneAccent,
-                                                contentColor = colors.doneAccent.contrastOnAccent()
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 48.dp)
-                                                .testTag("bahar_index_resume_btn")
-                                        ) {
-                                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = when (lang) {
-                                                    AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
-                                                    AppLanguage.URDU -> "جاری رکھیں"
-                                                    AppLanguage.ENGLISH -> "Resume"
-                                                },
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
+                        if (isBaharSearchExpanded || baharIndexQuery.isNotEmpty()) {
+                            item(key = "bahar_index_search_row") {
                                 OutlinedTextField(
                                     value = baharIndexQuery,
                                     onValueChange = { baharIndexQuery = it },
@@ -2502,76 +2550,64 @@ fun RuhaniIlajScreen(
                             }.take(3)
                             if (continueReadingBooks.isNotEmpty()) {
                                 item(key = "home_continue_reading_shelf") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = when (lang) {
-                                                AppLanguage.BANGLA -> "পড়া চালিয়ে যান"
-                                                AppLanguage.URDU -> "مطالعہ جاری رکھیں"
-                                                AppLanguage.ENGLISH -> "Continue Reading"
-                                            },
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = colors.primaryAccent,
-                                            modifier = Modifier.padding(horizontal = 2.dp)
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            continueReadingBooks.forEach { col ->
-                                                val total = itemCountByBook[col.id] ?: col.count
-                                                Surface(
-                                                    onClick = { openBook(col.id, fromMonth = null) },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    color = colors.glassSurfaceStrong,
-                                                    border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.36f)),
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        continueReadingBooks.forEach { col ->
+                                            val total = itemCountByBook[col.id] ?: col.count
+                                            Surface(
+                                                onClick = { openBook(col.id, fromMonth = null) },
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = colors.glassSurfaceStrong,
+                                                border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.34f)),
+                                                modifier = Modifier
+                                                    .width(192.dp)
+                                                    .heightIn(min = 50.dp)
+                                                    .testTag("continue_reading_card_${col.id}")
+                                            ) {
+                                                Row(
                                                     modifier = Modifier
-                                                        .width(220.dp)
-                                                        .heightIn(min = 64.dp)
-                                                        .testTag("continue_reading_card_${col.id}")
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Row(
+                                                    Box(
                                                         modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            .size(30.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
+                                                        contentAlignment = Alignment.Center
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(36.dp)
-                                                                .clip(RoundedCornerShape(10.dp))
-                                                                .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.MenuBook,
-                                                                contentDescription = null,
-                                                                tint = colors.primaryAccent,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            Text(
-                                                                text = cleanBookDisplayTitle(col),
-                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                                color = colors.titleText,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = when (lang) {
-                                                                    AppLanguage.BANGLA -> "শেষ পাতা থেকে খুলুন • ${formatDigits(total, lang)} অধ্যায়"
-                                                                    AppLanguage.URDU -> "آخری صفحہ کھولیں • ${formatDigits(total, lang)}"
-                                                                    AppLanguage.ENGLISH -> "Resume reading • $total items"
-                                                                },
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = colors.mutedText,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
+                                                        Icon(
+                                                            imageVector = Icons.Filled.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = colors.primaryAccent,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                        Text(
+                                                            text = cleanBookDisplayTitle(col),
+                                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                            color = colors.titleText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = when (lang) {
+                                                                AppLanguage.BANGLA -> "পড়া চালিয়ে যান • ${formatDigits(total, lang)}"
+                                                                AppLanguage.URDU -> "جاری رکھیں • ${formatDigits(total, lang)}"
+                                                                AppLanguage.ENGLISH -> "Continue • $total"
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = colors.mutedText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
                                                     }
                                                 }
                                             }
@@ -2580,21 +2616,32 @@ fun RuhaniIlajScreen(
                                 }
                             }
 
-                            item(key = "home_current_month_banner") {
-                                CurrentHijriMonthBanner(
-                                    month = currentHijriMonth,
-                                    bookCount = currentMonthBookCount,
-                                    lang = lang,
-                                    onClick = { selectedMonthNumber = currentHijriMonth }
-                                )
-                            }
-
-                            if (magazineCount > 0) {
-                                item(key = "home_magazines_shelf_banner") {
-                                    MonthlyMagazinesShelfBanner(
-                                        magazineCount = magazineCount,
+                            item(key = "home_month_and_magazine_row") {
+                                if (magazineCount > 0) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CurrentHijriMonthBanner(
+                                            month = currentHijriMonth,
+                                            bookCount = currentMonthBookCount,
+                                            lang = lang,
+                                            onClick = { selectedMonthNumber = currentHijriMonth },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        MonthlyMagazinesShelfBanner(
+                                            magazineCount = magazineCount,
+                                            lang = lang,
+                                            onClick = { selectedSector = LibrarySector.MAGAZINES },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                } else {
+                                    CurrentHijriMonthBanner(
+                                        month = currentHijriMonth,
+                                        bookCount = currentMonthBookCount,
                                         lang = lang,
-                                        onClick = { selectedSector = LibrarySector.MAGAZINES }
+                                        onClick = { selectedMonthNumber = currentHijriMonth }
                                     )
                                 }
                             }
@@ -2671,7 +2718,8 @@ fun RuhaniIlajScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     catChips.forEach { (key, lbl) ->
                                         val active = shelfCategoryFilter == key
@@ -2684,14 +2732,14 @@ fun RuhaniIlajScreen(
                                                 },
                                                 shape = CircleShape,
                                                 color = if (active) colors.secondaryAccent else colors.glassSurface,
-                                                border = BorderStroke(1.dp, if (active) colors.secondaryAccent else colors.glassBorder),
+                                                border = BorderStroke(0.85.dp, if (active) colors.secondaryAccent else colors.glassBorder),
                                                 modifier = Modifier
-                                                    .heightIn(min = 48.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .testTag("library_filter_cat_$key")
                                             ) {
                                                 Box(
                                                     contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 ) {
                                                     Text(
                                                         text = "$lbl (${formatDigits(count, lang)})",
@@ -2705,16 +2753,6 @@ fun RuhaniIlajScreen(
                                         }
                                     }
                                 }
-                            }
-
-                            item(key = "home_library_sectors_header") {
-                                LibrarySectionHeader(
-                                    title = when (lang) {
-                                        AppLanguage.BANGLA -> if (isFemaleMode) "মহিলাদের কিতাব ও সব সেক্টর" else "লাইব্রেরি সেক্টরসমূহ"
-                                        AppLanguage.URDU -> "لائبریری سیکشنز"
-                                        AppLanguage.ENGLISH -> "Library Sectors"
-                                    }
-                                )
                             }
 
                             item(key = "home_library_sector_grid") {
@@ -3246,6 +3284,7 @@ fun RuhaniIlajScreen(
             state = batchDownloadState,
             defaultLanguage = bookLang,
             onStart = onStartBatchDownload,
+            onEnqueueLanguages = onEnqueueBatchDownload,
             onPause = onPauseBatchDownload,
             onResume = onResumeBatchDownload,
             onCancel = onCancelBatchDownload,

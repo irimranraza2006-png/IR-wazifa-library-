@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StopCircle
@@ -58,6 +60,8 @@ import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -116,6 +120,8 @@ import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import com.example.util.QuranAudioPlayer
+import com.example.util.QuranVolumeKeyBridge
+import com.example.util.VolumeKeyDirection
 
 private sealed interface TranslationListRow {
     val stableKey: String
@@ -163,6 +169,7 @@ fun QuranTranslationReaderScreen(
     onStepArabicSize: (Float) -> Unit,
     onSetQuranLanguage: (AppLanguage) -> Unit = {},
     onSetTafsirLanguage: (AppLanguage) -> Unit = {},
+    onSetSelectedQariId: (String) -> Unit = {},
     onAskAiAboutAyah: (String) -> Unit = {},
     onSaveSocialHandle: (String) -> Unit = {},
     onJumpQueueIndex: (Int) -> Unit = {},
@@ -181,6 +188,7 @@ fun QuranTranslationReaderScreen(
     var showTranslationAndTafsir by remember(request) { mutableStateOf(true) }
     var activeTafsirRequest by remember { mutableStateOf<TafsirSheetRequest?>(null) }
     var shareCardPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+    var showQariMenu by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val audioState by QuranAudioPlayer.state.collectAsStateWithLifecycle()
@@ -351,6 +359,29 @@ fun QuranTranslationReaderScreen(
                 val activeBundle = bundle!!
                 val listState = rememberLazyListState()
                 val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.id }.toSet() }
+
+                val volumeBridgeActive = !audioState.isPlaying &&
+                    !audioState.isPreparing &&
+                    activeTafsirRequest == null &&
+                    shareCardPayload == null
+
+                DisposableEffect(volumeBridgeActive) {
+                    if (volumeBridgeActive) {
+                        QuranVolumeKeyBridge.acquire()
+                        onDispose { QuranVolumeKeyBridge.release() }
+                    } else {
+                        onDispose { }
+                    }
+                }
+
+                LaunchedEffect(volumeBridgeActive) {
+                    if (!volumeBridgeActive) return@LaunchedEffect
+                    QuranVolumeKeyBridge.events.collect { dir ->
+                        val viewport = listState.layoutInfo.viewportSize.height.takeIf { it > 0 } ?: 1050
+                        val delta = (viewport * 0.72f) * if (dir == VolumeKeyDirection.DOWN) 1f else -1f
+                        listState.animateScrollBy(delta)
+                    }
+                }
 
                 LaunchedEffect(listRows, request.initialSurah, request.initialAyah) {
                     val targetAyah = request.initialAyah
@@ -978,6 +1009,82 @@ fun QuranTranslationReaderScreen(
                                         color = if (isQueueActive) colors.doneAccent else colors.titleText,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact Qari selector dropdown pill
+                        val shortQariLabel = when (settings.selectedQariId) {
+                            "ar.husary" -> when (lang) {
+                                AppLanguage.BANGLA -> "হুসারী"
+                                AppLanguage.URDU -> "حصری"
+                                AppLanguage.ENGLISH -> "Husary"
+                            }
+                            "ar.sudais" -> when (lang) {
+                                AppLanguage.BANGLA -> "সুদাইস"
+                                AppLanguage.URDU -> "سدیس"
+                                AppLanguage.ENGLISH -> "Sudais"
+                            }
+                            else -> when (lang) {
+                                AppLanguage.BANGLA -> "আফাসী"
+                                AppLanguage.URDU -> "عفاسی"
+                                AppLanguage.ENGLISH -> "Alafasy"
+                            }
+                        }
+                        Box {
+                            Surface(
+                                onClick = { showQariMenu = true },
+                                shape = CircleShape,
+                                color = colors.glassSurfaceStrong.copy(alpha = 0.90f),
+                                border = BorderStroke(1.dp, colors.glassBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("quran_tr_qari_chip")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.RecordVoiceOver,
+                                        contentDescription = when (lang) {
+                                            AppLanguage.BANGLA -> "ক্বারী"
+                                            AppLanguage.URDU -> "قاری"
+                                            AppLanguage.ENGLISH -> "Qari"
+                                        },
+                                        tint = colors.primaryAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = shortQariLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.titleText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showQariMenu,
+                                onDismissRequest = { showQariMenu = false }
+                            ) {
+                                IslamicContentBank.QARI_OPTIONS.forEach { qari ->
+                                    val selected = settings.selectedQariId == qari.id
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (lang == AppLanguage.ENGLISH) qari.nameEn else qari.nameBn,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selected) colors.primaryAccent else colors.titleText
+                                            )
+                                        },
+                                        onClick = {
+                                            showQariMenu = false
+                                            onSetSelectedQariId(qari.id)
+                                        },
+                                        modifier = Modifier.testTag("quran_tr_qari_option_${qari.id}")
                                     )
                                 }
                             }

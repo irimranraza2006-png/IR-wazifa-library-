@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,6 +13,8 @@ import androidx.compose.runtime.setValue
 import com.example.notifications.WazifaReminderScheduler
 import com.example.ui.ShajrahApp
 import com.example.util.CrashLogStore
+import com.example.util.QuranVolumeKeyBridge
+import com.example.util.VolumeKeyDirection
 import com.example.widget.TasbihQuickTileService
 
 class MainActivity : ComponentActivity() {
@@ -55,6 +58,31 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeLaunchIntent(intent)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (QuranVolumeKeyBridge.isActive()) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    QuranVolumeKeyBridge.dispatch(VolumeKeyDirection.DOWN)
+                    return true
+                }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    QuranVolumeKeyBridge.dispatch(VolumeKeyDirection.UP)
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (QuranVolumeKeyBridge.isActive() &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private fun consumeLaunchIntent(targetIntent: Intent?) {

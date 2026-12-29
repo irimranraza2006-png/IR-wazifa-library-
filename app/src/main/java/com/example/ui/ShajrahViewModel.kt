@@ -4775,6 +4775,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val batchQueueLock = Any()
+    private val batchLanguageQueue = ArrayDeque<AppLanguage>()
+    private val batchRequestedLanguages = linkedSetOf<AppLanguage>()
+    @Volatile
+    private var batchUnitsPerLanguage: Int = 0
+
     fun setBatchOfflineWifiOnly(wifiOnly: Boolean) {
         val cur = _batchOfflineState.value
         val needWifi = cur.isRunning && !cur.isPaused && wifiOnly && !isWifiConnected()
@@ -4811,10 +4817,52 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     fun cancelBatchOfflineDownload() {
         batchOfflineJob?.cancel()
         batchOfflineJob = null
+        synchronized(batchQueueLock) {
+            batchLanguageQueue.clear()
+            batchRequestedLanguages.clear()
+            batchUnitsPerLanguage = 0
+        }
         _batchOfflineState.value = BatchOfflineDownloadState(
             wifiOnly = _batchOfflineState.value.wifiOnly,
             targetLanguage = _batchOfflineState.value.targetLanguage
         )
+    }
+
+    fun enqueueBatchOfflineLanguages(extraLanguages: Set<AppLanguage>) {
+        if (extraLanguages.isEmpty()) return
+        val cur = _batchOfflineState.value
+        if (!cur.isRunning) {
+            startBatchOfflineDownload(extraLanguages, cur.wifiOnly)
+            return
+        }
+        val uiLang = uiState.value.settings.language
+        val added = synchronized(batchQueueLock) {
+            val newlyAdded = AppLanguage.entries.filter {
+                it in extraLanguages && it !in batchRequestedLanguages
+            }
+            if (newlyAdded.isNotEmpty()) {
+                batchLanguageQueue.addAll(newlyAdded)
+                batchRequestedLanguages.addAll(newlyAdded)
+                val unitsDelta = newlyAdded.size * batchUnitsPerLanguage
+                val updated = _batchOfflineState.value
+                _batchOfflineState.value = updated.copy(
+                    selectedLanguages = batchRequestedLanguages.toSet(),
+                    queuedLanguages = batchLanguageQueue.toList(),
+                    totalCount = (updated.totalCount + unitsDelta).coerceAtLeast(1)
+                )
+            }
+            newlyAdded
+        }
+        if (added.isNotEmpty()) {
+            val names = added.joinToString(", ") { it.nativeLabel }
+            _snackbarMessages.tryEmit(
+                when (uiLang) {
+                    AppLanguage.BANGLA -> "কিউতে যোগ হয়েছে: $names"
+                    AppLanguage.URDU -> "قطار میں شامل ہو گیا: $names"
+                    AppLanguage.ENGLISH -> "Added to queue: $names"
+                }
+            )
+        }
     }
 
     private suspend fun awaitBatchReady() {
@@ -4845,9 +4893,29 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startBatchOfflineDownload(targetLanguage: AppLanguage, wifiOnly: Boolean) {
-        if (_batchOfflineState.value.isRunning) return
+        startBatchOfflineDownload(setOf(targetLanguage), wifiOnly)
+    }
+
+    fun startBatchOfflineDownload(targetLanguages: Set<AppLanguage>, wifiOnly: Boolean) {
+        if (_batchOfflineState.value.isRunning) {
+            enqueueBatchOfflineLanguages(targetLanguages)
+            return
+        }
         val appCtx = getApplication<Application>()
         val uiLang = uiState.value.settings.language
+        val orderedLangs = AppLanguage.entries.filter { it in targetLanguages }
+            .ifEmpty { listOf(uiLang) }
+        val firstLang = orderedLangs.first()
+
+        synchronized(batchQueueLock) {
+            batchLanguageQueue.clear()
+            batchRequestedLanguages.clear()
+            batchRequestedLanguages.addAll(orderedLangs)
+            if (orderedLangs.size > 1) {
+                batchLanguageQueue.addAll(orderedLangs.drop(1))
+            }
+        }
+
         batchOfflineJob?.cancel()
         batchOfflineJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -4855,19 +4923,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 val ruhaniBooks = uiState.value.ruhaniCatalog.collections
                 val existingCounts = runCatching { hadithLibraryRepository.getCollectionCounts() }.getOrDefault(emptyMap())
 
-                val bookPlans = mutableListOf<Pair<com.example.data.model.RuhaniCollectionMeta, List<RuhaniIlajItem>>>()
-                var totalUnits = downloadableHadiths.size
+                val itemsByBookId = linkedMapOf<com.example.data.model.RuhaniCollectionMeta, List<RuhaniIlajItem>>()
+                var bookItemsPerLanguage = 0
                 for (col in ruhaniBooks) {
                     val items = runCatching { ruhaniRepository.getItemsForBook(col.id) }.getOrDefault(emptyList())
                     if (items.isEmpty()) continue
-                    if (isBookAlreadyInTargetLanguage(col, items, targetLanguage)) {
-                        bookPlans.add(col to emptyList())
-                        totalUnits += items.size
-                    } else {
-                        bookPlans.add(col to items)
-                        totalUnits += items.size
-                    }
+                    itemsByBookId[col] = items
+                    bookItemsPerLanguage += items.size
                 }
+                val initialQueueCount = synchronized(batchQueueLock) {
+                    batchUnitsPerLanguage = bookItemsPerLanguage
+                    1 + batchLanguageQueue.size
+                }
+                val initialTotalUnits = downloadableHadiths.size + (bookItemsPerLanguage * initialQueueCount)
 
                 _batchOfflineState.value = BatchOfflineDownloadState(
                     isRunning = true,
@@ -4875,16 +4943,19 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     isCompleted = false,
                     wifiOnly = wifiOnly,
                     waitingForWifi = wifiOnly && !isWifiConnected(),
-                    targetLanguage = targetLanguage,
+                    targetLanguage = firstLang,
+                    selectedLanguages = synchronized(batchQueueLock) { batchRequestedLanguages.toSet() },
+                    queuedLanguages = synchronized(batchQueueLock) { batchLanguageQueue.toList() },
+                    completedLanguages = emptySet(),
                     phaseLabel = when (uiLang) {
                         AppLanguage.BANGLA -> "হাদিস ও কিতাব প্রস্তুত হচ্ছে"
                         AppLanguage.URDU -> "کتب و احادیث تیار ہو رہی ہیں"
                         AppLanguage.ENGLISH -> "Preparing hadiths & books"
                     },
-                    totalCount = totalUnits.coerceAtLeast(1)
+                    totalCount = initialTotalUnits.coerceAtLeast(1)
                 )
 
-                // Phase 1: Hadith Packs
+                // Phase 1: Hadith Packs (shared across all languages)
                 if (_remoteHadithPacks.value.isEmpty()) {
                     when (val mRes = hadithPackDownloadManager.fetchManifest()) {
                         is HadithPackDownloadManager.ManifestCheckResult.Available -> {
@@ -4939,60 +5010,84 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 }
                 refreshHadithCounts()
 
-                // Phase 2: Library Book Chapters in target language
-                for ((col, items) in bookPlans) {
-                    awaitBatchReady()
-                    if (items.isEmpty()) {
-                        val nativeCount = col.count.coerceAtLeast(1)
-                        val alreadyCount = runCatching { ruhaniRepository.getItemsForBook(col.id).size }.getOrDefault(nativeCount)
-                        _batchOfflineState.value = _batchOfflineState.value.copy(
-                            phaseLabel = when (uiLang) {
-                                AppLanguage.BANGLA -> "কিতাব সংরক্ষণ (${targetLanguage.nativeLabel})"
-                                AppLanguage.URDU -> "کتب محفوظ ہو رہی ہیں (${targetLanguage.nativeLabel})"
-                                AppLanguage.ENGLISH -> "Saving Books (${targetLanguage.nativeLabel})"
-                            },
-                            currentTitle = col.title,
-                            skippedCount = _batchOfflineState.value.skippedCount + alreadyCount
-                        )
-                        continue
-                    }
+                // Phase 2: Loop through initial and live-queued languages
+                var activeLang: AppLanguage? = firstLang
+                while (activeLang != null) {
+                    val currentLang = activeLang
+                    val queueSnapshot = synchronized(batchQueueLock) { batchLanguageQueue.toList() }
+                    _batchOfflineState.value = _batchOfflineState.value.copy(
+                        targetLanguage = currentLang,
+                        queuedLanguages = queueSnapshot
+                    )
 
-                    for (item in items) {
+                    for ((col, items) in itemsByBookId) {
                         awaitBatchReady()
-                        _batchOfflineState.value = _batchOfflineState.value.copy(
-                            phaseLabel = when (uiLang) {
-                                AppLanguage.BANGLA -> "কিতাব অনুবাদ ও ক্যাশ (${targetLanguage.nativeLabel})"
-                                AppLanguage.URDU -> "کتب ترجمہ و کیش (${targetLanguage.nativeLabel})"
-                                AppLanguage.ENGLISH -> "Caching Books (${targetLanguage.nativeLabel})"
-                            },
-                            currentTitle = "${col.title} • ${item.title}"
-                        )
-                        if (BookChapterTranslator.getCachedTranslation(appCtx, item, targetLanguage) != null) {
+                        if (isBookAlreadyInTargetLanguage(col, items, currentLang)) {
                             _batchOfflineState.value = _batchOfflineState.value.copy(
-                                skippedCount = _batchOfflineState.value.skippedCount + 1
+                                phaseLabel = when (uiLang) {
+                                    AppLanguage.BANGLA -> "কিতাব সংরক্ষণ (${currentLang.nativeLabel})"
+                                    AppLanguage.URDU -> "کتب محفوظ ہو رہی ہیں (${currentLang.nativeLabel})"
+                                    AppLanguage.ENGLISH -> "Saving Books (${currentLang.nativeLabel})"
+                                },
+                                currentTitle = col.title,
+                                skippedCount = _batchOfflineState.value.skippedCount + items.size
                             )
                             continue
                         }
-                        when (BookChapterTranslator.translateChapter(appCtx, col.title, item, targetLanguage)) {
-                            is ChapterTranslationResult.Success -> {
+
+                        for (item in items) {
+                            awaitBatchReady()
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                phaseLabel = when (uiLang) {
+                                    AppLanguage.BANGLA -> "কিতাব অনুবাদ ও ক্যাশ (${currentLang.nativeLabel})"
+                                    AppLanguage.URDU -> "کتب ترجمہ و کیش (${currentLang.nativeLabel})"
+                                    AppLanguage.ENGLISH -> "Caching Books (${currentLang.nativeLabel})"
+                                },
+                                currentTitle = "${col.title} • ${item.title}"
+                            )
+                            if (BookChapterTranslator.getCachedTranslation(appCtx, item, currentLang) != null) {
                                 _batchOfflineState.value = _batchOfflineState.value.copy(
-                                    completedCount = _batchOfflineState.value.completedCount + 1
+                                    skippedCount = _batchOfflineState.value.skippedCount + 1
                                 )
+                                continue
                             }
-                            is ChapterTranslationResult.Error -> {
-                                _batchOfflineState.value = _batchOfflineState.value.copy(
-                                    failedCount = _batchOfflineState.value.failedCount + 1
-                                )
+                            when (BookChapterTranslator.translateChapter(appCtx, col.title, item, currentLang)) {
+                                is ChapterTranslationResult.Success -> {
+                                    _batchOfflineState.value = _batchOfflineState.value.copy(
+                                        completedCount = _batchOfflineState.value.completedCount + 1
+                                    )
+                                }
+                                is ChapterTranslationResult.Error -> {
+                                    _batchOfflineState.value = _batchOfflineState.value.copy(
+                                        failedCount = _batchOfflineState.value.failedCount + 1
+                                    )
+                                }
                             }
                         }
                     }
+
+                    activeLang = synchronized(batchQueueLock) {
+                        val updatedDone = _batchOfflineState.value.completedLanguages + currentLang
+                        val nextFromQueue = batchLanguageQueue.removeFirstOrNull()
+                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                            completedLanguages = updatedDone,
+                            queuedLanguages = batchLanguageQueue.toList()
+                        )
+                        nextFromQueue
+                    }
                 }
 
+                synchronized(batchQueueLock) {
+                    batchLanguageQueue.clear()
+                    batchRequestedLanguages.clear()
+                    batchUnitsPerLanguage = 0
+                }
                 _batchOfflineState.value = _batchOfflineState.value.copy(
                     isRunning = false,
                     isPaused = false,
                     isCompleted = true,
                     waitingForWifi = false,
+                    queuedLanguages = emptyList(),
                     phaseLabel = when (uiLang) {
                         AppLanguage.BANGLA -> "অফলাইন সংরক্ষণ সম্পন্ন"
                         AppLanguage.URDU -> "آف لائن ڈاؤن لوڈ مکمل"
@@ -5004,18 +5099,24 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                 refreshStorageStats()
                 _snackbarMessages.tryEmit(
                     when (uiLang) {
-                        AppLanguage.BANGLA -> "সব হাদিস ও নির্বাচিত ভাষার কিতাব অফলাইনে প্রস্তুত!"
-                        AppLanguage.URDU -> "تمام احادیث اور منتخب زبان کی کتب آف لائن محفوظ ہو گئیں!"
+                        AppLanguage.BANGLA -> "সব হাদিস ও নির্বাচিত ভাষাসমূহের কিতাব অফলাইনে প্রস্তুত!"
+                        AppLanguage.URDU -> "تمام احادیث اور منتخب زبانوں کی کتب آف لائن محفوظ ہو گئیں!"
                         AppLanguage.ENGLISH -> "All hadith packs & selected books saved offline!"
                     }
                 )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
+                synchronized(batchQueueLock) {
+                    batchLanguageQueue.clear()
+                    batchRequestedLanguages.clear()
+                    batchUnitsPerLanguage = 0
+                }
                 _batchOfflineState.value = _batchOfflineState.value.copy(
                     isRunning = false,
                     isPaused = false,
                     waitingForWifi = false,
+                    queuedLanguages = emptyList(),
                     statusMessage = e.localizedMessage
                 )
             }
