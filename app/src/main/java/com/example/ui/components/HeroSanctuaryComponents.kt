@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,22 +8,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,96 +60,102 @@ import com.example.util.PrayerTimeCalculator
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
-data class RotatingDateEntry(
-    val tag: String,
-    val formattedDate: String
-)
-
 /**
- * Vertically-sliding 3-calendar date ticker (Hijri -> English -> Bangla)
- * styled for the top header bar so dates never duplicate inside the Hero panel.
+ * Clean static multi-calendar date strip for the top header displaying
+ * Hijri, Gregorian, and Bangla dates together without rotation or bare language-tag clutter.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HeroRotatingDateTicker(
-    entries: List<RotatingDateEntry>,
+fun HeaderMultiDateStrip(
+    hijriDateText: String,
+    gregDateText: String,
+    banglaDateText: String,
     accentColor: Color,
+    secondaryColor: Color,
     textColor: Color,
-    containerColor: Color = Color.Black.copy(alpha = 0.26f),
-    borderColor: Color = accentColor.copy(alpha = 0.42f),
+    mutedColor: Color,
+    containerColor: Color,
+    borderColor: Color,
     calendarContentDescription: String? = null,
-    showCalendarIcon: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (entries.isEmpty()) return
-    var activeIndex by remember(entries.size) { mutableIntStateOf(0) }
-    LaunchedEffect(entries.size) {
-        if (entries.size <= 1) return@LaunchedEffect
-        while (true) {
-            delay(2800L)
-            activeIndex = (activeIndex + 1) % entries.size
-        }
-    }
-
-    val safeIndex = activeIndex.coerceIn(0, entries.lastIndex)
-    Box(
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(0.9.dp, borderColor),
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag("home_rotating_date_ticker"),
-        contentAlignment = Alignment.CenterStart
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("home_static_date_strip")
     ) {
-        Surface(
-            shape = CircleShape,
-            color = containerColor,
-            border = BorderStroke(0.8.dp, borderColor)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
-                if (showCalendarIcon) {
-                    Icon(
-                        imageVector = Icons.Filled.CalendarMonth,
-                        contentDescription = calendarContentDescription,
-                        tint = accentColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-                AnimatedContent(
-                    targetState = entries[safeIndex],
-                    transitionSpec = {
-                        (slideInVertically(initialOffsetY = { it / 2 }) + fadeIn())
-                            .togetherWith(slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut())
-                    },
-                    label = "hero_date_ticker"
-                ) { entry ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = entry.tag,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = accentColor,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Text(
-                            text = entry.formattedDate,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                            color = textColor,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Filled.CalendarMonth,
+                    contentDescription = calendarContentDescription,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
             }
+
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = hijriDateText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = mutedColor
+                )
+                Text(
+                    text = gregDateText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                    color = textColor,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = mutedColor
+                )
+                Text(
+                    text = banglaDateText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                    color = secondaryColor,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = mutedColor,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

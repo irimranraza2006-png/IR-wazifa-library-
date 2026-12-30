@@ -423,33 +423,42 @@ internal fun HeroQuickActionTile(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalLiquidGlassColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Black.copy(alpha = 0.22f),
-        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.glassSurfaceStrong,
+        border = BorderStroke(1.dp, iconTint.copy(alpha = if (colors.isDark) 0.34f else 0.28f)),
         modifier = modifier
-            .heightIn(min = 58.dp)
+            .heightIn(min = 68.dp)
             .testTag(testTag)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconTint.copy(alpha = if (colors.isDark) 0.20f else 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF8FAFC),
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = colors.titleText,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center

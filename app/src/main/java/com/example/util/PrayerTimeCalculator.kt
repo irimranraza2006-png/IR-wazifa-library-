@@ -134,13 +134,13 @@ data class DailyPrayerTimes(
     fun activeWaqtId(nowCalendar: Calendar = Calendar.getInstance()): String {
         val nowMins = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
         return when {
-            nowMins in fajrMinutes until zawalForbiddenStart -> "fajr"
-            nowMins in zawalForbiddenStart until zuhrMinutes -> "zuhr"
+            nowMins in fajrMinutes until sunriseMinutes -> "fajr"
+            nowMins in sunriseMinutes until zuhrMinutes -> "sunrise"
             nowMins in zuhrMinutes until asrMinutes -> "zuhr"
             nowMins in asrMinutes until maghribMinutes -> "asr"
             nowMins in maghribMinutes until ishaMinutes -> "maghrib"
             nowMins >= ishaMinutes || nowMins < fajrMinutes -> "isha"
-            else -> "fajr"
+            else -> "sunrise"
         }
     }
 
@@ -152,13 +152,8 @@ data class DailyPrayerTimes(
                 endsAtMinutes = sunriseMinutes,
                 remainingMinutes = (sunriseMinutes - nowMins).coerceAtLeast(1)
             )
-            nowMins in sunriseMinutes until zawalForbiddenStart -> ActiveWaqtRemainingInfo(
-                waqtId = "fajr",
-                endsAtMinutes = zawalForbiddenStart,
-                remainingMinutes = (zawalForbiddenStart - nowMins).coerceAtLeast(1)
-            )
-            nowMins in zawalForbiddenStart until zuhrMinutes -> ActiveWaqtRemainingInfo(
-                waqtId = "zuhr",
+            nowMins in sunriseMinutes until zuhrMinutes -> ActiveWaqtRemainingInfo(
+                waqtId = "sunrise",
                 endsAtMinutes = zuhrMinutes,
                 remainingMinutes = (zuhrMinutes - nowMins).coerceAtLeast(1)
             )
@@ -209,7 +204,7 @@ data class DailyPrayerTimes(
 
     /**
      * Resolves whether a daily waqt amal card should be ACTIVE (enabled), UPCOMING, or ENDED:
-     * - Fajr: Fajr start -> midday Makruh/Zawal start (right before Zuhr)
+     * - Fajr: Fajr start -> Sunrise (ends at sunrise)
      * - Zuhr: Zuhr start -> Asr start
      * - Asr: Asr start -> Maghrib start
      * - Maghrib: Maghrib start -> Isha start
@@ -225,7 +220,7 @@ data class DailyPrayerTimes(
         val isFridayNow = nowCalendar.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
         return when (waqtId.lowercase()) {
             "fajr" -> when {
-                nowMins in fajrMinutes until zawalForbiddenStart -> WaqtWindowStatus.ACTIVE
+                nowMins in fajrMinutes until sunriseMinutes -> WaqtWindowStatus.ACTIVE
                 nowMins < fajrMinutes -> WaqtWindowStatus.UPCOMING
                 else -> WaqtWindowStatus.ENDED
             }
