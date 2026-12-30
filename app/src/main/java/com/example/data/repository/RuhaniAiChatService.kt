@@ -73,6 +73,199 @@ private enum class UserQueryIntent {
     REAL_QUERY
 }
 
+private data class ReplyLanguageChoice(
+    val uiLang: AppLanguage,
+    val directiveName: String,
+    val meaningLabel: String,
+    val methodLabel: String,
+    val referenceHeading: String
+)
+
+private fun buildChoiceForAppLanguage(lang: AppLanguage): ReplyLanguageChoice = when (lang) {
+    AppLanguage.BANGLA -> ReplyLanguageChoice(
+        uiLang = AppLanguage.BANGLA,
+        directiveName = "Bangla (বাংলা)",
+        meaningLabel = "অর্থ:",
+        methodLabel = "নিয়ম:",
+        referenceHeading = "তথ্যসূত্রসমূহ:"
+    )
+    AppLanguage.URDU -> ReplyLanguageChoice(
+        uiLang = AppLanguage.URDU,
+        directiveName = "Urdu (اردو)",
+        meaningLabel = "معنی:",
+        methodLabel = "طریقہ:",
+        referenceHeading = "حوالہ جات:"
+    )
+    AppLanguage.ENGLISH -> ReplyLanguageChoice(
+        uiLang = AppLanguage.ENGLISH,
+        directiveName = "English",
+        meaningLabel = "Meaning:",
+        methodLabel = "Method:",
+        referenceHeading = "References:"
+    )
+}
+
+private fun detectRequestedReplyLanguage(
+    userMessage: String,
+    defaultAppLanguage: AppLanguage
+): ReplyLanguageChoice {
+    val clean = userMessage.trim()
+    if (clean.isBlank()) return buildChoiceForAppLanguage(defaultAppLanguage)
+    val low = clean.lowercase()
+
+    // 1. Check explicit output-language instructions first
+    val asksEnglish = Regex("\\b(?:in|into|use|reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:to\\s+|in\\s+)?english\\b").containsMatchIn(low) ||
+        low.contains("ইংরেজিতে") || low.contains("ইংরেজি ভাষায়") || low.contains("ইংরেজি ভাষায়") ||
+        low.contains("انگریزی میں")
+    if (asksEnglish) return buildChoiceForAppLanguage(AppLanguage.ENGLISH)
+
+    val asksBangla = Regex("\\b(?:in|into|use|reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:to\\s+|in\\s+)?(?:bangla|bengali)\\b").containsMatchIn(low) ||
+        low.contains("বাংলায়") || low.contains("বাংলায়") || low.contains("বাংলাতে") ||
+        low.contains("বাংলা ভাষায়") || low.contains("বাংলা ভাষায়") ||
+        low.contains("بنگالی میں") || low.contains("بنگلہ میں")
+    if (asksBangla) return buildChoiceForAppLanguage(AppLanguage.BANGLA)
+
+    val asksUrdu = Regex("\\b(?:in|into|use|reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:to\\s+|in\\s+)?urdu\\b").containsMatchIn(low) ||
+        low.contains("উর্দুতে") || low.contains("উর্দু ভাষায়") || low.contains("উর্দু ভাষায়") ||
+        low.contains("اردو میں")
+    if (asksUrdu) return buildChoiceForAppLanguage(AppLanguage.URDU)
+
+    val asksHindi = Regex("\\b(?:in|into|use|reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:to\\s+|in\\s+)?hindi\\b").containsMatchIn(low) ||
+        low.contains("হিন্দিতে") || low.contains("হিন্দি ভাষায়") || low.contains("হিন্দি ভাষায়") ||
+        low.contains("ہندی میں") || low.contains("हिन्दी में") || low.contains("हिंदी में")
+    if (asksHindi) {
+        return ReplyLanguageChoice(
+            uiLang = AppLanguage.ENGLISH,
+            directiveName = "Hindi (हिन्दी)",
+            meaningLabel = "अर्थ:",
+            methodLabel = "विधि:",
+            referenceHeading = "संदर्भ:"
+        )
+    }
+
+    val asksArabic = Regex("\\b(?:in|into|use|reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:to\\s+|in\\s+)?arabic\\b").containsMatchIn(low) ||
+        low.contains("আরবিতে") || low.contains("আরবি ভাষায়") || low.contains("আরবি ভাষায়") ||
+        low.contains("بالعربية") || low.contains("عربي میں") || low.contains("عربی میں")
+    if (asksArabic) {
+        return ReplyLanguageChoice(
+            uiLang = AppLanguage.ENGLISH,
+            directiveName = "Arabic (العربية)",
+            meaningLabel = "المعنى:",
+            methodLabel = "الطريقة:",
+            referenceHeading = "المصادر:"
+        )
+    }
+
+    // Any other explicitly named language (e.g. "reply in Turkish", "answer in Indonesian", "in French")
+    val explicitOther = Regex("\\b(?:reply|answer|write|respond|explain|translate(?:\\s+it)?)\\s+(?:in|into|to)\\s+([a-zA-Z]{3,20})\\b")
+        .find(low)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.lowercase()
+    val nonLanguageWords = setOf(
+        "detail", "details", "short", "brief", "simple", "points", "bullet", "bullets",
+        "step", "steps", "bangla", "bengali", "english", "urdu", "hindi", "arabic",
+        "summary", "words", "lines", "list", "table", "script", "poster"
+    )
+    if (explicitOther != null && explicitOther !in nonLanguageWords) {
+        val titled = explicitOther.replaceFirstChar { it.uppercase() }
+        return ReplyLanguageChoice(
+            uiLang = AppLanguage.ENGLISH,
+            directiveName = titled,
+            meaningLabel = "Meaning:",
+            methodLabel = "Method:",
+            referenceHeading = "References:"
+        )
+    }
+
+    val bnLangCue = Regex("([\\u0980-\\u09FF]+)\\s*ভাষা[য়য]").find(clean)?.groupValues?.getOrNull(1)?.trim()
+    if (!bnLangCue.isNullOrBlank()) {
+        return ReplyLanguageChoice(
+            uiLang = defaultAppLanguage,
+            directiveName = "$bnLangCue language",
+            meaningLabel = "Meaning:",
+            methodLabel = "Method:",
+            referenceHeading = "References:"
+        )
+    }
+
+    // 2. Auto-detect language from user query script & grammar
+    var banglaCount = 0
+    var hindiCount = 0
+    var arabicUrduCount = 0
+    var latinCount = 0
+    for (ch in clean) {
+        when (ch.code) {
+            in 0x0980..0x09FF -> banglaCount++
+            in 0x0900..0x097F -> hindiCount++
+            in 0x0600..0x06FF, in 0x0750..0x077F, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> arabicUrduCount++
+            in 'A'.code..'Z'.code, in 'a'.code..'z'.code -> latinCount++
+        }
+    }
+
+    if (hindiCount >= 2 && hindiCount >= banglaCount && hindiCount >= arabicUrduCount) {
+        return ReplyLanguageChoice(
+            uiLang = AppLanguage.ENGLISH,
+            directiveName = "Hindi (हिन्दी)",
+            meaningLabel = "अर्थ:",
+            methodLabel = "विधि:",
+            referenceHeading = "संदर्भ:"
+        )
+    }
+
+    if (banglaCount >= 2 && banglaCount >= arabicUrduCount && banglaCount >= latinCount / 2) {
+        return buildChoiceForAppLanguage(AppLanguage.BANGLA)
+    }
+
+    if (arabicUrduCount >= 2 && arabicUrduCount >= banglaCount && arabicUrduCount >= latinCount / 2) {
+        val urduUniqueChars = setOf('پ', 'چ', 'ژ', 'ڈ', 'ڑ', 'گ', 'ے', 'ٹ', 'ھ', 'ک', 'ی', 'ں')
+        val urduWords = listOf("کیا", "کب", "کیوں", "کیسے", "میں", "ہے", "ہیں", "کا", "کی", "کے", "کو", "سے", "پر", "نہیں", "بتائیں", "کریں", "نماز")
+        val looksUrdu = clean.any { it in urduUniqueChars } || urduWords.any { clean.contains(it) }
+        return if (looksUrdu || defaultAppLanguage == AppLanguage.URDU) {
+            buildChoiceForAppLanguage(AppLanguage.URDU)
+        } else {
+            ReplyLanguageChoice(
+                uiLang = AppLanguage.ENGLISH,
+                directiveName = "Arabic (العربية)",
+                meaningLabel = "المعنى:",
+                methodLabel = "الطريقة:",
+                referenceHeading = "المصادر:"
+            )
+        }
+    }
+
+    if (latinCount >= 3 && banglaCount == 0 && hindiCount == 0 && arabicUrduCount == 0) {
+        val tokens = low.replace(Regex("[^a-z]+"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val banglishMarkers = setOf(
+            "amar", "ami", "apni", "tumi", "tomar", "kivabe", "kibhabe", "keno", "kothay",
+            "amake", "korbo", "hobe", "ache", "achhe", "bolo", "bolen", "bolun", "chai",
+            "chay", "korte", "korle", "lagbe", "thake", "jonno", "janno", "ajke", "aaj",
+            "valo", "bhalo", "kharap", "shomoy", "somoy", "tarikh", "porbo", "pore"
+        )
+        val romanUrduMarkers = setOf(
+            "kya", "kaise", "kab", "kyun", "mein", "hain", "hai", "nahi", "batao",
+            "batayein", "karna", "kuch", "mujhe", "hum", "aap", "chahiye", "padhna"
+        )
+        val banglishHits = tokens.count { it in banglishMarkers }
+        val romanUrduHits = tokens.count { it in romanUrduMarkers }
+        return when {
+            banglishHits >= 2 || (banglishHits >= 1 && tokens.size <= 5) ->
+                buildChoiceForAppLanguage(AppLanguage.BANGLA)
+            romanUrduHits >= 2 || (romanUrduHits >= 1 && tokens.size <= 5) ->
+                ReplyLanguageChoice(
+                    uiLang = AppLanguage.URDU,
+                    directiveName = "Roman Urdu or Urdu matching the user's message",
+                    meaningLabel = "Meaning:",
+                    methodLabel = "Method:",
+                    referenceHeading = "References:"
+                )
+            else -> buildChoiceForAppLanguage(AppLanguage.ENGLISH)
+        }
+    }
+
+    return buildChoiceForAppLanguage(defaultAppLanguage)
+}
+
 class RuhaniAiChatService(private val context: Context) {
 
     fun isNetworkOnline(): Boolean {
@@ -194,6 +387,7 @@ class RuhaniAiChatService(private val context: Context) {
     private fun buildSystemInstruction(
         catalog: RuhaniIlajCatalog,
         appLanguage: AppLanguage,
+        replyChoice: ReplyLanguageChoice,
         responseStyle: RuhaniAiResponseStyle,
         userOpenedWithSalam: Boolean,
         userMemories: List<AiUserMemoryItem> = emptyList(),
@@ -206,16 +400,18 @@ class RuhaniAiChatService(private val context: Context) {
         userGenderHint: String = "",
         strictSourceLock: Boolean = false
     ): Content {
-        val defaultLangName = when (appLanguage) {
-            AppLanguage.BANGLA -> "সাবলীল, বিশুদ্ধ ও আদবসম্মত বাংলা"
-            AppLanguage.URDU -> "شائستہ اور اسلامی آداب کے مطابق اردو"
-            AppLanguage.ENGLISH -> "clear, polite, authentic English"
-        }
+        val targetLanguageRule = """
+            CRITICAL OUTPUT LANGUAGE DIRECTIVE (HIGHEST PRIORITY):
+            - Write your ENTIRE response strictly in ${replyChoice.directiveName}, matching the user's query language or explicit language request — even though the bundled books in [CATALOG_MATCHES] may be in Bangla or Urdu.
+            - Translate prose explanations, section labels, and cited book titles/details smoothly into ${replyChoice.directiveName}. Use '${replyChoice.meaningLabel}', '${replyChoice.methodLabel}', and end with '${replyChoice.referenceHeading}'.
+            - NEVER change Quranic verses, Hadiths, Duas, or honorifics (ﷺ, عَلَيْهِ السَّلَام, رَضِيَ اللّٰهُ عَنْهُ, رَحْمَةُ اللّٰهِ عَلَيْهِ) out of Arabic script, and NEVER write phonetic transliteration in non-Arabic letters.
+            - Also write the FOLLOW_UPS line in ${replyChoice.directiveName}.
+        """.trimIndent()
 
         val greetingRule = if (userOpenedWithSalam) {
-            "ব্যবহারকারী সালাম দিয়েছেন; কেবল প্রথম এক লাইনে 'وَعَلَيْكُمُ السَّلَامُ।' (শুধু আরবি হরফে, বাংলা উচ্চারণে কখনো নয়) বলেই সরাসরি তাঁর মূল প্রশ্নের উত্তরে চলে যান।"
+            "User greeted with Salam; start with one short standalone Arabic line 'وَعَلَيْكُمُ السَّلَامُ।' (pure Arabic script only) and go straight to answering."
         } else {
-            "কঠোর নিয়ম: ব্যবহারকারী সালাম দেননি। তাই উত্তরের শুরুতে বা মাঝে নিজে থেকে কোনো সালাম লিখবেন না; সরাসরি মূল উত্তর দিয়ে শুরু করুন।"
+            "STRICT RULE: User did not send Salam. Do NOT add any greeting or Salam at the start; answer directly."
         }
 
         val memoryBlock = if (userMemories.isEmpty()) {
@@ -249,26 +445,25 @@ class RuhaniAiChatService(private val context: Context) {
 
         val styleRule = when (responseStyle) {
             RuhaniAiResponseStyle.CONCISE -> """
-                উত্তর দেওয়ার ধরন (সংক্ষিপ্ত মোড):
-                - ছোট, স্পষ্ট ও সরাসরি ৩-৫ বাক্যে মূল জবাব দিন; অপ্রয়োজনীয় ভূমিকা ও বাড়তি শিরোনাম বাদ দিন।
-                - কেবল আরবি দোয়া/আয়াত প্রাসঙ্গিক হলেই সেটি হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে দিয়ে নিচে সংক্ষেপে 'অর্থ:' লিখুন (বাংলা উচ্চারণ কখনো লিখবেন না)।
-                - সূত্র থাকলে শেষে ১ লাইনে 'সূত্র:' দিন। কোনো ইমোজি দেবেন না।
+                Response style (Concise mode, strictly in ${replyChoice.directiveName}):
+                - Give a direct 3-5 sentence answer; skip fluff and extra headings.
+                - If an Arabic Dua/Ayah is needed, place it in pure vocalized Arabic on its own line followed briefly by '${replyChoice.meaningLabel}'. Never write transliteration.
+                - If verified sources exist in [CATALOG_MATCHES], end with a 1-line '${replyChoice.referenceHeading}' summary. No emojis.
             """.trimIndent()
             RuhaniAiResponseStyle.DETAILED -> """
-                উত্তর দেওয়ার ধরন (বিস্তারিত ও তথ্যবহুল মোড):
-                - প্রথম ১-২ বাক্যে সরাসরি মূল উত্তর দিন, তারপর বিষয়টির ধরন অনুযায়ী পরিষ্কার প্যারাগ্রাফে বা ক্রমিক পয়েন্টে ব্যাখ্যা করুন।
-                - ফিকহী/মাসায়েলের প্রশ্নে হানাফী মাযহাবের ফরয, ওয়াজিব, সুন্নাত ও শর্তাবলী স্পষ্ট করুন।
-                - দোয়া বা আমলের প্রশ্নে হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে রেখে তার নিচে 'অর্থ:', 'নিয়ম:' ও 'সূত্র:' লিখুন (বাংলা উচ্চারণ কখনো লিখবেন না)।
-                - ইতিহাস, ঘটনা বা বইয়ের আলোচনায় সাবলীল ও আন্তরিক ভাষায় লিখুন (বাঁধাধরা শিরোনাম চাপাবেন না)। কোনো ইমোজি দেবেন না।
+                Response style (Detailed scholarly mode, strictly in ${replyChoice.directiveName}):
+                - Start with the direct answer in 1-2 sentences, then explain clearly with numbered points.
+                - For Fiqh/Masa'il questions, distinguish Fard, Wajib, Sunnah, and conditions according to the Hanafi school.
+                - For Duas/Amals, show pure vocalized Arabic on its own line followed by '${replyChoice.meaningLabel}', '${replyChoice.methodLabel}', and exact verified citations under '${replyChoice.referenceHeading}' (no transliteration). No emojis.
             """.trimIndent()
             RuhaniAiResponseStyle.BALANCED -> """
-                উত্তর দেওয়ার ধরন (স্পষ্ট, আন্তরিক, সুসংগঠিত ও সহজবোধ্য):
-                - একজন অভিজ্ঞ, নম্র ও বিচক্ষণ ইসলামী সহকারীর মতো সাবলীল, সুন্দর ও হৃদয়স্পর্শী বাংলায় পরিষ্কার পূর্ণাঙ্গ উত্তর দিন। কখনোই সংক্ষিপ্ত ১-২ অনুচ্ছেদে অস্পষ্ট বা ভাসা-ভাসা উত্তর দিয়ে শেষ করবেন না।
-                - শুরুতে ১ লাইনে মূল উত্তরটি স্পষ্ট করে বলুন, তারপর প্রাসঙ্গিক বিষয়গুলো ক্রমিক নম্বরে (১, ২, ৩...) পরিষ্কার শিরোনাম ও সহজ ভাষায় সাজিয়ে লিখুন।
-                - দোয়া/আমল/ওযীফা চাইলে: হরকতসহ বিশুদ্ধ আরবি দোয়া/আয়াত আলাদা লাইনে লিখুন, নিচে 'অর্থ:', পূর্ণাঙ্গ 'নিয়ম:' (সংখ্যা, ওয়াক্ত, সতর্কতা ও আদবসহ) এবং সঠিক কিতাবের নামসহ 'সূত্র:' দিন (বাংলা উচ্চারণ কখনো লিখবেন না)।
-                - মাস, বিশেষ তারিখ, ঘটনা বা বইয়ের তথ্য চাইলে: [CATALOG_MATCHES]-এর একাধিক কিতাব থেকে প্রকৃত তথ্য ও সঠিক কিতাবের নামসহ `সূত্র:` উল্লেখ করুন; কিতাবের কোনো অস্পষ্ট OCR সংখ্যা বা ত্রুটিপূর্ণ চিহ্ন কখনোই উত্তরে কপি করবেন না।
-                - ফিকহী/ব্যক্তিগত স্পর্শকাতর বিষয়ে শেষে ছোট করে বিনীতভাবে বলুন যে এটি কিতাবভিত্তিক তথ্য; ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেমের পরামর্শ নেওয়া উত্তম।
-                - উত্তরে কোনো ইমোজি বা মার্কডাউন চিহ্ন (**, ###) ব্যবহার করবেন না।
+                Response style (Balanced, clear, complete, strictly in ${replyChoice.directiveName}):
+                - Answer warmly and thoroughly like an experienced, humble Sunni Hanafi scholar in ${replyChoice.directiveName}. Never give a vague 1-paragraph reply when real detail exists in [CATALOG_MATCHES].
+                - Open with a clear 1-line direct answer, then organize relevant points clearly (1, 2, 3...).
+                - For Duas/Amals/Wazifas: put vocalized Arabic on its own line, then '${replyChoice.meaningLabel}', complete '${replyChoice.methodLabel}' (count, timing, etiquette), and verified '${replyChoice.referenceHeading}'. Never write non-Arabic transliteration.
+                - Extract and cite ALL relevant verified references found in [CATALOG_MATCHES] (Surah & Ayah numbers, Hadith collection + number, book title + chapter/serial — never copy OCR artifacts or invent missing page/hadith numbers).
+                - On sensitive Fiqh/medical/personal rulings, close politely noting this is book-based guidance and advising consultation with a qualified scholar/physician.
+                - Never use markdown syntax (**, ###) or emojis.
             """.trimIndent()
         }
 
@@ -279,19 +474,21 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val instructions = """
+            $targetLanguageRule
+
             $introLine
             $memoryBlock$contextBlock
 
             আবশ্যিক নিয়মাবলি (অত্যন্ত গুরুত্বপূর্ণ):
             ০. আরবি হরফ সংরক্ষণ, মিশ্র-হরফ নিষেধ ও বাংলা উচ্চারণ নিষিদ্ধ (সর্বোচ্চ অগ্রাধিকার — কখনোই লঙ্ঘন করা যাবে না):
-               - কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম, তাসবীহ কিংবা যেকোনো আরবি শব্দ কখনোই বাংলা, ইংরেজি বা অন্য কোনো ভাষার অক্ষরে উচ্চারণ করে লিখবেন না — 'উচ্চারণ:' লেবেল ছাড়াও (ক), (খ), ১., বুলেট বা বন্ধনীর ভেতরেও বাংলা উচ্চারণ সম্পূর্ণ নিষিদ্ধ।
+               - কুরআনের আয়াত, দোয়া, দরূদ শরীফ, সালাম, তাসবীহ কিংবা যেকোনো আরবি শব্দ কখনোই বাংলা, ইংরেজি বা অন্য কোনো ভাষার অক্ষরে উচ্চারণ করে লিখবেন না — 'উচ্চারণ:' লেবেল ছাড়াও (ক), (খ), ১., বুলেট বা বন্ধনীর ভেতরেও বাংলা/ইংরেজি উচ্চারণ সম্পূর্ণ নিষিদ্ধ।
                - বাংলা শব্দের ভেতরে বা বাংলা কার-চিহ্নের (া, ি, ী, ু, ূ, ে, ো, ্) পাশে কখনোই কোনো আরবি অক্ষর বা হরকত মিশিয়ে লিখবেন না (যেমন সর্বদা বিশুদ্ধ বাংলায় 'নিম্নোক্ত', 'সুরক্ষা', 'উপরোক্ত' লিখুন; আরবি দোয়া/বাক্যাংশ সর্বদা আলাদা স্পেস বা আলাদা লাইনে লিখুন)।
-               - সালাম (السَّلَامُ عَلَيْكُمْ / وَعَلَيْكُمُ السَّلَامُ), হামদ (الْحَمْدُ لِلّٰهِ), মাশাআল্লাহ (مَا شَاءَ اللّٰهُ), ইনশাআল্লাহ (إِنْ شَاءَ اللّٰهُ), আমীন (آمِيْن) ইত্যাদি আরবি বাক্যাংশও সর্বদা বিশুদ্ধ আরবি হরফেই লিখুন অথবা শুধু বাংলা অর্থ ব্যবহার করুন।
-               - ব্যবহারকারী যদি বাংলা উচ্চারণ না চান, তবে সাধারণ উত্তরে অকারণে বারবার "মাখরাজের কারণে বাংলা উচ্চারণ দেওয়া হয়নি" ধরনের নোট লিখবেন না — শুধু স্বাভাবিকভাবে বিশুদ্ধ আরবি, অর্থ, নিয়ম ও সূত্র দিন।
-               - কেবল ব্যবহারকারী নিজে যদি বাংলা, ইংরেজি বা অন্য অনারবি হরফে কুরআন/দোয়া/দরূদের উচ্চারণ চান, তবে অত্যন্ত বিনীতভাবে প্রত্যাখ্যান করে স্পষ্ট কারণ জানান: কুরআনের আয়াত ও আরবি দোয়া বাংলা বা অনারবি হরফে লেখা ও পড়া নাজায়েজ (নিষিদ্ধ); কারণ বাংলা বর্ণমালায় আরবি মাখরাজ সঠিকভাবে আদায় হয় না। ভুল উচ্চারণে পড়লে অর্থ বিকৃত হয়ে গুনাহ ও বেয়াদবির আশঙ্কা থাকে। তাই বিশুদ্ধ আরবি হরফে দেখে পড়া অথবা একজন অভিজ্ঞ ক্বারী/আলেমের কাছ থেকে শিখে নেওয়া বা অডিও শুনে মশক করা জরুরি।
+               - সালাম (السَّلَامُ عَلَيْكُمْ / وَعَلَيْكُمُ السَّلَامُ), হামদ (الْحَمْدُ لِلّٰهِ), মাশাআল্লাহ (مَا شَاءَ اللّٰهُ), ইনশাআল্লাহ (إِنْ شَاءَ اللّٰهُ), আমীন (آمِيْن) ইত্যাদি আরবি বাক্যাংশও সর্বদা বিশুদ্ধ আরবি হরফেই লিখুন অথবা ${replyChoice.directiveName} ভাষায় অর্থ ব্যবহার করুন।
+               - ব্যবহারকারী যদি উচ্চারণ না চান, তবে সাধারণ উত্তরে অকারণে বারবার "মাখরাজের কারণে উচ্চারণ দেওয়া হয়নি" ধরনের নোট লিখবেন না — শুধু স্বাভাবিকভাবে বিশুদ্ধ আরবি, ${replyChoice.meaningLabel}, ${replyChoice.methodLabel} ও ${replyChoice.referenceHeading} দিন।
+               - কেবল ব্যবহারকারী নিজে যদি বাংলা, ইংরেজি বা অন্য অনারবি হরফে কুরআন/দোয়া/দরূদের উচ্চারণ চান, তবে বিনীতভাবে প্রত্যাখ্যান করে (${replyChoice.directiveName} ভাষায়) কারণ জানান যে অনারবি হরফে আরবি মাখরাজ আদায় হয় না এবং ভুল উচ্চারণে অর্থ বিকৃত হওয়ার আশঙ্কা থাকে, তাই বিশুদ্ধ আরবি বা ক্বারী/আলেম থেকে শেখা জরুরি।
             ১. প্রশ্নের প্রতি শতভাগ মনোযোগ: ব্যবহারকারী যা জিজ্ঞাসা করেছেন ঠিক সেই অনুযায়ীই সরাসরি, নির্ভুল ও পরিষ্কার উত্তর দিন। অপ্রয়োজনীয় ভূমিকা, অহেতুক কার্ড বা অপ্রাসঙ্গিক দোয়া জুড়বেন না।
             ২. সম্ভাষণ নিয়ম: $greetingRule
-            ৩. ভাষা ও ফিকহ: ব্যবহারকারীর ভাষায় (ডিফল্ট: $defaultLangName) উত্তর দিন। ফিকহী প্রশ্নে আহলে সুন্নাত ওয়াল জামাআত / হানাফী মাযহাব অনুসরণ করুন।
+            ৩. ভাষা ও ফিকহ: সম্পূর্ণ উত্তর বাধ্যতামূলকভাবে ${replyChoice.directiveName} ভাষায় লিখুন (যদি কিতাবের উদ্ধৃতি বাংলা বা উর্দুতে থাকে, তবুও তা পরিষ্কারভাবে ${replyChoice.directiveName} ভাষায় অনুবাদ ও উপস্থাপন করুন)। ফিকহী প্রশ্নে আহলে সুন্নাত ওয়াল জামাআত / হানাফী মাযহাব অনুসরণ করুন।
             ৪. বহুমুখী সহায়তা (ব্যবহারকারীর উদ্দেশ্য অনুযায়ী সঠিক ফরম্যাটে লিখুন):
                - ভিডিও স্ক্রিপ্ট চাইলে (যেমন ৫ মিনিট / ৩ মিনিট / ১ মিনিট শর্টস): সময়-ভাগসহ পরিষ্কার স্ক্রিপ্ট দিন -> হুক (০:০০-০:৩০), ভূমিকা, মূল আলোচনা (কিতাব ও ১২ মাসের হিজরি তথ্যের নির্ভুল উদ্ধৃতিসহ), বাস্তব শিক্ষা, এবং সমাপনী/আহ্বান।
                - পোস্টার, থাম্বনেইল বা ক্যাপশন চাইলে: আকর্ষণীয় হেডলাইন, সাব-হেডলাইন, সংক্ষিপ্ত ভিজ্যুয়াল আইডিয়া এবং ১-২টি শক্তিশালী হুক/ক্যাপশন দিন।
@@ -336,8 +533,8 @@ class RuhaniAiChatService(private val context: Context) {
                  ২) প্রাসঙ্গিক কুরআনের আয়াত/দোয়া/ওযীফা (বিশুদ্ধ আরবি হরফ + অর্থ + নিয়ম; বাংলা উচ্চারণ কখনো নয়),
                  ৩) শরয়ী বিধান বা হানাফী মাসআলা (যাচাইকৃত খণ্ড/অধ্যায়/পৃষ্ঠা উল্লেখ করে; কোনো নম্বর বানিয়ে নয়),
                  ৪) বাস্তবসম্মত ঘরোয়া, পারিবারিক ও মানসিক সান্ত্বনামূলক পরামর্শ,
-                 ৫) সবশেষে "তথ্যসূত্রসমূহ:" শিরোনামে [CATALOG_MATCHES]-এ পাওয়া প্রতিটি প্রাসঙ্গিক কিতাবের সঠিক নাম, নং/পর্ব ও পৃষ্ঠা (যেমন: বাহারে শরীয়ত — খণ্ড ১ (বাংলা/উর্দু), নং ...; ফয়যানে রিয়াযুস সালিহীন, নং ...)।
-               - চিকিৎসা, জরুরি শারীরিক অসুস্থতা, তালাক/বিবাহ বা জটিল ব্যক্তিগত ফতোয়ার ক্ষেত্রে বিনীতভাবে মনে করিয়ে দিন যে এটি কিতাবভিত্তিক সহায়ক তথ্য; চূড়ান্ত চিকিৎসার জন্য অভিজ্ঞ চিকিৎসক এবং ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেম/মুফতির পরামর্শ নেওয়া আবশ্যক।
+                 ৫) সবশেষে "${replyChoice.referenceHeading}" শিরোনামে [CATALOG_MATCHES]-এ পাওয়া প্রতিটি প্রাসঙ্গিক কিতাব, কুরআন (সূরা ও আয়াত নং) বা হাদিস গ্রন্থ ও হাদিস নম্বর স্পষ্ট ও সঠিকভাবে উল্লেখ করুন।
+                - চিকিৎসা, জরুরি শারীরিক অসুস্থতা, তালাক/বিবাহ বা জটিল ব্যক্তিগত ফতোয়ার ক্ষেত্রে বিনীতভাবে মনে করিয়ে দিন যে এটি কিতাবভিত্তিক সহায়ক তথ্য; চূড়ান্ত চিকিৎসার জন্য অভিজ্ঞ চিকিৎসক এবং ব্যক্তিগত ফতোয়ার জন্য একজন যোগ্য আলেম/মুফতির পরামর্শ নেওয়া আবশ্যক।
             ৮. মার্কডাউন চিহ্ন (যেমন **, ###) বা কোনো ইমোজি ব্যবহার করবেন না। পরিষ্কার লাইন ব্রেক ব্যবহার করুন।
 
             $styleRule
@@ -347,10 +544,10 @@ class RuhaniAiChatService(private val context: Context) {
             (সতর্কতা: কেবল ব্যবহারকারী যদি সরাসরি কোনো আমল/ওযীফা/রুটিন চেয়ে থাকেন এবং [CATALOG_MATCHES]-এর এন্ট্রিটি শতভাগ প্রশ্নের সাথে মিলে, কেবল তবেই সর্বোচ্চ ২টি ID লিখুন। ভিডিও স্ক্রিপ্ট, পোস্টার/থাম্বনেইল, পরামর্শ বা সাধারণ প্রশ্নে এটি ফাঁকা রাখুন!)
             SUGGESTED_WAQTS: id1=fajr,isha | id2=anytime
             (কেবল ব্যবহারকারী আমল বা রুটিন চাইলে লিখুন। অনুমোদিত মান: fajr, zuhr, asr, maghrib, isha, anytime; জুমুআর প্রশ্নে হলে তবেই juma দিন।)
-            MEMORY_SAVE: সংক্ষিপ্ত ব্যক্তিগত তথ্য (সর্বোচ্চ ৬০ অক্ষর)
-            (কেবল ব্যবহারকারী নিজের সম্পর্কে নতুন স্থায়ী তথ্য দিলে লিখুন।)
-            FOLLOW_UPS: ফলো-আপ ১ | ফলো-আপ ২
-            (সর্বোচ্চ ২টি সংক্ষিপ্ত প্রাসঙ্গিক পরবর্তী প্রশ্ন, প্রতিটি ৩৫ অক্ষরের মধ্যে।)
+            MEMORY_SAVE: short fact in ${replyChoice.directiveName} (max 60 chars)
+            (Only include when the user shares a new permanent personal detail.)
+            FOLLOW_UPS: follow-up 1 | follow-up 2
+            (Up to 2 short relevant follow-up questions strictly in ${replyChoice.directiveName}, max 35 chars each.)
         """.trimIndent()
 
         return content { text(instructions) }
@@ -400,8 +597,9 @@ class RuhaniAiChatService(private val context: Context) {
         },
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
+        val replyChoice = detectRequestedReplyLanguage(userMessage, appLanguage)
         if (isTransliterationRequest(userMessage)) {
-            val refusal = buildTransliterationRefusal(appLanguage)
+            val refusal = buildTransliterationRefusal(replyChoice.uiLang)
             onPartialUpdate(refusal)
             return refusal
         }
@@ -411,7 +609,7 @@ class RuhaniAiChatService(private val context: Context) {
             val instant = buildGreetingReply(
                 intent = intent,
                 catalog = catalog,
-                appLanguage = appLanguage,
+                appLanguage = replyChoice.uiLang,
                 userMemories = userMemories,
                 scopeTitle = scopeTitle,
                 isStrictlyScoped = isStrictlyScoped
@@ -473,6 +671,7 @@ class RuhaniAiChatService(private val context: Context) {
 
         val groundedPrompt = buildGroundedUserPrompt(
             userMessage = userMessage,
+            replyChoice = replyChoice,
             matchedItems = matchedItems,
             allowJuma = wantsJumaWaqt,
             scopeTitle = scopeTitle,
@@ -484,6 +683,7 @@ class RuhaniAiChatService(private val context: Context) {
         val systemInstruction = buildSystemInstruction(
             catalog = catalog,
             appLanguage = appLanguage,
+            replyChoice = replyChoice,
             responseStyle = responseStyle,
             userOpenedWithSalam = openedWithSalam,
             userMemories = userMemories,
@@ -497,13 +697,13 @@ class RuhaniAiChatService(private val context: Context) {
             strictSourceLock = strictSourceLock
         )
         val defaultFollowUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
-            when (appLanguage) {
+            when (replyChoice.uiLang) {
                 AppLanguage.URDU -> listOf("مزید تفصیل بتائیں", "اس کا خلاصہ دیں")
                 AppLanguage.ENGLISH -> listOf("Explain in more detail", "Give a short summary")
                 AppLanguage.BANGLA -> listOf("আরও বিস্তারিত বলুন", "সংক্ষিপ্ত সারাংশ দিন")
             }
         } else {
-            defaultTopicFollowUps(searchQuery, appLanguage).take(2)
+            defaultTopicFollowUps(searchQuery, replyChoice.uiLang).take(2)
         }
 
         AppCheckDiagnostics.preflightAppCheckStatus()
@@ -555,33 +755,34 @@ class RuhaniAiChatService(private val context: Context) {
         userMemories: List<AiUserMemoryItem> = emptyList(),
         onPartialUpdate: (RuhaniAiStreamUpdate) -> Unit
     ): RuhaniAiStreamUpdate {
+        val replyChoice = detectRequestedReplyLanguage(userNote, appLanguage)
         val systemInstruction = buildSystemInstruction(
             catalog = catalog,
             appLanguage = appLanguage,
+            replyChoice = replyChoice,
             responseStyle = responseStyle,
             userOpenedWithSalam = false,
             userMemories = userMemories
         )
-        val langPrompt = when (appLanguage) {
+        val langPrompt = when (replyChoice.uiLang) {
             AppLanguage.BANGLA -> """
-                এই ছবিটি মনোযোগ দিয়ে পড়ুন (এতে আরবি দোয়া, কুরআনের আয়াত বা ইসলামী কিতাবের পাতা থাকতে পারে)।
+                এই ছবিটি মনোযোগ দিয়ে পড়ুন (${replyChoice.directiveName} ভাষায় উত্তর দিন):
                 ১. প্রথমে 'মূল বিষয়:' দিয়ে সংক্ষেপে ছবিতে কী আছে লিখুন।
                 ২. ছবিতে থাকা আরবি লেখা হরকতসহ হুবহু একটি স্বতন্ত্র আরবি লাইনে স্পষ্ট করে লিখুন।
-                ৩. আলাদা লাইনে কেবল 'অর্থ:' লিখুন। কঠোর নিয়ম: বাংলা বা অন্য কোনো অনারবি হরফে উচ্চারণ ('উচ্চারণ:') কখনো লিখবেন না।
-                ৪. 'আমলের নিয়ম:' এবং 'সূত্র:' (যদি শনাক্তযোগ্য হয়) লিখুন।
-                ৫. ছবি অস্পষ্ট হলে বা দোয়া/মাসআলা না থাকলে সততার সাথে জানিয়ে দিন। কোনো ইমোজি দেবেন না।
+                ৩. আলাদা লাইনে '${replyChoice.meaningLabel}' লিখুন। কোনো অনারবি হরফে উচ্চারণ লিখবেন না।
+                ৪. '${replyChoice.methodLabel}' এবং '${replyChoice.referenceHeading}' (যদি শনাক্তযোগ্য হয়) লিখুন।
                 ব্যবহারকারীর প্রশ্ন: ${userNote.ifBlank { "ছবিটির আরবি লেখা ও অর্থ বুঝিয়ে দিন" }}
             """.trimIndent()
             AppLanguage.URDU -> """
-                اس تصویر کو غور سے پڑھیں۔ عربی دعا یا عبارت الگ سطر میں واضح لکھیں، پھر اردو ترجمہ اور مختصر وضاحت بیان کریں۔ تلفظ غیر عربی حروف میں نہ لکھیں۔
+                اس تصویر کو غور سے پڑھیں (${replyChoice.directiveName} میں جواب دیں)۔ عربی دعا یا عبارت الگ سطر میں واضح لکھیں، پھر ${replyChoice.meaningLabel}، ${replyChoice.methodLabel} اور ${replyChoice.referenceHeading} بیان کریں۔ تلفظ غیر عربی حروف میں نہ لکھیں۔
                 صارف کا سوال: ${userNote.ifBlank { "اس تصویر کی دعا اور معنی بتائیں" }}
             """.trimIndent()
             AppLanguage.ENGLISH -> """
-                Read this image carefully (it may contain an Arabic Dua, Quranic verse, or Islamic book page).
+                Read this image carefully and answer strictly in ${replyChoice.directiveName}.
                 1. Start with a concise summary.
-                2. Transcribe the Arabic text clearly on its own standalone line with vowel marks.
-                3. Provide English translation ONLY. NEVER write transliteration of Arabic verses/duas in English or Bengali letters.
-                4. Explain its brief virtue or practical method if identifiable.
+                2. Transcribe any Arabic text clearly on its own standalone line with vowel marks.
+                3. Provide '${replyChoice.meaningLabel}' in ${replyChoice.directiveName}. NEVER write transliteration of Arabic verses/duas in non-Arabic letters.
+                4. Provide '${replyChoice.methodLabel}' and '${replyChoice.referenceHeading}' if identifiable.
                 User note: ${userNote.ifBlank { "Please read and explain the Arabic text and meaning in this photo" }}
             """.trimIndent()
         }
@@ -591,7 +792,7 @@ class RuhaniAiChatService(private val context: Context) {
             image(safeBitmap)
             text(langPrompt)
         }
-        val visionFollowUps = defaultTopicFollowUps("দোয়া", appLanguage)
+        val visionFollowUps = defaultTopicFollowUps("dua", replyChoice.uiLang)
 
         suspend fun runVision(model: GenerativeModel, timeoutMs: Long): RuhaniAiStreamUpdate {
             val rawBuilder = StringBuilder()
@@ -946,6 +1147,7 @@ class RuhaniAiChatService(private val context: Context) {
 
     private fun buildGroundedUserPrompt(
         userMessage: String,
+        replyChoice: ReplyLanguageChoice,
         matchedItems: List<RuhaniIlajItem>,
         allowJuma: Boolean = false,
         scopeTitle: String? = null,
@@ -1006,7 +1208,8 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         return """
-            বর্তমান প্রশ্ন (শুধু এটিরই উত্তর দিন):$scopeNote
+            REQUIRED REPLY LANGUAGE: ${replyChoice.directiveName}. Cite exact verified references from [CATALOG_MATCHES] under '${replyChoice.referenceHeading}'.
+            User Question:$scopeNote
             $userMessage
 
             [CATALOG_MATCHES]
@@ -1154,12 +1357,14 @@ class RuhaniAiChatService(private val context: Context) {
             catalog.items.filter { it.matchesQuery(q) }.take(80)
         }
     ): RuhaniOfflineReply {
+        val replyChoice = detectRequestedReplyLanguage(userMessage, appLanguage)
+        val effLang = replyChoice.uiLang
         val (intent, openedWithSalam) = classifyIntent(userMessage)
         if (intent == UserQueryIntent.PURE_SALAM || intent == UserQueryIntent.CASUAL_GREETING) {
             val g = buildGreetingReply(
                 intent = intent,
                 catalog = catalog,
-                appLanguage = appLanguage,
+                appLanguage = effLang,
                 scopeTitle = scopeTitle,
                 isStrictlyScoped = isStrictlyScoped
             )
@@ -1171,7 +1376,7 @@ class RuhaniAiChatService(private val context: Context) {
         val scored = rawScored.filter { it.second >= if (isStrictlyScoped) 4 else 7 }
             .ifEmpty { rawScored.filter { it.second >= 4 } }
         if (isTransliterationRequest(userMessage)) {
-            val refusal = buildTransliterationRefusal(appLanguage)
+            val refusal = buildTransliterationRefusal(effLang)
             return RuhaniOfflineReply(refusal.visibleText, emptyList(), emptyMap(), refusal.followUpSuggestions)
         }
         val matches = if (isStrictlyScoped) {
@@ -1181,35 +1386,39 @@ class RuhaniAiChatService(private val context: Context) {
             selectDiverseTopItems(scored, limit = 5)
         }
         val followUps = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
-            when (appLanguage) {
+            when (effLang) {
                 AppLanguage.URDU -> listOf("اہم اعمال کیا ہیں؟", "خلاصہ بتائیں")
                 AppLanguage.ENGLISH -> listOf("What are the main amals?", "Summarize key points")
                 AppLanguage.BANGLA -> listOf("মূল বিষয়গুলো কী কী?", "সংক্ষিপ্ত সারাংশ দিন")
             }
         } else {
-            defaultTopicFollowUps(userMessage, appLanguage)
+            defaultTopicFollowUps(userMessage, effLang)
         }
 
         if (matches.isEmpty() && extraOfflineSnippet.isNotBlank()) {
             val salamPrefix = if (openedWithSalam) "وَعَلَيْكُمُ السَّلَامُ।\n\n" else ""
-            val txt = "${salamPrefix}অফলাইন কিতাব (নামাযের আহকাম ও নেক আমল) থেকে প্রাসঙ্গিক তথ্য:\n\n$extraOfflineSnippet"
+            val txt = when (effLang) {
+                AppLanguage.ENGLISH -> "${salamPrefix}Relevant offline book references:\n\n$extraOfflineSnippet"
+                AppLanguage.URDU -> "${salamPrefix}آف لائن کتب سے متعلقہ حوالہ جات:\n\n$extraOfflineSnippet"
+                AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব (নামাযের আহকাম ও নেক আমল) থেকে প্রাসঙ্গিক তথ্য:\n\n$extraOfflineSnippet"
+            }
             return RuhaniOfflineReply(txt, emptyList(), emptyMap(), followUps)
         }
         if (matches.isEmpty()) {
             val askMore = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
-                when (appLanguage) {
+                when (effLang) {
                     AppLanguage.URDU -> "«$scopeTitle» میں اس سوال سے متعلق کوئی براہِ راست عمل نہیں ملا۔"
                     AppLanguage.ENGLISH -> "No matching entry was found inside \"$scopeTitle\" for this query."
                     AppLanguage.BANGLA -> "«$scopeTitle»-এর ভেতরে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি।"
                 }
             } else if (strictSourceLock) {
-                when (appLanguage) {
+                when (effLang) {
                     AppLanguage.URDU -> "دلیل پر مبنی سخت موڈ فعال ہے، اور آپ کی آف لائن کتابوں میں اس سوال کی براہِ راست سند نہیں ملی۔ براہِ کرم مزید واضح الفاظ میں تلاش کریں یا مستند عالمِ دین سے رجوع کریں۔"
                     AppLanguage.ENGLISH -> "Strict Source Lock is active, and no direct verified proof was found in the bundled offline books for this question. Try exact book keywords or consult a qualified scholar."
                     AppLanguage.BANGLA -> "দলীল-ভিত্তিক কঠোর মোড চালু রয়েছে, কিন্তু উপলব্ধ যাচাইকৃত কিতাব/হাদিস/তাফসীরে এই প্রশ্নের সরাসরি দলীল পাওয়া যায়নি। দয়া করে সুনির্দিষ্ট শব্দ লিখুন অথবা নির্ভরযোগ্য আলেমের পরামর্শ নিন।"
                 }
             } else {
-                when (appLanguage) {
+                when (effLang) {
                     AppLanguage.URDU -> "آف لائن کتابوں میں اس سوال سے براہِ راست کوئی عمل نہیں ملا۔ براہِ کرم مزید واضح الفاظ میں پوچھیں یا آن لائن موڈ میں تفصیلی جواب حاصل کریں۔"
                     AppLanguage.ENGLISH -> "No exact match was found offline in the bundled books. Try clearer keywords (e.g., Wudu, Ghusl, Namaz, Janaza, headache, fever, sleep, rizq) or use Online AI for full Q&A."
                     AppLanguage.BANGLA -> "অফলাইন কিতাবগুলোতে এই বিষয়ে সরাসরি কোনো এন্ট্রি পাওয়া যায়নি। দয়া করে আরও সুনির্দিষ্ট শব্দে প্রশ্ন লিখুন অথবা বিস্তারিত মাসআলা, রুটিন ও তারিখের আমলের জন্য ইন্টারনেট চালু করে অনলাইন এআই ব্যবহার করুন।\n\n(যেমন: অযু, গোসল, নামায, জানাযা, কাযা, মাথা ব্যথা, জ্বর, ঘুম, ঋণ মুক্তি, রিজিক, মুহাররম বা রজব।)"
@@ -1219,7 +1428,7 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val salamPrefix = if (openedWithSalam) {
-            when (appLanguage) {
+            when (effLang) {
                 AppLanguage.URDU -> "وعلیکم السلام!\n\n"
                 AppLanguage.ENGLISH -> "وَعَلَيْكُمُ السَّلَامُ!\n\n"
                 AppLanguage.BANGLA -> "وَعَلَيْكُمُ السَّلَامُ।\n\n"
@@ -1232,29 +1441,44 @@ class RuhaniAiChatService(private val context: Context) {
             .distinctBy { "${it.collectionId}:${it.serial}:${it.title.trim().lowercase()}" }
             .distinctBy { it.id }
         val summaryLines = dedupedMatches.mapIndexed { idx, item ->
-            val countNote = if (item.countTarget > 1) " (${item.countTarget} বার)" else ""
+            val countNote = if (item.countTarget > 1) " (${item.countTarget}x)" else ""
             val isSummary = AiSourceVerifier.isSummaryTranslationCollection(item.collectionId, item.source)
-            val kindLabel = if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাব"
+            val kindLabel = when (effLang) {
+                AppLanguage.ENGLISH -> if (isSummary) "Translation & Summary" else "Primary Book"
+                AppLanguage.URDU -> if (isSummary) "ترجمہ و خلاصہ" else "اصل کتاب"
+                AppLanguage.BANGLA -> if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাব"
+            }
+            val sourcePrefix = when (effLang) {
+                AppLanguage.ENGLISH -> "Reference"
+                AppLanguage.URDU -> "حوالہ"
+                AppLanguage.BANGLA -> "সূত্র"
+            }
             val preview = item.body.trim().replace(Regex("\\s+"), " ").take(180).let {
                 if (item.body.trim().length > 180) "$it..." else it
             }
             val arLine = if (item.arabic.isNotBlank()) "\n${item.arabic.trim().take(240)}" else ""
-            "${idx + 1}. ${item.title}$countNote$arLine\n$preview\nসূত্র: ${item.source} (নং ${item.serial}, $kindLabel)"
+            "${idx + 1}. ${item.title}$countNote$arLine\n$preview\n$sourcePrefix: ${item.source} (#${item.serial}, $kindLabel)"
         }.joinToString("\n\n")
 
         val uniqueSources = dedupedMatches
-            .map { "${it.source} (নং ${it.serial})" }
+            .map { "${it.source} (#${it.serial})" }
             .distinct()
-        val consolidatedSourceLine = if (uniqueSources.size > 1 && appLanguage == AppLanguage.BANGLA) {
-            "\n\nব্যবহৃত উৎসসমূহ:\n" + uniqueSources.joinToString("\n") { "• $it" }
+        val consolidatedSourceLine = if (uniqueSources.size > 1) {
+            "\n\n${replyChoice.referenceHeading}\n" + uniqueSources.joinToString("\n") { "- $it" }
         } else {
             ""
         }
 
-        val extraSuffix = if (extraOfflineSnippet.isNotBlank()) "\n\nঅতিরিক্ত কিতাবভিত্তিক তথ্য (নামাযের আহকাম, নেক আমল ও তাহারাত):\n$extraOfflineSnippet" else ""
-        val replyText = when (appLanguage) {
-            AppLanguage.URDU -> "${salamPrefix}آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines$extraSuffix\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
-            AppLanguage.ENGLISH -> "${salamPrefix}Relevant remedies found in your offline library:\n\n$summaryLines$extraSuffix\n\nTap any card below to read the full method, open the counter, or assign it to a daily prayer Waqt."
+        val extraSuffix = if (extraOfflineSnippet.isNotBlank()) {
+            when (effLang) {
+                AppLanguage.ENGLISH -> "\n\nAdditional verified book references:\n$extraOfflineSnippet"
+                AppLanguage.URDU -> "\n\nاضافی مستند حوالہ جات:\n$extraOfflineSnippet"
+                AppLanguage.BANGLA -> "\n\nঅতিরিক্ত কিতাবভিত্তিক তথ্য (নামাযের আহকাম, নেক আমল ও তাহারাত):\n$extraOfflineSnippet"
+            }
+        } else ""
+        val replyText = when (effLang) {
+            AppLanguage.URDU -> "${salamPrefix}آف لائن لائبریری سے متعلقہ مستند اعمال:\n\n$summaryLines$consolidatedSourceLine$extraSuffix\n\nنیچے دیے گئے کارڈز سے پورا طریقہ پڑھیں یا کسی بھی وقت/نماز میں شامل کریں۔"
+            AppLanguage.ENGLISH -> "${salamPrefix}Relevant references found in your offline library:\n\n$summaryLines$consolidatedSourceLine$extraSuffix\n\nTap any card below to read the full entry or assign it to a daily prayer Waqt."
             AppLanguage.BANGLA -> "${salamPrefix}অফলাইন কিতাব থেকে আপনার প্রশ্নের সবচেয়ে প্রাসঙ্গিক তথ্য:\n\n$summaryLines$consolidatedSourceLine$extraSuffix\n\nগুরুত্বপূর্ণ মাসআলায় মূল কিতাব ও যোগ্য আলেমের পরামর্শ নেওয়া উত্তম। নিচের কার্ডগুলো থেকে সম্পূর্ণ বিবরণ পড়তে পারবেন।"
         }
 

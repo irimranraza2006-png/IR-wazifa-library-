@@ -452,30 +452,36 @@ class RuhaniIlajRepository(private val context: Context) {
 
     private fun fetchRemoteManifest(): RemoteContentManifest? {
         if (!isSafeContentUrl(REMOTE_MANIFEST_URL)) return null
-        val conn = (URL(REMOTE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 6_000
-            readTimeout = 8_000
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
+        for (attempt in 1..2) {
+            val conn = (URL(REMOTE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
+            }
+            try {
+                if (conn.responseCode !in 200..299) continue
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                if (body.length > 64_000) return null
+                val json = org.json.JSONObject(body)
+                val url = json.optString("catalogUrl", REMOTE_RAW_URL).trim()
+                if (!isSafeContentUrl(url)) return null
+                return RemoteContentManifest(
+                    version = json.optInt("version", 0),
+                    updatedAt = json.optString("updatedAt", ""),
+                    catalogUrl = url,
+                    collectionCount = json.optInt("collectionCount", 0),
+                    releaseNotesBn = json.optString("releaseNotesBn", "")
+                )
+            } catch (_: Exception) {
+                if (attempt < 2) Thread.sleep(400L)
+            } finally {
+                conn.disconnect()
+            }
         }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            if (body.length > 64_000) return null
-            val json = org.json.JSONObject(body)
-            val url = json.optString("catalogUrl", REMOTE_RAW_URL).trim()
-            if (!isSafeContentUrl(url)) return null
-            RemoteContentManifest(
-                version = json.optInt("version", 0),
-                updatedAt = json.optString("updatedAt", ""),
-                catalogUrl = url,
-                collectionCount = json.optInt("collectionCount", 0),
-                releaseNotesBn = json.optString("releaseNotesBn", "")
-            )
-        } finally {
-            conn.disconnect()
-        }
+        return null
     }
 
     private suspend fun downloadAndApplyCatalogUrl(urlString: String): Result<Int> =
@@ -486,22 +492,38 @@ class RuhaniIlajRepository(private val context: Context) {
                     val currentCatalog = _catalogFlow.value
                     val currentCount = currentCatalog.totalItemCount
                     val minColsRequired = maxOf(currentCatalog.collections.size, 1)
-                    val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 8_000
-                        readTimeout = 25_000
-                        setRequestProperty("Accept", "application/octet-stream, application/json")
-                        setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
-                    }
                     val tmpFile = File(context.cacheDir, "${SYNCED_FILE_NAME}.manifest.tmp")
                     val bakFile = File(context.filesDir, "${SYNCED_FILE_NAME}.bak")
-                    try {
-                        if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-                        conn.inputStream.use { input ->
-                            tmpFile.outputStream().use { output ->
-                                input.copyTo(output, bufferSize = 32 * 1024)
-                            }
+                    var downloadedOk = false
+                    var lastErr: Exception? = null
+                    for (attempt in 1..2) {
+                        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 12_000
+                            readTimeout = 35_000
+                            instanceFollowRedirects = true
+                            setRequestProperty("Accept", "application/octet-stream, application/json")
+                            setRequestProperty("User-Agent", "IR-Wazifa-Library-Android")
                         }
+                        try {
+                            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                            if (tmpFile.exists()) tmpFile.delete()
+                            conn.inputStream.use { input ->
+                                tmpFile.outputStream().use { output ->
+                                    input.copyTo(output, bufferSize = 32 * 1024)
+                                }
+                            }
+                            downloadedOk = true
+                            break
+                        } catch (e: Exception) {
+                            lastErr = e
+                            if (attempt < 2) kotlinx.coroutines.delay(500L)
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }
+                    if (!downloadedOk) throw (lastErr ?: IllegalStateException("Download failed"))
+                    try {
                         // Full EOF structural validation BEFORE touching syncedFile or Room DB
                         val validated = validateCatalogFileFully(tmpFile, minCollections = minColsRequired)
                             ?: error("Incomplete or invalid catalog file")
@@ -565,7 +587,6 @@ class RuhaniIlajRepository(private val context: Context) {
                         (meta.totalItems - currentCount).coerceAtLeast(0)
                     } finally {
                         tmpFile.delete()
-                        conn.disconnect()
                     }
                 }
             }

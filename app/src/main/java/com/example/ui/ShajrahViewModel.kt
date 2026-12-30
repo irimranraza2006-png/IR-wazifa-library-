@@ -67,10 +67,14 @@ import com.example.ui.components.BatchOfflineDownloadState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import com.example.i18n.AppStrings
 import com.example.i18n.formatDigits
 import com.example.notifications.WazifaReminderScheduler
@@ -3733,20 +3737,53 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     .map { it.first }
             }
 
-            val quranQueryToken = extractQuranSearchKeyword(normClean, tokens)
+            val quranQueryTokens = extractQuranSearchKeywords(normClean, tokens)
             val currentSettings = uiState.value.settings
-            val quranHits = if (quranQueryToken != null) {
-                runCatching {
-                    quranRepository.searchQuranAndTafsir(
-                        query = quranQueryToken,
-                        quranLang = currentSettings.language,
-                        tafsirLang = currentSettings.tafsirLanguage,
-                        maxResults = 3
-                    )
-                }.getOrDefault(emptyList())
+            val quranHits = if (quranQueryTokens.isNotEmpty()) {
+                val collected = mutableListOf<QuranSearchResult>()
+                val seenKeys = mutableSetOf<String>()
+                for (qToken in quranQueryTokens) {
+                    val hits = runCatching {
+                        quranRepository.searchQuranAndTafsir(
+                            query = qToken,
+                            quranLang = currentSettings.language,
+                            tafsirLang = currentSettings.tafsirLanguage,
+                            maxResults = 3
+                        )
+                    }.getOrDefault(emptyList())
+                    for (hit in hits) {
+                        val key = "${hit.surahNumber}:${hit.ayahNumber}"
+                        if (seenKeys.add(key)) {
+                            collected.add(hit)
+                            if (collected.size >= 4) break
+                        }
+                    }
+                    if (collected.size >= 4) break
+                }
+                collected
             } else emptyList()
 
-            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && hadithHits.isEmpty() && quranHits.isEmpty() && !asksAboutHadith && !wantsShajra && matchedMonths.isEmpty()) {
+            val combinedHadithHits = if (hadithHits.size >= 4 || quranQueryTokens.isEmpty()) {
+                hadithHits
+            } else {
+                val seen = hadithHits.map { it.hadithId }.toMutableSet()
+                val merged = hadithHits.toMutableList()
+                for (tok in quranQueryTokens) {
+                    val more = runCatching {
+                        hadithLibraryRepository.searchVerifiedEntriesForAi(tok, limit = 4)
+                    }.getOrDefault(emptyList())
+                    for (m in more) {
+                        if (seen.add(m.hadithId)) {
+                            merged.add(m)
+                            if (merged.size >= 6) break
+                        }
+                    }
+                    if (merged.size >= 6) break
+                }
+                merged
+            }
+
+            if (namazHits.isEmpty() && naykHits.isEmpty() && taharahHits.isEmpty() && combinedHadithHits.isEmpty() && quranHits.isEmpty() && !asksAboutHadith && !wantsShajra && matchedMonths.isEmpty()) {
                 return@runCatching ""
             }
             buildString {
@@ -3763,10 +3800,10 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 }
-                if (hadithHits.isNotEmpty()) {
+                if (combinedHadithHits.isNotEmpty()) {
                     if (isNotEmpty()) append("\n")
                     append("যাচাইকৃত হাদিস লাইব্রেরি এন্ট্রি (সরাসরি ইম্পোর্টকৃত):\n")
-                    hadithHits.forEach { h ->
+                    combinedHadithHits.forEach { h ->
                         val volPage = listOfNotNull(
                             h.volume.takeIf { it.isNotBlank() }?.let { "খণ্ড $it" },
                             h.page.takeIf { it.isNotBlank() }?.let { "পৃষ্ঠা $it" }
@@ -3834,19 +3871,42 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         }.getOrDefault("")
     }
 
-    private fun extractQuranSearchKeyword(normClean: String, tokens: List<String>): String? {
+    private fun extractQuranSearchKeywords(normClean: String, tokens: List<String>): List<String> {
         val stopWords = setOf(
             "কুরআন", "কোরআন", "কুরআনে", "আয়াত", "আয়াত", "সূরা", "সুরা", "তাফসীর", "তাফসির",
             "হাদিস", "হাদীস", "সম্পর্কে", "বলুন", "বলেন", "কী", "কি", "কিভাবে", "কীভাবে", "হয়", "হবে",
             "কেন", "কোন", "কত", "নম্বর", "থেকে", "এবং", "জানতে", "চাই", "আমল", "দোয়া", "দোয়া",
             "বই", "কিতাব", "জন্য", "নিয়ম", "নিয়ম", "পদ্ধতি", "ফজিলত", "ফযীলত", "করে", "করব",
-            "quran", "ayah", "surah", "tafsir", "hadith", "about", "what", "does", "say", "the", "and"
+            "উত্তর", "বাংলায়", "ইংরেজিতে", "উর্দুতে", "রেফারেন্স", "সূত্র",
+            "quran", "ayah", "surah", "tafsir", "hadith", "about", "what", "does", "say", "the",
+            "and", "for", "with", "from", "this", "that", "please", "give", "explain", "tell",
+            "english", "bangla", "urdu", "hindi", "arabic", "reference", "references", "reply", "answer"
         )
-        val meaningful = tokens.filter { it.length >= 3 && it !in stopWords }
-        if (meaningful.isEmpty()) return null
-        if (meaningful.size == 1) return meaningful.first()
-        // Pick longest specific content token so substring search matches reliably in Kanz-ul-Iman & Tafsir
-        return meaningful.maxByOrNull { it.length }
+        val crossLingualMap = mapOf(
+            "prayer" to "নামায", "salat" to "নামায", "namaz" to "নামায", "نماز" to "নামায",
+            "fasting" to "রোযা", "roza" to "রোযা", "ramadan" to "রমযান", "روزہ" to "রোযা",
+            "patience" to "ধৈর্য", "sabr" to "ধৈর্য", "صبر" to "ধৈর্য",
+            "parents" to "পিতা-মাতা", "mother" to "মাতা", "father" to "পিতা", "والدین" to "পিতা-মাতা",
+            "zakat" to "যাকাত", "charity" to "দান", "sadaqah" to "সদকা",
+            "rizq" to "রিযিক", "sustenance" to "রিযিক", "رزق" to "রিযিক",
+            "mercy" to "রহমত", "forgive" to "ক্ষমা", "forgiveness" to "ক্ষমা", "tawbah" to "তাওবা",
+            "travel" to "সফর", "safar" to "সফর", "sleep" to "ঘুম", "fear" to "ভয়",
+            "knowledge" to "জ্ঞান", "ilm" to "ইলম", "marriage" to "বিবাহ", "nikah" to "নিকাহ",
+            "dua" to "দোয়া", "supplication" to "দোয়া", "wudu" to "অযু", "ghusl" to "গোসল",
+            "funeral" to "জানাযা", "janaza" to "জানাযা", "death" to "মৃত্যু", "grave" to "কবর",
+            "debt" to "ঋণ", "headache" to "মাথা", "fever" to "জ্বর", "paradise" to "জান্নাত"
+        )
+        val result = linkedSetOf<String>()
+        for ((key, mapped) in crossLingualMap) {
+            if (normClean.contains(key)) {
+                result.add(mapped)
+            }
+        }
+        tokens
+            .filter { it.length >= 3 && it !in stopWords }
+            .sortedByDescending { it.length }
+            .forEach { result.add(it) }
+        return result.take(3)
     }
 
     private suspend fun buildSupportingQuranHadithBlock(query: String): String {
@@ -3861,19 +3921,40 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             .split(Regex("\\s+"))
             .filter { it.length >= 2 }
         return runCatching {
-            val hadithHits = runCatching {
+            val quranTokens = extractQuranSearchKeywords(normClean, tokens)
+            val initialHadithHits = runCatching {
                 hadithLibraryRepository.searchVerifiedEntriesForAi(clean, limit = 3)
             }.getOrDefault(emptyList())
-            val quranToken = extractQuranSearchKeyword(normClean, tokens)
-            val quranHits = if (quranToken != null) {
-                runCatching {
-                    quranRepository.searchQuranAndTafsir(
-                        query = quranToken,
-                        quranLang = uiState.value.settings.language,
-                        tafsirLang = uiState.value.settings.tafsirLanguage,
-                        maxResults = 2
-                    )
-                }.getOrDefault(emptyList())
+            val hadithHits = if (initialHadithHits.isNotEmpty() || quranTokens.isEmpty()) {
+                initialHadithHits
+            } else {
+                quranTokens.firstNotNullOfOrNull { tok ->
+                    runCatching {
+                        hadithLibraryRepository.searchVerifiedEntriesForAi(tok, limit = 3)
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                }.orEmpty()
+            }
+            val quranHits = if (quranTokens.isNotEmpty()) {
+                val collected = mutableListOf<QuranSearchResult>()
+                val seen = mutableSetOf<String>()
+                for (qTok in quranTokens) {
+                    val hits = runCatching {
+                        quranRepository.searchQuranAndTafsir(
+                            query = qTok,
+                            quranLang = uiState.value.settings.language,
+                            tafsirLang = uiState.value.settings.tafsirLanguage,
+                            maxResults = 2
+                        )
+                    }.getOrDefault(emptyList())
+                    for (h in hits) {
+                        if (seen.add("${h.surahNumber}:${h.ayahNumber}")) {
+                            collected.add(h)
+                            if (collected.size >= 3) break
+                        }
+                    }
+                    if (collected.size >= 3) break
+                }
+                collected
             } else emptyList()
             if (hadithHits.isEmpty() && quranHits.isEmpty()) return@runCatching ""
             buildString {
@@ -4961,7 +5042,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     totalCount = initialTotalUnits.coerceAtLeast(1)
                 )
 
-                // Phase 1: Hadith Packs (shared across all languages)
+                var lastFailureReason: String? = null
+                val completedCounter = AtomicInteger(0)
+                val skippedCounter = AtomicInteger(0)
+                val failedCounter = AtomicInteger(0)
+
+                // Phase 1: Hadith Packs (shared across all languages, with automatic 1x retry on failure)
                 if (_remoteHadithPacks.value.isEmpty()) {
                     when (val mRes = hadithPackDownloadManager.fetchManifest()) {
                         is HadithPackDownloadManager.ManifestCheckResult.Available -> {
@@ -4986,37 +5072,57 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     )
                     if ((existingCounts[colMeta.collectionId] ?: 0) > 0) {
                         _batchOfflineState.value = _batchOfflineState.value.copy(
-                            skippedCount = _batchOfflineState.value.skippedCount + 1
+                            skippedCount = skippedCounter.incrementAndGet()
                         )
                         continue
                     }
                     val pack = _remoteHadithPacks.value[colMeta.collectionId]
+                        ?: HadithPackDownloadManager.BUILT_IN_CDN_PACKS[colMeta.collectionId]
                     if (pack == null) {
                         _batchOfflineState.value = _batchOfflineState.value.copy(
-                            failedCount = _batchOfflineState.value.failedCount + 1
+                            failedCount = failedCounter.incrementAndGet()
                         )
                         continue
                     }
-                    when (hadithPackDownloadManager.downloadAndImportPack(colMeta, pack, uiLang) { prog ->
+                    var res = hadithPackDownloadManager.downloadAndImportPack(colMeta, pack, uiLang) { prog ->
                         _batchOfflineState.value = _batchOfflineState.value.copy(
                             currentTitle = "$title (${prog.downloadedPercent}%)"
                         )
-                    }) {
-                        is HadithPackDownloadManager.PackDownloadResult.Success -> {
+                    }
+                    if (res !is HadithPackDownloadManager.PackDownloadResult.Success) {
+                        delay(700L)
+                        res = hadithPackDownloadManager.downloadAndImportPack(colMeta, pack, uiLang) { prog ->
                             _batchOfflineState.value = _batchOfflineState.value.copy(
-                                completedCount = _batchOfflineState.value.completedCount + 1
+                                currentTitle = "$title (${prog.downloadedPercent}%)"
                             )
                         }
-                        else -> {
+                    }
+                    when (res) {
+                        is HadithPackDownloadManager.PackDownloadResult.Success -> {
                             _batchOfflineState.value = _batchOfflineState.value.copy(
-                                failedCount = _batchOfflineState.value.failedCount + 1
+                                completedCount = completedCounter.incrementAndGet()
+                            )
+                        }
+                        is HadithPackDownloadManager.PackDownloadResult.Failed -> {
+                            lastFailureReason = res.reasonBn
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                failedCount = failedCounter.incrementAndGet(),
+                                statusMessage = res.reasonBn
+                            )
+                        }
+                        is HadithPackDownloadManager.PackDownloadResult.NotAvailable -> {
+                            lastFailureReason = res.reasonBn
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                failedCount = failedCounter.incrementAndGet(),
+                                statusMessage = res.reasonBn
                             )
                         }
                     }
                 }
                 refreshHadithCounts()
 
-                // Phase 2: Loop through initial and live-queued languages
+                // Phase 2: Loop through initial and live-queued languages with bounded concurrency (4x speed)
+                val translateSemaphore = Semaphore(4)
                 var activeLang: AppLanguage? = firstLang
                 while (activeLang != null) {
                     val currentLang = activeLang
@@ -5036,37 +5142,66 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                                     AppLanguage.ENGLISH -> "Saving Books (${currentLang.nativeLabel})"
                                 },
                                 currentTitle = col.title,
-                                skippedCount = _batchOfflineState.value.skippedCount + items.size
+                                skippedCount = skippedCounter.addAndGet(items.size)
                             )
                             continue
                         }
 
+                        val cachedNow = mutableListOf<RuhaniIlajItem>()
+                        val toTranslate = mutableListOf<RuhaniIlajItem>()
                         for (item in items) {
-                            awaitBatchReady()
+                            if (BookChapterTranslator.getCachedTranslation(appCtx, item, currentLang) != null) {
+                                cachedNow.add(item)
+                            } else {
+                                toTranslate.add(item)
+                            }
+                        }
+                        if (cachedNow.isNotEmpty()) {
+                            _batchOfflineState.value = _batchOfflineState.value.copy(
+                                skippedCount = skippedCounter.addAndGet(cachedNow.size)
+                            )
+                        }
+
+                        if (toTranslate.isNotEmpty()) {
                             _batchOfflineState.value = _batchOfflineState.value.copy(
                                 phaseLabel = when (uiLang) {
                                     AppLanguage.BANGLA -> "কিতাব অনুবাদ ও ক্যাশ (${currentLang.nativeLabel})"
                                     AppLanguage.URDU -> "کتب ترجمہ و کیش (${currentLang.nativeLabel})"
                                     AppLanguage.ENGLISH -> "Caching Books (${currentLang.nativeLabel})"
                                 },
-                                currentTitle = "${col.title} • ${item.title}"
+                                currentTitle = col.title
                             )
-                            if (BookChapterTranslator.getCachedTranslation(appCtx, item, currentLang) != null) {
-                                _batchOfflineState.value = _batchOfflineState.value.copy(
-                                    skippedCount = _batchOfflineState.value.skippedCount + 1
-                                )
-                                continue
-                            }
-                            when (BookChapterTranslator.translateChapter(appCtx, col.title, item, currentLang)) {
-                                is ChapterTranslationResult.Success -> {
-                                    _batchOfflineState.value = _batchOfflineState.value.copy(
-                                        completedCount = _batchOfflineState.value.completedCount + 1
-                                    )
-                                }
-                                is ChapterTranslationResult.Error -> {
-                                    _batchOfflineState.value = _batchOfflineState.value.copy(
-                                        failedCount = _batchOfflineState.value.failedCount + 1
-                                    )
+                            // Process in small batches so pause/Wi-Fi gates are honored between batches
+                            for (batch in toTranslate.chunked(8)) {
+                                awaitBatchReady()
+                                coroutineScope {
+                                    batch.map { item ->
+                                        async {
+                                            translateSemaphore.withPermit {
+                                                var tRes = BookChapterTranslator.translateChapter(appCtx, col.title, item, currentLang)
+                                                if (tRes is ChapterTranslationResult.Error && ruhaniAiChatService.isNetworkOnline()) {
+                                                    delay(400L)
+                                                    tRes = BookChapterTranslator.translateChapter(appCtx, col.title, item, currentLang)
+                                                }
+                                                when (tRes) {
+                                                    is ChapterTranslationResult.Success -> {
+                                                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                                                            currentTitle = "${col.title} • ${item.title}",
+                                                            completedCount = completedCounter.incrementAndGet()
+                                                        )
+                                                    }
+                                                    is ChapterTranslationResult.Error -> {
+                                                        lastFailureReason = tRes.message
+                                                        _batchOfflineState.value = _batchOfflineState.value.copy(
+                                                            currentTitle = "${col.title} • ${item.title}",
+                                                            failedCount = failedCounter.incrementAndGet(),
+                                                            statusMessage = tRes.message
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }.awaitAll()
                                 }
                             }
                         }
@@ -5088,6 +5223,16 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     batchRequestedLanguages.clear()
                     batchUnitsPerLanguage = 0
                 }
+                val finalFailed = failedCounter.get()
+                val finalStatusMsg = if (finalFailed > 0) {
+                    lastFailureReason ?: when (uiLang) {
+                        AppLanguage.BANGLA -> "$finalFailed টি অংশ ডাউনলোড/অনুবাদ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।"
+                        AppLanguage.URDU -> "$finalFailed حصے ڈاؤن لوڈ/ترجمہ نہیں ہو سکے۔ دوبارہ کوشش کریں۔"
+                        AppLanguage.ENGLISH -> "$finalFailed items failed. Please retry on stable internet."
+                    }
+                } else {
+                    null
+                }
                 _batchOfflineState.value = _batchOfflineState.value.copy(
                     isRunning = false,
                     isPaused = false,
@@ -5095,19 +5240,23 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
                     waitingForWifi = false,
                     queuedLanguages = emptyList(),
                     phaseLabel = when (uiLang) {
-                        AppLanguage.BANGLA -> "অফলাইন সংরক্ষণ সম্পন্ন"
-                        AppLanguage.URDU -> "آف لائن ڈاؤن لوڈ مکمل"
-                        AppLanguage.ENGLISH -> "Offline Download Complete"
+                        AppLanguage.BANGLA -> if (finalFailed > 0) "আংশিক সংরক্ষণ সম্পন্ন" else "অফলাইন সংরক্ষণ সম্পন্ন"
+                        AppLanguage.URDU -> if (finalFailed > 0) "جزوی ڈاؤن لوڈ مکمل" else "آف لائن ڈاؤن لوڈ مکمل"
+                        AppLanguage.ENGLISH -> if (finalFailed > 0) "Partially Downloaded" else "Offline Download Complete"
                     },
                     currentTitle = "",
-                    statusMessage = null
+                    statusMessage = finalStatusMsg
                 )
                 refreshStorageStats()
                 _snackbarMessages.tryEmit(
-                    when (uiLang) {
-                        AppLanguage.BANGLA -> "সব হাদিস ও নির্বাচিত ভাষাসমূহের কিতাব অফলাইনে প্রস্তুত!"
-                        AppLanguage.URDU -> "تمام احادیث اور منتخب زبانوں کی کتب آف لائن محفوظ ہو گئیں!"
-                        AppLanguage.ENGLISH -> "All hadith packs & selected books saved offline!"
+                    if (finalFailed > 0) {
+                        finalStatusMsg ?: ""
+                    } else {
+                        when (uiLang) {
+                            AppLanguage.BANGLA -> "সব হাদিস ও নির্বাচিত ভাষাসমূহের কিতাব অফলাইনে প্রস্তুত!"
+                            AppLanguage.URDU -> "تمام احادیث اور منتخب زبانوں کی کتب آف لائن محفوظ ہو گئیں!"
+                            AppLanguage.ENGLISH -> "All hadith packs & selected books saved offline!"
+                        }
                     }
                 )
             } catch (ce: CancellationException) {

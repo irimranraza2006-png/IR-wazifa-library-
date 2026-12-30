@@ -20,8 +20,13 @@ import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -43,11 +48,13 @@ sealed interface ChapterTranslationResult {
 object BookChapterTranslator {
     private const val TAG = "BookChapterTranslator"
     private const val CACHE_DIR = "book_translations_v1"
-    private const val MODEL_PRIMARY = "gemini-4-hydrogen"
-    private const val MODEL_FALLBACK = "gemini-3.5-flash-lite"
-    private const val PRIMARY_TIMEOUT_MS = 25_000L
-    private const val FALLBACK_TIMEOUT_MS = 35_000L
-    private const val MAX_CHUNK_CHARS = 3600
+    private const val MODEL_FAST_PRIMARY = "gemini-3.5-flash-lite"
+    private const val MODEL_FALLBACK_MID = "gemini-3.8-flash"
+    private const val MODEL_FALLBACK_DEEP = "gemini-4-hydrogen"
+    private const val PRIMARY_TIMEOUT_MS = 18_000L
+    private const val MID_TIMEOUT_MS = 22_000L
+    private const val FALLBACK_TIMEOUT_MS = 28_000L
+    private const val MAX_CHUNK_CHARS = 5400
 
     private val TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
     private val NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -84,12 +91,16 @@ object BookChapterTranslator {
             }
         )
 
-    private val primaryModel by lazy {
-        buildModel(MODEL_PRIMARY, ThinkingLevel.LOW)
+    private val fastPrimaryModel by lazy {
+        buildModel(MODEL_FAST_PRIMARY, ThinkingLevel.MINIMAL)
     }
 
-    private val fallbackModel by lazy {
-        buildModel(MODEL_FALLBACK, ThinkingLevel.MINIMAL)
+    private val midFallbackModel by lazy {
+        buildModel(MODEL_FALLBACK_MID, ThinkingLevel.LOW)
+    }
+
+    private val deepFallbackModel by lazy {
+        buildModel(MODEL_FALLBACK_DEEP, ThinkingLevel.LOW)
     }
 
     private fun isTransientFailure(e: Exception): Boolean {
@@ -102,32 +113,47 @@ object BookChapterTranslator {
         return false
     }
 
-    private suspend fun runWithFallback(prompt: String): String {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) {
-                val buf = StringBuilder()
-                primaryModel.generateContentStream(prompt).collect { chunk ->
-                    chunk.text?.let { buf.append(it) }
-                }
-                buf.toString()
-            }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary translation timed out; falling back", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientFailure(e)) throw e
-            Log.w(TAG, "Primary translation hit transient failure; falling back", e)
-        }
-
-        return withTimeout(FALLBACK_TIMEOUT_MS) {
+    private suspend fun streamOnce(model: GenerativeModel, timeoutMs: Long, prompt: String): String =
+        withTimeout(timeoutMs) {
             val buf = StringBuilder()
-            fallbackModel.generateContentStream(prompt).collect { chunk ->
+            model.generateContentStream(prompt).collect { chunk ->
                 chunk.text?.let { buf.append(it) }
             }
             buf.toString()
         }
+
+    private suspend fun runWithFallback(prompt: String): String {
+        val candidates = listOf(
+            Triple(fastPrimaryModel, PRIMARY_TIMEOUT_MS, "fast_primary"),
+            Triple(midFallbackModel, MID_TIMEOUT_MS, "mid_fallback"),
+            Triple(deepFallbackModel, FALLBACK_TIMEOUT_MS, "deep_fallback")
+        )
+        var lastError: Exception? = null
+        for ((idx, entry) in candidates.withIndex()) {
+            val (model, timeoutMs, label) = entry
+            val maxTries = if (idx == 0) 2 else 1
+            for (attempt in 1..maxTries) {
+                try {
+                    val out = streamOnce(model, timeoutMs, prompt)
+                    if (out.isNotBlank()) return out
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    lastError = e
+                    Log.w(TAG, "$label attempt $attempt timed out", e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    if (!isTransientFailure(e)) throw e
+                    Log.w(TAG, "$label attempt $attempt hit transient error", e)
+                }
+                if (attempt < maxTries) {
+                    kotlinx.coroutines.delay(350L)
+                }
+            }
+        }
+        if (lastError != null) throw lastError
+        return ""
     }
 
     private fun safeFilePart(raw: String): String =
@@ -250,6 +276,24 @@ object BookChapterTranslator {
         return chunks.ifEmpty { listOf(cleaned) }
     }
 
+    private fun buildChunkPrompt(
+        bookTitle: String,
+        targetName: String,
+        partIndex: Int,
+        totalParts: Int,
+        titleForChunk: String,
+        chunkBody: String
+    ): String = """
+        Translate this Sunni Hanafi Islamic chapter cleanly into $targetName.
+        Rules:
+        - Keep ALL Quran verses, Hadith Arabic, Duas, and honorifics (ﷺ, عَلَيْهِ السَّلَام, رَضِيَ اللّٰهُ عَنْهُ, رَحْمَةُ اللّٰهِ عَلَيْهِ) VERBATIM in Arabic script. Never use (সাঃ)/(pbuh).
+        - Translate prose, rulings, headings, and source labels accurately. Keep citations & paragraphs intact. No markdown (no **, ##, backticks).
+        Book: "$bookTitle" ($partIndex/$totalParts)
+        TITLE: $titleForChunk
+        BODY:
+        $chunkBody
+    """.trimIndent()
+
     suspend fun translateChapter(
         context: Context,
         bookTitle: String,
@@ -266,6 +310,18 @@ object BookChapterTranslator {
             )
         }
 
+        if (item.body.isBlank() && item.title.isBlank()) {
+            return@withContext ChapterTranslationResult.Success(
+                TranslatedBookChapter(
+                    itemId = item.id,
+                    title = item.title,
+                    body = item.body,
+                    targetLanguage = targetLang,
+                    fromCache = false
+                )
+            )
+        }
+
         val targetName = when (targetLang) {
             AppLanguage.BANGLA -> "Bengali (বাংলা)"
             AppLanguage.URDU -> "Urdu (اردو)"
@@ -274,28 +330,10 @@ object BookChapterTranslator {
 
         try {
             val chunks = splitIntoChunks(item.body)
-            var translatedTitle = item.title
-            val translatedBodyParts = mutableListOf<String>()
-
-            for ((idx, chunkBody) in chunks.withIndex()) {
-                val titleForChunk = if (idx == 0) item.title else ""
-                val prompt = """
-                    You are an authentic Sunni Hanafi (Ahl-e-Sunnat wal Jamaat) Islamic book translator.
-                    Translate the following book chapter content faithfully into natural, clear $targetName.
-
-                    MANDATORY ISLAMIC RULES:
-                    1. Preserve ALL Quranic Arabic verses, Hadith Arabic texts, Duas, and honorific symbols/phrases VERBATIM in Arabic script without changing, abbreviating, or omitting any Arabic word. Always keep ﷺ (never write (সাঃ) or (pbuh)), عَلَيْهِ السَّلَام, رَضِيَ اللّٰهُ عَنْهُ, رَحْمَةُ اللّٰهِ عَلَيْهِ, etc. in Arabic.
-                    2. Translate ONLY the explanatory prose, rulings, stories, headings, and source labels accurately into $targetName. Keep page references, book citations, and paragraph breaks intact.
-                    3. Never use markdown syntax (no **, ##, or backticks).
-                    4. Book context: "$bookTitle" (Part ${idx + 1}/${chunks.size}).
-
-                    CHAPTER_TITLE:
-                    $titleForChunk
-
-                    CHAPTER_BODY:
-                    $chunkBody
-                """.trimIndent()
-
+            val chunkSemaphore = Semaphore(3)
+            val chunkResults: List<Pair<String, String>> = if (chunks.size == 1) {
+                val chunkBody = chunks.first()
+                val prompt = buildChunkPrompt(bookTitle, targetName, 1, 1, item.title, chunkBody)
                 val rawJson = runWithFallback(prompt)
                 if (rawJson.isBlank()) {
                     return@withContext ChapterTranslationResult.Error(
@@ -303,16 +341,38 @@ object BookChapterTranslator {
                     )
                 }
                 val json = JSONObject(rawJson)
-                if (idx == 0) {
-                    translatedTitle = json.optString("title").trim().ifBlank { item.title }
-                }
-                val bodyPart = json.optString("body").trim()
-                if (bodyPart.isNotBlank()) {
-                    translatedBodyParts += bodyPart
+                listOf(
+                    json.optString("title").trim().ifBlank { item.title } to
+                        json.optString("body").trim()
+                )
+            } else {
+                coroutineScope {
+                    chunks.mapIndexed { idx, chunkBody ->
+                        async {
+                            chunkSemaphore.withPermit {
+                                val titleForChunk = if (idx == 0) item.title else ""
+                                val prompt = buildChunkPrompt(
+                                    bookTitle = bookTitle,
+                                    targetName = targetName,
+                                    partIndex = idx + 1,
+                                    totalParts = chunks.size,
+                                    titleForChunk = titleForChunk,
+                                    chunkBody = chunkBody
+                                )
+                                val rawJson = runWithFallback(prompt)
+                                if (rawJson.isBlank()) {
+                                    throw IllegalStateException("Empty translation chunk $idx")
+                                }
+                                val json = JSONObject(rawJson)
+                                json.optString("title").trim() to json.optString("body").trim()
+                            }
+                        }
+                    }.awaitAll()
                 }
             }
 
-            val finalBody = translatedBodyParts.joinToString("\n\n").ifBlank { item.body }
+            val translatedTitle = chunkResults.firstOrNull()?.first?.ifBlank { item.title } ?: item.title
+            val finalBody = chunkResults.map { it.second }.filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { item.body }
             val result = TranslatedBookChapter(
                 itemId = item.id,
                 title = translatedTitle,

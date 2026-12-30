@@ -48,8 +48,11 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -183,6 +186,7 @@ fun NaykAamalScreen(
     }
     var pinDialogItem by remember { mutableStateOf<NaykAamalItem?>(null) }
     var hideCompletedDaily by remember { mutableStateOf(true) }
+    var showReminderPanel by remember { mutableStateOf(false) }
     var answerRevision by remember { mutableIntStateOf(0) }
     var pinRevision by remember { mutableIntStateOf(0) }
     var pendingUndo by remember(genderMode) { mutableStateOf<NaykUndoState?>(null) }
@@ -327,11 +331,11 @@ fun NaykAamalScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header
+        // Compact Single-Line Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -346,143 +350,153 @@ fun NaykAamalScreen(
                     tint = colors.titleText
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when (lang) {
-                        AppLanguage.URDU -> if (genderMode == UserGenderMode.FEMALE) "نیک اعمال (خواتین • 63)" else "نیک اعمال (مرد • 72)"
-                        AppLanguage.ENGLISH -> if (genderMode == UserGenderMode.FEMALE) "Nayk Aamal (Sisters • 63)" else "Nayk Aamal (Brothers • 72)"
-                        AppLanguage.BANGLA -> if (genderMode == UserGenderMode.FEMALE) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)"
+            Text(
+                text = when (lang) {
+                    AppLanguage.URDU -> if (genderMode == UserGenderMode.FEMALE) "نیک اعمال (خواتین • 63)" else "نیک اعمال (مرد • 72)"
+                    AppLanguage.ENGLISH -> if (genderMode == UserGenderMode.FEMALE) "Nayk Aamal (63)" else "Nayk Aamal (72)"
+                    AppLanguage.BANGLA -> if (genderMode == UserGenderMode.FEMALE) "নেক আমল (মহিলা • ৬৩)" else "নেক আমল (পুরুষ • ৭২)"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.titleText,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = { showReminderPanel = !showReminderPanel },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("nayk_aamal_reminder_toggle_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.NotificationsActive,
+                    contentDescription = when (lang) {
+                        AppLanguage.URDU -> "یاد دہانی کی ترتیب"
+                        AppLanguage.ENGLISH -> "Reminder settings"
+                        AppLanguage.BANGLA -> "রিমাইন্ডার সেটিংস"
                     },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.titleText,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = when (lang) {
-                        AppLanguage.URDU -> "روزانہ خود احتسابی و محاسبہ"
-                        AppLanguage.ENGLISH -> "Daily Self-Accountability (Muhasaba)"
-                        AppLanguage.BANGLA -> "দৈনন্দিন আত্ম-হিসাব ও মুহাসাবা"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.mutedText
+                    tint = if (showReminderPanel || settings.naykAamalReminderEnabled) colors.doneAccent else colors.mutedText,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Surface(
                 shape = CircleShape,
                 color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
-                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.35f)),
-                modifier = Modifier.padding(end = 8.dp)
+                border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.35f)),
+                modifier = Modifier.padding(end = 6.dp)
             ) {
                 Text(
                     text = "${formatDigits(doneCount, lang)}/${formatDigits(dailyItems.size, lang)}",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = colors.primaryAccent,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
 
-        // Slim Single-Line Nightly Reminder Strip
-        Surface(
-            shape = CircleShape,
-            color = colors.glassSurface,
-            border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.7f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
-        ) {
-            Row(
+        // Collapsible Nightly Reminder Strip (toggled cleanly from header Bell icon)
+        AnimatedVisibility(visible = showReminderPanel) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.glassSurfaceStrong,
+                border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .padding(start = 14.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.NotificationsActive,
-                    contentDescription = null,
-                    tint = if (settings.naykAamalReminderEnabled) colors.doneAccent else colors.mutedText,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (settings.naykAamalUseIshaOffset) {
-                        when (lang) {
-                            AppLanguage.URDU -> "رات کی یاد دہانی: عشاء کے 1 گھنٹے بعد"
-                            AppLanguage.ENGLISH -> "Night reminder: 1 hr after Isha"
-                            AppLanguage.BANGLA -> "রাতের রিমাইন্ডার: এশার ১ ঘণ্টা পর"
-                        }
-                    } else {
-                        val timeText = String.format(Locale.US, "%02d:%02d", settings.naykAamalReminderHour, settings.naykAamalReminderMinute)
-                        when (lang) {
-                            AppLanguage.URDU -> "رات کی یاد دہانی: $timeText"
-                            AppLanguage.ENGLISH -> "Night reminder: $timeText"
-                            AppLanguage.BANGLA -> "রাতের রিমাইন্ডার: $timeText"
-                        }
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.titleText,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = {
-                        TimePickerDialog(
-                            context,
-                            { _, h, m ->
-                                onUpdateReminder(true, h, m, false)
-                                val timeText = String.format(Locale.US, "%02d:%02d", h, m)
-                                onShowMessage(
-                                    when (lang) {
-                                        AppLanguage.URDU -> "نیک اعمال کی یاد دہانی $timeText پر سیٹ ہو گئی"
-                                        AppLanguage.ENGLISH -> "Nayk Aamal reminder set for $timeText"
-                                        AppLanguage.BANGLA -> "নেক আমল রিমাইন্ডার $timeText-এ সেট হয়েছে"
-                                    }
-                                )
-                            },
-                            settings.naykAamalReminderHour,
-                            settings.naykAamalReminderMinute,
-                            false
-                        ).show()
-                    },
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("nayk_aamal_pick_time_btn")
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        Icons.Filled.Schedule,
-                        contentDescription = "Set reminder time",
-                        tint = colors.primaryAccent,
+                        imageVector = Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (settings.naykAamalReminderEnabled) colors.doneAccent else colors.mutedText,
                         modifier = Modifier.size(18.dp)
                     )
-                }
-                Switch(
-                    checked = settings.naykAamalReminderEnabled,
-                    onCheckedChange = { enabled ->
-                        onUpdateReminder(
-                            enabled,
-                            settings.naykAamalReminderHour,
-                            settings.naykAamalReminderMinute,
-                            settings.naykAamalUseIshaOffset
+                    Text(
+                        text = if (settings.naykAamalUseIshaOffset) {
+                            when (lang) {
+                                AppLanguage.URDU -> "یاد دہانی: عشاء کے 1 گھنٹے بعد"
+                                AppLanguage.ENGLISH -> "Reminder: 1 hr after Isha"
+                                AppLanguage.BANGLA -> "রিমাইন্ডার: এশার ১ ঘণ্টা পর"
+                            }
+                        } else {
+                            val timeText = String.format(Locale.US, "%02d:%02d", settings.naykAamalReminderHour, settings.naykAamalReminderMinute)
+                            when (lang) {
+                                AppLanguage.URDU -> "رات کی یاد دہانی: $timeText"
+                                AppLanguage.ENGLISH -> "Night reminder: $timeText"
+                                AppLanguage.BANGLA -> "রিমাইন্ডার: $timeText"
+                            }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, h, m ->
+                                    onUpdateReminder(true, h, m, false)
+                                    val timeText = String.format(Locale.US, "%02d:%02d", h, m)
+                                    onShowMessage(
+                                        when (lang) {
+                                            AppLanguage.URDU -> "نیک اعمال کی یاد دہانی $timeText پر سیٹ ہو گئی"
+                                            AppLanguage.ENGLISH -> "Nayk Aamal reminder set for $timeText"
+                                            AppLanguage.BANGLA -> "নেক আমল রিমাইন্ডার $timeText-এ সেট হয়েছে"
+                                        }
+                                    )
+                                },
+                                settings.naykAamalReminderHour,
+                                settings.naykAamalReminderMinute,
+                                false
+                            ).show()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("nayk_aamal_pick_time_btn")
+                    ) {
+                        Icon(
+                            Icons.Filled.Schedule,
+                            contentDescription = "Set reminder time",
+                            tint = colors.primaryAccent,
+                            modifier = Modifier.size(18.dp)
                         )
-                    },
-                    modifier = Modifier.testTag("nayk_aamal_reminder_switch")
-                )
+                    }
+                    Switch(
+                        checked = settings.naykAamalReminderEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateReminder(
+                                enabled,
+                                settings.naykAamalReminderHour,
+                                settings.naykAamalReminderMinute,
+                                settings.naykAamalUseIshaOffset
+                            )
+                        },
+                        modifier = Modifier.testTag("nayk_aamal_reminder_switch")
+                    )
+                }
             }
         }
 
-        // Scrollable Tab Strip
+        // Slim Compact Scrollable Tab Strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             NaykAamalTab.entries.forEach { tab ->
                 val selected = activeTab == tab
@@ -491,20 +505,20 @@ fun NaykAamalScreen(
                     shape = CircleShape,
                     color = if (selected) colors.primaryAccent else colors.glassSurface,
                     border = BorderStroke(
-                        1.dp,
+                        0.9.dp,
                         if (selected) colors.primaryAccent else colors.glassBorder
                     ),
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("nayk_tab_${tab.name.lowercase()}")
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = tab.label(lang),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
@@ -525,127 +539,17 @@ fun NaykAamalScreen(
         ) {
             when (activeTab) {
                 NaykAamalTab.TODAY -> {
-                    item(key = "daily_progress_bar") {
+                    item(key = "daily_compact_control_bar") {
                         LiquidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 18.dp,
-                            contentPadding = PaddingValues(14.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = when {
-                                            selectedDateOffsetDays == 0 -> when (lang) {
-                                                AppLanguage.URDU -> "آج کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
-                                                AppLanguage.ENGLISH -> "Today's Progress ($answeredCount/${dailyItems.size} filled)"
-                                                AppLanguage.BANGLA -> "আজকের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
-                                            }
-                                            selectedDateOffsetDays == -1 -> when (lang) {
-                                                AppLanguage.URDU -> "کل کی پیش رفت (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
-                                                AppLanguage.ENGLISH -> "Yesterday's Progress ($answeredCount/${dailyItems.size} filled)"
-                                                AppLanguage.BANGLA -> "গতকালের অগ্রগতি (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
-                                            }
-                                            else -> when (lang) {
-                                                AppLanguage.URDU -> "$formattedSelectedDate (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} مکمل)"
-                                                AppLanguage.ENGLISH -> "$formattedSelectedDate ($answeredCount/${dailyItems.size} filled)"
-                                                AppLanguage.BANGLA -> "$formattedSelectedDate (${formatDigits(answeredCount, lang)}/${formatDigits(dailyItems.size, lang)} পূরণ)"
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.titleText,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${formatDigits((progressRatio * 100).toInt(), lang)}%",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.doneAccent,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { progressRatio },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                                    color = colors.doneAccent,
-                                    trackColor = colors.glassBorder
-                                )
-                                val remainingDaily = (dailyItems.size - answeredCount).coerceAtLeast(0)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (remainingDaily == 0) {
-                                            when (lang) {
-                                                AppLanguage.URDU -> "ماشاءاللہ! آج کے تمام سوالات مکمل"
-                                                AppLanguage.ENGLISH -> "MashaAllah! All done for today"
-                                                AppLanguage.BANGLA -> "মাশাআল্লাহ! আজকের সব হিসাব সম্পন্ন"
-                                            }
-                                        } else {
-                                            when (lang) {
-                                                AppLanguage.URDU -> "${formatDigits(remainingDaily, lang)} اعمال باقی"
-                                                AppLanguage.ENGLISH -> "$remainingDaily remaining today"
-                                                AppLanguage.BANGLA -> "আর ${formatDigits(remainingDaily, lang)}টি বাকি"
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (remainingDaily == 0) colors.doneAccent else colors.mutedText,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Surface(
-                                        onClick = { hideCompletedDaily = !hideCompletedDaily },
-                                        shape = CircleShape,
-                                        color = if (hideCompletedDaily) colors.doneAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (hideCompletedDaily) colors.doneAccent.copy(alpha = 0.45f) else colors.glassBorder
-                                        ),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("nayk_hide_completed_toggle")
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = when (lang) {
-                                                    AppLanguage.URDU -> if (hideCompletedDaily) "مکمل دکھائیں" else "مکمل چھپائیں"
-                                                    AppLanguage.ENGLISH -> if (hideCompletedDaily) "Show done" else "Hide done"
-                                                    AppLanguage.BANGLA -> if (hideCompletedDaily) "সম্পন্ন আনহাইড" else "সম্পন্ন লুকান"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (hideCompletedDaily) colors.doneAccent else colors.titleText,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Date Navigation (navigate to any past date to fill missed Nayk Aamal)
-                    item(key = "date_switch_row") {
-                        LiquidGlassCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 18.dp,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     IconButton(
                                         onClick = { selectedDateOffsetDays -= 1 },
@@ -656,7 +560,8 @@ fun NaykAamalScreen(
                                         Icon(
                                             imageVector = Icons.Filled.ChevronLeft,
                                             contentDescription = "Previous day",
-                                            tint = colors.titleText
+                                            tint = colors.titleText,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                     Surface(
@@ -681,16 +586,16 @@ fun NaykAamalScreen(
                                         shape = CircleShape,
                                         color = if (isViewingPastDate) colors.primaryAccent.copy(alpha = 0.14f) else colors.glassSurfaceStrong,
                                         border = BorderStroke(
-                                            1.dp,
+                                            0.85.dp,
                                             if (isViewingPastDate) colors.primaryAccent.copy(alpha = 0.45f) else colors.glassBorder
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 48.dp)
+                                            .minimumInteractiveComponentSize()
                                             .testTag("nayk_date_picker_pill")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
@@ -698,16 +603,24 @@ fun NaykAamalScreen(
                                                 imageVector = Icons.Filled.CalendarMonth,
                                                 contentDescription = null,
                                                 tint = colors.primaryAccent,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(15.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = selectedDateHeadline,
-                                                style = MaterialTheme.typography.labelLarge,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 color = colors.titleText,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "${formatDigits((progressRatio * 100).toInt(), lang)}%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.doneAccent,
+                                                fontWeight = FontWeight.ExtraBold
                                             )
                                         }
                                     }
@@ -721,25 +634,53 @@ fun NaykAamalScreen(
                                         Icon(
                                             imageVector = Icons.Filled.ChevronRight,
                                             contentDescription = "Next day",
-                                            tint = if (selectedDateOffsetDays < 0) colors.titleText else colors.mutedText.copy(alpha = 0.35f)
+                                            tint = if (selectedDateOffsetDays < 0) colors.titleText else colors.mutedText.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { hideCompletedDaily = !hideCompletedDaily },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("nayk_hide_completed_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (hideCompletedDaily) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = when (lang) {
+                                                AppLanguage.URDU -> if (hideCompletedDaily) "مکمل دکھائیں" else "مکمل چھپائیں"
+                                                AppLanguage.ENGLISH -> if (hideCompletedDaily) "Show done" else "Hide done"
+                                                AppLanguage.BANGLA -> if (hideCompletedDaily) "সম্পন্ন দেখান" else "সম্পন্ন লুকান"
+                                            },
+                                            tint = if (hideCompletedDaily) colors.doneAccent else colors.mutedText,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
+
+                                LinearProgressIndicator(
+                                    progress = { progressRatio },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp)
+                                        .height(4.dp),
+                                    color = colors.doneAccent,
+                                    trackColor = colors.glassBorder.copy(alpha = 0.65f)
+                                )
 
                                 AnimatedVisibility(visible = isViewingPastDate || yesterdayPendingCount > 0) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 8.dp),
+                                            .padding(horizontal = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         if (isViewingPastDate) {
                                             Text(
                                                 text = when (lang) {
-                                                    AppLanguage.URDU -> "پچھلی تاریخ کے باقی ماندہ اعمال پُر کریں"
-                                                    AppLanguage.ENGLISH -> "Filling missed deeds for past date"
-                                                    AppLanguage.BANGLA -> "পূর্ববর্তী তারিখের বাদ পড়া আমল পূরণ করছেন"
+                                                    AppLanguage.URDU -> "پچھلی تاریخ کے اعمال"
+                                                    AppLanguage.ENGLISH -> "Filling past date"
+                                                    AppLanguage.BANGLA -> "পূর্ববর্তী তারিখের আমল"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.primaryAccent,
@@ -751,18 +692,18 @@ fun NaykAamalScreen(
                                                 shape = CircleShape,
                                                 color = colors.primaryAccent,
                                                 modifier = Modifier
-                                                    .heightIn(min = 48.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .testTag("nayk_date_jump_today_btn")
                                             ) {
                                                 Box(
                                                     contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                                 ) {
                                                     Text(
                                                         text = when (lang) {
-                                                            AppLanguage.URDU -> "آج پر واپس"
+                                                            AppLanguage.URDU -> "آج"
                                                             AppLanguage.ENGLISH -> "Today"
-                                                            AppLanguage.BANGLA -> "আজে ফিরুন"
+                                                            AppLanguage.BANGLA -> "আজ"
                                                         },
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = colors.primaryAccent.contrastOnAccent(),
@@ -773,9 +714,9 @@ fun NaykAamalScreen(
                                         } else if (yesterdayPendingCount > 0) {
                                             Text(
                                                 text = when (lang) {
-                                                    AppLanguage.URDU -> "کل کے ${formatDigits(yesterdayPendingCount, lang)} اعمال باقی ہیں"
-                                                    AppLanguage.ENGLISH -> "$yesterdayPendingCount unanswered from yesterday"
-                                                    AppLanguage.BANGLA -> "গতকালের ${formatDigits(yesterdayPendingCount, lang)}টি আমল বাকি আছে"
+                                                    AppLanguage.URDU -> "کل کے ${formatDigits(yesterdayPendingCount, lang)} اعمال باقی"
+                                                    AppLanguage.ENGLISH -> "$yesterdayPendingCount missed yesterday"
+                                                    AppLanguage.BANGLA -> "গতকালের ${formatDigits(yesterdayPendingCount, lang)}টি বাকি"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.mutedText,
@@ -785,20 +726,20 @@ fun NaykAamalScreen(
                                                 onClick = { selectedDateOffsetDays = -1 },
                                                 shape = CircleShape,
                                                 color = colors.glassSurfaceStrong,
-                                                border = BorderStroke(1.dp, colors.primaryAccent.copy(alpha = 0.45f)),
+                                                border = BorderStroke(0.85.dp, colors.primaryAccent.copy(alpha = 0.45f)),
                                                 modifier = Modifier
-                                                    .heightIn(min = 48.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .testTag("nayk_date_yesterday")
                                             ) {
                                                 Box(
                                                     contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 ) {
                                                     Text(
                                                         text = when (lang) {
-                                                            AppLanguage.URDU -> "کل کھولیں"
-                                                            AppLanguage.ENGLISH -> "Open yesterday"
-                                                            AppLanguage.BANGLA -> "গতকাল দেখুন"
+                                                            AppLanguage.URDU -> "کل"
+                                                            AppLanguage.ENGLISH -> "Yesterday"
+                                                            AppLanguage.BANGLA -> "গতকাল"
                                                         },
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = colors.primaryAccent,
@@ -813,7 +754,7 @@ fun NaykAamalScreen(
                         }
                     }
 
-                    // Waqt Filter Chips (auto-tagged + user 1-tap pinned)
+                    // Compact Waqt Filter Chips
                     item(key = "waqt_filter_row") {
                         val chipOptions: List<NaykAamalWaqt?> = listOf(
                             null,
@@ -828,7 +769,8 @@ fun NaykAamalScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             chipOptions.forEach { wOpt ->
                                 val sel = selectedWaqtFilter == wOpt
@@ -861,23 +803,26 @@ fun NaykAamalScreen(
                                         AppLanguage.BANGLA -> it.shortBn
                                     }
                                 } ?: when (lang) {
-                                    AppLanguage.URDU -> "تمام اعمال"
-                                    AppLanguage.ENGLISH -> "All Amals"
-                                    AppLanguage.BANGLA -> "সব আমল"
+                                    AppLanguage.URDU -> "تمام"
+                                    AppLanguage.ENGLISH -> "All"
+                                    AppLanguage.BANGLA -> "সব"
                                 }
                                 Surface(
                                     onClick = { selectedWaqtFilter = wOpt },
                                     shape = CircleShape,
                                     color = if (sel) colors.secondaryAccent else colors.glassSurface,
-                                    border = BorderStroke(1.dp, if (sel) colors.secondaryAccent else colors.glassBorder),
+                                    border = BorderStroke(0.85.dp, if (sel) colors.secondaryAccent else colors.glassBorder),
                                     modifier = Modifier
-                                        .heightIn(min = 48.dp)
+                                        .minimumInteractiveComponentSize()
                                         .testTag("nayk_waqt_chip_${wOpt?.key ?: "all"}")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                    ) {
                                         Text(
                                             text = chipLabel,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = if (sel) colors.secondaryAccent.contrastOnAccent() else colors.titleText,
                                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1

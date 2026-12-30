@@ -1048,27 +1048,31 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun fetchUrlText(urlString: String, acceptHeader: String? = null): String? {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 7_000
-            readTimeout = 10_000
-            requestMethod = "GET"
-            useCaches = false
-            setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
-            setRequestProperty("Pragma", "no-cache")
-            setRequestProperty("User-Agent", "IRWazifaLibrary/${BuildConfig.VERSION_NAME}")
-            if (acceptHeader != null) {
-                setRequestProperty("Accept", acceptHeader)
+        for (attempt in 1..2) {
+            val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 18_000
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("User-Agent", "IRWazifaLibrary/${BuildConfig.VERSION_NAME}")
+                if (acceptHeader != null) {
+                    setRequestProperty("Accept", acceptHeader)
+                }
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+            } catch (_: Exception) {
+                if (attempt < 2) Thread.sleep(350L)
+            } finally {
+                conn.disconnect()
             }
         }
-        return try {
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            } else {
-                null
-            }
-        } finally {
-            conn.disconnect()
-        }
+        return null
     }
 
     private fun loadLocalUserState() {

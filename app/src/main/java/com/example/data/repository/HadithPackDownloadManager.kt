@@ -7,6 +7,7 @@ import com.example.data.local.HadithLibraryDao
 import com.example.data.model.AppLanguage
 import com.example.util.ArabicTextValidator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -43,10 +44,12 @@ class HadithPackDownloadManager(
         private val ALLOWED_HOSTS = setOf(
             "raw.githubusercontent.com",
             "firebasestorage.googleapis.com",
-            "cdn.jsdelivr.net"
+            "cdn.jsdelivr.net",
+            "fastly.jsdelivr.net",
+            "gcore.jsdelivr.net"
         )
         private const val CONNECT_TIMEOUT_MS = 15_000
-        private const val READ_TIMEOUT_MS = 45_000
+        private const val READ_TIMEOUT_MS = 60_000
 
         /**
          * Built-in real Sihah Sittah catalog served from jsDelivr CDN (Arabic + Bangla + Urdu + English).
@@ -160,35 +163,67 @@ class HadithPackDownloadManager(
         return if (parsed.isNotEmpty()) parsed else BUILT_IN_CDN_PACKS
     }
 
+    private fun buildMirrorUrls(rawUrl: String): List<String> {
+        val clean = rawUrl.trim()
+        val mirrors = linkedSetOf(clean)
+        when {
+            clean.startsWith("https://cdn.jsdelivr.net/gh/", ignoreCase = true) -> {
+                val tail = clean.removePrefix("https://cdn.jsdelivr.net/gh/")
+                mirrors += "https://fastly.jsdelivr.net/gh/$tail"
+                mirrors += "https://gcore.jsdelivr.net/gh/$tail"
+                val atIdx = tail.indexOf('@')
+                val slashAfterAt = if (atIdx > 0) tail.indexOf('/', atIdx + 1) else -1
+                if (atIdx > 0 && slashAfterAt > atIdx) {
+                    val userRepo = tail.substring(0, atIdx)
+                    val branch = tail.substring(atIdx + 1, slashAfterAt)
+                    val path = tail.substring(slashAfterAt + 1)
+                    mirrors += "https://raw.githubusercontent.com/$userRepo/$branch/$path"
+                }
+            }
+            clean.startsWith("https://raw.githubusercontent.com/", ignoreCase = true) -> {
+                val parts = clean.removePrefix("https://raw.githubusercontent.com/").split('/', limit = 4)
+                if (parts.size == 4) {
+                    val (user, repo, branch, path) = parts
+                    mirrors += "https://cdn.jsdelivr.net/gh/$user/$repo@$branch/$path"
+                    mirrors += "https://fastly.jsdelivr.net/gh/$user/$repo@$branch/$path"
+                }
+            }
+        }
+        return mirrors.filter { isSafeUrl(it) }
+    }
+
     suspend fun fetchManifest(manifestUrl: String = DEFAULT_MANIFEST_URL): ManifestCheckResult =
         withContext(Dispatchers.IO) {
             if (!isSafeUrl(manifestUrl)) {
                 return@withContext ManifestCheckResult.Available(loadBundledManifest())
             }
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(manifestUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = CONNECT_TIMEOUT_MS
-                    readTimeout = READ_TIMEOUT_MS
-                    requestMethod = "GET"
-                    setRequestProperty("Accept", "application/json")
-                }
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val map = parseManifestJson(body)
-                    if (map.isNotEmpty()) {
-                        return@withContext ManifestCheckResult.Available(map)
+            for (mirrorUrl in buildMirrorUrls(manifestUrl)) {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(mirrorUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = 20_000
+                        requestMethod = "GET"
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "IRWazifaLibrary-Android/1.0")
+                        setRequestProperty("Accept", "application/json, */*")
                     }
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        val map = parseManifestJson(body)
+                        if (map.isNotEmpty()) {
+                            return@withContext ManifestCheckResult.Available(map)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Manifest mirror failed: $mirrorUrl", e)
+                } finally {
+                    conn?.disconnect()
                 }
-                // Fallback gracefully to bundled manifest pointing to live jsDelivr CDN packs
-                ManifestCheckResult.Available(loadBundledManifest())
-            } catch (e: Exception) {
-                Log.w(TAG, "Remote manifest unreachable, using bundled CDN manifest", e)
-                ManifestCheckResult.Available(loadBundledManifest())
-            } finally {
-                conn?.disconnect()
             }
+            // Fallback gracefully to bundled manifest pointing to live CDN mirrors
+            ManifestCheckResult.Available(loadBundledManifest())
         }
 
     internal fun parseManifestJson(body: String): Map<String, RemoteHadithPack> {
@@ -801,51 +836,80 @@ class HadithPackDownloadManager(
         entities.size
     }
 
-    private fun downloadStringSafe(
+    private suspend fun downloadStringSafe(
         rawUrl: String,
         tmpFile: File,
         fallbackExpectedBytes: Long = 1_200_000L,
         onFraction: (Float) -> Unit = {}
     ): String? {
-        if (!isSafeUrl(rawUrl)) return null
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
-            }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                Log.w(TAG, "HTTP $code for $rawUrl")
-                return null
-            }
-            val totalLen = conn.contentLengthLong.takeIf { it > 0L } ?: fallbackExpectedBytes.coerceAtLeast(100_000L)
-            var downloaded = 0L
-            var lastReportedPct = -1
-            conn.inputStream.use { input ->
-                tmpFile.outputStream().use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        val frac = (downloaded.toFloat() / totalLen.toFloat()).coerceIn(0f, 0.98f)
-                        val pctBucket = (frac * 100f).toInt()
-                        if (pctBucket != lastReportedPct) {
-                            lastReportedPct = pctBucket
-                            onFraction(frac)
+        val urls = buildMirrorUrls(rawUrl)
+        if (urls.isEmpty()) return null
+        for (mirrorUrl in urls) {
+            for (attempt in 1..2) {
+                var conn: HttpURLConnection? = null
+                try {
+                    if (tmpFile.exists()) tmpFile.delete()
+                    conn = (URL(mirrorUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = READ_TIMEOUT_MS
+                        requestMethod = "GET"
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "IRWazifaLibrary-Android/1.0")
+                        setRequestProperty("Accept", "application/json, */*")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        Log.w(TAG, "HTTP $code for $mirrorUrl (attempt $attempt)")
+                        if (code == 404 && attempt == 1) break
+                        delay(400L * attempt)
+                        continue
+                    }
+                    val totalLen = conn.contentLengthLong.takeIf { it > 0L }
+                        ?: fallbackExpectedBytes.coerceAtLeast(100_000L)
+                    var downloaded = 0L
+                    var lastReportedPct = -1
+                    conn.inputStream.use { input ->
+                        tmpFile.outputStream().use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                if (read > 0) {
+                                    output.write(buf, 0, read)
+                                    downloaded += read
+                                    val frac = (downloaded.toFloat() / totalLen.toFloat()).coerceIn(0f, 0.98f)
+                                    val pctBucket = (frac * 100f).toInt()
+                                    if (pctBucket != lastReportedPct) {
+                                        lastReportedPct = pctBucket
+                                        onFraction(frac)
+                                    }
+                                }
+                            }
                         }
                     }
+                    if (downloaded <= 0L) {
+                        Log.w(TAG, "Empty payload from $mirrorUrl (attempt $attempt)")
+                        delay(400L * attempt)
+                        continue
+                    }
+                    val text = openMaybeGzip(tmpFile).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val trimmed = text.trimStart()
+                    if (trimmed.isEmpty() || (trimmed[0] != '{' && trimmed[0] != '[')) {
+                        Log.w(TAG, "Invalid non-JSON payload from $mirrorUrl (attempt $attempt)")
+                        delay(400L * attempt)
+                        continue
+                    }
+                    onFraction(1f)
+                    return text
+                } catch (e: Exception) {
+                    Log.w(TAG, "Download error from $mirrorUrl (attempt $attempt): ${e.message}")
+                    if (attempt < 2) delay(450L * attempt)
+                } finally {
+                    conn?.disconnect()
                 }
             }
-            onFraction(1f)
-            openMaybeGzip(tmpFile).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn?.disconnect()
         }
+        return null
     }
 
     private fun openMaybeGzip(file: File): java.io.InputStream {

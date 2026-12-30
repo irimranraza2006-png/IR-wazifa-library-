@@ -523,12 +523,12 @@ internal fun LibrarySectorGrid(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         rows.forEach { rowSectors ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowSectors.forEach { sector ->
                     val vis = visualForSector(sector, accentPalette)
@@ -537,16 +537,16 @@ internal fun LibrarySectorGrid(
                         (sector == LibrarySector.BAHAR_E_SHARIAT)
                     Surface(
                         onClick = { onSelectSector(sector) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = vis.endColor,
                         border = BorderStroke(
-                            if (isTopHighlight) 1.4.dp else 0.85.dp,
-                            if (isTopHighlight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.16f)
+                            if (isTopHighlight) 1.25.dp else 0.75.dp,
+                            if (isTopHighlight) Color.White.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.16f)
                         ),
-                        shadowElevation = if (isTopHighlight) 4.dp else 2.dp,
+                        shadowElevation = if (isTopHighlight) 3.dp else 1.5.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 86.dp)
+                            .heightIn(min = 72.dp)
                             .testTag("library_sector_card_${sector.key}")
                     ) {
                         Box(
@@ -555,11 +555,11 @@ internal fun LibrarySectorGrid(
                                 .background(
                                     Brush.linearGradient(listOf(vis.startColor, vis.endColor))
                                 )
-                                .padding(horizontal = 11.dp, vertical = 10.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -568,8 +568,8 @@ internal fun LibrarySectorGrid(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(Color.White.copy(alpha = 0.18f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -577,7 +577,7 @@ internal fun LibrarySectorGrid(
                                             imageVector = vis.icon,
                                             contentDescription = null,
                                             tint = Color.White,
-                                            modifier = Modifier.size(17.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     val badgeText = when {
@@ -714,25 +714,25 @@ internal fun MonthlyMagazinesShelfBanner(
     val accent = if (colors.isDark) Color(0xFF38BDF8) else Color(0xFF0E7490)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.38f)),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .testTag("library_magazines_shelf_banner")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(accent),
                 contentAlignment = Alignment.Center
             ) {
@@ -740,7 +740,7 @@ internal fun MonthlyMagazinesShelfBanner(
                     imageVector = Icons.Filled.AutoStories,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
