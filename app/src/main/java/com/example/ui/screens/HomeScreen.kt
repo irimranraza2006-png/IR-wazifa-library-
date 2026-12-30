@@ -167,8 +167,9 @@ import com.example.ui.components.HomeResumeReadingCard
 import com.example.ui.components.CumulativeDailyQazaAlertCard
 import com.example.ui.components.FridayPriorityDashboardCard
 import com.example.ui.components.HaramainThreeColumnHeroStage
-import com.example.ui.components.HeaderMultiDateStrip
+import com.example.ui.components.HeaderAnimatedDateTicker
 import com.example.ui.components.HeroLiveCountdownBlock
+import com.example.ui.components.RotatingDateEntry
 import com.example.util.PrayerQazaMotivationHelper
 import com.example.data.model.ShabEJummahDuroodBank
 import com.example.ui.components.ShabEJummahDuroodDeckCard
@@ -383,6 +384,57 @@ fun HomeScreen(
     val bdSyncBadge = remember(uiState.settings, language, uiState.hijriSyncRevision) {
         HijriDateHelper.bangladeshSyncBadge(uiState.settings, language)
     }
+    val weekdayAbbr = remember(nowCalendar, language) {
+        when (nowCalendar.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SUNDAY -> when (language) { AppLanguage.BANGLA -> "রবি"; AppLanguage.URDU -> "اتوار"; AppLanguage.ENGLISH -> "Sun" }
+            Calendar.MONDAY -> when (language) { AppLanguage.BANGLA -> "সোম"; AppLanguage.URDU -> "پیر"; AppLanguage.ENGLISH -> "Mon" }
+            Calendar.TUESDAY -> when (language) { AppLanguage.BANGLA -> "মঙ্গল"; AppLanguage.URDU -> "منگل"; AppLanguage.ENGLISH -> "Tue" }
+            Calendar.WEDNESDAY -> when (language) { AppLanguage.BANGLA -> "বুধ"; AppLanguage.URDU -> "بدھ"; AppLanguage.ENGLISH -> "Wed" }
+            Calendar.THURSDAY -> when (language) { AppLanguage.BANGLA -> "বৃহস্পতি"; AppLanguage.URDU -> "جمعرات"; AppLanguage.ENGLISH -> "Thu" }
+            Calendar.FRIDAY -> when (language) { AppLanguage.BANGLA -> "শুক্র"; AppLanguage.URDU -> "جمعہ"; AppLanguage.ENGLISH -> "Fri" }
+            Calendar.SATURDAY -> when (language) { AppLanguage.BANGLA -> "শনি"; AppLanguage.URDU -> "ہفتہ"; AppLanguage.ENGLISH -> "Sat" }
+            else -> ""
+        }
+    }
+    val rotatingDateEntries = remember(hijriText, banglaDateText, gregDateText, weekdayAbbr, language) {
+        listOf(
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "হিজরি"
+                    AppLanguage.URDU -> "ہجری"
+                    AppLanguage.ENGLISH -> "Hijri"
+                },
+                formattedDate = if (weekdayAbbr.isNotBlank()) "$hijriText • $weekdayAbbr" else hijriText,
+                fullCalendarLabel = if (weekdayAbbr.isNotBlank()) "$hijriText • $weekdayAbbr" else hijriText
+            ),
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "ইংরেজি"
+                    AppLanguage.URDU -> "عیسوی"
+                    AppLanguage.ENGLISH -> "Gregorian"
+                },
+                formattedDate = when (language) {
+                    AppLanguage.BANGLA -> if (weekdayAbbr.isNotBlank()) "$gregDateText খ্রি. • $weekdayAbbr" else "$gregDateText খ্রি."
+                    AppLanguage.URDU -> if (weekdayAbbr.isNotBlank()) "$gregDateText عیسوی • $weekdayAbbr" else "$gregDateText عیسوی"
+                    AppLanguage.ENGLISH -> if (weekdayAbbr.isNotBlank()) "$gregDateText • $weekdayAbbr" else gregDateText
+                },
+                fullCalendarLabel = "$gregDateText • $weekdayAbbr"
+            ),
+            RotatingDateEntry(
+                tag = when (language) {
+                    AppLanguage.BANGLA -> "বাংলা"
+                    AppLanguage.URDU -> "بنگلہ"
+                    AppLanguage.ENGLISH -> "Bangla"
+                },
+                formattedDate = when (language) {
+                    AppLanguage.BANGLA -> if (weekdayAbbr.isNotBlank()) "$banglaDateText ব. • $weekdayAbbr" else "$banglaDateText ব."
+                    AppLanguage.URDU -> if (weekdayAbbr.isNotBlank()) "$banglaDateText بنگالی • $weekdayAbbr" else "$banglaDateText بنگالی"
+                    AppLanguage.ENGLISH -> if (weekdayAbbr.isNotBlank()) "$banglaDateText BS • $weekdayAbbr" else "$banglaDateText BS"
+                },
+                fullCalendarLabel = "$banglaDateText • $weekdayAbbr"
+            )
+        )
+    }
     val specialDayNote = remember(hijriDate, language, isFemalePausedHome) {
         val ursBanner = HijriDateAmalEngine.specialBannerForDate(hijriDate, language)
         val ayyamNote = if (!isFemalePausedHome) HijriDateHelper.specialIslamicDayNote(hijriDate, language) else null
@@ -479,7 +531,11 @@ fun HomeScreen(
         cleanHeroLocationLabel(rawLocationLabel, selectedCity.displayName(language))
     }
     val focusProfile = remember(uiState.profiles, currentWaqt, fridayNow) {
-        val targetId = if (fridayNow && currentWaqt == "zuhr") "juma" else currentWaqt
+        val targetId = when {
+            fridayNow && currentWaqt == "zuhr" -> "juma"
+            currentWaqt == "sunrise" -> "fajr"
+            else -> currentWaqt
+        }
         uiState.profiles.firstOrNull { it.id == targetId }
             ?: uiState.profiles.firstOrNull { it.id == currentWaqt }
     }
@@ -757,10 +813,8 @@ fun HomeScreen(
                             }
                         }
 
-                        HeaderMultiDateStrip(
-                            hijriDateText = hijriText,
-                            gregDateText = gregDateText,
-                            banglaDateText = banglaDateText,
+                        HeaderAnimatedDateTicker(
+                            entries = rotatingDateEntries,
                             accentColor = colors.primaryAccent,
                             secondaryColor = colors.secondaryAccent,
                             textColor = colors.titleText,

@@ -220,7 +220,7 @@ data class DailyPrayerTimes(
         val isFridayNow = nowCalendar.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
         return when (waqtId.lowercase()) {
             "fajr" -> when {
-                nowMins in fajrMinutes until sunriseMinutes -> WaqtWindowStatus.ACTIVE
+                nowMins in fajrMinutes until zuhrMinutes -> WaqtWindowStatus.ACTIVE
                 nowMins < fajrMinutes -> WaqtWindowStatus.UPCOMING
                 else -> WaqtWindowStatus.ENDED
             }

@@ -330,18 +330,7 @@ fun buildHafeziPageSlots(
         (if (p.hasSurahHeader) (if (isIlluminatedOpeningPage) 1 else 2) else 0) +
             (if (p.hasBismillah) 1 else 0)
     }
-    val rawBudget = (targetTotalSlots - headerSlotsCount).coerceAtLeast(plans.size)
-
-    // Safety guard: never stretch sparse fragments across 15 lines (1 word per line)
-    val totalWordsOnPage = plans.sumOf { it.wordCount }.coerceAtLeast(1)
-    val maxNaturalLines = if (isIlluminatedOpeningPage) {
-        rawBudget
-    } else if (totalWordsOnPage < 42) {
-        (totalWordsOnPage / 5).coerceAtLeast(plans.size)
-    } else {
-        rawBudget
-    }
-    val verseLineBudget = rawBudget.coerceAtMost(maxNaturalLines)
+    val verseLineBudget = (targetTotalSlots - headerSlotsCount).coerceAtLeast(plans.size)
 
     val totalTokenWeight = plans.sumOf { it.totalWeight }.coerceAtLeast(1)
     val allocatedLines = IntArray(plans.size) { 1 }
@@ -454,15 +443,15 @@ fun AuthenticHafeziPageView(
             if (verseLines.isEmpty()) {
                 Triple(targetFontSp, slots, false)
             } else {
-                val naturalFitSp = solveUniformMushafPageFontSp(
+                val solved = solveUniformMushafPageFontSp(
                     verseLines = verseLines,
                     maxWidthPx = lineMaxWidthPx,
-                    targetFontSp = 22f,
+                    targetFontSp = targetFontSp,
                     fontFamily = fonts.arabic,
                     textMeasurer = textMeasurer
                 )
-                if (targetFontSp > naturalFitSp + 0.5f) {
-                    // Reflow contiguous verse tokens into strictly 1-line ruled rows at the larger font size
+                if (targetFontSp > solved * 1.45f) {
+                    // Only reflow into extra ruled rows if the user applies strong pinch-zoom enlargement
                     val reflowed = reflowSlotsToSingleLineRows(
                         slots = slots,
                         fontSizeSp = targetFontSp,
@@ -472,13 +461,6 @@ fun AuthenticHafeziPageView(
                     )
                     Triple(targetFontSp, reflowed, true)
                 } else {
-                    val solved = solveUniformMushafPageFontSp(
-                        verseLines = verseLines,
-                        maxWidthPx = lineMaxWidthPx,
-                        targetFontSp = targetFontSp,
-                        fontFamily = fonts.arabic,
-                        textMeasurer = textMeasurer
-                    )
                     Triple(solved, slots, false)
                 }
             }

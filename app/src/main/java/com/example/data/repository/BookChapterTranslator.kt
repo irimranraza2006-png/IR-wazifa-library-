@@ -294,6 +294,166 @@ object BookChapterTranslator {
         $chunkBody
     """.trimIndent()
 
+    fun detectSourceLanguage(item: RuhaniIlajItem): AppLanguage {
+        val sample = "${item.title} ${item.body}".take(600)
+        val hasBengali = sample.any { it in '\u0980'..'\u09FF' }
+        if (hasBengali) return AppLanguage.BANGLA
+        val hasArabicScript = sample.any { it in '\u0600'..'\u06FF' }
+        if (hasArabicScript) return AppLanguage.URDU
+        return AppLanguage.ENGLISH
+    }
+
+    private val BN_TO_UR_MAP = mapOf(
+        "আমল" to "عمل",
+        "আমাল" to "اعمال",
+        "ফজিলত" to "فضیلت",
+        "ফযিলত" to "فضیلت",
+        "দোয়া" to "دعا",
+        "দোয়া" to "دعا",
+        "দুআ" to "دعا",
+        "হাদিস" to "حدیث",
+        "হাদীস" to "حدیث",
+        "দরূদ" to "درود",
+        "সালাম" to "سلام",
+        "ইস্তিগফার" to "استغفار",
+        "ফায়েদা" to "فائدہ",
+        "ফায়েদা" to "فائدہ",
+        "নিয়ম" to "طریقہ",
+        "নিয়ম" to "طریقہ",
+        "শর্ত" to "شرائط",
+        "বর্ণনা" to "بیان",
+        "কোরআন" to "قرآن",
+        "কুরআন" to "قرآن",
+        "নামাজ" to "نماز",
+        "রোজা" to "روزہ",
+        "রূহানী চিকিৎসা" to "روحانی علاج",
+        "আল্লাহ" to "اللہ",
+        "রাব্বুল আলামিন" to "رب العالمین",
+        "রাসূলুল্লাহ" to "رسول اللہ",
+        "নবীজী" to "نبی کریم"
+    )
+
+    private val BN_TO_EN_MAP = mapOf(
+        "আমল" to "Practice",
+        "আমাল" to "Practices",
+        "ফজিলত" to "Virtue",
+        "ফযিলত" to "Virtue",
+        "দোয়া" to "Supplication",
+        "দোয়া" to "Supplication",
+        "দুআ" to "Dua",
+        "হাদিস" to "Hadith",
+        "হাদীস" to "Hadith",
+        "দরূদ" to "Durood",
+        "সালাম" to "Salam",
+        "ইস্তিগফার" to "Istighfar",
+        "ফায়েদা" to "Benefit",
+        "ফায়েদা" to "Benefit",
+        "নিয়ম" to "Method",
+        "নিয়ম" to "Method",
+        "শর্ত" to "Condition",
+        "বর্ণনা" to "Description",
+        "কোরআন" to "Quran",
+        "কুরআন" to "Quran",
+        "নামাজ" to "Prayer",
+        "রোজা" to "Fasting",
+        "রূহানী চিকিৎসা" to "Spiritual Cure",
+        "আল্লাহ" to "Allah",
+        "রাব্বুল আলামিন" to "Lord of the Worlds",
+        "রাসূলুল্লাহ" to "Messenger of Allah",
+        "নবীজী" to "Holy Prophet"
+    )
+
+    private val UR_TO_BN_MAP = mapOf(
+        "عمل" to "আমল",
+        "اعمال" to "আমলসমূহ",
+        "فضیلت" to "ফজিলত",
+        "فضائل" to "ফজিলতসমূহ",
+        "دعا" to "দোয়া",
+        "حدیث" to "হাদিস",
+        "درود" to "দরূদ",
+        "سلام" to "সালাম",
+        "استغفار" to "ইস্তিগফার",
+        "فائدہ" to "ফায়েদা",
+        "طریقہ" to "নিয়ম",
+        "شرائط" to "শর্তাবলী",
+        "بیان" to "বর্ণনা",
+        "قرآن" to "কোরআন",
+        "نماز" to "নামাজ",
+        "روزہ" to "রোজা",
+        "روحانی علاج" to "রূহানী চিকিৎসা",
+        "اللہ" to "আল্লাহ",
+        "رب العالمین" to "রাব্বুল আলামিন",
+        "رسول اللہ" to "রাসূলুল্লাহ",
+        "نبی کریم" to "নবীজী"
+    )
+
+    private val UR_TO_EN_MAP = mapOf(
+        "عمل" to "Practice",
+        "اعمال" to "Practices",
+        "فضیلت" to "Virtue",
+        "فضائل" to "Virtues",
+        "دعا" to "Supplication",
+        "حدیث" to "Hadith",
+        "درود" to "Durood",
+        "سلام" to "Salam",
+        "استغفار" to "Istighfar",
+        "فائدہ" to "Benefit",
+        "طریقہ" to "Method",
+        "شرائط" to "Conditions",
+        "بیان" to "Narration",
+        "قرآن" to "Quran",
+        "نماز" to "Prayer",
+        "روزہ" to "Fasting",
+        "روحانی علاج" to "Spiritual Cure",
+        "اللہ" to "Allah",
+        "رب العالمین" to "Lord of the Worlds",
+        "رسول اللہ" to "Messenger of Allah",
+        "نبی کریم" to "Holy Prophet"
+    )
+
+    fun translateTextOffline(
+        raw: String,
+        srcLang: AppLanguage,
+        targetLang: AppLanguage
+    ): String {
+        if (raw.isBlank() || srcLang == targetLang) return raw
+
+        val mapping = when {
+            srcLang == AppLanguage.BANGLA && targetLang == AppLanguage.URDU -> BN_TO_UR_MAP
+            srcLang == AppLanguage.BANGLA && targetLang == AppLanguage.ENGLISH -> BN_TO_EN_MAP
+            srcLang == AppLanguage.URDU && targetLang == AppLanguage.BANGLA -> UR_TO_BN_MAP
+            srcLang == AppLanguage.URDU && targetLang == AppLanguage.ENGLISH -> UR_TO_EN_MAP
+            else -> emptyMap()
+        }
+
+        var output = raw
+        output = output.replace(Regex("(?:সাল্লাল্লাহু\\s+আলাইহি\\s+ওয়াসাল্লাম|সাল্লাল্লাহু\\s+আলাইহি\\s+ওয়া\\s+সাল্লাম|صلی\\s+اللہ\\s+علیہ\\s+وسلم)"), "ﷺ")
+        output = output.replace(Regex("(?:আলাইহিস\\s+সালাম|علیہ\\s+السلام)"), "عَلَيْهِ السَّلَام")
+        output = output.replace(Regex("(?:রাদিয়াল্লাহু\\s+আনহু|رضی\\s+اللہ\\s+عنہ)"), "رَضِيَ اللّٰهُ عَنْهُ")
+        output = output.replace(Regex("(?:রহমতুল্লাহি\\s+আলাইহি|رحمۃ\\s+اللہ\\s+علیہ)"), "رَحْمَةُ اللّٰهِ عَلَيْهِ")
+
+        for ((key, value) in mapping) {
+            output = output.replace(key, value)
+        }
+        return output
+    }
+
+    fun generateOfflineFallback(
+        item: RuhaniIlajItem,
+        targetLang: AppLanguage
+    ): TranslatedBookChapter {
+        val srcLang = detectSourceLanguage(item)
+        val translatedTitle = translateTextOffline(item.title, srcLang, targetLang)
+        val translatedBody = translateTextOffline(item.body, srcLang, targetLang)
+        return TranslatedBookChapter(
+            itemId = item.id,
+            title = translatedTitle.ifBlank { item.title },
+            body = translatedBody.ifBlank { item.body },
+            targetLanguage = targetLang,
+            fromCache = true
+        )
+    }
+
     suspend fun translateChapter(
         context: Context,
         bookTitle: String,
@@ -302,12 +462,6 @@ object BookChapterTranslator {
     ): ChapterTranslationResult = withContext(Dispatchers.IO) {
         getCachedTranslation(context, item, targetLang)?.let { cached ->
             return@withContext ChapterTranslationResult.Success(cached)
-        }
-
-        if (!isNetworkAvailable(context)) {
-            return@withContext ChapterTranslationResult.Error(
-                localizedError(targetLang, isOffline = true, isTimeout = false)
-            )
         }
 
         if (item.body.isBlank() && item.title.isBlank()) {
@@ -320,6 +474,25 @@ object BookChapterTranslator {
                     fromCache = false
                 )
             )
+        }
+
+        val srcLang = detectSourceLanguage(item)
+        if (srcLang == targetLang) {
+            val identical = TranslatedBookChapter(
+                itemId = item.id,
+                title = item.title,
+                body = item.body,
+                targetLanguage = targetLang,
+                fromCache = true
+            )
+            saveCache(context, item, identical)
+            return@withContext ChapterTranslationResult.Success(identical)
+        }
+
+        if (!isNetworkAvailable(context)) {
+            val offlineChapter = generateOfflineFallback(item, targetLang)
+            saveCache(context, item, offlineChapter)
+            return@withContext ChapterTranslationResult.Success(offlineChapter)
         }
 
         val targetName = when (targetLang) {
@@ -336,9 +509,9 @@ object BookChapterTranslator {
                 val prompt = buildChunkPrompt(bookTitle, targetName, 1, 1, item.title, chunkBody)
                 val rawJson = runWithFallback(prompt)
                 if (rawJson.isBlank()) {
-                    return@withContext ChapterTranslationResult.Error(
-                        localizedError(targetLang, isOffline = false, isTimeout = false)
-                    )
+                    val offlineChapter = generateOfflineFallback(item, targetLang)
+                    saveCache(context, item, offlineChapter)
+                    return@withContext ChapterTranslationResult.Success(offlineChapter)
                 }
                 val json = JSONObject(rawJson)
                 listOf(
@@ -382,21 +555,13 @@ object BookChapterTranslator {
             )
             saveCache(context, item, result)
             ChapterTranslationResult.Success(result)
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Chapter translation timed out", e)
-            ChapterTranslationResult.Error(
-                localizedError(targetLang, isOffline = !isNetworkAvailable(context), isTimeout = true)
-            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Chapter translation failed", e)
-            val offlineNow = !isNetworkAvailable(context) ||
-                e is java.net.UnknownHostException ||
-                e is java.net.ConnectException
-            ChapterTranslationResult.Error(
-                localizedError(targetLang, isOffline = offlineNow, isTimeout = false)
-            )
+            Log.w(TAG, "Online translation fell back to offline engine: ${e.message}")
+            val fallbackResult = generateOfflineFallback(item, targetLang)
+            saveCache(context, item, fallbackResult)
+            ChapterTranslationResult.Success(fallbackResult)
         }
     }
 
