@@ -111,80 +111,121 @@ internal fun HijriDateAmalPopupDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 430.dp)
+                    .heightIn(max = 480.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Single Today-only date pill (Tomorrow option removed as requested)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        onClick = { onSelectDay(false) },
                         shape = CircleShape,
-                        color = if (!showTomorrow) colors.primaryAccent else colors.glassSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
+                        color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                        border = BorderStroke(0.9.dp, colors.primaryAccent.copy(alpha = 0.48f)),
+                        modifier = Modifier.testTag("hijri_popup_today_badge")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CalendarMonth,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Text(
                                 text = when (language) {
-                                    AppLanguage.ENGLISH -> "Today"
-                                    AppLanguage.URDU -> "آج"
-                                    AppLanguage.BANGLA -> "আজ"
+                                    AppLanguage.ENGLISH -> "Today • ${plan.formattedDate}"
+                                    AppLanguage.URDU -> "آج • ${plan.formattedDate}"
+                                    AppLanguage.BANGLA -> "আজ • ${plan.formattedDate}"
                                 },
-                                color = if (!showTomorrow) Color.White else colors.titleText,
+                                color = colors.primaryAccent,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Surface(
-                        onClick = { onSelectDay(true) },
-                        shape = CircleShape,
-                        color = if (showTomorrow) colors.secondaryAccent else colors.glassSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                    if (plan.isSpecialOccasion) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            border = BorderStroke(0.8.dp, colors.secondaryAccent.copy(alpha = 0.45f))
+                        ) {
                             Text(
                                 text = when (language) {
-                                    AppLanguage.ENGLISH -> "Tomorrow"
-                                    AppLanguage.URDU -> "کل"
-                                    AppLanguage.BANGLA -> "আগামীকাল"
+                                    AppLanguage.ENGLISH -> "Special Day"
+                                    AppLanguage.URDU -> "خاص دن"
+                                    AppLanguage.BANGLA -> "বিশেষ দিন"
                                 },
-                                color = if (showTomorrow) Color.White else colors.titleText,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryAccent,
                                 fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             )
                         }
                     }
                 }
 
-                Text(
-                    text = plan.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.bodyText
-                )
+                // Highlighted overview card
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.12f else 0.06f),
+                    border = BorderStroke(0.8.dp, colors.primaryAccent.copy(alpha = 0.24f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = when (language) {
+                                AppLanguage.URDU -> "آج کا تعارف و فضیلت"
+                                AppLanguage.ENGLISH -> "Overview & Virtue"
+                                AppLanguage.BANGLA -> "আজকের বিবরণ ও ফযীলত"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = plan.summary,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                            color = colors.titleText
+                        )
+                    }
+                }
 
                 if (plan.isFatihaDay && plan.fatihaNote.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = colors.secondaryAccent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
                         border = BorderStroke(1.dp, colors.secondaryAccent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = plan.fatihaNote,
+                                text = when (language) {
+                                    AppLanguage.URDU -> "فاتحہ و ایصالِ ثواب کا طریقہ"
+                                    AppLanguage.ENGLISH -> "Fatiha & Isal-e-Sawab Guide"
+                                    AppLanguage.BANGLA -> "ফাতিহা ও ঈসালে সওয়াবের পদ্ধতি"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondaryAccent,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = plan.fatihaNote,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                                 color = colors.titleText,
                                 fontWeight = FontWeight.Medium
                             )
@@ -192,10 +233,12 @@ internal fun HijriDateAmalPopupDialog(
                                 onClick = onOpenFatihaGuide,
                                 shape = CircleShape,
                                 color = colors.secondaryAccent,
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hijri_popup_fatiha_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -203,13 +246,13 @@ internal fun HijriDateAmalPopupDialog(
                                         imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                         contentDescription = null,
                                         tint = colors.secondaryAccent.contrastOnAccent(),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = when (language) {
                                             AppLanguage.URDU -> "فاتحہ کا صحیح طریقہ دیکھیں"
-                                            AppLanguage.ENGLISH -> "View Fatiha Method"
-                                            AppLanguage.BANGLA -> "ফাতিহার সঠিক পদ্ধতি দেখুন"
+                                            AppLanguage.ENGLISH -> "Open Complete Fatiha Method"
+                                            AppLanguage.BANGLA -> "ফাতিহার বিস্তারিত নিয়ম ও পদ্ধতি দেখুন"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = colors.secondaryAccent.contrastOnAccent()
@@ -220,42 +263,115 @@ internal fun HijriDateAmalPopupDialog(
                     }
                 }
 
-                plan.recommendedItems.take(3).forEach { item ->
+                // Detailed section heading for recommended amals & how to read them
+                if (plan.recommendedItems.isNotEmpty()) {
+                    Text(
+                        text = when (language) {
+                            AppLanguage.URDU -> "آج کیسے عمل کریں — تفصیلی مطالعہ (${com.example.i18n.formatDigits(plan.recommendedItems.take(5).size, language)})"
+                            AppLanguage.ENGLISH -> "How to Observe & Read (${plan.recommendedItems.take(5).size})"
+                            AppLanguage.BANGLA -> "কীভাবে আদায় করবেন ও পড়ার বিস্তারিত (${com.example.i18n.formatDigits(plan.recommendedItems.take(5).size, language)}টি)"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                plan.recommendedItems.take(5).forEachIndexed { idx, item ->
+                    val cleanTitle = item.title.trimStart('•', '·', '-', '–', '—', ' ')
+                    val bodySnippet = item.body
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                        .take(220)
                     Surface(
                         onClick = { onOpenItem(item) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = colors.glassSurface,
                         border = BorderStroke(0.9.dp, colors.glassBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
+                            .testTag("hijri_popup_item_$idx")
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = item.title.trimStart('•', '·', '-', '–', '—', ' '),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.titleText,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (item.arabic.isNotBlank()) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                ) {
                                     Text(
-                                        text = item.arabic.take(120),
-                                        fontFamily = fonts.arabic,
-                                        fontSize = 17.sp,
-                                        lineHeight = 32.sp,
+                                        text = com.example.i18n.formatDigits(idx + 1, language),
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Right,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 2.dp)
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
+                                Text(
+                                    text = cleanTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.titleText,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (item.countTarget > 1) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = colors.secondaryAccent.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = when (language) {
+                                                AppLanguage.BANGLA -> "${com.example.i18n.formatDigits(item.countTarget, language)} বার"
+                                                AppLanguage.URDU -> "${com.example.i18n.formatDigits(item.countTarget, language)} بار"
+                                                AppLanguage.ENGLISH -> "${item.countTarget}x"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.secondaryAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (item.arabic.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.10f else 0.05f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text(
+                                            text = item.arabic.take(200),
+                                            fontFamily = fonts.arabic,
+                                            fontSize = 18.sp,
+                                            lineHeight = 33.sp,
+                                            color = colors.primaryAccent,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Right,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (bodySnippet.isNotBlank()) {
+                                Text(
+                                    text = bodySnippet,
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                    color = colors.bodyText,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -270,16 +386,22 @@ internal fun HijriDateAmalPopupDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(
-                                    text = when (language) {
-                                        AppLanguage.ENGLISH -> "Read"
-                                        AppLanguage.URDU -> "پڑھیں"
-                                        AppLanguage.BANGLA -> "পড়ুন"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primaryAccent,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f)
+                                ) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.ENGLISH -> "Read full"
+                                            AppLanguage.URDU -> "مکمل پڑھیں"
+                                            AppLanguage.BANGLA -> "বিস্তারিত পড়ুন"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }

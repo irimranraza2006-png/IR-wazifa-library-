@@ -3051,9 +3051,9 @@ fun SettingsScreen(
                             AppLanguage.ENGLISH -> "Hijri Date Book Amals Alert"
                         },
                         subtitle = when (lang) {
-                            AppLanguage.BANGLA -> "আজ ও আগামীকালের চাঁদের তারিখ অনুযায়ী বইয়ের বিশেষ আমলের দৈনিক সতর্কবার্তা"
-                            AppLanguage.URDU -> "آج اور کل کی ہجری تاریخ کے کتابی اعمال کی یاددہانی"
-                            AppLanguage.ENGLISH -> "Daily morning & evening reminders for today and tomorrow's Hijri amals"
+                            AppLanguage.BANGLA -> "আজকের চাঁদের তারিখ অনুযায়ী বইয়ের বিশেষ আমল ও পদ্ধতির দৈনিক সতর্কবার্তা"
+                            AppLanguage.URDU -> "آج کی ہجری تاریخ کے کتابی اعمال اور طریقۂ عمل کی یاددہانی"
+                            AppLanguage.ENGLISH -> "Daily reminder for today's Hijri date amals and how to observe them"
                         },
                         checked = settings.hijriAmalReminderEnabled,
                         onCheckedChange = { nextEnabled ->

@@ -251,55 +251,26 @@ internal fun HijriDateBookAmalsCard(
                 }
             }
 
-            // Today / Tomorrow Selector Pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Single Today-only Date Badge (Tomorrow tab removed)
+            Surface(
+                shape = CircleShape,
+                color = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                border = BorderStroke(0.85.dp, colors.primaryAccent.copy(alpha = 0.42f)),
+                modifier = Modifier.testTag("hijri_card_today_badge")
             ) {
-                Surface(
-                    onClick = { onSelectDay(false) },
-                    shape = CircleShape,
-                    color = if (!showTomorrow) colors.primaryAccent else colors.glassSurfaceStrong,
-                    border = BorderStroke(1.dp, if (!showTomorrow) colors.primaryAccent else colors.glassBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "আজকের আমল"
-                                AppLanguage.URDU -> "آج کے اعمال"
-                                AppLanguage.ENGLISH -> "Today"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (!showTomorrow) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Surface(
-                    onClick = { onSelectDay(true) },
-                    shape = CircleShape,
-                    color = if (showTomorrow) colors.secondaryAccent else colors.glassSurfaceStrong,
-                    border = BorderStroke(1.dp, if (showTomorrow) colors.secondaryAccent else colors.glassBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "আগামীকালের প্রস্তুতি"
-                                AppLanguage.URDU -> "کل کے اعمال"
-                                AppLanguage.ENGLISH -> "Tomorrow"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (showTomorrow) Color.White else colors.titleText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                Text(
+                    text = when (language) {
+                        AppLanguage.BANGLA -> "আজকের বিশেষ আমল • ${plan.formattedDate}"
+                        AppLanguage.URDU -> "آج کے خاص اعمال • ${plan.formattedDate}"
+                        AppLanguage.ENGLISH -> "Today's Amals • ${plan.formattedDate}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.primaryAccent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
 
             if (plan.headline.isNotBlank()) {
@@ -331,7 +302,7 @@ internal fun HijriDateBookAmalsCard(
 
             Text(
                 text = plan.summary,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                 color = colors.bodyText
             )
 

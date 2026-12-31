@@ -940,18 +940,23 @@ fun ShajrahApp(
                             onSwitchAmal = viewModel::switchCounterAmal
                         )
                     } else {
-                        FloatingThumbTasbihCounter(
-                            amal = amal,
-                            progress = uiState.progressMap[amal.id],
-                            onUpdateCount = { count, target ->
-                                viewModel.updateAmalCounter(amal.id, count, target)
-                            },
-                            onExpandSheet = { expandCounterSheet = true },
-                            onDismiss = viewModel::closeCounter,
-                            modifier = Modifier.align(Alignment.BottomEnd),
-                            siblingAmals = siblingCounterAmals,
-                            onSwitchAmal = viewModel::switchCounterAmal
-                        )
+                        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            FloatingThumbTasbihCounter(
+                                amal = amal,
+                                progress = uiState.progressMap[amal.id],
+                                onUpdateCount = { count, target ->
+                                    viewModel.updateAmalCounter(amal.id, count, target)
+                                },
+                                onExpandSheet = { expandCounterSheet = true },
+                                onDismiss = viewModel::closeCounter,
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                                siblingAmals = siblingCounterAmals,
+                                progressMap = uiState.progressMap,
+                                onSwitchAmal = viewModel::switchCounterAmal,
+                                containerWidth = maxWidth,
+                                containerHeight = maxHeight
+                            )
+                        }
                     }
                 }
 

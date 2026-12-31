@@ -446,37 +446,56 @@ fun ProfileDetailScreen(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 16.dp)
-                ) {
-                    item(key = "focus_card_${currentFocusAmal.id}") {
-                        AmalGlassCard(
-                            amal = currentFocusAmal,
-                            progress = progressMap[currentFocusAmal.id],
-                            isBookmarked = currentFocusAmal.id in bookmarkIds,
-                            isPinned = currentFocusAmal.id in settings.pinnedAmalIds,
-                            isHighlighted = false,
-                            onToggleComplete = { onToggleComplete(currentFocusAmal) },
-                            onToggleBookmark = { onToggleBookmark(currentFocusAmal.id) },
-                            onTogglePin = { onTogglePinAmal(currentFocusAmal.id) },
-                            onOpenCounter = { onOpenCounter(currentFocusAmal.id) },
-                            onQuickIncrement = { nextCount, target ->
-                                onQuickIncrementCounter(currentFocusAmal.id, nextCount, target)
-                                if (nextCount >= target && pendingTrackableAmals.size > 1) {
-                                    focusIndex = safeIdx.coerceAtMost((pendingTrackableAmals.size - 2).coerceAtLeast(0))
-                                }
-                            },
-                            onOpenFocusSurah = { onOpenFocusSurah(currentFocusAmal.id) },
-                            onEditCustom = {
-                                editingAmal = currentFocusAmal
-                                showAddEditDialog = true
-                            },
-                            onDeleteCustom = { pendingDeleteAmalId = currentFocusAmal.id },
-                            onRequestHide = { pendingHideAmal = currentFocusAmal },
-                            onOpenShajra = onOpenShajra,
-                            onOpenSurahQueue = onOpenSurahQueue
-                        )
+                LaunchedEffect(highlightAmalId, focusPool) {
+                    if (!highlightAmalId.isNullOrBlank()) {
+                        val matchedIdx = focusPool.indexOfFirst { it.id == highlightAmalId }
+                        if (matchedIdx >= 0 && matchedIdx != focusIndex) {
+                            focusIndex = matchedIdx
+                        }
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = currentFocusAmal,
+                    transitionSpec = {
+                        (slideInHorizontally(animationSpec = androidx.compose.animation.core.tween(320)) { it / 2 } + fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
+                            (slideOutHorizontally(animationSpec = androidx.compose.animation.core.tween(260)) { -it / 2 } + fadeOut(androidx.compose.animation.core.tween(180)))
+                    },
+                    label = "focus_amal_slide",
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { animatedAmal ->
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
+                        item(key = "focus_card_${animatedAmal.id}") {
+                            AmalGlassCard(
+                                amal = animatedAmal,
+                                progress = progressMap[animatedAmal.id],
+                                isBookmarked = animatedAmal.id in bookmarkIds,
+                                isPinned = animatedAmal.id in settings.pinnedAmalIds,
+                                isHighlighted = false,
+                                onToggleComplete = { onToggleComplete(animatedAmal) },
+                                onToggleBookmark = { onToggleBookmark(animatedAmal.id) },
+                                onTogglePin = { onTogglePinAmal(animatedAmal.id) },
+                                onOpenCounter = { onOpenCounter(animatedAmal.id) },
+                                onQuickIncrement = { nextCount, target ->
+                                    onQuickIncrementCounter(animatedAmal.id, nextCount, target)
+                                    if (nextCount >= target && pendingTrackableAmals.size > 1) {
+                                        focusIndex = safeIdx.coerceAtMost((pendingTrackableAmals.size - 2).coerceAtLeast(0))
+                                    }
+                                },
+                                onOpenFocusSurah = { onOpenFocusSurah(animatedAmal.id) },
+                                onEditCustom = {
+                                    editingAmal = animatedAmal
+                                    showAddEditDialog = true
+                                },
+                                onDeleteCustom = { pendingDeleteAmalId = animatedAmal.id },
+                                onRequestHide = { pendingHideAmal = animatedAmal },
+                                onOpenShajra = onOpenShajra,
+                                onOpenSurahQueue = onOpenSurahQueue
+                            )
+                        }
                     }
                 }
 

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,9 +15,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TouchApp
@@ -98,11 +102,37 @@ private fun loadCompletedIds(context: Context, sessionKey: String): Set<String> 
         .toSet()
 }
 
-private fun saveCompletedIds(context: Context, sessionKey: String, ids: Set<String>) {
+private fun loadItemCounts(context: Context, sessionKey: String): Map<String, Int> {
+    val prefs = context.getSharedPreferences(PREF_SHAB_DUROOD, Context.MODE_PRIVATE)
+    if (prefs.getString("session_key", "") != sessionKey) return emptyMap()
+    return prefs.getString("counts_csv", "")
+        .orEmpty()
+        .split(',')
+        .mapNotNull { token ->
+            val parts = token.split(':')
+            if (parts.size == 2) {
+                val id = parts[0].trim()
+                val cnt = parts[1].trim().toIntOrNull()
+                if (id.isNotEmpty() && cnt != null && cnt > 0) id to cnt else null
+            } else null
+        }
+        .toMap()
+}
+
+private fun saveShabProgress(
+    context: Context,
+    sessionKey: String,
+    ids: Set<String>,
+    counts: Map<String, Int>
+) {
+    val countsCsv = counts.entries
+        .filter { it.value > 0 }
+        .joinToString(",") { "${it.key}:${it.value}" }
     context.getSharedPreferences(PREF_SHAB_DUROOD, Context.MODE_PRIVATE)
         .edit()
         .putString("session_key", sessionKey)
         .putString("done_csv", ids.joinToString(","))
+        .putString("counts_csv", countsCsv)
         .apply()
 }
 
@@ -124,9 +154,15 @@ fun ShabEJummahDuroodDeckCard(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    var selectedKind by remember { mutableStateOf(ShabEJummahItemKind.DUROOD) }
     var completedIds by remember(sessionKey) {
         mutableStateOf(loadCompletedIds(context, sessionKey))
+    }
+    var itemCounts by remember(sessionKey) {
+        mutableStateOf(loadItemCounts(context, sessionKey))
+    }
+    var selectedKind by remember(sessionKey) {
+        val allDuroodsDone = ShabEJummahDuroodBank.duroods.all { it.id in completedIds }
+        mutableStateOf(if (allDuroodsDone) ShabEJummahItemKind.DUA else ShabEJummahItemKind.DUROOD)
     }
     var fullscreenItem by remember { mutableStateOf<ShabEJummahItem?>(null) }
 
@@ -322,13 +358,51 @@ fun ShabEJummahDuroodDeckCard(
                     ) { pageIndex ->
                         val item = items[pageIndex]
                         val isDone = item.id in completedIds
+                        val targetCount = item.tasbihTarget.coerceAtLeast(1)
+                        val currentCount = if (isDone) targetCount else (itemCounts[item.id] ?: 0).coerceIn(0, targetCount)
                         val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
+
+                        fun advanceAfterComplete(nextCompleted: Set<String>) {
+                            val nextIncompleteAfter = ((pageIndex + 1)..items.lastIndex).firstOrNull { items[it].id !in nextCompleted }
+                                ?: (0 until pageIndex).firstOrNull { items[it].id !in nextCompleted }
+                            if (nextIncompleteAfter != null) {
+                                scope.launch {
+                                    delay(300)
+                                    pagerState.animateScrollToPage(
+                                        page = nextIncompleteAfter,
+                                        animationSpec = tween(durationMillis = 380)
+                                    )
+                                }
+                            } else if (kind == ShabEJummahItemKind.DUROOD) {
+                                scope.launch {
+                                    delay(380)
+                                    selectedKind = ShabEJummahItemKind.DUA
+                                    onShowMessage(
+                                        when (language) {
+                                            AppLanguage.BANGLA -> "মাশাআল্লাহ! ৬টি দরূদ সম্পন্ন হয়েছে — এখন ২টি দোয়া পড়ুন"
+                                            AppLanguage.URDU -> "ماشاء اللہ! ۶ دُرود مکمل — اب ۲ دُعائیں پڑھیں"
+                                            AppLanguage.ENGLISH -> "MashaAllah! All 6 Duroods done — now read the 2 Duas"
+                                        }
+                                    )
+                                }
+                            } else {
+                                onShowMessage(
+                                    when (language) {
+                                        AppLanguage.BANGLA -> "মাশাআল্লাহ! শবে জুমআর ৬টি দরূদ ও ২টি দোয়া সম্পন্ন হয়েছে"
+                                        AppLanguage.URDU -> "ماشاء اللہ! شبِ جمعہ کے تمام ۶ دُرود اور ۲ دُعائیں مکمل"
+                                        AppLanguage.ENGLISH -> "MashaAllah! All 6 Duroods and 2 Duas completed"
+                                    }
+                                )
+                            }
+                        }
 
                         ShabEJummahSlideCard(
                             item = item,
                             totalInDeck = items.size,
                             language = language,
                             isDone = isDone,
+                            currentCount = currentCount,
+                            targetCount = targetCount,
                             goldAccent = goldAccent,
                             accent = accent,
                             modifier = Modifier
@@ -343,24 +417,49 @@ fun ShabEJummahDuroodDeckCard(
                             onToggleDone = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val nextSet = completedIds.toMutableSet()
+                                val nextCounts = itemCounts.toMutableMap()
                                 val markedNow = if (isDone) {
                                     nextSet.remove(item.id)
+                                    nextCounts.remove(item.id)
                                     false
                                 } else {
                                     nextSet.add(item.id)
+                                    nextCounts[item.id] = targetCount
                                     true
                                 }
                                 completedIds = nextSet
-                                saveCompletedIds(context, sessionKey, nextSet)
-                                if (markedNow && pageIndex < items.lastIndex) {
-                                    scope.launch {
-                                        delay(220)
-                                        pagerState.animateScrollToPage(
-                                            page = pageIndex + 1,
-                                            animationSpec = tween(durationMillis = 360)
-                                        )
-                                    }
+                                itemCounts = nextCounts
+                                saveShabProgress(context, sessionKey, nextSet, nextCounts)
+                                if (markedNow) {
+                                    advanceAfterComplete(nextSet)
                                 }
+                            },
+                            onCountTap = {
+                                if (isDone) return@ShabEJummahSlideCard
+                                val nextVal = (currentCount + 1).coerceAtMost(targetCount)
+                                val nextCounts = itemCounts.toMutableMap().apply { put(item.id, nextVal) }
+                                val nextSet = completedIds.toMutableSet()
+                                val finishedNow = nextVal >= targetCount
+                                if (finishedNow) {
+                                    nextSet.add(item.id)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                itemCounts = nextCounts
+                                completedIds = nextSet
+                                saveShabProgress(context, sessionKey, nextSet, nextCounts)
+                                if (finishedNow) {
+                                    advanceAfterComplete(nextSet)
+                                }
+                            },
+                            onResetCount = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val nextCounts = itemCounts.toMutableMap().apply { remove(item.id) }
+                                val nextSet = completedIds.toMutableSet().apply { remove(item.id) }
+                                itemCounts = nextCounts
+                                completedIds = nextSet
+                                saveShabProgress(context, sessionKey, nextSet, nextCounts)
                             },
                             onCopy = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -387,9 +486,6 @@ fun ShabEJummahDuroodDeckCard(
                                         AppLanguage.ENGLISH -> "Copied to clipboard"
                                     }
                                 )
-                            },
-                            onOpenTasbih = {
-                                onOpenTasbih("preset_durood", item.tasbihTarget.coerceAtLeast(1))
                             },
                             onOpenFullscreen = {
                                 fullscreenItem = item
@@ -460,25 +556,85 @@ fun ShabEJummahDuroodDeckCard(
 
     fullscreenItem?.let { item ->
         val isDone = item.id in completedIds
-        val totalForItem = if (item.kind == ShabEJummahItemKind.DUROOD) {
-            ShabEJummahDuroodBank.duroods.size
+        val targetCount = item.tasbihTarget.coerceAtLeast(1)
+        val currentCount = if (isDone) targetCount else (itemCounts[item.id] ?: 0).coerceIn(0, targetCount)
+        val deckForItem = if (item.kind == ShabEJummahItemKind.DUROOD) {
+            ShabEJummahDuroodBank.duroods
         } else {
-            ShabEJummahDuroodBank.duas.size
+            ShabEJummahDuroodBank.duas
         }
+
+        fun advanceFullscreen(nextCompleted: Set<String>) {
+            val curIdx = deckForItem.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+            val nextInDeck = ((curIdx + 1)..deckForItem.lastIndex).firstOrNull { deckForItem[it].id !in nextCompleted }
+                ?: (0 until curIdx).firstOrNull { deckForItem[it].id !in nextCompleted }
+            if (nextInDeck != null) {
+                scope.launch {
+                    delay(260)
+                    fullscreenItem = deckForItem[nextInDeck]
+                }
+            } else if (item.kind == ShabEJummahItemKind.DUROOD) {
+                scope.launch {
+                    delay(320)
+                    selectedKind = ShabEJummahItemKind.DUA
+                    val nextDua = ShabEJummahDuroodBank.duas.firstOrNull { it.id !in nextCompleted }
+                        ?: ShabEJummahDuroodBank.duas.firstOrNull()
+                    fullscreenItem = nextDua
+                    onShowMessage(
+                        when (language) {
+                            AppLanguage.BANGLA -> "মাশাআল্লাহ! ৬টি দরূদ সম্পন্ন হয়েছে — এখন ২টি দোয়া পড়ুন"
+                            AppLanguage.URDU -> "ماشاء اللہ! ۶ دُرود مکمل — اب ۲ دُعائیں پڑھیں"
+                            AppLanguage.ENGLISH -> "MashaAllah! All 6 Duroods done — now read the 2 Duas"
+                        }
+                    )
+                }
+            }
+        }
+
         ShabEJummahFullscreenDialog(
             item = item,
-            totalInDeck = totalForItem,
+            totalInDeck = deckForItem.size,
             language = language,
             isDone = isDone,
+            currentCount = currentCount,
+            targetCount = targetCount,
             goldAccent = goldAccent,
             accent = accent,
             onDismiss = { fullscreenItem = null },
             onToggleDone = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 val nextSet = completedIds.toMutableSet()
-                if (isDone) nextSet.remove(item.id) else nextSet.add(item.id)
+                val nextCounts = itemCounts.toMutableMap()
+                val markedNow = if (isDone) {
+                    nextSet.remove(item.id)
+                    nextCounts.remove(item.id)
+                    false
+                } else {
+                    nextSet.add(item.id)
+                    nextCounts[item.id] = targetCount
+                    true
+                }
                 completedIds = nextSet
-                saveCompletedIds(context, sessionKey, nextSet)
+                itemCounts = nextCounts
+                saveShabProgress(context, sessionKey, nextSet, nextCounts)
+                if (markedNow) advanceFullscreen(nextSet)
+            },
+            onCountTap = {
+                if (isDone) return@ShabEJummahFullscreenDialog
+                val nextVal = (currentCount + 1).coerceAtMost(targetCount)
+                val nextCounts = itemCounts.toMutableMap().apply { put(item.id, nextVal) }
+                val nextSet = completedIds.toMutableSet()
+                val finishedNow = nextVal >= targetCount
+                if (finishedNow) {
+                    nextSet.add(item.id)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } else {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                itemCounts = nextCounts
+                completedIds = nextSet
+                saveShabProgress(context, sessionKey, nextSet, nextCounts)
+                if (finishedNow) advanceFullscreen(nextSet)
             },
             onCopy = {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -505,10 +661,6 @@ fun ShabEJummahDuroodDeckCard(
                         AppLanguage.ENGLISH -> "Copied to clipboard"
                     }
                 )
-            },
-            onOpenTasbih = {
-                fullscreenItem = null
-                onOpenTasbih("preset_durood", item.tasbihTarget.coerceAtLeast(1))
             }
         )
     }
@@ -560,11 +712,14 @@ private fun ShabEJummahSlideCard(
     totalInDeck: Int,
     language: AppLanguage,
     isDone: Boolean,
+    currentCount: Int,
+    targetCount: Int,
     goldAccent: Color,
     accent: Color,
     onToggleDone: () -> Unit,
+    onCountTap: () -> Unit,
+    onResetCount: () -> Unit,
     onCopy: () -> Unit,
-    onOpenTasbih: () -> Unit,
     onOpenFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -784,40 +939,92 @@ private fun ShabEJummahSlideCard(
                 }
             }
 
-            // Bottom quick action strip: Tasbih + Copy
+            // Bottom quick action strip: Inline progress counter + Reset + Fullscreen + Copy
+            val fillRatio by animateFloatAsState(
+                targetValue = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+                animationSpec = tween(durationMillis = 220),
+                label = "shab_inline_fill"
+            )
+            val counterColor = if (isDone) colors.doneAccent else accent
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    onClick = onOpenTasbih,
+                    onClick = onCountTap,
                     shape = CircleShape,
-                    color = accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-                    border = BorderStroke(0.7.dp, accent.copy(alpha = 0.30f)),
+                    color = counterColor.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                    border = BorderStroke(
+                        if (isDone) 1.dp else 0.85.dp,
+                        counterColor.copy(alpha = if (isDone) 0.62f else 0.36f)
+                    ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("shab_tasbih_${item.id}")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Box {
+                        // Animated inline progress fill
+                        Box(modifier = Modifier.matchParentSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fillRatio)
+                                    .background(counterColor.copy(alpha = if (colors.isDark) 0.28f else 0.18f))
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
+                                contentDescription = null,
+                                tint = counterColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.BANGLA -> if (isDone) {
+                                        "পড়া হয়েছে • ${formatDigits(targetCount, language)}/${formatDigits(targetCount, language)}"
+                                    } else {
+                                        "পাঠ করুন • ${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                                    }
+                                    AppLanguage.URDU -> if (isDone) {
+                                        "مکمل • ${formatDigits(targetCount, language)}/${formatDigits(targetCount, language)}"
+                                    } else {
+                                        "پڑھیں • ${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                                    }
+                                    AppLanguage.ENGLISH -> if (isDone) {
+                                        "Done • $targetCount/$targetCount"
+                                    } else {
+                                        "Count • $currentCount/$targetCount"
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = counterColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                if (currentCount > 0 && !isDone) {
+                    IconButton(
+                        onClick = onResetCount,
+                        modifier = Modifier.testTag("shab_reset_${item.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.TouchApp,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = when (language) {
-                                AppLanguage.BANGLA -> "তাসবীহ কাউন্টার"
-                                AppLanguage.URDU -> "تسبیح کاؤنٹر"
-                                AppLanguage.ENGLISH -> "Tasbih Counter"
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = when (language) {
+                                AppLanguage.BANGLA -> "রিসেট করুন"
+                                AppLanguage.URDU -> "ری سیٹ"
+                                AppLanguage.ENGLISH -> "Reset count"
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = accent
+                            tint = colors.mutedText,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -866,12 +1073,14 @@ private fun ShabEJummahFullscreenDialog(
     totalInDeck: Int,
     language: AppLanguage,
     isDone: Boolean,
+    currentCount: Int,
+    targetCount: Int,
     goldAccent: Color,
     accent: Color,
     onDismiss: () -> Unit,
     onToggleDone: () -> Unit,
-    onCopy: () -> Unit,
-    onOpenTasbih: () -> Unit
+    onCountTap: () -> Unit,
+    onCopy: () -> Unit
 ) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
@@ -1139,9 +1348,9 @@ private fun ShabEJummahFullscreenDialog(
                     }
 
                     Surface(
-                        onClick = onOpenTasbih,
+                        onClick = onCountTap,
                         shape = CircleShape,
-                        color = accent,
+                        color = if (isDone) colors.doneAccent else accent,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1153,7 +1362,7 @@ private fun ShabEJummahFullscreenDialog(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TouchApp,
+                                imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
@@ -1161,12 +1370,25 @@ private fun ShabEJummahFullscreenDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when (language) {
-                                    AppLanguage.BANGLA -> "তাসবীহ"
-                                    AppLanguage.URDU -> "تسبیح"
-                                    AppLanguage.ENGLISH -> "Tasbih"
+                                    AppLanguage.BANGLA -> if (isDone) {
+                                        "সম্পন্ন ${formatDigits(targetCount, language)}/${formatDigits(targetCount, language)}"
+                                    } else {
+                                        "গণনা ${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                                    }
+                                    AppLanguage.URDU -> if (isDone) {
+                                        "مکمل ${formatDigits(targetCount, language)}/${formatDigits(targetCount, language)}"
+                                    } else {
+                                        "گنیں ${formatDigits(currentCount, language)}/${formatDigits(targetCount, language)}"
+                                    }
+                                    AppLanguage.ENGLISH -> if (isDone) {
+                                        "Done $targetCount/$targetCount"
+                                    } else {
+                                        "Count $currentCount/$targetCount"
+                                    }
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1
                             )
                         }
                     }

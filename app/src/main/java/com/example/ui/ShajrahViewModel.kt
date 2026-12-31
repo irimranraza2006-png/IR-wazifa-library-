@@ -2313,8 +2313,7 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             highlightAmalId = nextAmal.id
         )
         if (currentSettings.amalSwipeAutoReset) {
-            val target = nextAmal.counterPresets.firstOrNull()?.target
-                ?: nextAmal.countTarget.coerceAtLeast(1)
+            val target = com.example.util.AmalStepHelper.effectiveTotalTarget(nextAmal, currentSettings.language)
             viewModelScope.launch {
                 repository.updateCounter(nextAmal.id, 0, target, autoComplete = false)
             }

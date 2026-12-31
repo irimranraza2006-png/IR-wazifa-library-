@@ -2864,7 +2864,7 @@ fun HomeScreen(
     }
 
     if (showHijriPopupDialog) {
-        val popupPlan = if (showHijriTomorrowTab) tomorrowHijriPlan else todayHijriPlan
+        val popupPlan = todayHijriPlan
         val dismissPopup = {
             hijriPopupDismissedLocally = true
             showHijriPopupDialog = false
@@ -2872,9 +2872,9 @@ fun HomeScreen(
         }
         HijriDateAmalPopupDialog(
             plan = popupPlan,
-            showTomorrow = showHijriTomorrowTab,
+            showTomorrow = false,
             language = language,
-            onSelectDay = { showHijriTomorrowTab = it },
+            onSelectDay = { showHijriTomorrowTab = false },
             onOpenItem = { item ->
                 dismissPopup()
                 onOpenRuhaniBookFromDialog(item.collectionId, item.serial, com.example.ui.HomeDialogType.HIJRI_POPUP)

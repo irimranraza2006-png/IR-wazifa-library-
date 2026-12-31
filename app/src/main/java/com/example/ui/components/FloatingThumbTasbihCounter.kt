@@ -1,21 +1,24 @@
 package com.example.ui.components
 
+import android.content.Context
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -69,22 +72,31 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AmalItem
 import com.example.data.model.AmalProgress
+import com.example.data.model.AppLanguage
 import com.example.i18n.formatDigits
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
+import com.example.util.AmalStepHelper
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+private const val PREF_FLOATING_TASBIH = "floating_tasbih_position_prefs"
+private const val KEY_OFFSET_X = "offset_x_px"
+private const val KEY_OFFSET_Y = "offset_y_px"
+
 /**
- * Compact, non-blocking floating Tasbih counter docked at the bottom-right thumb zone.
- * Keeps the dua 100% visible and scrollable while allowing effortless one-handed right-thumb counting,
- * vertical thumb-height adjustment, quick -1 / Reset / Preset controls, and optional expansion.
+ * Freely draggable, non-blocking floating Tasbih counter orb.
+ * - Supports full 2D dragging anywhere on screen (persisted across amal switches & sessions).
+ * - Supports multi-step amals (e.g., 4 surahs/duas inside one card) with auto step reset.
+ * - Never vanishes upon completion; auto-advances to the next incomplete sibling amal cleanly.
  */
 @Composable
 fun FloatingThumbTasbihCounter(
@@ -95,7 +107,10 @@ fun FloatingThumbTasbihCounter(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     siblingAmals: List<AmalItem> = emptyList(),
-    onSwitchAmal: ((AmalItem) -> Unit)? = null
+    progressMap: Map<String, AmalProgress> = emptyMap(),
+    onSwitchAmal: ((AmalItem) -> Unit)? = null,
+    containerWidth: Dp = 360.dp,
+    containerHeight: Dp = 760.dp
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
@@ -104,75 +119,77 @@ fun FloatingThumbTasbihCounter(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    val initialTarget = remember(amal.id, progress?.targetCount) {
-        progress?.targetCount?.takeIf { it > 0 }
-            ?: amal.counterPresets.firstOrNull()?.target
-            ?: amal.countTarget.coerceAtLeast(1)
+    val stepSpecs = remember(amal.id, language) {
+        AmalStepHelper.resolveSteps(amal, language)
+    }
+    val isMultiStep = stepSpecs.size > 1
+
+    val initialTarget = remember(amal.id, isMultiStep, progress?.targetCount) {
+        if (isMultiStep) {
+            stepSpecs.sumOf { it.target }.coerceAtLeast(1)
+        } else {
+            progress?.targetCount?.takeIf { it > 0 }
+                ?: amal.counterPresets.firstOrNull()?.target
+                ?: amal.countTarget.coerceAtLeast(1)
+        }
     }
 
-    var targetCount by remember(amal.id, initialTarget) { mutableIntStateOf(initialTarget) }
+    var targetCount by remember(amal.id, isMultiStep, initialTarget) { mutableIntStateOf(initialTarget) }
     var currentCount by remember(amal.id, progress?.currentCount) {
         mutableIntStateOf(progress?.currentCount ?: 0)
     }
-    var showTools by remember(amal.id) { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
 
-    // Allow sliding vertically along the right edge so it aligns naturally with the user's right thumb
-    val maxUpPx = with(density) { 260.dp.toPx() }
-    var offsetYPx by remember(amal.id) { mutableFloatStateOf(0f) }
+    // Global persisted 2D drag position (does NOT reset when switching amals!)
+    val prefs = remember(context) {
+        context.getSharedPreferences(PREF_FLOATING_TASBIH, Context.MODE_PRIVATE)
+    }
+    val minX = remember(containerWidth, density) {
+        with(density) { -(containerWidth - 130.dp).coerceAtLeast(120.dp).toPx() }
+    }
+    val maxX = remember(density) { with(density) { 8.dp.toPx() } }
+    val minY = remember(containerHeight, density) {
+        with(density) { -(containerHeight - 210.dp).coerceAtLeast(180.dp).toPx() }
+    }
+    val maxY = remember(density) { with(density) { 8.dp.toPx() } }
 
-    var justCompleted by remember(amal.id) { mutableStateOf(false) }
+    var offsetXPx by remember {
+        mutableFloatStateOf(prefs.getFloat(KEY_OFFSET_X, 0f).coerceIn(minX, maxX))
+    }
+    var offsetYPx by remember {
+        mutableFloatStateOf(prefs.getFloat(KEY_OFFSET_Y, 0f).coerceIn(minY, maxY))
+    }
 
-    val ratio = (currentCount.toFloat() / targetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    LaunchedEffect(minX, maxX, minY, maxY) {
+        offsetXPx = offsetXPx.coerceIn(minX, maxX)
+        offsetYPx = offsetYPx.coerceIn(minY, maxY)
+    }
+
+    fun persistPosition() {
+        prefs.edit()
+            .putFloat(KEY_OFFSET_X, offsetXPx)
+            .putFloat(KEY_OFFSET_Y, offsetYPx)
+            .apply()
+    }
+
+    var justCompletedAll by remember(amal.id) { mutableStateOf(false) }
+    var stepFlashDone by remember(amal.id) { mutableStateOf(false) }
+
+    val activeStepState = remember(stepSpecs, currentCount) {
+        if (isMultiStep) AmalStepHelper.computeState(stepSpecs, currentCount) else null
+    }
     val reached = currentCount >= targetCount
-    val displayCount = currentCount.coerceAtMost(targetCount)
 
-    LaunchedEffect(justCompleted) {
-        if (justCompleted) {
-            kotlinx.coroutines.delay(750L)
-            onDismiss()
-        }
+    val displayCount = when {
+        isMultiStep && activeStepState != null && !reached -> activeStepState.activeStepCurrent
+        isMultiStep && activeStepState != null && reached -> activeStepState.activeStepTarget
+        else -> currentCount.coerceAtMost(targetCount)
     }
-
-    fun handleIncrement() {
-        if (currentCount >= targetCount) return
-        val next = (currentCount + 1).coerceAtMost(targetCount)
-        currentCount = next
-        onUpdateCount(next, targetCount)
-        if (settings.hapticEnabled) {
-            val isComplete = next == targetCount
-            val isMilestone = !isComplete && targetCount >= 50 && (next % 33 == 0 || next % 100 == 0)
-            performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
-        }
-        if (next == targetCount) {
-            justCompleted = true
-        }
+    val displayTarget = when {
+        isMultiStep && activeStepState != null -> activeStepState.activeStepTarget.coerceAtLeast(1)
+        else -> targetCount.coerceAtLeast(1)
     }
-
-    fun handleDecrement() {
-        if (currentCount > 0) {
-            val next = currentCount - 1
-            currentCount = next
-            onUpdateCount(next, targetCount)
-        }
-    }
-
-    fun handleReset() {
-        currentCount = 0
-        onUpdateCount(0, targetCount)
-    }
-
-    val tapInteraction = remember { MutableInteractionSource() }
-    val isPressed by tapInteraction.collectIsPressedAsState()
-    val orbScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.91f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "thumb_orb_scale"
-    )
-
-    val accent = if (reached) colors.doneAccent else colors.primaryAccent
+    val ratio = (displayCount.toFloat() / displayTarget.toFloat()).coerceIn(0f, 1f)
 
     val currentIdx = remember(amal.id, siblingAmals) {
         siblingAmals.indexOfFirst { it.id == amal.id }
@@ -181,37 +198,117 @@ fun FloatingThumbTasbihCounter(
     val prevSibling = if (canSwitchAmals && currentIdx > 0) siblingAmals[currentIdx - 1] else null
     val nextSibling = if (canSwitchAmals && currentIdx < siblingAmals.lastIndex) siblingAmals[currentIdx + 1] else null
 
-    // Force LTR layout direction for the floating dock so it ALWAYS anchors to the physical right thumb edge
+    // Brief visual pulse when completing a single step inside a multi-step card
+    LaunchedEffect(stepFlashDone) {
+        if (stepFlashDone) {
+            delay(420L)
+            stepFlashDone = false
+        }
+    }
+
+    // NEVER dismiss on completion! Instead auto-advance to the next incomplete sibling amal
+    // and reset cleanly so the counter always stays available.
+    LaunchedEffect(justCompletedAll, amal.id) {
+        if (justCompletedAll) {
+            delay(600L)
+            justCompletedAll = false
+            if (canSwitchAmals) {
+                val nextIncomplete = ((currentIdx + 1)..siblingAmals.lastIndex)
+                    .map { siblingAmals[it] }
+                    .firstOrNull { sib -> progressMap[sib.id]?.completed != true }
+                    ?: (0 until currentIdx)
+                        .map { siblingAmals[it] }
+                        .firstOrNull { sib -> progressMap[sib.id]?.completed != true }
+                if (nextIncomplete != null) {
+                    onSwitchAmal?.invoke(nextIncomplete)
+                }
+            }
+        }
+    }
+
+    fun handleIncrement() {
+        if (currentCount >= targetCount) return
+        val prevState = activeStepState
+        val next = if (isMultiStep) {
+            AmalStepHelper.incrementStepCumulative(stepSpecs, currentCount)
+        } else {
+            (currentCount + 1).coerceAtMost(targetCount)
+        }
+        currentCount = next
+        onUpdateCount(next, targetCount)
+
+        val isComplete = next >= targetCount
+        val nextState = if (isMultiStep) AmalStepHelper.computeState(stepSpecs, next) else null
+        val stepFinished = prevState != null && nextState != null && !isComplete &&
+            nextState.activeStepIndex > prevState.activeStepIndex
+
+        if (stepFinished) {
+            stepFlashDone = true
+        }
+        if (settings.hapticEnabled) {
+            val isMilestone = !isComplete && (stepFinished || (displayTarget >= 50 && (displayCount + 1) % 33 == 0))
+            performHapticTap(context, isComplete = isComplete, isMilestone = isMilestone)
+        }
+        if (isComplete) {
+            justCompletedAll = true
+        }
+    }
+
+    fun handleDecrement() {
+        if (currentCount > 0) {
+            val next = currentCount - 1
+            currentCount = next
+            justCompletedAll = false
+            stepFlashDone = false
+            onUpdateCount(next, targetCount)
+        }
+    }
+
+    fun handleReset() {
+        currentCount = 0
+        justCompletedAll = false
+        stepFlashDone = false
+        onUpdateCount(0, targetCount)
+    }
+
+    val tapInteraction = remember { MutableInteractionSource() }
+    val isPressed by tapInteraction.collectIsPressedAsState()
+    val orbScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.91f else if (stepFlashDone) 1.07f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "thumb_orb_scale"
+    )
+
+    val accent = when {
+        reached || stepFlashDone -> colors.doneAccent
+        else -> colors.primaryAccent
+    }
+
+    // Force LTR layout direction for the floating dock so offsets map consistently to physical screen coords
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = modifier
                 .navigationBarsPadding()
                 .padding(end = 14.dp, bottom = 22.dp)
-                .offset { IntOffset(0, offsetYPx.roundToInt()) }
-                .then(
-                    if (canSwitchAmals) {
-                        Modifier.pointerInput(amal.id, siblingAmals) {
-                            var dragDelta = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { dragDelta = 0f },
-                                onHorizontalDrag = { _, dragAmount -> dragDelta += dragAmount },
-                                onDragEnd = {
-                                    if (dragDelta < -96f && nextSibling != null) {
-                                        onSwitchAmal?.invoke(nextSibling)
-                                    } else if (dragDelta > 96f && prevSibling != null) {
-                                        onSwitchAmal?.invoke(prevSibling)
-                                    }
-                                    dragDelta = 0f
-                                }
-                            )
-                        }
-                    } else Modifier
-                )
+                .offset { IntOffset(offsetXPx.roundToInt(), offsetYPx.roundToInt()) }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectDragGestures(
+                        onDragEnd = { persistPosition() },
+                        onDragCancel = { persistPosition() }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        offsetXPx = (offsetXPx + dragAmount.x).coerceIn(minX, maxX)
+                        offsetYPx = (offsetYPx + dragAmount.y).coerceIn(minY, maxY)
+                    }
+                }
                 .testTag("floating_thumb_tasbih"),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Optional collapsible mini utility bar (-1, Reset, Preset cycle, Expand to full sheet)
+            // Optional collapsible mini utility bar (-1, Reset, Preset cycle, Prev/Next amal, Expand)
             AnimatedVisibility(
                 visible = showTools,
                 enter = fadeIn() + scaleIn(initialScale = 0.88f),
@@ -225,12 +322,16 @@ fun FloatingThumbTasbihCounter(
                 ) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = 228.dp)
+                            .widthIn(max = 240.dp)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = amal.title.get(language),
+                            text = if (isMultiStep && activeStepState != null) {
+                                "${amal.title.get(language)} • ${activeStepState.activeStep.label}"
+                            } else {
+                                amal.title.get(language)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.titleText,
                             fontWeight = FontWeight.SemiBold,
@@ -239,7 +340,7 @@ fun FloatingThumbTasbihCounter(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        if (amal.counterPresets.isNotEmpty()) {
+                        if (!isMultiStep && amal.counterPresets.isNotEmpty()) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -250,6 +351,7 @@ fun FloatingThumbTasbihCounter(
                                         onClick = {
                                             targetCount = preset.target.coerceAtLeast(1)
                                             currentCount = 0
+                                            justCompletedAll = false
                                             onUpdateCount(0, targetCount)
                                         },
                                         shape = CircleShape,
@@ -279,7 +381,7 @@ fun FloatingThumbTasbihCounter(
                             if (canSwitchAmals && prevSibling != null) {
                                 MiniThumbActionChip(
                                     icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Previous Amal" else "পূর্ববর্তী আমল",
+                                    contentDescription = if (language == AppLanguage.ENGLISH) "Previous Amal" else "পূর্ববর্তী আমল",
                                     tint = colors.primaryAccent,
                                     onClick = { onSwitchAmal?.invoke(prevSibling) },
                                     testTag = "thumb_prev_amal_btn"
@@ -309,7 +411,7 @@ fun FloatingThumbTasbihCounter(
                             if (canSwitchAmals && nextSibling != null) {
                                 MiniThumbActionChip(
                                     icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = if (language == com.example.data.model.AppLanguage.ENGLISH) "Next Amal" else "পরবর্তী আমল",
+                                    contentDescription = if (language == AppLanguage.ENGLISH) "Next Amal" else "পরবর্তী আমল",
                                     tint = colors.primaryAccent,
                                     onClick = { onSwitchAmal?.invoke(nextSibling) },
                                     testTag = "thumb_next_amal_btn"
@@ -320,35 +422,68 @@ fun FloatingThumbTasbihCounter(
                 }
             }
 
-            // Slim floating control strip: Drag Handle + Tools toggle + Close
+            // Compact step badge when counting a multi-step amal card (e.g., 4 surahs/duas inside 1 card)
+            if (isMultiStep && activeStepState != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = accent.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                    border = BorderStroke(0.9.dp, accent.copy(alpha = 0.55f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.testTag("floating_thumb_step_badge")
+                ) {
+                    Text(
+                        text = when (language) {
+                            AppLanguage.BANGLA -> "ধাপ ${formatDigits(activeStepState.activeStepIndex + 1, language)}/${formatDigits(activeStepState.steps.size, language)}"
+                            AppLanguage.URDU -> "مرحلہ ${formatDigits(activeStepState.activeStepIndex + 1, language)}/${formatDigits(activeStepState.steps.size, language)}"
+                            AppLanguage.ENGLISH -> "Step ${activeStepState.activeStepIndex + 1}/${activeStepState.steps.size}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Slim floating control strip: 2D Drag Handle + Tools toggle + Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Vertical drag pill for sliding the thumb orb up/down to match comfortable thumb reach
                 Surface(
                     shape = CircleShape,
                     color = colors.glassSurfaceStrong.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, colors.glassBorder),
                     shadowElevation = 4.dp,
                     modifier = Modifier
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            state = rememberDraggableState { delta ->
-                                offsetYPx = (offsetYPx + delta).coerceIn(-maxUpPx, 0f)
+                        .minimumInteractiveComponentSize()
+                        .pointerInput(minX, maxX, minY, maxY) {
+                            detectDragGestures(
+                                onDragEnd = { persistPosition() },
+                                onDragCancel = { persistPosition() }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                offsetXPx = (offsetXPx + dragAmount.x).coerceIn(minX, maxX)
+                                offsetYPx = (offsetYPx + dragAmount.y).coerceIn(minY, maxY)
                             }
-                        )
+                        }
                         .testTag("thumb_drag_handle")
                 ) {
                     Box(
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.DragIndicator,
-                            contentDescription = null,
+                            contentDescription = when (language) {
+                                AppLanguage.BANGLA -> "যেকোনো জায়গায় সরান"
+                                AppLanguage.URDU -> "کہیں بھی لے جائیں"
+                                AppLanguage.ENGLISH -> "Drag anywhere"
+                            },
                             tint = colors.mutedText,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -359,17 +494,19 @@ fun FloatingThumbTasbihCounter(
                     color = if (showTools) accent.copy(alpha = 0.20f) else colors.glassSurfaceStrong.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, if (showTools) accent.copy(alpha = 0.65f) else colors.glassBorder),
                     shadowElevation = 4.dp,
-                    modifier = Modifier.testTag("thumb_tools_toggle")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("thumb_tools_toggle")
                 ) {
                     Box(
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Tune,
                             contentDescription = strings.tasbihTitle,
                             tint = if (showTools) accent else colors.bodyText,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -380,94 +517,105 @@ fun FloatingThumbTasbihCounter(
                     color = colors.glassSurfaceStrong.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, colors.glassBorder),
                     shadowElevation = 4.dp,
-                    modifier = Modifier.testTag("thumb_close_btn")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("thumb_close_btn")
                 ) {
                     Box(
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = strings.close,
                             tint = colors.mutedText,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
             }
 
-            // Primary Right-Thumb Tap Orb (86.dp — generous, effortless thumb target with live progress ring)
-            Box(
-                modifier = Modifier
-                    .size(86.dp)
-                    .graphicsLayer {
-                        scaleX = orbScale
-                        scaleY = orbScale
-                    }
-                    .shadow(
-                        elevation = if (colors.isDark) 14.dp else 10.dp,
-                        shape = CircleShape,
-                        ambientColor = accent.copy(alpha = 0.35f),
-                        spotColor = accent.copy(alpha = 0.45f)
-                    )
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                colors.glassSurfaceStrong,
-                                accent.copy(alpha = if (colors.isDark) 0.26f else 0.14f)
+            // Primary Floating Tap Orb (86.dp — animates smoothly across step resets & amal switches)
+            AnimatedContent(
+                targetState = "${amal.id}_${activeStepState?.activeStepIndex ?: 0}",
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 3 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { -it / 3 })
+                },
+                label = "floating_orb_slide"
+            ) { _ ->
+                Box(
+                    modifier = Modifier
+                        .size(86.dp)
+                        .graphicsLayer {
+                            scaleX = orbScale
+                            scaleY = orbScale
+                        }
+                        .shadow(
+                            elevation = if (colors.isDark) 14.dp else 10.dp,
+                            shape = CircleShape,
+                            ambientColor = accent.copy(alpha = 0.35f),
+                            spotColor = accent.copy(alpha = 0.45f)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    colors.glassSurfaceStrong,
+                                    accent.copy(alpha = if (colors.isDark) 0.26f else 0.14f)
+                                )
                             )
                         )
-                    )
-                    .border(
-                        width = 1.25.dp,
-                        color = accent.copy(alpha = 0.55f),
-                        shape = CircleShape
-                    )
-                    .clickable(
-                        enabled = !reached,
-                        interactionSource = tapInteraction,
-                        indication = ripple(color = accent),
-                        onClick = ::handleIncrement
-                    )
-                    .testTag("floating_thumb_tap_orb"),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressRing(
-                    progress = ratio,
-                    strokeWidth = 5.5.dp,
-                    progressColor = accent,
-                    secondaryColor = if (reached) colors.doneAccent else colors.secondaryAccent,
-                    modifier = Modifier
-                        .size(78.dp)
-                        .padding(2.dp)
+                        .border(
+                            width = 1.25.dp,
+                            color = accent.copy(alpha = 0.55f),
+                            shape = CircleShape
+                        )
+                        .clickable(
+                            enabled = !reached,
+                            interactionSource = tapInteraction,
+                            indication = ripple(color = accent),
+                            onClick = ::handleIncrement
+                        )
+                        .testTag("floating_thumb_tap_orb"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    CircularProgressRing(
+                        progress = if (stepFlashDone) 1f else ratio,
+                        strokeWidth = 5.5.dp,
+                        progressColor = accent,
+                        secondaryColor = if (reached || stepFlashDone) colors.doneAccent else colors.secondaryAccent,
+                        modifier = Modifier
+                            .size(78.dp)
+                            .padding(2.dp)
                     ) {
-                        if (reached) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = strings.targetReached,
-                                tint = colors.doneAccent,
-                                modifier = Modifier.size(14.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            if (reached || stepFlashDone) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = strings.targetReached,
+                                    tint = colors.doneAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = formatDigits(displayCount, language),
+                                fontSize = if (displayCount >= 100) 20.sp else 24.sp,
+                                lineHeight = 25.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (reached || stepFlashDone) colors.doneAccent else colors.titleText
+                            )
+                            Text(
+                                text = "/${formatDigits(displayTarget, language)}",
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.mutedText
                             )
                         }
-                        Text(
-                            text = formatDigits(displayCount, language),
-                            fontSize = if (displayCount >= 100) 20.sp else 24.sp,
-                            lineHeight = 25.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (reached) colors.doneAccent else colors.titleText
-                        )
-                        Text(
-                            text = "/${formatDigits(targetCount, language)}",
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.mutedText
-                        )
                     }
                 }
             }

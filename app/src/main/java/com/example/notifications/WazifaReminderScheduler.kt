@@ -136,13 +136,12 @@ class WazifaReminderReceiver : BroadcastReceiver() {
                         waqtId == WazifaReminderScheduler.WAQT_NEW_MOON_SIGHTING -> {
                             showNewMoonSightingNotification(appContext, settings)
                         }
-                        waqtId == WazifaReminderScheduler.WAQT_HIJRI_TODAY ||
-                            waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW -> {
+                        waqtId == WazifaReminderScheduler.WAQT_HIJRI_TODAY -> {
                             if (settings.hijriAmalReminderEnabled) {
                                 showHijriAmalNotification(
                                     context = appContext,
                                     settings = settings,
-                                    isTomorrow = waqtId == WazifaReminderScheduler.WAQT_HIJRI_TOMORROW,
+                                    isTomorrow = false,
                                     isExcusedPause = isExcusedPause
                                 )
                             }
@@ -240,7 +239,7 @@ class WazifaReminderReceiver : BroadcastReceiver() {
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(WazifaReminderScheduler.EXTRA_OPEN_HIJRI_POPUP, true)
-            putExtra(WazifaReminderScheduler.EXTRA_OPEN_HIJRI_TOMORROW, isTomorrow)
+            putExtra(WazifaReminderScheduler.EXTRA_OPEN_HIJRI_TOMORROW, false)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -1322,9 +1321,9 @@ object WazifaReminderScheduler {
                 )
             }
         }
-        // Daily Hijri Today (07:30) and Tomorrow Preview (18:45) book-amal reminders
+        // Daily Hijri Today (07:30) book-amal reminder only (tomorrow preview disabled)
         updateSingleReminder(context, WAQT_HIJRI_TODAY, settings.hijriAmalReminderEnabled, 7, 30)
-        updateSingleReminder(context, WAQT_HIJRI_TOMORROW, settings.hijriAmalReminderEnabled, 18, 45)
+        updateSingleReminder(context, WAQT_HIJRI_TOMORROW, false, 18, 45)
         // New Moon sighting check right after Maghrib (fires only on 29th, 30th, and 1st of the Hijri month)
         val moonAlertMin = (times.maghribMinutes + 5).coerceAtMost(23 * 60 + 45)
         updateSingleReminder(

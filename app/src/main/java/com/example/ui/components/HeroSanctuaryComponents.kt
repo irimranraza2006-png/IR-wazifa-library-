@@ -262,14 +262,15 @@ fun HaramainThreeColumnHeroStage(
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawWithContent {
                         drawContent()
-                        // Smooth multi-stop bottom fade removes the hard marble base edge
+                        // Soft multi-stop bottom fade matched to Kaaba base bounds (y=0.84..0.92)
                         drawRect(
                             brush = Brush.verticalGradient(
                                 0.00f to Color.White,
-                                0.72f to Color.White,
-                                0.81f to Color.White.copy(alpha = 0.86f),
-                                0.88f to Color.White.copy(alpha = 0.46f),
-                                0.94f to Color.White.copy(alpha = 0.12f),
+                                0.58f to Color.White,
+                                0.70f to Color.White.copy(alpha = 0.72f),
+                                0.79f to Color.White.copy(alpha = 0.34f),
+                                0.86f to Color.White.copy(alpha = 0.08f),
+                                0.93f to Color.Transparent,
                                 1.00f to Color.Transparent
                             ),
                             blendMode = BlendMode.DstIn
@@ -278,8 +279,8 @@ fun HaramainThreeColumnHeroStage(
                         drawRect(
                             brush = Brush.horizontalGradient(
                                 0.00f to Color.Transparent,
-                                0.08f to Color.White,
-                                0.92f to Color.White,
+                                0.10f to Color.White,
+                                0.90f to Color.White,
                                 1.00f to Color.Transparent
                             ),
                             blendMode = BlendMode.DstIn
@@ -425,9 +426,11 @@ fun HeroLiveCountdownBlock(
         }
     }
 
-    val (nextWaqt, totalRemSec) = remember(prayerTimes, secTick) {
-        prayerTimes.nextWaqtRemainingSeconds(Calendar.getInstance())
+    val (activeInfo, nextPair) = remember(prayerTimes, secTick) {
+        val now = Calendar.getInstance()
+        prayerTimes.activeWaqtRemainingInfo(now) to prayerTimes.nextWaqtRemainingSeconds(now)
     }
+    val (nextWaqt, totalRemSec) = nextPair
     val hours = totalRemSec / 3600
     val minutes = (totalRemSec % 3600) / 60
     val seconds = totalRemSec % 60
@@ -437,7 +440,9 @@ fun HeroLiveCountdownBlock(
     val ss = formatDigits(seconds.toString().padStart(2, '0'), language)
 
     val waqtTitle = waqtDisplayName(nextWaqt.waqtId, language)
-    val startsAt = PrayerTimeCalculator.formatMinutes12Hour(nextWaqt.targetMinutes, language)
+    val activeStartsAt = PrayerTimeCalculator.formatMinutes12Hour(activeInfo.startsAtMinutes, language)
+    val activeEndsAt = PrayerTimeCalculator.formatMinutes12Hour(activeInfo.endsAtMinutes, language)
+    val activeRemText = PrayerTimeCalculator.formatCountdown(activeInfo.remainingMinutes, language)
 
     Column(
         modifier = modifier
@@ -448,13 +453,28 @@ fun HeroLiveCountdownBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        if (fold < 0.65f) {
+            Text(
+                text = when (language) {
+                    AppLanguage.BANGLA -> "শুরু $activeStartsAt  •  শেষ $activeEndsAt"
+                    AppLanguage.URDU -> "شروع $activeStartsAt  •  اختتام $activeEndsAt"
+                    AppLanguage.ENGLISH -> "Start $activeStartsAt  •  End $activeEndsAt"
+                },
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                color = Color.White.copy(alpha = 0.88f),
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
             text = when (language) {
-                AppLanguage.BANGLA -> "$waqtTitle শুরু হতে বাকি ($startsAt)"
-                AppLanguage.URDU -> "$waqtTitle شروع ہونے میں باقی ($startsAt)"
-                AppLanguage.ENGLISH -> "$waqtTitle starts in ($startsAt)"
+                AppLanguage.BANGLA -> "বাকি $activeRemText • পরেরটি $waqtTitle"
+                AppLanguage.URDU -> "باقی $activeRemText • اگلا $waqtTitle"
+                AppLanguage.ENGLISH -> "$activeRemText left • Next: $waqtTitle"
             },
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = lerp(10.5.sp, 9.5.sp, fold)),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = lerp(10.2.sp, 9.2.sp, fold)),
             color = goldAccent,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
