@@ -221,19 +221,22 @@ fun HaramainThreeColumnHeroStage(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(lerp(7.dp, 5.dp, fold))
     ) {
-        // LEFT: Holy Kaaba (Makkah) transparent PNG with warm aura
+        // LEFT: Holy Kaaba (Makkah) seamlessly blended into hero atmosphere
         Box(
             modifier = Modifier
                 .width(sanctuaryWidth)
                 .height(sanctuaryHeight)
-                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onSanctuaryClick)
                 .drawBehind {
-                    val center = Offset(size.width * 0.5f, size.height * 0.62f)
-                    val radius = size.width * 0.62f
+                    val center = Offset(size.width * 0.5f, size.height * 0.68f)
+                    val radius = size.width * 0.68f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(goldAccent.copy(alpha = 0.28f), Color.Transparent),
+                            colors = listOf(
+                                goldAccent.copy(alpha = 0.24f),
+                                Color(0xFFB5892E).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
                             center = center,
                             radius = radius
                         ),
@@ -254,7 +257,34 @@ fun HaramainThreeColumnHeroStage(
                 error = kaabaPreview,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        // Smooth multi-stop bottom fade removes the hard marble base edge
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color.White,
+                                0.72f to Color.White,
+                                0.81f to Color.White.copy(alpha = 0.86f),
+                                0.88f to Color.White.copy(alpha = 0.46f),
+                                0.94f to Color.White.copy(alpha = 0.12f),
+                                1.00f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                        // Subtle left/right edge feathering to match Madinah dome softness
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                0.08f to Color.White,
+                                0.92f to Color.White,
+                                1.00f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
             )
         }
 
