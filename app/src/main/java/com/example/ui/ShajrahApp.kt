@@ -732,6 +732,8 @@ fun ShajrahApp(
                                     onOpenShajra = viewModel::openShajra,
                                     onSetWazifaLanguage = viewModel::setWazifaLanguage,
                                     onTogglePinAmal = viewModel::togglePinnedAmal,
+                                    onHideAmal = viewModel::hideAmal,
+                                    onRestoreHiddenAmals = viewModel::restoreHiddenAmals,
                                     onOpenSurahQueue = { surahIds, startIndex, initialAyah ->
                                         viewModel.openQuranSurahQueue(
                                             surahIds = surahIds,
@@ -1474,6 +1476,7 @@ private fun HadithLibraryRoute(
     val hadithBookmarks by viewModel.hadithBookmarksFlow.collectAsStateWithLifecycle()
     val hadithReadingStates by viewModel.hadithReadingStatesFlow.collectAsStateWithLifecycle()
     val collectionCounts by viewModel.hadithCollectionCountsFlow.collectAsStateWithLifecycle()
+    val translationStatuses by viewModel.hadithTranslationStatusesFlow.collectAsStateWithLifecycle()
     val remotePacks by viewModel.remoteHadithPacksFlow.collectAsStateWithLifecycle()
     val isCheckingPacks by viewModel.isCheckingHadithPacksFlow.collectAsStateWithLifecycle()
     val downloadingPackId by viewModel.downloadingHadithPackIdFlow.collectAsStateWithLifecycle()
@@ -1486,6 +1489,7 @@ private fun HadithLibraryRoute(
         bookmarks = hadithBookmarks,
         readingStates = hadithReadingStates,
         collectionCounts = collectionCounts,
+        translationStatuses = translationStatuses,
         remotePacks = remotePacks,
         isCheckingPacks = isCheckingPacks,
         downloadingPackId = downloadingPackId,
@@ -1493,6 +1497,8 @@ private fun HadithLibraryRoute(
         packStatusMessage = packStatusMessage,
         onCheckOnlinePacks = viewModel::checkOnlineHadithPacks,
         onDownloadPack = viewModel::downloadHadithPack,
+        onDownloadTranslation = viewModel::downloadHadithTranslation,
+        onEnsureArabicCore = viewModel::ensureHadithArabicCoreLoaded,
         onDeletePack = viewModel::deleteHadithPack,
         observeEntriesForBab = viewModel::observeHadithEntriesForBab,
         observeEntriesForCollection = viewModel::observeEntriesForCollection,

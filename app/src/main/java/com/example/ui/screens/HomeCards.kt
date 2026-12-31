@@ -143,6 +143,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.ShareCardPayload
 import com.example.ui.components.formatSurahLabelWithoutTransliteration
 import com.example.ui.theme.LocalAppFonts
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.ui.theme.LocalStrings
 import com.example.ui.theme.contrastOnAccent
@@ -481,8 +482,10 @@ internal fun CompactWaqtGridCard(
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
 
-    val total = profile.trackableAmals.size.coerceAtLeast(1)
-    val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
+    val hiddenIds = LocalAppSettings.current.hiddenAmalIds
+    val visibleAmals = remember(profile.trackableAmals, hiddenIds) { profile.trackableAmals.filter { it.id !in hiddenIds } }
+    val total = visibleAmals.size.coerceAtLeast(1)
+    val completed = visibleAmals.count { progressMap[it.id]?.completed == true }
     val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
     val isAllDone = completed >= total
     val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
@@ -679,8 +682,10 @@ internal fun CompactJumaWideCard(
 ) {
     val colors = LocalLiquidGlassColors.current
     val strings = LocalStrings.current
-    val total = profile.trackableAmals.size.coerceAtLeast(1)
-    val completed = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
+    val hiddenIds = LocalAppSettings.current.hiddenAmalIds
+    val visibleAmals = remember(profile.trackableAmals, hiddenIds) { profile.trackableAmals.filter { it.id !in hiddenIds } }
+    val total = visibleAmals.size.coerceAtLeast(1)
+    val completed = visibleAmals.count { progressMap[it.id]?.completed == true }
     val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
     val highlightAccent = if (colors.isDark) Color(0xFFFCD34D) else colors.secondaryAccent
 

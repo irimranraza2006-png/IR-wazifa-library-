@@ -574,7 +574,7 @@ fun QuranTranslationReaderScreen(
                                     val isFatiha = row.surahNumber == 1
                                     val arFontSizeSp = (settings.quranArabicFontSizeSp + if (isFatiha) 2f else 1f).coerceIn(18f, 34f)
                                     val arLineHeightSp = arFontSizeSp * maxOf(settings.arabicLineHeightMultiplier, if (isFatiha) 2.15f else 2.02f)
-                                    val medallionSizeSp = (arFontSizeSp * 1.06f).coerceIn(20f, 36f)
+                                    val medallionSizeSp = (arFontSizeSp * 1.36f).coerceIn(26f, 48f)
                                     val ringColor = colors.primaryAccent
                                     val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
 
@@ -594,7 +594,7 @@ fun QuranTranslationReaderScreen(
                                                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                             com.example.ui.components.QuranAyahMedallion(
                                                                 numberText = com.example.ui.components.toArabicIndicDigits(ayah.ayahNumber),
-                                                                size = (medallionSizeSp * 0.90f).dp,
+                                                                size = (medallionSizeSp * 0.96f).dp,
                                                                 ringColor = ringColor,
                                                                 fillColor = fillColor,
                                                                 textColor = ringColor,

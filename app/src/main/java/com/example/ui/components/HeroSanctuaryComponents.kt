@@ -37,9 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -301,19 +305,22 @@ fun HaramainThreeColumnHeroStage(
             content = centerContent
         )
 
-        // RIGHT: Masjid an-Nabawi Green Dome (Madinah) transparent PNG with cyan-emerald aura
+        // RIGHT: Masjid an-Nabawi Green Dome (Madinah) seamlessly blended into hero atmosphere
         Box(
             modifier = Modifier
                 .width(sanctuaryWidth)
                 .height(sanctuaryHeight)
-                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onSanctuaryClick)
                 .drawBehind {
-                    val center = Offset(size.width * 0.5f, size.height * 0.62f)
-                    val radius = size.width * 0.62f
+                    val center = Offset(size.width * 0.5f, size.height * 0.68f)
+                    val radius = size.width * 0.68f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(cyanGleam.copy(alpha = 0.26f), Color.Transparent),
+                            colors = listOf(
+                                cyanGleam.copy(alpha = 0.22f),
+                                Color(0xFF0E6B50).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
                             center = center,
                             radius = radius
                         ),
@@ -334,7 +341,34 @@ fun HaramainThreeColumnHeroStage(
                 error = madinahPreview,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        // Smooth multi-stop bottom fade removes the hard base & pale marble ledge
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color.White,
+                                0.68f to Color.White,
+                                0.78f to Color.White.copy(alpha = 0.86f),
+                                0.86f to Color.White.copy(alpha = 0.46f),
+                                0.93f to Color.White.copy(alpha = 0.12f),
+                                1.00f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                        // Subtle left/right edge feathering so the lower wall never clips harshly
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                0.08f to Color.White,
+                                0.92f to Color.White,
+                                1.00f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
             )
         }
     }

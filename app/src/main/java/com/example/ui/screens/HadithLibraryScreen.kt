@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import android.content.Intent
 import androidx.compose.material.icons.filled.CloudSync
@@ -58,6 +59,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +119,7 @@ fun HadithLibraryScreen(
     bookmarks: List<HadithBookmarkEntity>,
     readingStates: List<HadithReadingStateEntity>,
     collectionCounts: Map<String, Int> = emptyMap(),
+    translationStatuses: Map<String, HadithPackDownloadManager.HadithTranslationStatus> = emptyMap(),
     remotePacks: Map<String, HadithPackDownloadManager.RemoteHadithPack> = emptyMap(),
     isCheckingPacks: Boolean = false,
     downloadingPackId: String? = null,
@@ -124,6 +127,8 @@ fun HadithLibraryScreen(
     packStatusMessage: String? = null,
     onCheckOnlinePacks: () -> Unit = {},
     onDownloadPack: (HadithCollectionMeta) -> Unit = {},
+    onDownloadTranslation: (HadithCollectionMeta, AppLanguage) -> Unit = { _, _ -> },
+    onEnsureArabicCore: (HadithCollectionMeta) -> Unit = {},
     onDeletePack: (HadithCollectionMeta) -> Unit = {},
     observeEntriesForBab: (collectionId: String, chapterId: String, babId: String) -> Flow<List<HadithEntryEntity>>,
     observeEntriesForCollection: (collectionId: String) -> Flow<List<HadithEntryEntity>> = { kotlinx.coroutines.flow.emptyFlow() },
@@ -248,6 +253,11 @@ fun HadithLibraryScreen(
             skipNextDynamicReset = false
         } else {
             selectedDynamicSection = null
+        }
+        selectedCollection?.let { col ->
+            if (col.isDownloadable) {
+                onEnsureArabicCore(col)
+            }
         }
     }
 
@@ -1312,6 +1322,119 @@ fun HadithLibraryScreen(
                                                 tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
+                                        }
+                                    }
+                                }
+                                item(key = "hadith_lang_translation_chips") {
+                                    val tStatus = translationStatuses[col.collectionId]
+                                        ?: HadithPackDownloadManager.HadithTranslationStatus()
+                                    val activeProg = if (isDownloading && downloadProgress?.collectionId == col.collectionId) downloadProgress else null
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = when (appLang) {
+                                                    AppLanguage.URDU -> "ترجمہ پیک"
+                                                    AppLanguage.ENGLISH -> "Translations"
+                                                    AppLanguage.BANGLA -> "অনুবাদ প্যাক"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.mutedText
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                listOf(
+                                                    Triple("BN", AppLanguage.BANGLA, tStatus.hasBn),
+                                                    Triple("UR", AppLanguage.URDU, tStatus.hasUr),
+                                                    Triple("EN", AppLanguage.ENGLISH, tStatus.hasEn)
+                                                ).forEach { (code, targetLang, isReady) ->
+                                                    val hasRemoteUrl = when (targetLang) {
+                                                        AppLanguage.BANGLA -> !remotePack?.banglaUrl.isNullOrBlank()
+                                                        AppLanguage.URDU -> !remotePack?.urduUrl.isNullOrBlank()
+                                                        AppLanguage.ENGLISH -> !remotePack?.englishUrl.isNullOrBlank() || remotePack?.isAhmedBasetFormat == true
+                                                    }
+                                                    if (isReady || hasRemoteUrl) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier
+                                                                .minimumInteractiveComponentSize()
+                                                                .clickable(enabled = !isDownloading) {
+                                                                    onDownloadTranslation(col, targetLang)
+                                                                }
+                                                                .testTag("hadith_tr_chip_${col.collectionId}_${code.lowercase()}")
+                                                        ) {
+                                                            Surface(
+                                                                shape = RoundedCornerShape(999.dp),
+                                                                color = if (isReady) {
+                                                                    colors.doneAccent.copy(alpha = 0.16f)
+                                                                } else {
+                                                                    colors.primaryAccent.copy(alpha = 0.12f)
+                                                                },
+                                                                border = BorderStroke(
+                                                                    0.8.dp,
+                                                                    if (isReady) colors.doneAccent.copy(alpha = 0.5f)
+                                                                    else colors.primaryAccent.copy(alpha = 0.35f)
+                                                                )
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = if (isReady) Icons.Filled.Check else Icons.Filled.CloudDownload,
+                                                                        contentDescription = null,
+                                                                        tint = if (isReady) colors.doneAccent else colors.primaryAccent,
+                                                                        modifier = Modifier.size(12.dp)
+                                                                    )
+                                                                    Text(
+                                                                        text = code,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontSize = 10.sp,
+                                                                            fontWeight = FontWeight.ExtraBold
+                                                                        ),
+                                                                        color = if (isReady) colors.doneAccent else colors.primaryAccent
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (activeProg != null) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = activeProg.stageBn,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.titleText,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = "${activeProg.downloadedPercent}%",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = colors.primaryAccent
+                                                    )
+                                                }
+                                                LinearProgressIndicator(
+                                                    progress = { (activeProg.downloadedPercent / 100f).coerceIn(0f, 1f) },
+                                                    color = colors.primaryAccent,
+                                                    trackColor = colors.glassBorder,
+                                                    modifier = Modifier.fillMaxWidth().height(5.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

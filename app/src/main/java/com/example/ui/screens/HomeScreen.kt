@@ -493,13 +493,14 @@ fun HomeScreen(
     }
 
     val todayKey = remember { AmalStreakCalculator.todayDateKey() }
-    val todayCompleted = remember(dailyProfiles, uiState.progressMap) {
+    val hiddenAmalIds = uiState.settings.hiddenAmalIds
+    val todayCompleted = remember(dailyProfiles, uiState.progressMap, hiddenAmalIds) {
         dailyProfiles.sumOf { p ->
-            p.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+            p.trackableAmals.count { it.id !in hiddenAmalIds && uiState.progressMap[it.id]?.completed == true }
         }
     }
-    val todayTotal = remember(dailyProfiles) {
-        dailyProfiles.sumOf { it.trackableAmals.size }.coerceAtLeast(1)
+    val todayTotal = remember(dailyProfiles, hiddenAmalIds) {
+        dailyProfiles.sumOf { p -> p.trackableAmals.count { it.id !in hiddenAmalIds } }.coerceAtLeast(1)
     }
     val todayProgressRatio = (todayCompleted.toFloat() / todayTotal.toFloat()).coerceIn(0f, 1f)
     val streakSummary = remember(
@@ -1638,8 +1639,11 @@ fun HomeScreen(
                 }
             } else {
                 items(activeDailyProfiles, key = { "waqt_row_${it.id}" }) { profile ->
-                    val total = profile.trackableAmals.size.coerceAtLeast(1)
-                    val completed = profile.trackableAmals.count { uiState.progressMap[it.id]?.completed == true }
+                    val visibleAmals = remember(profile.trackableAmals, hiddenAmalIds) {
+                        profile.trackableAmals.filter { it.id !in hiddenAmalIds }
+                    }
+                    val total = visibleAmals.size.coerceAtLeast(1)
+                    val completed = visibleAmals.count { uiState.progressMap[it.id]?.completed == true }
                     val ratio = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                     val visual = remember(profile.id, colors.isDark) { profileVisualSpec(profile.id, colors.isDark) }
                     val isPrimaryCurrent = profile.id == currentWaqt

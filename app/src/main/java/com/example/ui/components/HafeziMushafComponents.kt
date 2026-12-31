@@ -1030,7 +1030,7 @@ private fun HafeziManuscriptLine(
     }
 
     val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.90f)
-    val medallionSizeSp = remember(pageFontSp) { (pageFontSp * 1.06f).coerceIn(17f, 32f) }
+    val medallionSizeSp = remember(pageFontSp) { (pageFontSp * 1.28f).coerceIn(22f, 42f) }
 
     val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
         buildMap<String, InlineTextContent> {
@@ -1052,7 +1052,7 @@ private fun HafeziManuscriptLine(
                             ) {
                                 QuranAyahMedallion(
                                     numberText = tk.text,
-                                    size = (medallionSizeSp * 0.90f).dp,
+                                    size = (medallionSizeSp * 0.96f).dp,
                                     ringColor = palette.medallionRing,
                                     fillColor = palette.medallionFill,
                                     textColor = palette.medallionRing,
@@ -1207,7 +1207,7 @@ fun ContinuousQuranSurahCanvas(
 
     val fontSizeSp = (settings.quranArabicFontSizeSp.coerceIn(16f, 34f) * fontScaleMultiplier).coerceIn(16f, 34f)
     val lineHeightSp = fontSizeSp * settings.arabicLineHeightMultiplier.coerceAtLeast(1.85f)
-    val medallionSizeSp = (fontSizeSp * 1.06f).coerceIn(18f, 34f)
+    val medallionSizeSp = (fontSizeSp * 1.32f).coerceIn(25f, 46f)
     val startsAtAyahOne = verses.firstOrNull()?.ayahNumber == 1
     val showBismillah = startsAtAyahOne && chapter != null && chapter.hasBismillahPre && surahNumber != 1 && surahNumber != 9
 
@@ -1227,7 +1227,7 @@ fun ContinuousQuranSurahCanvas(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             QuranAyahMedallion(
                                 numberText = toArabicIndicDigits(v.ayahNumber),
-                                size = (medallionSizeSp * 0.90f).dp,
+                                size = (medallionSizeSp * 0.96f).dp,
                                 ringColor = palette.medallionRing,
                                 fillColor = palette.medallionFill,
                                 textColor = palette.medallionRing,

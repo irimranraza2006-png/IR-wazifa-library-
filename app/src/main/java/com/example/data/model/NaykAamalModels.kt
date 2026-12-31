@@ -42,8 +42,24 @@ data class NaykAamalItem(
     val text: String,
     val stage: String,
     val frequency: NaykAamalFrequency,
-    val excuseExempt: Boolean = false
-)
+    val excuseExempt: Boolean = false,
+    val textUr: String = "",
+    val textEn: String = "",
+    val stageUr: String = "",
+    val stageEn: String = ""
+) {
+    fun localizedText(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> textUr.ifBlank { text }
+        AppLanguage.ENGLISH -> textEn.ifBlank { text }
+        AppLanguage.BANGLA -> text
+    }
+
+    fun localizedStage(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> stageUr.ifBlank { stage }
+        AppLanguage.ENGLISH -> stageEn.ifBlank { stage }
+        AppLanguage.BANGLA -> stage
+    }
+}
 
 data class NaykAamalDeck(
     val gender: UserGenderMode,
@@ -51,10 +67,42 @@ data class NaykAamalDeck(
     val items: List<NaykAamalItem>,
     val bonusTitle: String,
     val bonusIntro: String,
-    val bonusRules: List<String>
+    val bonusRules: List<String>,
+    val titleUr: String = "",
+    val titleEn: String = "",
+    val bonusTitleUr: String = "",
+    val bonusTitleEn: String = "",
+    val bonusIntroUr: String = "",
+    val bonusIntroEn: String = "",
+    val bonusRulesUr: List<String> = emptyList(),
+    val bonusRulesEn: List<String> = emptyList()
 ) {
     fun itemsByFrequency(freq: NaykAamalFrequency): List<NaykAamalItem> =
         items.filter { it.frequency == freq }
+
+    fun localizedTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> titleUr.ifBlank { title }
+        AppLanguage.ENGLISH -> titleEn.ifBlank { title }
+        AppLanguage.BANGLA -> title
+    }
+
+    fun localizedBonusTitle(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> bonusTitleUr.ifBlank { bonusTitle }
+        AppLanguage.ENGLISH -> bonusTitleEn.ifBlank { bonusTitle }
+        AppLanguage.BANGLA -> bonusTitle
+    }
+
+    fun localizedBonusIntro(lang: AppLanguage): String = when (lang) {
+        AppLanguage.URDU -> bonusIntroUr.ifBlank { bonusIntro }
+        AppLanguage.ENGLISH -> bonusIntroEn.ifBlank { bonusIntro }
+        AppLanguage.BANGLA -> bonusIntro
+    }
+
+    fun localizedBonusRules(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.URDU -> bonusRulesUr.ifEmpty { bonusRules }
+        AppLanguage.ENGLISH -> bonusRulesEn.ifEmpty { bonusRules }
+        AppLanguage.BANGLA -> bonusRules
+    }
 }
 
 data class NaykAamalCatalog(

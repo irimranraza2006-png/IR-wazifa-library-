@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -146,11 +146,11 @@ class V28UpgradeVerificationTest {
     @Test
     fun bundledCatalogV28_hasBaharVol1To3SeparatedAndZeroSawSymbols() {
         val file = listOf(
-            File("src/main/assets/data/ruhani_ilaj.json.gz"),
-            File("app/src/main/assets/data/ruhani_ilaj.json.gz")
-        ).firstOrNull { it.exists() } ?: error("ruhani_ilaj.json.gz not found")
+            File("src/main/assets/data/ruhani_ilaj.json.xz"),
+            File("app/src/main/assets/data/ruhani_ilaj.json.xz")
+        ).firstOrNull { it.exists() } ?: error("ruhani_ilaj.json.xz not found")
         val jsonText = file.inputStream().use { raw ->
-            GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            XZInputStream(raw).bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
         val root = JSONObject(jsonText)
         assertEquals(41, root.getInt("version"))

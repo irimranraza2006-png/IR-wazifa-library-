@@ -488,8 +488,9 @@ fun RuhaniIlajScreen(
         selectedBatchIds.clear()
     }
 
-    fun openBaharIndex(colId: String) {
-        baharIndexBookId = resolveCollectionIdForLanguage(catalog.collections, colId, bookLang)
+    fun openBaharIndex(colId: String, respectExactEdition: Boolean = false) {
+        baharIndexBookId = if (respectExactEdition) colId
+        else resolveCollectionIdForLanguage(catalog.collections, colId, bookLang)
         baharIndexQuery = ""
         isBaharSearchExpanded = false
         selectedBookId = null
@@ -978,7 +979,7 @@ fun RuhaniIlajScreen(
                     IconButton(
                         onClick = {
                             pendingTargetSerial = null
-                            openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                            openBook(activeBaharId, fromMonth = null, fromBaharIndex = true, respectExactEdition = true)
                         },
                         modifier = Modifier
                             .size(48.dp)
@@ -999,7 +1000,7 @@ fun RuhaniIlajScreen(
                         IconButton(
                             onClick = {
                                 pendingTargetSerial = baharLastReadItem.serial
-                                openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                                openBook(activeBaharId, fromMonth = null, fromBaharIndex = true, respectExactEdition = true)
                             },
                             modifier = Modifier
                                 .size(48.dp)
@@ -2096,7 +2097,7 @@ fun RuhaniIlajScreen(
                                 Surface(
                                     onClick = {
                                         pendingTargetSerial = chItem.serial
-                                        openBook(activeBaharId, fromMonth = null, fromBaharIndex = true)
+                                        openBook(activeBaharId, fromMonth = null, fromBaharIndex = true, respectExactEdition = true)
                                     },
                                     shape = RoundedCornerShape(16.dp),
                                     color = colors.glassSurfaceStrong,
@@ -2501,25 +2502,35 @@ fun RuhaniIlajScreen(
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol1" }?.count ?: 198
                                     val urVolCount = itemCountByBook["bahar_e_shariat_ur_vol1"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol1" }?.count ?: 163
+                                    val enVol1Count = itemCountByBook["bahar_e_shariat_en_vol1"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_en_vol1" }?.count ?: 198
                                     val bnVol2Count = itemCountByBook["bahar_e_shariat_bn_vol2"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol2" }?.count ?: 40
                                     val urVol2Count = itemCountByBook["bahar_e_shariat_ur_vol2"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol2" }?.count ?: 42
+                                    val enVol2Count = itemCountByBook["bahar_e_shariat_en_vol2"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_en_vol2" }?.count ?: 40
                                     val bnVol3Count = itemCountByBook["bahar_e_shariat_bn_vol3"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_bn_vol3" }?.count ?: 22
                                     val urVol3Count = itemCountByBook["bahar_e_shariat_ur_vol3"]
                                         ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_ur_vol3" }?.count ?: 22
+                                    val enVol3Count = itemCountByBook["bahar_e_shariat_en_vol3"]
+                                        ?: catalog.collections.firstOrNull { it.id == "bahar_e_shariat_en_vol3" }?.count ?: 22
                                     BaharEShariatVolumesHub(
                                         lang = lang,
                                         bnCount = bnVolCount,
                                         urCount = urVolCount,
+                                        enVol1Count = enVol1Count,
                                         bnVol2Count = bnVol2Count,
                                         urVol2Count = urVol2Count,
+                                        enVol2Count = enVol2Count,
                                         bnVol3Count = bnVol3Count,
                                         urVol3Count = urVol3Count,
-                                        onOpenBanglaVol1 = { openBaharIndex("bahar_e_shariat_bn_vol1") },
-                                        onOpenUrduVol1 = { openBaharIndex("bahar_e_shariat_ur_vol1") },
-                                        onOpenVolumeBook = { bookId -> openBaharIndex(bookId) }
+                                        enVol3Count = enVol3Count,
+                                        onOpenBanglaVol1 = { openBaharIndex("bahar_e_shariat_bn_vol1", respectExactEdition = true) },
+                                        onOpenUrduVol1 = { openBaharIndex("bahar_e_shariat_ur_vol1", respectExactEdition = true) },
+                                        onOpenVolumeBook = { bookId -> openBaharIndex(bookId) },
+                                        onOpenExactVolumeBook = { bookId -> openBaharIndex(bookId, respectExactEdition = true) }
                                     )
                                 }
                             }

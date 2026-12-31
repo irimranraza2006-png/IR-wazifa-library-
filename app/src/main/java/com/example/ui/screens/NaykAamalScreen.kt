@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,8 +86,12 @@ import com.example.data.model.NaykAamalAnswer
 import com.example.data.model.NaykAamalCatalog
 import com.example.data.model.NaykAamalFrequency
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import com.example.data.model.NaykAamalItem
 import com.example.data.model.NaykAamalWaqt
@@ -136,7 +141,7 @@ fun NaykAamalScreen(
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
-    val lang = settings.language
+    var lang by remember(settings.language) { mutableStateOf(settings.language) }
 
     val genderMode = settings.userGenderMode
     val deck = remember(catalog, genderMode) { catalog.deckFor(genderMode) }
@@ -262,16 +267,21 @@ fun NaykAamalScreen(
         store.getAnswers(genderMode, NaykAamalFrequency.LIFETIME, lifePeriodKey)
     }
 
-    val dailyItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.DAILY) }
+    var hideRevision by remember { mutableIntStateOf(0) }
+    var hideDialogItem by remember { mutableStateOf<NaykAamalItem?>(null) }
+    val hiddenItems = remember(genderMode, hideRevision) { store.getHiddenItemsSet(genderMode) }
+
+    val rawDailyItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.DAILY) }
+    val dailyItems = remember(rawDailyItems, hiddenItems) { rawDailyItems.filter { it.number !in hiddenItems } }
     val filteredDailyItems = remember(dailyItems, selectedWaqtFilter, genderMode, pinnedMap) {
         val f = selectedWaqtFilter
         if (f == null) dailyItems
         else dailyItems.filter { NaykAamalWaqtMapper.matchesWaqt(genderMode, it, pinnedMap[it.number].orEmpty(), f) }
     }
-    val weeklyItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.WEEKLY) }
-    val monthlyItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.MONTHLY) }
-    val yearlyItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.YEARLY) }
-    val lifetimeItems = remember(deck) { deck.itemsByFrequency(NaykAamalFrequency.LIFETIME) }
+    val weeklyItems = remember(deck, hiddenItems) { deck.itemsByFrequency(NaykAamalFrequency.WEEKLY).filter { it.number !in hiddenItems } }
+    val monthlyItems = remember(deck, hiddenItems) { deck.itemsByFrequency(NaykAamalFrequency.MONTHLY).filter { it.number !in hiddenItems } }
+    val yearlyItems = remember(deck, hiddenItems) { deck.itemsByFrequency(NaykAamalFrequency.YEARLY).filter { it.number !in hiddenItems } }
+    val lifetimeItems = remember(deck, hiddenItems) { deck.itemsByFrequency(NaykAamalFrequency.LIFETIME).filter { it.number !in hiddenItems } }
 
     val monthlyAllDone = monthlyItems.isNotEmpty() && monthlyItems.all { monthlyAnswers[it.number] != null }
     val doneCount = dailyItems.count { dailyAnswers[it.number] == NaykAamalAnswer.DONE }
@@ -393,6 +403,48 @@ fun NaykAamalScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
+            }
+        }
+
+        // Compact inline BN | UR | EN language chips (48dp touch targets)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                AppLanguage.BANGLA to "BN",
+                AppLanguage.URDU to "UR",
+                AppLanguage.ENGLISH to "EN"
+            ).forEach { (option, code) ->
+                val selected = lang == option
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) colors.primaryAccent else colors.glassSurfaceStrong,
+                    border = BorderStroke(
+                        width = 0.8.dp,
+                        color = if (selected) colors.primaryAccent else colors.glassBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(28.dp)
+                        .testTag("nayk_lang_chip_${code.lowercase()}")
+                        .clickable { lang = option }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText
+                        )
+                    }
+                }
             }
         }
 
@@ -864,7 +916,8 @@ fun NaykAamalScreen(
                                 language = lang,
                                 onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
                                 onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
-                                onPinWaqt = null
+                                onPinWaqt = null,
+                                onHideItem = { hideDialogItem = item }
                             )
                         }
                     }
@@ -900,7 +953,8 @@ fun NaykAamalScreen(
                                 language = lang,
                                 onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
                                 onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
-                                onPinWaqt = null
+                                onPinWaqt = null,
+                                onHideItem = { hideDialogItem = item }
                             )
                         }
                     }
@@ -985,7 +1039,8 @@ fun NaykAamalScreen(
                                 language = lang,
                                 onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
                                 onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
-                                onPinWaqt = { pinDialogItem = item }
+                                onPinWaqt = { pinDialogItem = item },
+                                onHideItem = { hideDialogItem = item }
                             )
                         }
                     }
@@ -1181,7 +1236,8 @@ fun NaykAamalScreen(
                             softExempt = isFemalePauseActive && item.excuseExempt,
                             language = lang,
                             onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
-                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) }
+                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
+                            onHideItem = { hideDialogItem = item }
                         )
                     }
                 }
@@ -1194,7 +1250,8 @@ fun NaykAamalScreen(
                             softExempt = isFemalePauseActive && item.excuseExempt,
                             language = lang,
                             onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
-                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) }
+                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
+                            onHideItem = { hideDialogItem = item }
                         )
                     }
                 }
@@ -1219,7 +1276,8 @@ fun NaykAamalScreen(
                             softExempt = false,
                             language = lang,
                             onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
-                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) }
+                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
+                            onHideItem = { hideDialogItem = item }
                         )
                     }
                     item(key = "lifetime_header") {
@@ -1242,7 +1300,8 @@ fun NaykAamalScreen(
                             softExempt = false,
                             language = lang,
                             onMarkDone = { toggleAnswer(item, NaykAamalAnswer.DONE) },
-                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) }
+                            onMarkMissed = { toggleAnswer(item, NaykAamalAnswer.MISSED) },
+                            onHideItem = { hideDialogItem = item }
                         )
                     }
                 }
@@ -1326,7 +1385,7 @@ fun NaykAamalScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "#${formatDigits(item.number, lang)} ${item.text}",
+                                                text = "#${formatDigits(item.number, lang)} ${item.localizedText(lang)}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = colors.bodyText,
                                                 maxLines = 1,
@@ -1382,7 +1441,8 @@ fun NaykAamalScreen(
                     }
 
                     // Bonus Title Section (মাহবুবে আত্তার / আত্তারের মাদানী মেয়ে)
-                    if (deck.bonusRules.isNotEmpty()) {
+                    val localizedBonusRules = deck.localizedBonusRules(lang)
+                    if (localizedBonusRules.isNotEmpty()) {
                         item(key = "bonus_rules_card") {
                             LiquidGlassCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1397,20 +1457,21 @@ fun NaykAamalScreen(
                                     ) {
                                         Icon(Icons.Filled.Star, contentDescription = null, tint = colors.secondaryAccent)
                                         Text(
-                                            text = deck.bonusTitle,
+                                            text = deck.localizedBonusTitle(lang),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = colors.titleText,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    if (deck.bonusIntro.isNotBlank()) {
+                                    val localizedBonusIntro = deck.localizedBonusIntro(lang)
+                                    if (localizedBonusIntro.isNotBlank()) {
                                         Text(
-                                            text = deck.bonusIntro,
+                                            text = localizedBonusIntro,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.mutedText
                                         )
                                     }
-                                    deck.bonusRules.forEach { rule ->
+                                    localizedBonusRules.forEach { rule ->
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.Top
@@ -1544,7 +1605,7 @@ fun NaykAamalScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = item.text,
+                        text = item.localizedText(lang),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.mutedText,
                         maxLines = 2,
@@ -1623,6 +1684,80 @@ fun NaykAamalScreen(
             }
         )
     }
+
+    hideDialogItem?.let { targetItem ->
+        AlertDialog(
+            onDismissRequest = { hideDialogItem = null },
+            title = {
+                Text(
+                    when (lang) {
+                        AppLanguage.URDU -> "کیا آپ واقعی اسے ہٹانا چاہتے ہیں؟"
+                        AppLanguage.ENGLISH -> "Remove this item?"
+                        AppLanguage.BANGLA -> "আসলেই কি সরিয়ে দিতে চান?"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = targetItem.localizedText(lang),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.titleText,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.URDU -> "یہ نیکی فہرست سے چھپ جائے گی۔ اگر غلطی سے دب گیا ہو تو منسوخ کر دیں۔"
+                            AppLanguage.ENGLISH -> "This item will be hidden from the list. Cancel if tapped by mistake."
+                            AppLanguage.BANGLA -> "এই আমলটি তালিকা থেকে হাইড/সরিয়ে দেওয়া হবে। ভুল করে ট্যাপ হলে বাতিল করুন।"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.hideItem(genderMode, targetItem.number)
+                        hideRevision++
+                        hideDialogItem = null
+                        onShowMessage(
+                            when (lang) {
+                                AppLanguage.URDU -> "فہرست سے ہٹا دیا گیا"
+                                AppLanguage.ENGLISH -> "Removed from list"
+                                AppLanguage.BANGLA -> "তালিকা থেকে সরিয়ে দেওয়া হয়েছে"
+                            }
+                        )
+                    },
+                    modifier = Modifier.testTag("confirm_hide_nayk_btn")
+                ) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "جی، ہٹا دیں"
+                            AppLanguage.ENGLISH -> "Yes, Remove"
+                            AppLanguage.BANGLA -> "হ্যাঁ, সরিয়ে দিন"
+                        },
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { hideDialogItem = null }) {
+                    Text(
+                        when (lang) {
+                            AppLanguage.URDU -> "منسوخ"
+                            AppLanguage.ENGLISH -> "Cancel"
+                            AppLanguage.BANGLA -> "বাতিল"
+                        }
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1635,6 +1770,7 @@ private fun NaykAamalQuestionCard(
     onMarkDone: () -> Unit,
     onMarkMissed: () -> Unit,
     onPinWaqt: (() -> Unit)? = null,
+    onHideItem: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalLiquidGlassColors.current
@@ -1667,10 +1803,11 @@ private fun NaykAamalQuestionCard(
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = item.text,
+                        text = item.localizedText(language),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (softExempt) colors.mutedText else colors.titleText,
-                        lineHeight = 22.sp
+                        lineHeight = 22.sp,
+                        textAlign = if (language == AppLanguage.URDU) TextAlign.End else TextAlign.Start
                     )
                     if (softExempt) {
                         Text(
@@ -1685,24 +1822,71 @@ private fun NaykAamalQuestionCard(
                         )
                     }
                 }
-                if (onPinWaqt != null) {
+                var showMoreMenu by remember { mutableStateOf(false) }
+                Box {
                     val isPinned = waqtBadges.any { it in NaykAamalWaqt.PINNABLE_WAQTS }
                     IconButton(
-                        onClick = onPinWaqt,
+                        onClick = { showMoreMenu = true },
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("nayk_pin_btn_${item.number}")
+                            .testTag("nayk_more_btn_${item.number}")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PushPin,
+                            imageVector = Icons.Filled.MoreVert,
                             contentDescription = when (language) {
-                                AppLanguage.URDU -> "وقت میں پن کریں"
-                                AppLanguage.ENGLISH -> "Pin to Waqt"
-                                AppLanguage.BANGLA -> "ওয়াক্তে পিন করুন"
+                                AppLanguage.URDU -> "مزید اختیارات"
+                                AppLanguage.ENGLISH -> "More options"
+                                AppLanguage.BANGLA -> "আরও অপশন"
                             },
-                            tint = if (isPinned) colors.primaryAccent else colors.mutedText.copy(alpha = 0.42f),
-                            modifier = Modifier.size(17.dp)
+                            tint = if (isPinned) colors.primaryAccent else colors.mutedText,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        if (onPinWaqt != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (language) {
+                                            AppLanguage.URDU -> "وقت میں پن کریں"
+                                            AppLanguage.ENGLISH -> "Pin to Waqt"
+                                            AppLanguage.BANGLA -> "ওয়াক্তে পিন করুন"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.PushPin, contentDescription = null, tint = colors.primaryAccent)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onPinWaqt()
+                                }
+                            )
+                        }
+                        if (onHideItem != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (language) {
+                                            AppLanguage.URDU -> "فہرست سے ہٹائیں"
+                                            AppLanguage.ENGLISH -> "Remove / Hide"
+                                            AppLanguage.BANGLA -> "তালিকা থেকে সরিয়ে দিন"
+                                        },
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onHideItem()
+                                }
+                            )
+                        }
                     }
                 }
             }

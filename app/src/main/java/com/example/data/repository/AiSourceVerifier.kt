@@ -87,7 +87,7 @@ data class SourceVerificationReport(
 object AiSourceVerifier {
 
     internal fun isSummaryTranslationCollection(collectionId: String, sourceLabel: String): Boolean {
-        if (collectionId.startsWith("bahar_e_shariat_bn_")) return true
+        if (collectionId.startsWith("bahar_e_shariat_bn_") || collectionId.startsWith("bahar_e_shariat_en_") || collectionId.endsWith("_en")) return true
         if (collectionId.startsWith("hadith_note_")) return true
         val lower = sourceLabel.lowercase()
         return lower.contains("অনুবাদ") || lower.contains("সংক্ষিপ্ত") || lower.contains("সারসংক্ষেপ") || lower.contains("translated")

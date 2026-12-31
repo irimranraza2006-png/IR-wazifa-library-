@@ -5,6 +5,7 @@ import com.example.ui.theme.contrastOnAccent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -801,13 +803,17 @@ internal fun MonthlyMagazinesShelfBanner(
 
 private data class BaharVolumeCardSpec(
     val volumeNumber: Int,
-    val bookId: String,
-    val count: Int,
+    val bnBookId: String,
+    val urBookId: String,
+    val bnCount: Int,
+    val urCount: Int,
     val subtitleBn: String,
     val subtitleUr: String,
     val subtitleEn: String,
     val gradientStart: Color,
-    val gradientEnd: Color
+    val gradientEnd: Color,
+    val enBookId: String? = null,
+    val enCount: Int? = null
 )
 
 @Composable
@@ -815,21 +821,20 @@ internal fun BaharEShariatVolumesHub(
     lang: AppLanguage,
     bnCount: Int,
     urCount: Int,
+    enVol1Count: Int = 198,
     bnVol2Count: Int = 40,
     urVol2Count: Int = 42,
+    enVol2Count: Int = 40,
     bnVol3Count: Int = 22,
     urVol3Count: Int = 22,
+    enVol3Count: Int = 22,
     onOpenBanglaVol1: () -> Unit,
     onOpenUrduVol1: () -> Unit,
     onOpenVolumeBook: (String) -> Unit = {},
+    onOpenExactVolumeBook: (String) -> Unit = onOpenVolumeBook,
     modifier: Modifier = Modifier
 ) {
     val isUrdu = lang == AppLanguage.URDU
-    val aiBadgeText = when (lang) {
-        AppLanguage.BANGLA -> "AI যুক্ত"
-        AppLanguage.URDU -> "AI منسلک"
-        AppLanguage.ENGLISH -> "AI Ready"
-    }
     val openTocLabel = when (lang) {
         AppLanguage.BANGLA -> "সূচিপত্র ও পড়ুন"
         AppLanguage.URDU -> "فہرست ابواب و مطالعہ"
@@ -839,33 +844,45 @@ internal fun BaharEShariatVolumesHub(
     val volumes = listOf(
         BaharVolumeCardSpec(
             volumeNumber = 1,
-            bookId = if (isUrdu) "bahar_e_shariat_ur_vol1" else "bahar_e_shariat_bn_vol1",
-            count = if (isUrdu) urCount else bnCount,
+            bnBookId = "bahar_e_shariat_bn_vol1",
+            urBookId = "bahar_e_shariat_ur_vol1",
+            bnCount = bnCount,
+            urCount = urCount,
             subtitleBn = "আকীদা, ঈমান, তাহারাত ও নামায",
             subtitleUr = "عقائد، ایمان، طہارت اور نماز",
-            subtitleEn = "Aqeedah, Taharah & Salah",
+            subtitleEn = "Aqeedah, Taharah, Salah, Zakah & Hajj",
             gradientStart = Color(0xFF312E81),
-            gradientEnd = Color(0xFF4338CA)
+            gradientEnd = Color(0xFF4338CA),
+            enBookId = "bahar_e_shariat_en_vol1",
+            enCount = enVol1Count
         ),
         BaharVolumeCardSpec(
             volumeNumber = 2,
-            bookId = if (isUrdu) "bahar_e_shariat_ur_vol2" else "bahar_e_shariat_bn_vol2",
-            count = if (isUrdu) urVol2Count else bnVol2Count,
+            bnBookId = "bahar_e_shariat_bn_vol2",
+            urBookId = "bahar_e_shariat_ur_vol2",
+            bnCount = bnVol2Count,
+            urCount = urVol2Count,
             subtitleBn = "নিকাহ, মুহাররামাত, তালাক ও পরিবার",
             subtitleUr = "نکاح، محرمات اور عائلی مسائل",
             subtitleEn = "Nikah, Mahr & Family Fiqh",
             gradientStart = Color(0xFF0F766E),
-            gradientEnd = Color(0xFF115E59)
+            gradientEnd = Color(0xFF115E59),
+            enBookId = "bahar_e_shariat_en_vol2",
+            enCount = enVol2Count
         ),
         BaharVolumeCardSpec(
             volumeNumber = 3,
-            bookId = if (isUrdu) "bahar_e_shariat_ur_vol3" else "bahar_e_shariat_bn_vol3",
-            count = if (isUrdu) urVol3Count else bnVol3Count,
+            bnBookId = "bahar_e_shariat_bn_vol3",
+            urBookId = "bahar_e_shariat_ur_vol3",
+            bnCount = bnVol3Count,
+            urCount = urVol3Count,
             subtitleBn = "লেনদেন, হিবা, ওয়াকফ ও মুআমালাত",
             subtitleUr = "معاملات، ہبہ اور بیع و شرا",
             subtitleEn = "Transactions, Hiba & Muamalat",
             gradientStart = Color(0xFF6D28D9),
-            gradientEnd = Color(0xFF4C1D95)
+            gradientEnd = Color(0xFF4C1D95),
+            enBookId = "bahar_e_shariat_en_vol3",
+            enCount = enVol3Count
         )
     )
 
@@ -874,10 +891,21 @@ internal fun BaharEShariatVolumesHub(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         volumes.forEach { spec ->
+            val useEnglish = lang == AppLanguage.ENGLISH && spec.enBookId != null
+            val primaryBookId = when {
+                isUrdu -> spec.urBookId
+                lang == AppLanguage.ENGLISH && spec.enBookId != null -> spec.enBookId
+                else -> spec.bnBookId
+            }
+            val primaryCount = when {
+                isUrdu -> spec.urCount
+                useEnglish -> spec.enCount ?: spec.bnCount
+                else -> spec.bnCount
+            }
             val countText = when (lang) {
-                AppLanguage.BANGLA -> "${formatDigits(spec.count, lang)}টি বাব"
-                AppLanguage.URDU -> "${formatDigits(spec.count, lang)} ابواب"
-                AppLanguage.ENGLISH -> "${spec.count} chapters"
+                AppLanguage.BANGLA -> "${formatDigits(primaryCount, lang)}টি বাব"
+                AppLanguage.URDU -> "${formatDigits(primaryCount, lang)} ابواب"
+                AppLanguage.ENGLISH -> "$primaryCount chapters"
             }
             val sub = when (lang) {
                 AppLanguage.BANGLA -> "${spec.subtitleBn} • $countText"
@@ -886,9 +914,13 @@ internal fun BaharEShariatVolumesHub(
             }
             val clickAction = {
                 if (spec.volumeNumber == 1) {
-                    if (isUrdu) onOpenUrduVol1() else onOpenBanglaVol1()
+                    when (lang) {
+                        AppLanguage.URDU -> onOpenUrduVol1()
+                        AppLanguage.ENGLISH -> onOpenVolumeBook(primaryBookId)
+                        AppLanguage.BANGLA -> onOpenBanglaVol1()
+                    }
                 } else {
-                    onOpenVolumeBook(spec.bookId)
+                    onOpenVolumeBook(primaryBookId)
                 }
             }
             Surface(
@@ -909,9 +941,9 @@ internal fun BaharEShariatVolumesHub(
                                 colors = listOf(spec.gradientStart, spec.gradientEnd)
                             )
                         )
-                        .padding(16.dp)
+                        .padding(14.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -926,35 +958,57 @@ internal fun BaharEShariatVolumesHub(
                                     text = when (lang) {
                                         AppLanguage.BANGLA -> "খণ্ড ${formatDigits(spec.volumeNumber, lang)}"
                                         AppLanguage.URDU -> "جلد ${formatDigits(spec.volumeNumber, lang)}"
-                                        AppLanguage.ENGLISH -> "Volume ${spec.volumeNumber}"
+                                        AppLanguage.ENGLISH -> "Vol ${spec.volumeNumber}"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFFFDE68A),
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.16f)
+
+                            // Compact inline edition chips (small pill visuals, 48dp accessible tap target)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = Color(0xFFA7F3D0),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = aiBadgeText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFA7F3D0),
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                listOf(
+                                    Triple("BN", spec.bnBookId, lang == AppLanguage.BANGLA),
+                                    Triple("UR", spec.urBookId, lang == AppLanguage.URDU),
+                                    Triple("EN", spec.enBookId ?: spec.bnBookId, lang == AppLanguage.ENGLISH)
+                                ).forEach { (shortCode, targetId, isHighlighted) ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .clickable { onOpenExactVolumeBook(targetId) }
+                                            .testTag("bahar_vol${spec.volumeNumber}_chip_${shortCode.lowercase()}")
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isHighlighted) {
+                                                Color(0xFFFDE68A).copy(alpha = 0.30f)
+                                            } else {
+                                                Color.White.copy(alpha = 0.14f)
+                                            },
+                                            border = BorderStroke(
+                                                0.7.dp,
+                                                if (isHighlighted) Color(0xFFFDE68A).copy(alpha = 0.85f)
+                                                else Color.White.copy(alpha = 0.30f)
+                                            )
+                                        ) {
+                                            Text(
+                                                text = shortCode,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                ),
+                                                color = if (isHighlighted) Color(0xFFFDE68A) else Color.White,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -964,14 +1018,14 @@ internal fun BaharEShariatVolumesHub(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val volCover = rememberBookCoverBitmap(spec.bookId)
+                            val volCover = rememberBookCoverBitmap(primaryBookId)
                             if (volCover != null) {
                                 Surface(
                                     shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp),
                                     shadowElevation = 4.dp,
                                     border = BorderStroke(0.9.dp, Color(0xFFFDE68A).copy(alpha = 0.5f)),
                                     modifier = Modifier
-                                        .width(64.dp)
+                                        .width(58.dp)
                                         .aspectRatio(0.74f)
                                 ) {
                                     Image(
@@ -984,7 +1038,7 @@ internal fun BaharEShariatVolumesHub(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = when (lang) {
@@ -992,7 +1046,7 @@ internal fun BaharEShariatVolumesHub(
                                         AppLanguage.URDU -> "بہارِ شریعت — جلد ${formatDigits(spec.volumeNumber, lang)}"
                                         AppLanguage.ENGLISH -> "Bahar-e-Shariat — Volume ${spec.volumeNumber}"
                                     },
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -1015,7 +1069,13 @@ internal fun BaharEShariatVolumesHub(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag(if (isUrdu) "bahar_open_ur_vol${spec.volumeNumber}" else "bahar_open_bn_vol${spec.volumeNumber}")
+                                .testTag(
+                                    when {
+                                        isUrdu -> "bahar_open_ur_vol${spec.volumeNumber}"
+                                        useEnglish -> "bahar_open_en_vol${spec.volumeNumber}"
+                                        else -> "bahar_open_bn_vol${spec.volumeNumber}"
+                                    }
+                                )
                         ) {
                             Text(
                                 text = openTocLabel,

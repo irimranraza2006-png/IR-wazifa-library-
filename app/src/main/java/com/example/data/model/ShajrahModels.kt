@@ -227,6 +227,7 @@ data class AppSettings(
     val showHomeQuickTools: Boolean = true,
     val dynamicWaqtAtmosphere: Boolean = true,
     val pinnedAmalIds: Set<String> = emptySet(),
+    val hiddenAmalIds: Set<String> = emptySet(),
     val language: AppLanguage = AppLanguage.BANGLA,
     val shajraLanguage: AppLanguage = AppLanguage.BANGLA,
     val quranLanguage: AppLanguage = AppLanguage.BANGLA,

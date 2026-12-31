@@ -30,7 +30,8 @@ class NaykAamalStore(private val context: Context) {
 
     fun loadCatalog(): NaykAamalCatalog {
         cachedCatalog?.let { return it }
-        val jsonText = context.assets.open(ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val jsonText = com.example.util.CompressedStreamHelper.openAssetText(context, ASSET_PATH)
+            ?: throw java.io.FileNotFoundException("Asset not found: $ASSET_PATH(.xz|.gz)")
         val root = JSONObject(jsonText)
         val parsed = NaykAamalCatalog(
             male = parseDeck(root.getJSONObject("male"), UserGenderMode.MALE),
@@ -51,16 +52,22 @@ class NaykAamalStore(private val context: Context) {
                         text = it.getString("text"),
                         stage = it.optString("stage"),
                         frequency = NaykAamalFrequency.fromKey(it.optString("frequency")),
-                        excuseExempt = it.optBoolean("excuseExempt", false)
+                        excuseExempt = it.optBoolean("excuseExempt", false),
+                        textUr = it.optString("textUr", ""),
+                        textEn = it.optString("textEn", ""),
+                        stageUr = it.optString("stageUr", ""),
+                        stageEn = it.optString("stageEn", "")
                     )
                 )
             }
         }
-        val rulesArr = obj.optJSONArray("bonusRules") ?: JSONArray()
-        val rules = buildList {
-            for (i in 0 until rulesArr.length()) {
-                val r = rulesArr.optString(i)
-                if (r.isNotBlank()) add(r)
+        fun parseRules(key: String): List<String> {
+            val rulesArr = obj.optJSONArray(key) ?: return emptyList()
+            return buildList {
+                for (i in 0 until rulesArr.length()) {
+                    val r = rulesArr.optString(i)
+                    if (r.isNotBlank()) add(r)
+                }
             }
         }
         return NaykAamalDeck(
@@ -69,7 +76,15 @@ class NaykAamalStore(private val context: Context) {
             items = items,
             bonusTitle = obj.optString("bonusTitle"),
             bonusIntro = obj.optString("bonusIntro"),
-            bonusRules = rules
+            bonusRules = parseRules("bonusRules"),
+            titleUr = obj.optString("titleUr", ""),
+            titleEn = obj.optString("titleEn", ""),
+            bonusTitleUr = obj.optString("bonusTitleUr", ""),
+            bonusTitleEn = obj.optString("bonusTitleEn", ""),
+            bonusIntroUr = obj.optString("bonusIntroUr", ""),
+            bonusIntroEn = obj.optString("bonusIntroEn", ""),
+            bonusRulesUr = parseRules("bonusRulesUr"),
+            bonusRulesEn = parseRules("bonusRulesEn")
         )
     }
 
@@ -255,6 +270,30 @@ class NaykAamalStore(private val context: Context) {
         }
         prefs.edit().putString("pinned_waqts_${gender.key}", root.toString()).apply()
         return cur
+    }
+
+    fun getHiddenItemsSet(gender: UserGenderMode): Set<Int> {
+        val raw = prefs.getString("hidden_items_${gender.key}", null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    arr.optInt(i, -1).takeIf { it > 0 }?.let { add(it) }
+                }
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    fun hideItem(gender: UserGenderMode, itemNumber: Int): Set<Int> {
+        val current = getHiddenItemsSet(gender).toMutableSet()
+        current.add(itemNumber)
+        val arr = JSONArray(current.toList())
+        prefs.edit().putString("hidden_items_${gender.key}", arr.toString()).apply()
+        return current
+    }
+
+    fun restoreHiddenItems(gender: UserGenderMode) {
+        prefs.edit().remove("hidden_items_${gender.key}").apply()
     }
 
     fun getPendingDailyItemsForWaqt(

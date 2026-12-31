@@ -220,6 +220,7 @@ class SettingsStore(private val context: Context) {
         val SHOW_HOME_QUICK_TOOLS = booleanPreferencesKey("show_home_quick_tools")
         val DYNAMIC_WAQT_ATMOSPHERE = booleanPreferencesKey("dynamic_waqt_atmosphere")
         val PINNED_AMAL_IDS_JSON = stringPreferencesKey("pinned_amal_ids_json")
+        val HIDDEN_AMAL_IDS_JSON = stringPreferencesKey("hidden_amal_ids_json")
         val USER_DISPLAY_NAME = stringPreferencesKey("user_display_name")
         val USER_AVATAR_PATH = stringPreferencesKey("user_avatar_path")
         val USER_GENDER_MODE = stringPreferencesKey("user_gender_mode")
@@ -306,6 +307,7 @@ class SettingsStore(private val context: Context) {
             showHomeQuickTools = prefs[Keys.SHOW_HOME_QUICK_TOOLS] ?: true,
             dynamicWaqtAtmosphere = prefs[Keys.DYNAMIC_WAQT_ATMOSPHERE] ?: true,
             pinnedAmalIds = parseStringSet(prefs[Keys.PINNED_AMAL_IDS_JSON]),
+            hiddenAmalIds = parseStringSet(prefs[Keys.HIDDEN_AMAL_IDS_JSON]),
             language = uiLang,
             shajraLanguage = shajraLang,
             quranLanguage = quranLang,
@@ -519,6 +521,29 @@ class SettingsStore(private val context: Context) {
             val set = parseStringSet(prefs[Keys.PINNED_AMAL_IDS_JSON]).toMutableSet()
             if (amalId in set) set.remove(amalId) else set.add(amalId)
             prefs[Keys.PINNED_AMAL_IDS_JSON] = serializeStringSet(set)
+        }
+    }
+
+    suspend fun hideAmal(amalId: String) {
+        context.shajrahDataStore.edit { prefs ->
+            val hidden = parseStringSet(prefs[Keys.HIDDEN_AMAL_IDS_JSON]).toMutableSet()
+            hidden.add(amalId)
+            prefs[Keys.HIDDEN_AMAL_IDS_JSON] = serializeStringSet(hidden)
+
+            // Also remove from pinned so it doesn't linger at the top
+            val pinned = parseStringSet(prefs[Keys.PINNED_AMAL_IDS_JSON]).toMutableSet()
+            if (pinned.remove(amalId)) {
+                prefs[Keys.PINNED_AMAL_IDS_JSON] = serializeStringSet(pinned)
+            }
+        }
+    }
+
+    suspend fun restoreHiddenAmals(amalIds: Set<String>) {
+        if (amalIds.isEmpty()) return
+        context.shajrahDataStore.edit { prefs ->
+            val hidden = parseStringSet(prefs[Keys.HIDDEN_AMAL_IDS_JSON]).toMutableSet()
+            hidden.removeAll(amalIds)
+            prefs[Keys.HIDDEN_AMAL_IDS_JSON] = serializeStringSet(hidden)
         }
     }
 

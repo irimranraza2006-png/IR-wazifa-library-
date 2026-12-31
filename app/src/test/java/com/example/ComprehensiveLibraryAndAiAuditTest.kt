@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 
 /**
  * Real-catalog audit suite executed directly against app/src/main/assets/data/ruhani_ilaj.json.gz.
@@ -34,12 +34,12 @@ class ComprehensiveLibraryAndAiAuditTest {
 
     private fun loadRealBundledCatalog(): LoadedCatalog {
         val candidates = listOf(
-            File("src/main/assets/data/ruhani_ilaj.json.gz"),
-            File("app/src/main/assets/data/ruhani_ilaj.json.gz")
+            File("src/main/assets/data/ruhani_ilaj.json.xz"),
+            File("app/src/main/assets/data/ruhani_ilaj.json.xz")
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("Bundled catalog ruhani_ilaj.json.gz not found from working dir ${File(".").absolutePath}")
-        val text = GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            ?: error("Bundled catalog ruhani_ilaj.json.xz not found from working dir ${File(".").absolutePath}")
+        val text = XZInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(text)
         val version = root.optInt("version", 0)
         val colsJson = root.getJSONArray("collections")

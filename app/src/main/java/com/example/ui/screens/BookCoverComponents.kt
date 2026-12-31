@@ -575,19 +575,22 @@ internal fun PortraitBookCoverCard(
                                 maxLines = 1
                             )
                             val bookLangTag = collection.language.lowercase()
-                            if (bookLangTag == "ur" || bookLangTag == "en") {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.goldAccent.copy(alpha = 0.24f)
-                                ) {
-                                    Text(
-                                        text = if (bookLangTag == "ur") "اردو" else "EN",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                        color = Color(0xFFFFFBF2),
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                    )
-                                }
+                            val shortLangBadge = when (bookLangTag) {
+                                "ur" -> "UR"
+                                "en" -> "EN"
+                                else -> "BN"
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.goldAccent.copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = shortLangBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                    color = Color(0xFFFFFBF2),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }

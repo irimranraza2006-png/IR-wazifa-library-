@@ -99,7 +99,8 @@ class QuranRepository(private val context: Context) {
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         if (_chapters.value.isEmpty()) {
-            val raw = context.assets.open("quran/meta.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = com.example.util.CompressedStreamHelper.openAssetText(context, "quran/meta.json")
+                ?: throw java.io.FileNotFoundException("Asset not found: quran/meta.json(.xz|.gz)")
             val root = JSONObject(raw)
 
             val chArr = root.getJSONArray("chapters")
@@ -162,7 +163,8 @@ class QuranRepository(private val context: Context) {
         val safeJuz = juzNumber.coerceIn(1, 30)
         synchronized(cacheLock) { juzCache[safeJuz] }?.let { return@withContext it }
         val fileName = "quran/juz_%02d.json".format(safeJuz)
-        val raw = context.assets.open(fileName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val raw = com.example.util.CompressedStreamHelper.openAssetText(context, fileName)
+            ?: throw java.io.FileNotFoundException("Asset not found: $fileName(.xz|.gz)")
         val root = JSONObject(raw)
         val arr = root.getJSONArray("verses")
         val verses = buildList(arr.length()) {
@@ -945,18 +947,8 @@ class QuranRepository(private val context: Context) {
         }
     }
 
-    private fun openAssetText(assetPath: String): String? {
-        runCatching {
-            context.assets.open("$assetPath.gz").use { raw ->
-                GZIPInputStream(raw).bufferedReader(Charsets.UTF_8).use { return it.readText() }
-            }
-        }
-        return runCatching {
-            context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }.onFailure { err ->
-            Log.w(TAG, "Failed to read asset $assetPath(.gz)", err)
-        }.getOrNull()
-    }
+    private fun openAssetText(assetPath: String): String? =
+        com.example.util.CompressedStreamHelper.openAssetText(context, assetPath)
 
     private fun readTranslationParaJson(para: Int): String? {
         val fileName = "para_%02d.json".format(para)

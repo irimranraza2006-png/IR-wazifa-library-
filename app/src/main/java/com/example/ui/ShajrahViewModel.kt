@@ -2980,6 +2980,14 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.settingsStore.togglePinnedAmal(amalId) }
     }
 
+    fun hideAmal(amalId: String) {
+        viewModelScope.launch { repository.settingsStore.hideAmal(amalId) }
+    }
+
+    fun restoreHiddenAmals(amalIds: Set<String>) {
+        viewModelScope.launch { repository.settingsStore.restoreHiddenAmals(amalIds) }
+    }
+
     fun setLiquidGlassBlur(enabled: Boolean) {
         viewModelScope.launch { repository.settingsStore.updateLiquidGlassBlur(enabled) }
     }
@@ -4677,6 +4685,11 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
     private val _hadithCollectionCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
     val hadithCollectionCountsFlow: StateFlow<Map<String, Int>> = _hadithCollectionCounts.asStateFlow()
 
+    private val _hadithTranslationStatuses =
+        MutableStateFlow<Map<String, HadithPackDownloadManager.HadithTranslationStatus>>(emptyMap())
+    val hadithTranslationStatusesFlow: StateFlow<Map<String, HadithPackDownloadManager.HadithTranslationStatus>> =
+        _hadithTranslationStatuses.asStateFlow()
+
     private val _remoteHadithPacks = MutableStateFlow<Map<String, HadithPackDownloadManager.RemoteHadithPack>>(emptyMap())
     val remoteHadithPacksFlow: StateFlow<Map<String, HadithPackDownloadManager.RemoteHadithPack>> = _remoteHadithPacks.asStateFlow()
 
@@ -4708,6 +4721,76 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             runCatching { hadithLibraryRepository.getCollectionCounts() }
                 .onSuccess { _hadithCollectionCounts.value = it }
+            runCatching { hadithLibraryRepository.getTranslationStatuses(getApplication()) }
+                .onSuccess { _hadithTranslationStatuses.value = it }
+        }
+    }
+
+    fun ensureHadithArabicCoreLoaded(collectionMeta: HadithCollectionMeta) {
+        if (!collectionMeta.isDownloadable) return
+        if ((_hadithCollectionCounts.value[collectionMeta.collectionId] ?: 0) > 0) return
+        viewModelScope.launch {
+            runCatching {
+                hadithLibraryRepository.seedBundledArabicCoreIfNeeded(getApplication(), collectionMeta)
+            }.onSuccess { seeded ->
+                if (seeded > 0) {
+                    refreshHadithCounts()
+                }
+            }
+        }
+    }
+
+    fun downloadHadithTranslation(collectionMeta: HadithCollectionMeta, targetLang: AppLanguage) {
+        val pack = _remoteHadithPacks.value[collectionMeta.collectionId] ?: run {
+            _remoteHadithPacks.value = hadithPackDownloadManager.loadBundledManifest()
+            _remoteHadithPacks.value[collectionMeta.collectionId]
+        } ?: return
+        if (_downloadingHadithPackId.value != null) return
+        val uiLang = uiState.value.settings.language
+        val shortName = when (targetLang) {
+            AppLanguage.BANGLA -> "বাংলা"
+            AppLanguage.URDU -> "اردو"
+            AppLanguage.ENGLISH -> "English"
+        }
+        viewModelScope.launch {
+            _downloadingHadithPackId.value = collectionMeta.collectionId
+            _hadithDownloadProgress.value = HadithPackDownloadManager.HadithDownloadProgress(
+                collectionId = collectionMeta.collectionId,
+                downloadedPercent = 0,
+                remainingPercent = 100,
+                stageBn = when (uiLang) {
+                    AppLanguage.URDU -> "$shortName ترجمہ ڈاؤن لوڈ شروع ہو رہا ہے..."
+                    AppLanguage.ENGLISH -> "Downloading $shortName translation..."
+                    AppLanguage.BANGLA -> "$shortName অনুবাদ ডাউনলোড শুরু হচ্ছে..."
+                }
+            )
+            when (
+                val res = hadithPackDownloadManager.downloadAndApplyTranslation(
+                    collectionMeta = collectionMeta,
+                    pack = pack,
+                    targetLang = targetLang,
+                    uiLang = uiLang
+                ) { prog ->
+                    _hadithDownloadProgress.value = prog
+                }
+            ) {
+                is HadithPackDownloadManager.PackDownloadResult.Success -> {
+                    refreshHadithCounts()
+                    _hadithPacksStatusMessage.value = when (uiLang) {
+                        AppLanguage.URDU -> "$shortName ترجمہ (${res.importedCount} احادیث) محفوظ ہو گیا۔"
+                        AppLanguage.ENGLISH -> "$shortName translation (${res.importedCount} hadiths) saved offline."
+                        AppLanguage.BANGLA -> "$shortName অনুবাদ (${res.importedCount}টি হাদিস) অফলাইনে যুক্ত হয়েছে।"
+                    }
+                }
+                is HadithPackDownloadManager.PackDownloadResult.NotAvailable -> {
+                    _hadithPacksStatusMessage.value = res.reasonBn
+                }
+                is HadithPackDownloadManager.PackDownloadResult.Failed -> {
+                    _hadithPacksStatusMessage.value = res.reasonBn
+                }
+            }
+            _downloadingHadithPackId.value = null
+            _hadithDownloadProgress.value = null
         }
     }
 

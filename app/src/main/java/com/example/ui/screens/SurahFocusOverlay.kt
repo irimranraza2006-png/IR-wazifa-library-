@@ -344,7 +344,7 @@ fun SurahFocusOverlay(
                         item(key = "${amal.id}_continuous_mushaf") {
                             val arSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 34f)
                             val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 2.02f)
-                            val medallionSizeSp = (arSizeSp * 1.06f).coerceIn(20f, 36f)
+                            val medallionSizeSp = (arSizeSp * 1.36f).coerceIn(26f, 48f)
                             val ringColor = colors.primaryAccent
                             val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
                             val inlineMarkers = remember(amal.ayahs, medallionSizeSp, ringColor, fillColor, fonts.arabic) {
@@ -363,7 +363,7 @@ fun SurahFocusOverlay(
                                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                     QuranAyahMedallion(
                                                         numberText = com.example.ui.components.toArabicIndicDigits(ayah.number),
-                                                        size = (medallionSizeSp * 0.90f).dp,
+                                                        size = (medallionSizeSp * 0.96f).dp,
                                                         ringColor = ringColor,
                                                         fillColor = fillColor,
                                                         textColor = ringColor,
@@ -421,7 +421,7 @@ fun SurahFocusOverlay(
                                     ) {
                                         QuranAyahMedallion(
                                             numberText = formatDigits(ayah.number, language),
-                                            size = 34.dp
+                                            size = 42.dp
                                         )
                                     }
 

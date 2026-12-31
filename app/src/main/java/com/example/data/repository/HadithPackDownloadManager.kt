@@ -6,6 +6,7 @@ import com.example.data.local.HadithEntryEntity
 import com.example.data.local.HadithLibraryDao
 import com.example.data.model.AppLanguage
 import com.example.util.ArabicTextValidator
+import com.example.util.CompressedStreamHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -142,6 +143,253 @@ class HadithPackDownloadManager(
         val remainingPercent: Int,
         val stageBn: String
     )
+
+    data class HadithTranslationStatus(
+        val totalCount: Int = 0,
+        val bnCount: Int = 0,
+        val urCount: Int = 0,
+        val enCount: Int = 0
+    ) {
+        val hasBn: Boolean get() = bnCount > 0
+        val hasUr: Boolean get() = urCount > 0
+        val hasEn: Boolean get() = enCount > 0
+    }
+
+    fun hasBundledArabicCore(collectionId: String): Boolean = runCatching {
+        context.assets.open("data/hadith_core/$collectionId.json.xz").use { true }
+    }.getOrDefault(false)
+
+    suspend fun getTranslationStatus(collectionId: String): HadithTranslationStatus =
+        withContext(Dispatchers.IO) {
+            val total = dao.countEntriesForCollection(collectionId)
+            if (total == 0) return@withContext HadithTranslationStatus()
+            HadithTranslationStatus(
+                totalCount = total,
+                bnCount = dao.countBanglaTranslations(collectionId),
+                urCount = dao.countUrduTranslations(collectionId),
+                enCount = dao.countEnglishTranslations(collectionId)
+            )
+        }
+
+    /**
+     * Imports the bundled canonical Arabic matn from `assets/data/hadith_core/<id>.json.xz`
+     * offline with zero network calls.
+     */
+    suspend fun importBundledArabicCore(collectionMeta: HadithCollectionMeta): Int =
+        withContext(Dispatchers.IO) {
+            val raw = CompressedStreamHelper.openAssetText(
+                context,
+                "data/hadith_core/${collectionMeta.collectionId}.json"
+            ) ?: return@withContext 0
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext 0
+            val secObj = root.optJSONObject("sections")
+            val secNames = HashMap<String, String>()
+            if (secObj != null) {
+                val keys = secObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    secNames[k] = secObj.optString(k, "").trim()
+                }
+            }
+            val secRanges = parseSectionRanges(
+                JSONObject().apply {
+                    root.optJSONObject("details")?.let { put("section_details", it) }
+                }
+            )
+            val arr = root.optJSONArray("h") ?: return@withContext 0
+            val entities = ArrayList<HadithEntryEntity>(arr.length())
+            val seenIds = HashSet<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONArray(i) ?: continue
+                if (row.length() < 3) continue
+                val numKey = normalizeHadithNumber(row.optString(0, ""))
+                val rawAr = row.optString(1, "").trim()
+                if (numKey.isEmpty() || rawAr.isEmpty()) continue
+                val hadithId = "${collectionMeta.collectionId}_$numKey"
+                if (!seenIds.add(hadithId)) continue
+                val refBook = row.optString(2, "").trim()
+                val grade = if (row.length() > 3) row.optString(3, "").trim() else ""
+                val gradeSrc = if (row.length() > 4) row.optString(4, "").trim() else ""
+                val numericVal = numKey.toDoubleOrNull() ?: 1.0
+                val sectionNum = secRanges.firstOrNull { numericVal >= it.first && numericVal <= it.last }?.sectionId
+                    ?: refBook.ifBlank { "0" }
+                val rawSecTitle = secNames[sectionNum].orEmpty()
+                val sectionTitle = localizeSectionTitle(
+                    sectionNum = sectionNum,
+                    rawEn = rawSecTitle
+                )
+                entities.add(
+                    HadithEntryEntity(
+                        hadithId = hadithId,
+                        collectionId = collectionMeta.collectionId,
+                        collectionNameBn = collectionMeta.titleBn,
+                        compiler = collectionMeta.compilerBn,
+                        publisher = OPEN_SOURCE_PUBLISHER_BN,
+                        edition = "মূল আরবি (অফলাইন)",
+                        arabicText = ArabicTextValidator.normalizeHonorifics(rawAr),
+                        banglaTranslation = "",
+                        urduTranslation = "",
+                        narrator = "",
+                        chapterId = "${collectionMeta.collectionId}_sec_$sectionNum",
+                        babId = "sec_$sectionNum",
+                        hadithNumber = padHadithNumber(numKey),
+                        volume = sectionTitle,
+                        page = "",
+                        grading = grade,
+                        gradingSource = gradeSrc,
+                        sharh = "",
+                        reference = "${collectionMeta.titleBn} • $sectionTitle (#$numKey)",
+                        verifiedLicense = true
+                    )
+                )
+            }
+            if (entities.isEmpty()) return@withContext 0
+            dao.deleteEntriesForCollection(collectionMeta.collectionId)
+            entities.chunked(300).forEach { batch -> dao.upsertEntries(batch) }
+            entities.size
+        }
+
+    /**
+     * Downloads and merges a SINGLE language translation (BN, UR, or EN) into existing
+     * offline Arabic hadiths without overwriting Arabic text or other downloaded languages.
+     */
+    suspend fun downloadAndApplyTranslation(
+        collectionMeta: HadithCollectionMeta,
+        pack: RemoteHadithPack,
+        targetLang: AppLanguage,
+        uiLang: AppLanguage = AppLanguage.BANGLA,
+        onProgress: (HadithDownloadProgress) -> Unit = {}
+    ): PackDownloadResult = withContext(Dispatchers.IO) {
+        val existingCount = dao.countEntriesForCollection(collectionMeta.collectionId)
+        if (existingCount == 0 && hasBundledArabicCore(collectionMeta.collectionId)) {
+            importBundledArabicCore(collectionMeta)
+        }
+        val langUrl = when (targetLang) {
+            AppLanguage.BANGLA -> pack.banglaUrl
+            AppLanguage.URDU -> pack.urduUrl
+            AppLanguage.ENGLISH -> pack.englishUrl.ifBlank { if (pack.isAhmedBasetFormat) pack.downloadUrl else "" }
+        }
+        val langShort = when (targetLang) {
+            AppLanguage.BANGLA -> "বাংলা"
+            AppLanguage.URDU -> "اردو"
+            AppLanguage.ENGLISH -> "English"
+        }
+        if (langUrl.isBlank() || !isSafeUrl(langUrl)) {
+            return@withContext PackDownloadResult.NotAvailable(
+                tr(
+                    uiLang,
+                    "${collectionMeta.titleBn}-এর $langShort অনুবাদ প্যাক এখনো প্রকাশিত হয়নি।",
+                    "${localizedColTitle(collectionMeta, uiLang)} کا $langShort ترجمہ ابھی دستیاب نہیں۔",
+                    "$langShort translation pack for ${localizedColTitle(collectionMeta, uiLang)} is not available yet."
+                )
+            )
+        }
+        val cacheDir = File(context.cacheDir, "hadith_packs").apply { mkdirs() }
+        val tmpFile = File(cacheDir, "${collectionMeta.collectionId}_${targetLang.code}.tmp")
+        try {
+            val stageDownloading = tr(
+                uiLang,
+                "$langShort অনুবাদ ডাউনলোড হচ্ছে...",
+                "$langShort ترجمہ ڈاؤن لوڈ ہو رہا ہے...",
+                "Downloading $langShort translation..."
+            )
+            onProgress(HadithDownloadProgress(collectionMeta.collectionId, 5, 95, stageDownloading))
+            val approxBytes = ((pack.approxSizeKb.coerceAtLeast(2500) / 4L) * 1024L).coerceAtLeast(450_000L)
+            val rawJson = downloadStringSafe(langUrl, tmpFile, approxBytes) { frac ->
+                val pct = (5 + (frac * 80f)).toInt().coerceIn(5, 85)
+                onProgress(HadithDownloadProgress(collectionMeta.collectionId, pct, 100 - pct, stageDownloading))
+            } ?: return@withContext PackDownloadResult.Failed(
+                tr(
+                    uiLang,
+                    "$langShort অনুবাদ ডাউনলোড করা যায়নি। ইন্টারনেট যাচাই করুন।",
+                    "$langShort ترجمہ ڈاؤن لوڈ نہیں ہو سکا۔ انٹرنیٹ چیک کریں۔",
+                    "Could not download $langShort translation. Check your connection."
+                )
+            )
+
+            onProgress(
+                HadithDownloadProgress(
+                    collectionMeta.collectionId,
+                    90,
+                    10,
+                    tr(uiLang, "অফলাইনে যুক্ত হচ্ছে...", "آف لائن محفوظ ہو رہا ہے...", "Applying offline...")
+                )
+            )
+
+            val parsedMap: Map<String, String> = if (pack.isAhmedBasetFormat && targetLang == AppLanguage.ENGLISH) {
+                parseAhmedBasetEnglishMap(rawJson)
+            } else {
+                parseTextByHadithNumber(rawJson)
+            }
+            if (parsedMap.isEmpty()) {
+                return@withContext PackDownloadResult.Failed(
+                    tr(
+                        uiLang,
+                        "অনুবাদ ফাইলে বৈধ তথ্য পাওয়া যায়নি।",
+                        "ترجمہ فائل میں درست ڈیٹا نہیں ملا۔",
+                        "No valid translations found in pack."
+                    )
+                )
+            }
+
+            val updates = parsedMap.entries.map { (numKey, rawText) ->
+                val cleaned = if (targetLang == AppLanguage.ENGLISH) {
+                    rawText.trim()
+                } else {
+                    ArabicTextValidator.normalizeHonorifics(rawText.trim())
+                }
+                "${collectionMeta.collectionId}_$numKey" to cleaned
+            }.filter { it.second.isNotEmpty() }
+
+            updates.chunked(400).forEach { chunk ->
+                when (targetLang) {
+                    AppLanguage.BANGLA -> dao.applyBanglaBatch(chunk)
+                    AppLanguage.URDU -> dao.applyUrduBatch(chunk)
+                    AppLanguage.ENGLISH -> dao.applyEnglishBatch(chunk)
+                }
+            }
+
+            onProgress(
+                HadithDownloadProgress(
+                    collectionMeta.collectionId,
+                    100,
+                    0,
+                    tr(uiLang, "সম্পন্ন!", "مکمل!", "Done!")
+                )
+            )
+            PackDownloadResult.Success(collectionMeta.collectionId, updates.size, pack.version)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed downloading $targetLang translation for ${collectionMeta.collectionId}", e)
+            PackDownloadResult.Failed(
+                tr(
+                    uiLang,
+                    "ডাউনলোড ব্যর্থ হয়েছে। পরে আবার চেষ্টা করুন।",
+                    "ڈاؤن لوڈ ناکام ہو گیا۔ بعد میں دوبارہ کوشش کریں۔",
+                    "Download failed. Please try again later."
+                )
+            )
+        } finally {
+            runCatching { if (tmpFile.exists()) tmpFile.delete() }
+        }
+    }
+
+    private fun parseAhmedBasetEnglishMap(rawJson: String): Map<String, String> {
+        val root = JSONObject(rawJson)
+        val arr = root.optJSONArray("hadiths") ?: return emptyMap()
+        val map = LinkedHashMap<String, String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val h = arr.optJSONObject(i) ?: continue
+            val numKey = normalizeHadithNumber((h.opt("idInBook") ?: h.opt("id"))?.toString().orEmpty())
+            val engObj = h.optJSONObject("english")
+            val narrator = engObj?.optString("narrator", "").orEmpty().trim()
+            val text = engObj?.optString("text", "").orEmpty().trim()
+            val combined = if (narrator.isNotBlank() && text.isNotBlank()) "$narrator\n$text" else text.ifBlank { narrator }
+            if (numKey.isNotEmpty() && combined.isNotEmpty()) {
+                map[numKey] = combined
+            }
+        }
+        return map
+    }
 
     fun isSafeUrl(rawUrl: String): Boolean = runCatching {
         val parsed = URL(rawUrl.trim())

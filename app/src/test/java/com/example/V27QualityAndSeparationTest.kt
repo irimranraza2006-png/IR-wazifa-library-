@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 
 /**
  * v2.7.0 Quality Assurance Suite:
@@ -47,12 +47,12 @@ class V27QualityAndSeparationTest {
 
     private fun loadBundledCatalog(): RuhaniIlajCatalog {
         val candidates = listOf(
-            File("src/main/assets/data/ruhani_ilaj.json.gz"),
-            File("app/src/main/assets/data/ruhani_ilaj.json.gz")
+            File("src/main/assets/data/ruhani_ilaj.json.xz"),
+            File("app/src/main/assets/data/ruhani_ilaj.json.xz")
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("ruhani_ilaj.json.gz not found from ${File(".").absolutePath}")
-        val text = GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            ?: error("ruhani_ilaj.json.xz not found from ${File(".").absolutePath}")
+        val text = XZInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(text)
         val colsJson = root.getJSONArray("collections")
         val cols = buildList {

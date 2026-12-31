@@ -94,14 +94,15 @@ class ShajrahRepository(
             "juma.json"
         )
         val loaded = fileNames.map { name ->
-            val raw = context.assets.open("data/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = com.example.util.CompressedStreamHelper.openAssetText(context, "data/$name")
+                ?: throw java.io.FileNotFoundException("Asset not found: data/$name(.xz|.gz)")
             parseProfile(JSONObject(raw))
         }.sortedBy { it.order }
         builtInProfilesFlow.value = loaded
         if (_shajraFlow.value == null) {
             _shajraFlow.value = runCatching {
-                val raw = context.assets.open("data/shajra_aaliya.json")
-                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val raw = com.example.util.CompressedStreamHelper.openAssetText(context, "data/shajra_aaliya.json")
+                    ?: return@runCatching null
                 parseShajraDocument(JSONObject(raw))
             }.getOrNull()
         }

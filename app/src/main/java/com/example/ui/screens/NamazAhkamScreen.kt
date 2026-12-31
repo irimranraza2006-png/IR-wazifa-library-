@@ -31,23 +31,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -76,11 +78,17 @@ import com.example.data.model.AppSettings
 import com.example.data.model.NamazAhkamBook
 import com.example.data.model.NamazAhkamCatalog
 import com.example.data.model.NamazAhkamChapter
+import com.example.data.model.RuhaniCategory
+import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.UserGenderMode
+import com.example.data.repository.BookChapterTranslator
+import com.example.data.repository.ChapterTranslationResult
+import com.example.data.repository.TranslatedBookChapter
 import com.example.i18n.formatDigits
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 
 @Composable
 fun NamazAhkamScreen(
@@ -94,7 +102,7 @@ fun NamazAhkamScreen(
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
     val context = LocalContext.current
-    val lang = settings.language
+    var lang by remember(settings.language) { mutableStateOf(settings.language) }
 
     var selectedGender by remember(settings.userGenderMode) { mutableStateOf(settings.userGenderMode) }
     val activeBook: NamazAhkamBook = remember(catalog, selectedGender) { catalog.bookFor(selectedGender) }
@@ -168,6 +176,62 @@ fun NamazAhkamScreen(
             val chapterIdx = activeBook.chapters.indexOfFirst { it.id == openChapter.id }
             val isBookmarked = openChapter.id in bookmarks
             val listState = rememberLazyListState()
+            val translationWrapper = remember(openChapter, activeBook.id) {
+                RuhaniIlajItem(
+                    id = openChapter.id,
+                    collectionId = "namaz_ahkam",
+                    serial = chapterIdx + 1,
+                    title = openChapter.title,
+                    arabic = "",
+                    body = openChapter.sections.joinToString("\n\n") { sec ->
+                        if (sec.heading.isNotBlank()) "${sec.heading}\n${sec.content}" else sec.content
+                    },
+                    source = activeBook.title,
+                    category = RuhaniCategory.ALL,
+                    countTarget = 1,
+                    suggestedTargets = emptyList(),
+                    keywords = emptyList()
+                )
+            }
+            val hasBundledLang = remember(openChapter.id, lang) {
+                openChapter.hasBundledTranslation(lang)
+            }
+            var translatedChapter by remember(openChapter.id, lang) {
+                mutableStateOf<TranslatedBookChapter?>(
+                    if (lang == AppLanguage.BANGLA || hasBundledLang) null
+                    else BookChapterTranslator.getCachedTranslation(context, translationWrapper, lang)
+                )
+            }
+            var isTranslating by remember(openChapter.id, lang) { mutableStateOf(false) }
+            var translateFailed by remember(openChapter.id, lang) { mutableStateOf(false) }
+
+            LaunchedEffect(openChapter.id, lang, hasBundledLang) {
+                if (lang == AppLanguage.BANGLA || hasBundledLang) {
+                    translatedChapter = null
+                    isTranslating = false
+                    translateFailed = false
+                    return@LaunchedEffect
+                }
+                val cached = BookChapterTranslator.getCachedTranslation(context, translationWrapper, lang)
+                if (cached != null) {
+                    translatedChapter = cached
+                    isTranslating = false
+                    translateFailed = false
+                    return@LaunchedEffect
+                }
+                isTranslating = true
+                translateFailed = false
+                when (val res = BookChapterTranslator.translateChapter(context, activeBook.title, translationWrapper, lang)) {
+                    is ChapterTranslationResult.Success -> {
+                        translatedChapter = res.chapter
+                        translateFailed = false
+                    }
+                    is ChapterTranslationResult.Error -> {
+                        translateFailed = true
+                    }
+                }
+                isTranslating = false
+            }
 
             LaunchedEffect(openChapter.id, targetSectionIndex) {
                 store.saveLastReadChapterId(selectedGender, openChapter.id)
@@ -199,7 +263,8 @@ fun NamazAhkamScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = openChapter.title,
+                        text = translatedChapter?.title?.ifBlank { openChapter.localizedTitle(lang) }
+                            ?: openChapter.localizedTitle(lang),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.titleText,
                         fontWeight = FontWeight.Bold,
@@ -207,7 +272,7 @@ fun NamazAhkamScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = activeBook.title,
+                        text = activeBook.localizedTitle(lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.mutedText,
                         maxLines = 1,
@@ -246,6 +311,23 @@ fun NamazAhkamScreen(
                 }
             }
 
+            // Compact inline BN | UR | EN chips inside reader
+            NamazCompactLangChips(
+                selected = lang,
+                onSelect = { lang = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
+            if (isTranslating) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .height(3.dp),
+                    color = colors.primaryAccent
+                )
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -256,10 +338,71 @@ fun NamazAhkamScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val activeTranslated = translatedChapter
+                if (activeTranslated != null && lang != AppLanguage.BANGLA) {
+                    item(key = "translated_chapter_card") {
+                        val isRtl = lang == AppLanguage.URDU
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        ) {
+                            LiquidGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 18.dp,
+                                contentPadding = PaddingValues(16.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = activeTranslated.title.ifBlank { openChapter.localizedTitle(lang) },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.primaryAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val blocks = remember(activeTranslated.body) {
+                                        activeTranslated.body.split(Regex("\\n{2,}"))
+                                            .map { it.trim() }
+                                            .filter { it.isNotEmpty() }
+                                    }
+                                    blocks.forEach { block ->
+                                        com.example.ui.components.IslamicRichText(
+                                            text = block,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = settings.bodyFontSizeSp.coerceIn(14f, 22f).sp,
+                                                lineHeight = (settings.bodyFontSizeSp * 1.65f).coerceIn(22f, 36f).sp
+                                            ),
+                                            color = colors.bodyText,
+                                            arabicColor = colors.primaryAccent,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                if (translateFailed && lang != AppLanguage.BANGLA && !hasBundledLang) {
+                    item(key = "translate_offline_note") {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.URDU -> "انٹرنیٹ نہ ہونے پر اصل متن دکھایا جا رہا ہے۔"
+                                AppLanguage.ENGLISH -> "Showing original text (connect once to cache translation)."
+                                AppLanguage.BANGLA -> ""
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.mutedText,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                }
                 itemsIndexed(
                     items = openChapter.sections,
                     key = { idx, _ -> "${openChapter.id}_sec_$idx" }
                 ) { idx, section ->
+                    val displayHeading = if (hasBundledLang) section.localizedHeading(lang) else section.heading
+                    val displayContent = if (hasBundledLang) section.localizedContent(lang) else section.content
+                    val isRtlSection = hasBundledLang && lang == AppLanguage.URDU
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (isRtlSection) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 18.dp,
@@ -272,7 +415,7 @@ fun NamazAhkamScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = section.heading,
+                                    text = displayHeading,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.primaryAccent,
                                     fontWeight = FontWeight.Bold,
@@ -285,7 +428,7 @@ fun NamazAhkamScreen(
                                             AppLanguage.ENGLISH -> "Source"
                                             AppLanguage.BANGLA -> "সূত্র"
                                         }
-                                        val copyTxt = "${openChapter.title} — ${section.heading}\n\n${section.content}\n\n$sourceLabel: ${activeBook.title}"
+                                        val copyTxt = "${openChapter.localizedTitle(lang)} — $displayHeading\n\n$displayContent\n\n$sourceLabel: ${activeBook.localizedTitle(lang)}"
                                         if (ClipboardHelper.copyText(context, copyTxt)) {
                                             onShowMessage(
                                                 when (lang) {
@@ -310,15 +453,15 @@ fun NamazAhkamScreen(
                             }
 
                             // Render lines cleanly: Arabic-only lines get larger RTL Arabic styling
-                            val blocks = remember(section.content) {
-                                section.content.split(Regex("\\n{2,}"))
+                            val blocks = remember(displayContent) {
+                                displayContent.split(Regex("\\n{2,}"))
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() }
                             }
                             blocks.forEach { block ->
                                 val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
                                 lines.forEach { line ->
-                                    if (isStandaloneArabicLine(line, settings.language)) {
+                                    if (isStandaloneArabicLine(line, lang)) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Surface(
                                                 shape = RoundedCornerShape(12.dp),
@@ -354,6 +497,8 @@ fun NamazAhkamScreen(
                             }
                         }
                     }
+                    }
+                }
                 }
 
                 // Prev / Next & Share Footer
@@ -395,11 +540,11 @@ fun NamazAhkamScreen(
                             OutlinedButton(
                                 onClick = {
                                     val preview = openChapter.sections.take(2).joinToString("\n\n") {
-                                        "${it.heading}\n${it.content.take(400)}"
+                                        "${it.localizedHeading(lang)}\n${it.localizedContent(lang).take(400)}"
                                     }
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "${activeBook.title}\n${openChapter.title}\n\n$preview")
+                                        putExtra(Intent.EXTRA_TEXT, "${activeBook.localizedTitle(lang)}\n${openChapter.localizedTitle(lang)}\n\n$preview")
                                     }
                                     val chooserTitle = when (lang) {
                                         AppLanguage.URDU -> "شیئر کریں"
@@ -496,6 +641,16 @@ fun NamazAhkamScreen(
                 }
             }
 
+            // Compact inline BN | UR | EN chips on chapter list
+            NamazCompactLangChips(
+                selected = lang,
+                onSelect = { lang = it },
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
             // Search Bar
             OutlinedTextField(
                 value = searchQuery,
@@ -589,7 +744,7 @@ fun NamazAhkamScreen(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "${hit.book.title} • ${hit.chapter.title}",
+                                        text = "${hit.book.localizedTitle(lang)} • ${hit.chapter.localizedTitle(lang)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.primaryAccent,
                                         fontWeight = FontWeight.Bold,
@@ -597,7 +752,7 @@ fun NamazAhkamScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = hit.section.heading,
+                                        text = hit.section.localizedHeading(lang),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.SemiBold,
@@ -669,17 +824,17 @@ fun NamazAhkamScreen(
                                         .background(colors.primaryAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(26.dp))
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(26.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = activeBook.title,
+                                        text = activeBook.localizedTitle(lang),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = activeBook.subtitle,
+                                        text = activeBook.localizedSubtitle(lang),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.mutedText
                                     )
@@ -727,7 +882,7 @@ fun NamazAhkamScreen(
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = chapter.title,
+                                        text = chapter.localizedTitle(lang),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.titleText,
                                         fontWeight = FontWeight.SemiBold,
@@ -788,3 +943,50 @@ private fun isStandaloneArabicLine(
     line: String,
     activeLanguage: com.example.data.model.AppLanguage = com.example.data.model.AppLanguage.BANGLA
 ): Boolean = com.example.util.MixedScriptBidiHelper.isPureStandaloneArabicBlock(line, activeLanguage)
+
+@Composable
+private fun NamazCompactLangChips(
+    selected: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalLiquidGlassColors.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(
+            AppLanguage.BANGLA to "BN",
+            AppLanguage.URDU to "UR",
+            AppLanguage.ENGLISH to "EN"
+        ).forEach { (option, code) ->
+            val isSelected = selected == option
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) colors.primaryAccent else colors.glassSurfaceStrong,
+                border = BorderStroke(
+                    width = 0.8.dp,
+                    color = if (isSelected) colors.primaryAccent else colors.glassBorder
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(28.dp)
+                    .testTag("namaz_lang_chip_${code.lowercase()}")
+                    .clickable { onSelect(option) }
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                ) {
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) colors.primaryAccent.contrastOnAccent() else colors.titleText
+                    )
+                }
+            }
+        }
+    }
+}

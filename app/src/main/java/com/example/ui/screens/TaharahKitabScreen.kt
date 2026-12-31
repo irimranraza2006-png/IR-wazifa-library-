@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -65,6 +67,7 @@ import com.example.ui.components.VisualGuideHubDialog
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
+import com.example.ui.theme.contrastOnAccent
 
 @Composable
 fun TaharahKitabView(
@@ -107,29 +110,41 @@ fun TaharahKitabView(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        onClick = {
-                            bookLang = when (bookLang) {
-                                AppLanguage.BANGLA -> AppLanguage.URDU
-                                AppLanguage.URDU -> AppLanguage.ENGLISH
-                                AppLanguage.ENGLISH -> AppLanguage.BANGLA
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        AppLanguage.BANGLA to "BN",
+                        AppLanguage.URDU to "UR",
+                        AppLanguage.ENGLISH to "EN"
+                    ).forEach { (option, code) ->
+                        val selected = bookLang == option
+                        Surface(
+                            onClick = { bookLang = option },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) colors.primaryAccent else colors.glassSurfaceStrong,
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (selected) colors.primaryAccent else colors.glassBorder
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(28.dp)
+                                .testTag("taharah_lang_chip_${code.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.primaryAccent.contrastOnAccent() else colors.titleText,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        },
-                        shape = CircleShape,
-                        color = colors.primaryAccent.copy(alpha = 0.2f)
-                    ) {
-                        Text(
-                            text = when (bookLang) {
-                                AppLanguage.BANGLA -> "اردو"
-                                AppLanguage.URDU -> "EN"
-                                AppLanguage.ENGLISH -> "বাংলা"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primaryAccent,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        }
                     }
                     IconButton(onClick = { showFullBookReader = false }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Close full book", tint = colors.titleText)

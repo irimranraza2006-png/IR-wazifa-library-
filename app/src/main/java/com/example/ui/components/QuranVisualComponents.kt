@@ -546,7 +546,7 @@ fun QuranicArabicText(
         annotated to markers
     }
 
-    val medallionSp = remember(fontSizeSp) { (fontSizeSp * 1.12f).coerceIn(20f, 40f) }
+    val medallionSp = remember(fontSizeSp) { (fontSizeSp * 1.38f).coerceIn(28f, 52f) }
     val inlineContent = remember(parsed.second, medallionSp, medallionColor, fontFamily) {
         parsed.second.associate { (key, digits) ->
             key to InlineTextContent(
@@ -562,9 +562,9 @@ fun QuranicArabicText(
                 ) {
                     QuranAyahMedallion(
                         numberText = digits,
-                        size = (medallionSp * 0.94f).dp,
+                        size = (medallionSp * 0.96f).dp,
                         ringColor = medallionColor,
-                        fillColor = medallionColor.copy(alpha = 0.12f),
+                        fillColor = medallionColor.copy(alpha = 0.13f),
                         textColor = medallionColor,
                         fontFamily = fontFamily
                     )
@@ -593,7 +593,7 @@ fun QuranicArabicText(
 fun QuranAyahMedallion(
     numberText: String,
     modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
+    size: Dp = 42.dp,
     ringColor: Color = LocalLiquidGlassColors.current.primaryAccent,
     fillColor: Color = LocalLiquidGlassColors.current.primaryAccent.copy(alpha = 0.13f),
     textColor: Color = LocalLiquidGlassColors.current.primaryAccent,
@@ -602,11 +602,11 @@ fun QuranAyahMedallion(
     val digitCount = numberText.length
     val numberFontSize = remember(size, digitCount) {
         val base = size.value * when {
-            digitCount >= 3 -> 0.34f
-            digitCount == 2 -> 0.40f
-            else -> 0.46f
+            digitCount >= 3 -> 0.42f
+            digitCount == 2 -> 0.50f
+            else -> 0.58f
         }
-        base.coerceAtLeast(8.5f).sp
+        base.coerceAtLeast(11f).sp
     }
 
     Box(
@@ -679,7 +679,7 @@ fun rememberInlineAyahMedallionContent(
 ): Map<String, InlineTextContent> {
     val fonts = LocalAppFonts.current
     val digits = remember(ayahNumber) { toArabicIndicDigits(ayahNumber) }
-    val sizeSp = remember(fontSizeSp) { (fontSizeSp * 1.16f).coerceIn(20f, 42f) }
+    val sizeSp = remember(fontSizeSp) { (fontSizeSp * 1.38f).coerceIn(28f, 52f) }
     return remember(key, digits, sizeSp, ringColor, fonts.arabic) {
         mapOf(
             key to InlineTextContent(
@@ -695,9 +695,9 @@ fun rememberInlineAyahMedallionContent(
                 ) {
                     QuranAyahMedallion(
                         numberText = digits,
-                        size = (sizeSp * 0.94f).dp,
+                        size = (sizeSp * 0.96f).dp,
                         ringColor = ringColor,
-                        fillColor = ringColor.copy(alpha = 0.12f),
+                        fillColor = ringColor.copy(alpha = 0.13f),
                         textColor = ringColor,
                         fontFamily = fonts.arabic
                     )

@@ -22,7 +22,8 @@ class NamazAhkamStore(private val context: Context) {
         cachedCatalog?.let { return it }
         synchronized(this) {
             cachedCatalog?.let { return it }
-            val raw = context.assets.open(ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = com.example.util.CompressedStreamHelper.openAssetText(context, ASSET_PATH)
+                ?: throw java.io.FileNotFoundException("Asset not found: $ASSET_PATH(.xz|.gz)")
             val root = JSONObject(raw)
             val parsed = NamazAhkamCatalog(
                 male = parseBook(root.getJSONObject("male"), UserGenderMode.MALE),
@@ -45,7 +46,11 @@ class NamazAhkamStore(private val context: Context) {
                         add(
                             NamazAhkamSection(
                                 heading = s.optString("heading", "মূল আলোচনা"),
-                                content = s.optString("content", "")
+                                content = s.optString("content", ""),
+                                headingUr = s.optString("headingUr", ""),
+                                contentUr = s.optString("contentUr", ""),
+                                headingEn = s.optString("headingEn", ""),
+                                contentEn = s.optString("contentEn", "")
                             )
                         )
                     }
@@ -54,7 +59,9 @@ class NamazAhkamStore(private val context: Context) {
                     NamazAhkamChapter(
                         id = c.getString("id"),
                         title = c.getString("title"),
-                        sections = sections
+                        sections = sections,
+                        titleUr = c.optString("titleUr", ""),
+                        titleEn = c.optString("titleEn", "")
                     )
                 )
             }
@@ -65,7 +72,13 @@ class NamazAhkamStore(private val context: Context) {
             subtitle = obj.optString("subtitle"),
             author = obj.optString("author"),
             gender = gender,
-            chapters = chapters
+            chapters = chapters,
+            titleUr = obj.optString("titleUr", ""),
+            titleEn = obj.optString("titleEn", ""),
+            subtitleUr = obj.optString("subtitleUr", ""),
+            subtitleEn = obj.optString("subtitleEn", ""),
+            authorUr = obj.optString("authorUr", ""),
+            authorEn = obj.optString("authorEn", "")
         )
     }
 
@@ -121,10 +134,16 @@ class NamazAhkamStore(private val context: Context) {
         books.forEachIndexed { bookIdx, book ->
             val preferredBonus = if (preferredGender != null && bookIdx == 0) 3 else 0
             for (chapter in book.chapters) {
-                val chTitleNorm = normalizeForSearch(chapter.title)
+                val chTitleNorm = normalizeForSearch(
+                    "${chapter.title} ${chapter.titleUr} ${chapter.titleEn}"
+                )
                 chapter.sections.forEachIndexed { secIdx, sec ->
-                    val headNorm = normalizeForSearch(sec.heading)
-                    val bodyNorm = normalizeForSearch(sec.content)
+                    val headNorm = normalizeForSearch(
+                        "${sec.heading} ${sec.headingUr} ${sec.headingEn}"
+                    )
+                    val bodyNorm = normalizeForSearch(
+                        "${sec.content} ${sec.contentUr} ${sec.contentEn}"
+                    )
                     var score = 0
                     var matchedCount = 0
 

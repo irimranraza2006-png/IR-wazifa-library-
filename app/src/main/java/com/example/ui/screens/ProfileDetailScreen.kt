@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -57,14 +58,19 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -169,6 +175,8 @@ fun ProfileDetailScreen(
     onOpenShajra: () -> Unit = {},
     onSetWazifaLanguage: (com.example.data.model.AppLanguage) -> Unit = {},
     onTogglePinAmal: (String) -> Unit = {},
+    onHideAmal: (String) -> Unit = {},
+    onRestoreHiddenAmals: (Set<String>) -> Unit = {},
     onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> },
     namazLog: NamazDailyLogEntity? = null,
     naflLog: NaflDailyLogEntity? = null,
@@ -192,6 +200,7 @@ fun ProfileDetailScreen(
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingAmal by remember { mutableStateOf<AmalItem?>(null) }
     var pendingDeleteAmalId by remember { mutableStateOf<String?>(null) }
+    var pendingHideAmal by remember { mutableStateOf<AmalItem?>(null) }
     var focusModeActive by remember(profile.id) { mutableStateOf(false) }
     var focusIndex by remember(profile.id) { mutableIntStateOf(0) }
     val dismissedExpiredIds = remember(profile.id) { mutableStateListOf<String>() }
@@ -239,10 +248,17 @@ fun ProfileDetailScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    val completedCount = profile.trackableAmals.count { progressMap[it.id]?.completed == true }
-    val totalTrackable = profile.trackableAmals.size.coerceAtLeast(1)
-    val pendingTrackableAmals = remember(profile.trackableAmals, progressMap) {
-        profile.trackableAmals.filter { progressMap[it.id]?.completed != true }
+    val hiddenIds = settings.hiddenAmalIds
+    val visibleTrackableAmals = remember(profile.trackableAmals, hiddenIds) {
+        profile.trackableAmals.filter { it.id !in hiddenIds }
+    }
+    val hiddenInProfileIds = remember(profile.allAmals, hiddenIds) {
+        profile.allAmals.map { it.id }.filter { it in hiddenIds }.toSet()
+    }
+    val completedCount = visibleTrackableAmals.count { progressMap[it.id]?.completed == true }
+    val totalTrackable = visibleTrackableAmals.size.coerceAtLeast(1)
+    val pendingTrackableAmals = remember(visibleTrackableAmals, progressMap) {
+        visibleTrackableAmals.filter { progressMap[it.id]?.completed != true }
     }
     val remainingCount = pendingTrackableAmals.size
     val estimatedMinutes = remember(remainingCount) {
@@ -457,6 +473,7 @@ fun ProfileDetailScreen(
                                 showAddEditDialog = true
                             },
                             onDeleteCustom = { pendingDeleteAmalId = currentFocusAmal.id },
+                            onRequestHide = { pendingHideAmal = currentFocusAmal },
                             onOpenShajra = onOpenShajra,
                             onOpenSurahQueue = onOpenSurahQueue
                         )
@@ -682,7 +699,7 @@ fun ProfileDetailScreen(
             // Quick Section Jump Chips when multiple sections exist
             if (profile.sections.size > 1) {
                 val guideTextForIdx = profile.guidelines.get(language)
-                val pinnedAmalsForIdx = profile.allAmals.filter { it.id in settings.pinnedAmalIds }
+                val pinnedAmalsForIdx = profile.allAmals.filter { it.id in settings.pinnedAmalIds && it.id !in hiddenIds }
                 val showNamazTrackingForIdx = profile.id in HanafiPrayerSpecs.ALL.keys
                 val isFemalePausedForIdx = settings.userGenderMode == UserGenderMode.FEMALE &&
                     settings.sistersPrivateLog.pauseActive
@@ -893,7 +910,7 @@ fun ProfileDetailScreen(
             }
 
             // Pinned Amals quick section inside this Waqt
-            val pinnedAmals = profile.allAmals.filter { it.id in settings.pinnedAmalIds }
+            val pinnedAmals = profile.allAmals.filter { it.id in settings.pinnedAmalIds && it.id !in hiddenIds }
             if (pinnedAmals.isNotEmpty()) {
                 item(key = "pinned_amals_header") {
                     Text(
@@ -928,6 +945,7 @@ fun ProfileDetailScreen(
                             showAddEditDialog = true
                         },
                         onDeleteCustom = { pendingDeleteAmalId = amal.id },
+                        onRequestHide = { pendingHideAmal = amal },
                         onOpenShajra = onOpenShajra,
                         onOpenSurahQueue = onOpenSurahQueue
                     )
@@ -1066,7 +1084,8 @@ fun ProfileDetailScreen(
                     }
                 }
 
-                val activeUnfinished = section.amals.filter { item ->
+                val visibleSectionAmals = section.amals.filter { it.id !in hiddenIds }
+                val activeUnfinished = visibleSectionAmals.filter { item ->
                     val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
                     val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
                     val dismissed = item.id in dismissedExpiredIds
@@ -1080,7 +1099,7 @@ fun ProfileDetailScreen(
                     }
                     !done && !autoSkipped && !dismissed
                 }
-                val pendingAmals = section.amals.filter { item ->
+                val pendingAmals = visibleSectionAmals.filter { item ->
                     val status = expiryByAmalId[item.id] ?: TimeAwareAmalEngine.AmalTimeExpiry.ACTIVE
                     val autoSkipped = status == TimeAwareAmalEngine.AmalTimeExpiry.AUTO_SKIP_TAHAJJUD
                     val dismissed = item.id in dismissedExpiredIds
@@ -1095,7 +1114,7 @@ fun ProfileDetailScreen(
                     val keepVisibleAfterDone = false
                     item.id == highlightAmalId || (!autoSkipped && !dismissed && (!done || keepVisibleAfterDone))
                 }
-                val completedAmals = section.amals.filter { item ->
+                val completedAmals = visibleSectionAmals.filter { item ->
                     item !in pendingAmals
                 }
                 val showCompletedSeparately = completedAmals.isNotEmpty()
@@ -1159,6 +1178,9 @@ fun ProfileDetailScreen(
                         },
                         onDeleteCustom = {
                             pendingDeleteAmalId = amal.id
+                        },
+                        onRequestHide = {
+                            pendingHideAmal = amal
                         },
                         onOpenShajra = onOpenShajra,
                         onOpenSurahQueue = onOpenSurahQueue
@@ -1242,6 +1264,9 @@ fun ProfileDetailScreen(
                                 onDeleteCustom = {
                                     pendingDeleteAmalId = amal.id
                                 },
+                                onRequestHide = {
+                                    pendingHideAmal = amal
+                                },
                                 onOpenShajra = onOpenShajra,
                                 onOpenSurahQueue = onOpenSurahQueue
                             )
@@ -1312,6 +1337,48 @@ fun ProfileDetailScreen(
                                 contentDescription = null,
                                 tint = colors.primaryAccent,
                                 modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hiddenInProfileIds.isNotEmpty()) {
+                item(key = "restore_hidden_amals_footer") {
+                    Surface(
+                        onClick = { onRestoreHiddenAmals(hiddenInProfileIds) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.glassSurface.copy(alpha = if (colors.isDark) 0.55f else 0.78f),
+                        border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(top = 6.dp)
+                            .testTag("restore_hidden_amals_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Restore,
+                                contentDescription = null,
+                                tint = colors.primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.BANGLA -> "লুকানো আমল ফিরিয়ে আনুন (${formatDigits(hiddenInProfileIds.size, language)}টি)"
+                                    AppLanguage.URDU -> "چھپائے گئے اعمال واپس لائیں (${formatDigits(hiddenInProfileIds.size, language)})"
+                                    AppLanguage.ENGLISH -> "Restore hidden amals (${hiddenInProfileIds.size})"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.primaryAccent,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -1438,6 +1505,74 @@ fun ProfileDetailScreen(
             onDismiss = { pendingDeleteAmalId = null }
         )
     }
+
+    pendingHideAmal?.let { hideTarget ->
+        AlertDialog(
+            onDismissRequest = { pendingHideAmal = null },
+            containerColor = colors.glassSurfaceStrong,
+            title = {
+                Text(
+                    text = when (language) {
+                        AppLanguage.BANGLA -> "আসলেই কি সরিয়ে দিতে চান?"
+                        AppLanguage.URDU -> "کیا آپ واقعی اسے ہٹانا چاہتے ہیں؟"
+                        AppLanguage.ENGLISH -> "Remove this amal?"
+                    },
+                    color = colors.titleText,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = hideTarget.title.get(language),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.titleText,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (language) {
+                            AppLanguage.BANGLA -> "এই আমলটি এই ওয়াক্তের তালিকা থেকে হাইড/সরিয়ে দেওয়া হবে। ভুল করে ট্যাপ হলে বাতিল করুন। পরে এই ওয়াক্তের নিচ থেকে আবার ফিরিয়ে আনতে পারবেন।"
+                            AppLanguage.URDU -> "یہ عمل اس وقت کی فہرست سے ہٹا دیا جائے گا۔ اگر غلطی سے دب گیا ہو تو منسوخ کر دیں۔ بعد میں نیچے سے دوبارہ واپس لا سکتے ہیں۔"
+                            AppLanguage.ENGLISH -> "This amal will be hidden from this waqt list. Cancel if tapped by mistake. You can restore it anytime from the bottom of this waqt."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.mutedText
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onHideAmal(hideTarget.id)
+                        pendingHideAmal = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("confirm_hide_amal_btn")
+                ) {
+                    Text(
+                        when (language) {
+                            AppLanguage.BANGLA -> "হ্যাঁ, সরিয়ে দিন"
+                            AppLanguage.URDU -> "جی، ہٹا دیں"
+                            AppLanguage.ENGLISH -> "Yes, Remove"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingHideAmal = null },
+                    modifier = Modifier.testTag("cancel_hide_amal_btn")
+                ) {
+                    Text(strings.cancel, color = colors.mutedText)
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1458,6 +1593,7 @@ private fun AmalGlassCard(
     onOpenFocusSurah: () -> Unit,
     onEditCustom: () -> Unit,
     onDeleteCustom: () -> Unit,
+    onRequestHide: (() -> Unit)? = null,
     onOpenShajra: () -> Unit = {},
     onOpenSurahQueue: (surahIds: List<Int>, startIndex: Int, initialAyah: Int?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
@@ -1809,6 +1945,31 @@ private fun AmalGlassCard(
                                         onDeleteCustom()
                                     },
                                     modifier = Modifier.testTag("delete_custom_${amal.id}")
+                                )
+                            } else if (onRequestHide != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when (settings.language) {
+                                                AppLanguage.BANGLA -> "সরিয়ে দিন / হাইড করুন"
+                                                AppLanguage.URDU -> "ہٹائیں / چھپائیں"
+                                                AppLanguage.ENGLISH -> "Remove / Hide"
+                                            },
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onRequestHide()
+                                    },
+                                    modifier = Modifier.testTag("hide_amal_${amal.id}")
                                 )
                             }
                         }

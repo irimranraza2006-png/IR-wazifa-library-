@@ -43,7 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,10 +54,10 @@ class V28FinalAuditTest {
 
     private fun loadRealCatalog(): RuhaniIlajCatalog {
         val file = listOf(
-            File("src/main/assets/data/ruhani_ilaj.json.gz"),
-            File("app/src/main/assets/data/ruhani_ilaj.json.gz")
-        ).firstOrNull { it.exists() } ?: error("ruhani_ilaj.json.gz not found")
-        val text = GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            File("src/main/assets/data/ruhani_ilaj.json.xz"),
+            File("app/src/main/assets/data/ruhani_ilaj.json.xz")
+        ).firstOrNull { it.exists() } ?: error("ruhani_ilaj.json.xz not found")
+        val text = XZInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(text)
         val version = root.getInt("version")
         val colsArr = root.getJSONArray("collections")

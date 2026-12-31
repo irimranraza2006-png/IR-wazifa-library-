@@ -65,7 +65,7 @@ android {
     buildConfig = true
   }
   androidResources {
-    noCompress += "gz"
+    noCompress += listOf("gz", "xz")
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -122,6 +122,7 @@ dependencies {
   debugImplementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.tukaani.xz)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

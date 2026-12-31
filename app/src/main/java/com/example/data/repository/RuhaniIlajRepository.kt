@@ -14,6 +14,7 @@ import com.example.data.model.RuhaniCollectionMeta
 import com.example.data.model.RuhaniIlajCatalog
 import com.example.data.model.RuhaniIlajItem
 import com.example.data.model.RuhaniTargetRef
+import com.example.util.CompressedStreamHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -25,27 +26,26 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import java.io.BufferedInputStream
+import org.json.JSONObject
 import java.io.File
-import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.zip.GZIPInputStream
 
 class RuhaniIlajRepository(private val context: Context) {
 
     companion object {
         private const val TAG = "RuhaniIlajRepo"
-        private const val ASSET_PATH = "data/ruhani_ilaj.json.gz"
+        private const val ASSET_PATH = "data/ruhani_ilaj.json.xz"
         private const val ASSET_PATH_PLAIN = "data/ruhani_ilaj.json"
-        private const val BUNDLED_CATALOG_VERSION = 75
-        private const val BUNDLED_COLLECTION_COUNT = 342
+        private const val BUNDLED_CATALOG_VERSION = 89
+        private const val BUNDLED_COLLECTION_COUNT = 664
         private const val LEGACY_SYNCED_FILE_NAME = "ruhani_ilaj_synced.json"
-        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v75.json.gz"
+        private const val SYNCED_FILE_NAME = "ruhani_ilaj_synced_v89.json.gz"
         private const val REMOTE_RAW_URL =
-            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.gz"
+            "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/ruhani_ilaj.json.xz"
         private const val REMOTE_MANIFEST_URL =
             "https://raw.githubusercontent.com/irimranraza2006-png/IR-wazifa-library-/main/app/src/main/assets/data/catalog_manifest.json"
         private val ALLOWED_CONTENT_HOSTS = setOf(
@@ -56,6 +56,104 @@ class RuhaniIlajRepository(private val context: Context) {
         private const val DB_TXN_BATCHES = 4
         // Shared across ViewModel & background reminder scheduler to prevent concurrent DB wipes/locks
         private val indexMutex = Mutex()
+
+        private data class ExternalBookPack(
+            val meta: RuhaniCollectionMeta,
+            val assetPath: String
+        )
+
+        private val EXTERNAL_BOOK_PACKS: Map<String, ExternalBookPack> = linkedMapOf(
+            "bahar_e_shariat_en_vol1" to ExternalBookPack(
+                meta = RuhaniCollectionMeta(
+                    id = "bahar_e_shariat_en_vol1",
+                    title = "Bahar-e-Shariat — Volume 1",
+                    subtitle = "Aqeedah, Taharah, Salah, Zakah, Sawm & Hajj (English Study Notes)",
+                    count = 198,
+                    language = "en",
+                    author = "Sadr-ush-Shari'ah Mufti Amjad Ali A'zami رَحْمَةُ اللّٰهِ تَعَالٰى عَلَيْهِ",
+                    category = "fiqh"
+                ),
+                assetPath = "data/bahar_e_shariat_en_vol1.json.xz"
+            ),
+            "bahar_e_shariat_en_vol2" to ExternalBookPack(
+                meta = RuhaniCollectionMeta(
+                    id = "bahar_e_shariat_en_vol2",
+                    title = "Bahar-e-Shariat — Volume 2",
+                    subtitle = "Nikah, Mahr & Family Fiqh (English Study Notes)",
+                    count = 40,
+                    language = "en",
+                    author = "Sadr-ush-Shari'ah Mufti Amjad Ali A'zami رَحْمَةُ اللّٰهِ تَعَالٰى عَلَيْهِ",
+                    category = "fiqh"
+                ),
+                assetPath = "data/bahar_e_shariat_en_vol2.json.xz"
+            ),
+            "bahar_e_shariat_en_vol3" to ExternalBookPack(
+                meta = RuhaniCollectionMeta(
+                    id = "bahar_e_shariat_en_vol3",
+                    title = "Bahar-e-Shariat — Volume 3",
+                    subtitle = "Transactions, Hiba & Muamalat (English Study Notes)",
+                    count = 22,
+                    language = "en",
+                    author = "Sadr-ush-Shari'ah Mufti Amjad Ali A'zami رَحْمَةُ اللّٰهِ تَعَالٰى عَلَيْهِ",
+                    category = "fiqh"
+                ),
+                assetPath = "data/bahar_e_shariat_en_vol3.json.xz"
+            )
+        )
+    }
+
+    private val externalPackCache = ConcurrentHashMap<String, List<RuhaniIlajItem>>()
+
+    private fun mergeExternalPackCollections(base: List<RuhaniCollectionMeta>): List<RuhaniCollectionMeta> {
+        if (base.isEmpty()) return base
+        val existingIds = base.mapTo(HashSet(base.size)) { it.id }
+        val extras = EXTERNAL_BOOK_PACKS.values.mapNotNull { pack ->
+            pack.meta.takeIf { it.id !in existingIds }
+        }
+        return if (extras.isEmpty()) base else base + extras
+    }
+
+    private fun loadExternalPackItems(collectionId: String): List<RuhaniIlajItem> {
+        val pack = EXTERNAL_BOOK_PACKS[collectionId] ?: return emptyList()
+        externalPackCache[collectionId]?.let { return it }
+        return runCatching {
+            val raw = CompressedStreamHelper.openAssetText(context, pack.assetPath)
+                ?: return@runCatching emptyList()
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("items") ?: return@runCatching emptyList()
+            val parsed = ArrayList<RuhaniIlajItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                if (id.isEmpty()) continue
+                val kwArr = obj.optJSONArray("keywords")
+                val keywords = if (kwArr != null) {
+                    List(kwArr.length()) { idx -> kwArr.optString(idx) }.filter { it.isNotBlank() }
+                } else {
+                    emptyList()
+                }
+                val countTarget = obj.optInt("countTarget", 1).coerceAtLeast(1)
+                parsed.add(
+                    RuhaniIlajItem(
+                        id = id,
+                        collectionId = obj.optString("collectionId", collectionId).ifBlank { collectionId },
+                        serial = obj.optInt("serial", i + 1),
+                        title = obj.optString("title"),
+                        arabic = obj.optString("arabic"),
+                        body = obj.optString("body"),
+                        source = obj.optString("source"),
+                        category = RuhaniCategory.fromKey(obj.optString("category")),
+                        countTarget = countTarget,
+                        suggestedTargets = emptyList(),
+                        keywords = keywords
+                    )
+                )
+            }
+            if (parsed.isNotEmpty()) externalPackCache[collectionId] = parsed
+            parsed
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to load external book pack $collectionId from ${pack.assetPath}", err)
+        }.getOrDefault(emptyList())
     }
 
     data class RemoteContentManifest(
@@ -85,30 +183,11 @@ class RuhaniIlajRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    private fun openMaybeGzip(rawStream: InputStream): InputStream {
-        val buffered = BufferedInputStream(rawStream, 64 * 1024)
-        buffered.mark(4)
-        val b1 = buffered.read()
-        val b2 = buffered.read()
-        buffered.reset()
-        return if (b1 == 0x1f && b2 == 0x8b) {
-            BufferedInputStream(GZIPInputStream(buffered, 64 * 1024), 64 * 1024)
-        } else {
-            buffered
-        }
-    }
+    private fun openMaybeGzip(rawStream: InputStream): InputStream =
+        CompressedStreamHelper.openDecompressedStream(rawStream)
 
-    private fun openBundledCatalogStream(): InputStream {
-        var lastError: FileNotFoundException? = null
-        for (path in listOf(ASSET_PATH, ASSET_PATH_PLAIN)) {
-            try {
-                return openMaybeGzip(context.assets.open(path))
-            } catch (e: FileNotFoundException) {
-                lastError = e
-            }
-        }
-        throw lastError ?: FileNotFoundException("$ASSET_PATH or $ASSET_PATH_PLAIN")
-    }
+    private fun openBundledCatalogStream(): InputStream =
+        CompressedStreamHelper.openAssetStream(context, ASSET_PATH_PLAIN)
 
     private val syncedFile = File(context.filesDir, SYNCED_FILE_NAME)
 
@@ -181,7 +260,21 @@ class RuhaniIlajRepository(private val context: Context) {
                     "ruhani_ilaj_synced_v60.json.gz",
                     "ruhani_ilaj_synced_v61.json.gz",
                     "ruhani_ilaj_synced_v62.json.gz",
-                    "ruhani_ilaj_synced_v63.json.gz"
+                    "ruhani_ilaj_synced_v63.json.gz",
+                    "ruhani_ilaj_synced_v75.json.gz",
+                    "ruhani_ilaj_synced_v76.json.gz",
+                    "ruhani_ilaj_synced_v77.json.gz",
+                    "ruhani_ilaj_synced_v78.json.gz",
+                    "ruhani_ilaj_synced_v79.json.gz",
+                    "ruhani_ilaj_synced_v80.json.gz",
+                    "ruhani_ilaj_synced_v81.json.gz",
+                    "ruhani_ilaj_synced_v82.json.gz",
+                    "ruhani_ilaj_synced_v83.json.gz",
+                    "ruhani_ilaj_synced_v84.json.gz",
+                    "ruhani_ilaj_synced_v85.json.gz",
+                    "ruhani_ilaj_synced_v86.json.gz",
+                    "ruhani_ilaj_synced_v87.json.gz",
+                    "ruhani_ilaj_synced_v88.json.gz"
                 ).forEach { name ->
                     val legacy = File(context.filesDir, name)
                     if (legacy.exists()) legacy.delete()
@@ -243,7 +336,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 _catalogFlow.value = RuhaniIlajCatalog(
                     version = existingMeta?.version ?: targetVersion,
                     updatedAt = existingMeta?.updatedAt.orEmpty(),
-                    collections = existingCols.map { it.toDomain() },
+                    collections = mergeExternalPackCollections(existingCols.map { it.toDomain() }),
                     items = emptyList(),
                     totalItemCount = existingMeta?.totalItems ?: 0,
                     isFromOnlineSync = existingMeta?.isFromOnlineSync ?: false,
@@ -262,7 +355,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 _catalogFlow.value = RuhaniIlajCatalog(
                     version = existingMeta.version,
                     updatedAt = existingMeta.updatedAt,
-                    collections = existingCols.map { it.toDomain() },
+                    collections = mergeExternalPackCollections(existingCols.map { it.toDomain() }),
                     items = emptyList(),
                     totalItemCount = existingMeta.totalItems,
                     isFromOnlineSync = existingMeta.isFromOnlineSync,
@@ -312,7 +405,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 _catalogFlow.value = RuhaniIlajCatalog(
                     version = indexedMeta.version,
                     updatedAt = indexedMeta.updatedAt,
-                    collections = freshCols.map { it.toDomain() },
+                    collections = mergeExternalPackCollections(freshCols.map { it.toDomain() }),
                     items = emptyList(),
                     totalItemCount = indexedMeta.totalItems,
                     isFromOnlineSync = indexedMeta.isFromOnlineSync,
@@ -332,7 +425,7 @@ class RuhaniIlajRepository(private val context: Context) {
                 _catalogFlow.value = RuhaniIlajCatalog(
                     version = bundledHeader.version,
                     updatedAt = bundledHeader.updatedAt,
-                    collections = fallbackCols,
+                    collections = mergeExternalPackCollections(fallbackCols),
                     items = emptyList(),
                     totalItemCount = indexedMeta?.totalItems ?: 0,
                     isFromOnlineSync = false,
@@ -577,7 +670,7 @@ class RuhaniIlajRepository(private val context: Context) {
                         _catalogFlow.value = RuhaniIlajCatalog(
                             version = meta.version,
                             updatedAt = meta.updatedAt,
-                            collections = freshCols.map { it.toDomain() },
+                            collections = mergeExternalPackCollections(freshCols.map { it.toDomain() }),
                             items = emptyList(),
                             totalItemCount = meta.totalItems,
                             isFromOnlineSync = true,
@@ -594,6 +687,9 @@ class RuhaniIlajRepository(private val context: Context) {
 
     suspend fun getItemsForBook(collectionId: String): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
         if (collectionId.isBlank()) return@withContext emptyList()
+        if (collectionId in EXTERNAL_BOOK_PACKS) {
+            return@withContext loadExternalPackItems(collectionId)
+        }
         dao.getItemsByCollection(collectionId).map { it.toDomain() }
     }
 
@@ -601,8 +697,23 @@ class RuhaniIlajRepository(private val context: Context) {
         val unique = ids.filter { it.isNotBlank() }.distinct()
         if (unique.isEmpty()) return@withContext emptyList()
         val out = mutableListOf<RuhaniIlajItem>()
-        unique.chunked(400).forEach { chunk ->
+        val dbIds = mutableListOf<String>()
+        val externalGroups = linkedMapOf<String, MutableSet<String>>()
+        for (id in unique) {
+            val matchedPackId = EXTERNAL_BOOK_PACKS.keys.firstOrNull { id.startsWith("${it}_") }
+            if (matchedPackId != null) {
+                externalGroups.getOrPut(matchedPackId) { linkedSetOf() }.add(id)
+            } else {
+                dbIds.add(id)
+            }
+        }
+        dbIds.chunked(400).forEach { chunk ->
             out.addAll(dao.getItemsByIds(chunk).map { it.toDomain() })
+        }
+        externalGroups.forEach { (packId, wanted) ->
+            loadExternalPackItems(packId).forEach { item ->
+                if (item.id in wanted) out.add(item)
+            }
         }
         val orderMap = unique.withIndex().associate { it.value to it.index }
         out.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
@@ -983,7 +1094,7 @@ class RuhaniIlajRepository(private val context: Context) {
                             _catalogFlow.value = RuhaniIlajCatalog(
                                 version = version,
                                 updatedAt = updatedAt,
-                                collections = collectionEntities.map { it.toDomain() },
+                                collections = mergeExternalPackCollections(collectionEntities.map { it.toDomain() }),
                                 items = emptyList(),
                                 totalItemCount = 0,
                                 isFromOnlineSync = isFromOnline,

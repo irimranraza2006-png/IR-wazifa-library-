@@ -502,10 +502,31 @@ class HadithLibraryRepository(
         dao.updateTranslations(hadithId, bn, ur, en)
     }
 
+    suspend fun getTranslationStatuses(context: Context): Map<String, HadithPackDownloadManager.HadithTranslationStatus> =
+        withContext(Dispatchers.IO) {
+            val mgr = HadithPackDownloadManager(context, dao)
+            canonicalLibraryBooks.associate { col ->
+                col.collectionId to mgr.getTranslationStatus(col.collectionId)
+            }
+        }
+
+    suspend fun seedBundledArabicCoreIfNeeded(
+        context: Context,
+        collectionMeta: HadithCollectionMeta
+    ): Int = withContext(Dispatchers.IO) {
+        if (!collectionMeta.isDownloadable) return@withContext 0
+        val existing = dao.countEntriesForCollection(collectionMeta.collectionId)
+        if (existing > 0) return@withContext existing
+        val mgr = HadithPackDownloadManager(context, dao)
+        if (!mgr.hasBundledArabicCore(collectionMeta.collectionId)) return@withContext 0
+        mgr.importBundledArabicCore(collectionMeta)
+    }
+
     suspend fun ensureAssetSeeded(context: Context) = withContext(Dispatchers.IO) {
-        val raw = runCatching {
-            context.assets.open("data/hadith_library.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }.getOrNull() ?: return@withContext
+        val raw = com.example.util.CompressedStreamHelper.openAssetText(
+            context,
+            "data/hadith_library.json"
+        ) ?: return@withContext
 
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext
         val assetVersion = root.optInt("version", 1)
@@ -530,6 +551,7 @@ class HadithLibraryRepository(
             val srcNote = o.optString("sourceNote", "")
             val bnText = o.optString("banglaTranslation", "")
             val urText = o.optString("urduTranslation", "")
+            val enText = o.optString("englishTranslation", "")
             val arText = o.optString("arabicText", "")
             val isNote = colMeta?.isStudyNote == true
             val extractedNarrator = extractNarratorFromHadith(arText, bnText, urText)
@@ -545,6 +567,7 @@ class HadithLibraryRepository(
                     arabicText = arText,
                     banglaTranslation = bnText,
                     urduTranslation = urText,
+                    sharh = enText,
                     narrator = extractedNarrator,
                     chapterId = o.optString("chapterId", ""),
                     babId = o.optString("babId", ""),

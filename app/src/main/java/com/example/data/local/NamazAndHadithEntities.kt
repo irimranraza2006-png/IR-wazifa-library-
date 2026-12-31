@@ -234,6 +234,45 @@ interface HadithLibraryDao {
 
     @Query("UPDATE hadith_entries SET banglaTranslation = :bn, urduTranslation = :ur, sharh = :en WHERE hadithId = :hadithId")
     suspend fun updateTranslations(hadithId: String, bn: String, ur: String, en: String)
+
+    @Query("UPDATE hadith_entries SET banglaTranslation = :bn WHERE hadithId = :hadithId")
+    suspend fun updateBanglaTranslation(hadithId: String, bn: String)
+
+    @Query("UPDATE hadith_entries SET urduTranslation = :ur WHERE hadithId = :hadithId")
+    suspend fun updateUrduTranslation(hadithId: String, ur: String)
+
+    @Query("UPDATE hadith_entries SET sharh = :en WHERE hadithId = :hadithId")
+    suspend fun updateEnglishTranslation(hadithId: String, en: String)
+
+    @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND LENGTH(TRIM(banglaTranslation)) > 0")
+    suspend fun countBanglaTranslations(collectionId: String): Int
+
+    @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND LENGTH(TRIM(urduTranslation)) > 0")
+    suspend fun countUrduTranslations(collectionId: String): Int
+
+    @Query("SELECT COUNT(*) FROM hadith_entries WHERE collectionId = :collectionId AND LENGTH(TRIM(sharh)) > 0")
+    suspend fun countEnglishTranslations(collectionId: String): Int
+
+    @androidx.room.Transaction
+    suspend fun applyBanglaBatch(updates: List<Pair<String, String>>) {
+        for ((hadithId, text) in updates) {
+            updateBanglaTranslation(hadithId, text)
+        }
+    }
+
+    @androidx.room.Transaction
+    suspend fun applyUrduBatch(updates: List<Pair<String, String>>) {
+        for ((hadithId, text) in updates) {
+            updateUrduTranslation(hadithId, text)
+        }
+    }
+
+    @androidx.room.Transaction
+    suspend fun applyEnglishBatch(updates: List<Pair<String, String>>) {
+        for ((hadithId, text) in updates) {
+            updateEnglishTranslation(hadithId, text)
+        }
+    }
 }
 
 /**
