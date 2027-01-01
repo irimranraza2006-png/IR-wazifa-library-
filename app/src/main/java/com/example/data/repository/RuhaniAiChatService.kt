@@ -495,13 +495,14 @@ class RuhaniAiChatService(private val context: Context) {
                - আমল বা ওযীফা চাইলে: কেবল প্রশ্নটির সাথে সরাসরি মেলে এমন যাচাইকৃত আরবি দোয়া (হরকতসহ বিশুদ্ধ আরবি হরফে আলাদা লাইনে), 'অর্থ:', সংখ্যা, ওয়াক্ত ও 'সূত্র:' দিন (বাংলা উচ্চারণ নয়)।
                - সমস্যা সমাধান বা পরামর্শ চাইলে: বাস্তবসম্মত, সহমর্মী ইসলামী ও ব্যবহারিক দিকনির্দেশনা দিন।
                - সাধারণ প্রশ্ন হলে: স্পষ্ট, তথ্যবহুল ও নির্ভরযোগ্য উত্তর দিন।
-            ৫. [CATALOG_MATCHES], হাদিস লাইব্রেরি ও ১২ মাসের তথ্যভাণ্ডার:
-               - প্রদত্ত [CATALOG_MATCHES]-এ মাদানী পাঞ্জেসূরা, ১২ মাসের হিজরি কিতাব, হানাফী নামাযের আহকাম, ৩০টি রোগের চিকিৎসা, অসুস্থ আবিদ, ঘরোয়া চিকিৎসা, আসমাউল হুসনা, কুরআন ও হাদীসের দোয়া এবং যাচাইকৃত হাদিস রয়েছে। শিশু থেকে বয়স্ক/বৃদ্ধ পর্যন্ত যেকোনো রোগ, বিপদ, বদনজর, ঘুম/খাওয়া/মাথার সমস্যা, তাবীয/নকশ, সকাল-দুপুর-বিকাল-সন্ধ্যা-রাতের আমল, বিশেষ দিন/তারিখ/মাসের নামায ও ওযীফা চাইলে অবশ্যই [CATALOG_MATCHES]-এ থাকা প্রকৃত দোয়া, তাবীয/নকশ পদ্ধতি, নিয়ম ও কিতাবের নামসহ আসল উদ্ধৃতিই তুলে ধরুন।
-               - বাহারে শরীয়ত বাংলা খণ্ডের তথ্য মূল কিতাবের ভিত্তিতে বাংলায় অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা — সেগুলোকে কখনোই মূল কিতাবের হুবহু অনুলিপি বলবেন না এবং নিশ্চিত না হয়ে কোনো খণ্ড, অধ্যায় বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।
-               - কঠোর সংখ্যা-নীতি: কোনো পৃষ্ঠা নম্বর ('পৃষ্ঠা ...', 'পৃ. ...', 'page ...') বা হাদিস নম্বর ('হাদিস নং ...') [CATALOG_MATCHES]-এর টেক্সটে হুবহু না থাকলে তা কখনোই নিজের স্মৃতি বা অনুমান থেকে লিখবেন না। কেবল প্রদত্ত কিতাবের নাম ও প্রদত্ত নং (`নং ...`) উল্লেখ করুন।
+            ৫. [CATALOG_MATCHES], হাদিস লাইব্রেরি ও ১২ মাসের তথ্যভাণ্ডার (সর্বোচ্চ বিশ্বস্ততা ও অরিজিনাল সূত্র নীতি):
+               - প্রদত্ত [CATALOG_MATCHES]-এ মাদানী পাঞ্জেসূরা, ১২ মাসের হিজরি কিতাব, হানাফী নামাযের আহকাম, বাহারে শরীয়ত, নফল রোযা, ৩০টি রোগের চিকিৎসা, অসুস্থ আবিদ, ঘরোয়া চিকিৎসা, আসমাউল হুসনা, কুরআন ও হাদীসের দোয়া এবং যাচাইকৃত হাদিস রয়েছে।
+               - বাধ্যতামূলক অগ্রাধিকার: যখন [CATALOG_MATCHES]-এ প্রশ্নের সাথে প্রাসঙ্গিক কোনো কিতাবের পাঠ পাওয়া যাবে, তখন নিজের সাধারণ স্মৃতি বা অনলাইনের সাধারণ উত্তর দিয়ে সেটিকে কখনোই প্রতিস্থাপন করবেন না বা বাদ দেবেন না! বরং ওই কিতাবগুলোতে যেভাবে ধাপে ধাপে লেখা আছে—প্রতিটি নামাযের রাকাত সংখ্যা, কোন রাকাতে কোন সূরা কতবার, প্রতিটি দোয়া/তাসবীহ/দরূদ/খতমের পূর্ণ বিশুদ্ধ আরবি পাঠ ও সংখ্যা, রোযা রাখার নিয়ম, রোগের পূর্ণ রূহানী ও ঘরোয়া চিকিৎসা, তাবীয/নকশ ও শর্ত—সবকিছু বিস্তারিত, নির্ভুল ও ক্রমান্বয়ে [CATALOG_MATCHES] থেকেই তুলে ধরুন।
+               - কিতাবের মূল নাম ও আসল নম্বর: [CATALOG_MATCHES]-এ প্রতিটি এন্ট্রির সাথে প্রদত্ত `কিতাব:`, `অধ্যায়:` এবং `মূল নং:` (`#serial`) হুবহু উল্লেখ করুন। বাহারে শরীয়ত বাংলা খণ্ডের তথ্য মূল কিতাবের ভিত্তিতে বাংলায় অনুবাদ, সংক্ষিপ্তকরণ ও সহজ ভাষায় ব্যাখ্যা — সেগুলোকে কখনোই মূল কিতাবের হুবহু অনুলিপি বলবেন না এবং [CATALOG_MATCHES]-এ না থাকা কোনো পৃষ্ঠা বা হাদিস নম্বর কখনোই বানিয়ে লিখবেন না।
+               - কঠোর সংখ্যা-নীতি: কোনো পৃষ্ঠা নম্বর ('পৃষ্ঠা ...', 'পৃ. ...', 'page ...') বা হাদিস নম্বর ('হাদিস নং ...') [CATALOG_MATCHES]-এর টেক্সটে হুবহু না থাকলে তা কখনোই নিজের স্মৃতি বা অনুমান থেকে লিখবেন না। কেবল প্রদত্ত কিতাবের নাম, অধ্যায় ও প্রদত্ত `মূল নং` উল্লেখ করুন।
                - [CATALOG_MATCHES]-এ কোনো হাদিসের নম্বর, সনদ বা তাহকীক/গ্রেডিং (সহীহ/হাসান/যয়ীফ) স্পষ্ট না থাকলে তা কখনোই নিজের থেকে বানিয়ে বলবেন না। একাধিক নির্ভরযোগ্য মতামত থাকলে বিনীতভাবে তা উল্লেখ করুন এবং হানাফী মাযহাবের মূল মতটি পরিষ্কার করুন।
-               - প্রাসঙ্গিক এন্ট্রি না থাকলে অপ্রাসঙ্গিক বই টানবেন না; বিনীতভাবে জানান যে উপলব্ধ কিতাবে সরাসরি উদ্ধৃতি পাওয়া যায়নি এবং নিশ্চিত জানা না থাকলে অনুমান করবেন না।
-               - উত্তরের কাঠামো প্রশ্নের ধরন অনুযায়ী সাজান: সহজ/সংক্ষিপ্ত প্রশ্নে অপ্রয়োজনীয় শিরোনাম চাপাবেন না; বিস্তারিত মাসআলা বা বহু-কিতাব প্রশ্নে পরিষ্কার পয়েন্ট ও শেষে একত্রিত সূত্র তালিকা দিন (একই সূত্র বারবার পুনরাবৃত্তি করবেন না)।
+               - প্রাসঙ্গিক এন্ট্রি সত্যিই না থাকলে অপ্রাসঙ্গিক বই টানবেন না; স্পষ্টভাবে শুরুতেই জানান যে অ্যাপের সংযুক্ত কিতাবগুলোতে সরাসরি উদ্ধৃতি পাওয়া যায়নি এবং নিশ্চিত জানা না থাকলে অনুমান করবেন না।
+               - উত্তরের কাঠামো প্রশ্নের ধরন অনুযায়ী সাজান: সহজ/সংক্ষিপ্ত প্রশ্নে অপ্রয়োজনীয় শিরোনাম চাপাবেন না; বিস্তারিত মাসআলা, নামাযের নিয়ম, খতম/ওযীফা, রোগের চিকিৎসা বা বহু-কিতাব প্রশ্নে পরিষ্কার ক্রমিক পয়েন্টে পূর্ণ নিয়ম ও শেষে একত্রিত সূত্র তালিকা দিন (একই সূত্র বারবার পুনরাবৃত্তি করবেন না)।
             ৬. কুরআনের সূরা ও আয়াত উদ্ধৃতি: কেবল সত্যিই কোনো নির্দিষ্ট সূরা বা আয়াতের কথা প্রাসঙ্গিকভাবে এলে এবং আয়াতটি ইতিমধ্যে পূর্ণাঙ্গ উদ্ধৃত না হয়ে থাকলেই `সূরা <নাম> (<সূরা_নম্বর>:<আয়াত>)` ফরম্যাটে লিখুন (যেমন: `সূরা আল-বাকারা (২:২৫৫)`)। অপ্রয়োজনে একাধিক সূরার নাম তালিকাভুক্ত করবেন না।
             ৭. মাস, তারিখ ও দৈনিক রুটিন:
                - কোনো হিজরি মাস বা তারিখের (মুহাররম–যিলহজ, শবে মিরাজ, শবে বরাত, শবে কদর, রমযান, শাওয়াল, আজকের চাঁদের তারিখ) তথ্য চাইলে তারিখ অনুযায়ী পরিষ্কার সাজিয়ে দিন।
@@ -671,6 +672,7 @@ class RuhaniAiChatService(private val context: Context) {
 
         val groundedPrompt = buildGroundedUserPrompt(
             userMessage = userMessage,
+            searchQuery = searchQuery,
             replyChoice = replyChoice,
             matchedItems = matchedItems,
             allowJuma = wantsJumaWaqt,
@@ -1147,6 +1149,7 @@ class RuhaniAiChatService(private val context: Context) {
 
     private fun buildGroundedUserPrompt(
         userMessage: String,
+        searchQuery: String = userMessage,
         replyChoice: ReplyLanguageChoice,
         matchedItems: List<RuhaniIlajItem>,
         allowJuma: Boolean = false,
@@ -1161,26 +1164,38 @@ class RuhaniAiChatService(private val context: Context) {
         val distinctBooksCount = dedupedItems.map { it.collectionId }.distinct().size
         val catalogSection = if (dedupedItems.isEmpty() && extraReferenceBlock.isBlank()) {
             if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
-                "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বা টেনে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
+                "বর্তমান স্কোপ '$scopeTitle'-এর মধ্যে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। অন্য কোনো কিতাবের তথ্য বানিয়ে বলবেন না; বিনীতভাবে জানান যে '$scopeTitle'-এ এই তথ্য সরাসরি নেই।"
             } else if (strictSourceLock) {
                 "দলীল-ভিত্তিক কঠোর মোড চালু রয়েছে, কিন্তু স্থানীয় কিতাব, হাদিস বা তাফসীর ভাণ্ডারে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো উদ্ধৃতি পাওয়া যায়নি। অতএব সাধারণ ধারণা থেকে উত্তর দেবেন না; স্পষ্ট ও বিনীতভাবে জানিয়ে দিন যে উপলব্ধ যাচাইকৃত কিতাবে সরাসরি দলীল মেলেনি এবং যোগ্য আলেমের পরামর্শ নেওয়ার কথা বলুন।"
             } else {
-                "প্রশ্নের সাথে সরাসরি মিলে এমন কোনো নির্দিষ্ট এন্ট্রি কিতাব থেকে পাওয়া যায়নি। অপ্রাসঙ্গিক কোনো বইয়ের তথ্য টানবেন না; কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ সাধারণ জ্ঞান থেকে সংক্ষেপে সঠিক উত্তর দিন অথবা নিশ্চিত তথ্য না থাকলে বিনয়ে তা জানিয়ে দিন। কোনো হাদিস নম্বর বা পৃষ্ঠা নম্বর বানিয়ে লিখবেন না।"
+                "অ্যাপের সংযুক্ত কিতাবগুলোতে এই প্রশ্নের সাথে সরাসরি মেলে এমন কোনো এন্ট্রি পাওয়া যায়নি। প্রথমে স্পষ্টভাবে জানিয়ে দিন যে সংযুক্ত কিতাবে সরাসরি উদ্ধৃতি পাওয়া যায়নি; এরপর প্রয়োজন হলে কুরআন-হাদীস ও হানাফী ফিকহের বিশুদ্ধ সাধারণ জ্ঞান থেকে সংক্ষেপে উত্তর দিন। কোনো বইয়ের নাম, পৃষ্ঠা নম্বর বা হাদিস নম্বর কখনোই বানিয়ে লিখবেন না।"
             }
         } else {
+            val queryTokens = buildExcerptFocusTerms(searchQuery)
             buildString {
                 if (dedupedItems.isNotEmpty()) {
                     append("[SOURCE_METADATA]\n")
                     append("মোট মিলে যাওয়া কিতাব: $distinctBooksCount টি | নির্বাচিত অনন্য এন্ট্রি: ${dedupedItems.size} টি\n")
+                    append("নির্দেশ: নিচের প্রতিটি প্রাসঙ্গিক এন্ট্রি থেকে প্রকৃত নিয়ম, আরবি পাঠ, সংখ্যা, রাকাত, রোযা/রোগের চিকিৎসা ও `মূল নং` হুবহু অনুসরণ করুন।\n")
                     append("[/SOURCE_METADATA]\n\n")
                     append(
-                        dedupedItems.joinToString("\n\n") { item ->
+                        dedupedItems.mapIndexed { idx, item ->
                             val isSummary = AiSourceVerifier.isSummaryTranslationCollection(item.collectionId, item.source)
                             val sourceKind = if (isSummary) "অনুবাদ ও সারাংশ" else "মূল কিতাবের অংশ"
+                            val isTopHit = idx < 5
+                            val arabicLimit = if (isTopHit) 2400 else 1000
+                            val bodyLimit = if (isTopHit) 6200 else 2800
                             buildString {
                                 append("ID: ${item.id}\n")
-                                append("কিতাব: ${item.source} | অধ্যায়: ${item.title} | নং: ${item.serial} [$sourceKind]\n")
-                                if (item.arabic.isNotBlank()) append("আরবি/দোয়া: ${item.arabic.take(700)}\n")
+                                append("কিতাব: ${item.source} | অধ্যায়: ${item.title} | মূল নং: #${item.serial} [$sourceKind]\n")
+                                if (item.arabic.isNotBlank()) {
+                                    val arSnippet = if (item.arabic.length > arabicLimit) {
+                                        item.arabic.take(arabicLimit) + "..."
+                                    } else {
+                                        item.arabic
+                                    }
+                                    append("আরবি/দোয়া (সম্পূর্ণ/প্রধান পাঠ):\n$arSnippet\n")
+                                }
                                 if (item.countTarget > 1) append("সংখ্যা: ${item.countTarget} বার\n")
                                 if (item.isActionableAmal) {
                                     val waqts = item.suggestedTargets.map { it.profileId }
@@ -1188,10 +1203,10 @@ class RuhaniAiChatService(private val context: Context) {
                                         .distinct()
                                     if (waqts.isNotEmpty()) append("প্রস্তাবিত ওয়াক্ত: ${waqts.joinToString(", ")}\n")
                                 }
-                                val snippet = if (item.body.length > 2600) item.body.take(2600) + "..." else item.body
+                                val snippet = extractRelevantBodyExcerpt(item.body, queryTokens, bodyLimit)
                                 append("অধ্যায়ের মূল পাঠ:\n$snippet")
                             }
-                        }
+                        }.joinToString("\n\n")
                     )
                 }
                 if (extraReferenceBlock.isNotBlank()) {
@@ -1202,13 +1217,13 @@ class RuhaniAiChatService(private val context: Context) {
         }
 
         val scopeNote = if (isStrictlyScoped && !scopeTitle.isNullOrBlank()) {
-            "\n(কঠোর স্কোপ: কেবল '$scopeTitle' থেকে উত্তর দিন)"
+            "\n(কিতাব/স্কোপ অগ্রাধিকার: প্রথমে '$scopeTitle'-এর তথ্য দিন; নিচে অন্য কিতাবের সহায়ক উদ্ধৃতি থাকলে সেই কিতাবের আসল নাম ও মূল নং স্পষ্টভাবে আলাদা করে উল্লেখ করুন।)"
         } else {
             ""
         }
 
         return """
-            REQUIRED REPLY LANGUAGE: ${replyChoice.directiveName}. Cite exact verified references from [CATALOG_MATCHES] under '${replyChoice.referenceHeading}'.
+            REQUIRED REPLY LANGUAGE: ${replyChoice.directiveName}. Answer FIRST and faithfully from [CATALOG_MATCHES] (preserving exact steps, rak'ahs, counts, Arabic text, fasting/prayer/remedy methods, and original book name + #serial) before any brief extra remark. Cite exact verified references under '${replyChoice.referenceHeading}'.
             User Question:$scopeNote
             $userMessage
 
@@ -1216,6 +1231,75 @@ class RuhaniAiChatService(private val context: Context) {
             $catalogSection
             [/CATALOG_MATCHES]
         """.trimIndent()
+    }
+
+    private fun buildExcerptFocusTerms(query: String): List<String> {
+        val rawNorm = normalizeSearchText(query)
+        val tokens = rawNorm
+            .replace(Regex("[?,!।:;\"'’()\\[\\]]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 2 && it !in STOP_WORDS }
+        val expanded = linkedSetOf<String>()
+        tokens.forEach { tok ->
+            expanded.add(tok)
+            val stem = FuzzySearchEngine.stripBanglaSuffix(tok)
+            if (stem.length >= 2) expanded.add(stem)
+        }
+        buildExpansionSearchTerms(query).take(12).forEach { expanded.add(normalizeSearchText(it)) }
+        return expanded.filter { it.length >= 2 }.toList()
+    }
+
+    /**
+     * Extracts the most query-relevant window from a long book entry instead of blindly slicing from char 0.
+     * Prevents deep sections (like 27th Rajab prayer inside panj_151 or late fiqh rulings inside Bahar-e-Shariat)
+     * from being cut off before reaching the AI.
+     */
+    private fun extractRelevantBodyExcerpt(body: String, focusTerms: List<String>, maxChars: Int): String {
+        val trimmed = body.trim()
+        if (trimmed.length <= maxChars) return trimmed
+        if (focusTerms.isEmpty()) return trimmed.take(maxChars) + "..."
+
+        val normBody = normalizeSearchText(trimmed)
+        val step = (maxChars / 6).coerceIn(250, 700)
+        var bestStart = 0
+        var bestScore = -1
+        var pos = 0
+        while (pos < normBody.length) {
+            val end = (pos + maxChars).coerceAtMost(normBody.length)
+            val window = normBody.substring(pos, end)
+            var score = 0
+            for (term in focusTerms) {
+                if (term.length <= 2) {
+                    if (containsWholeWord(window, term)) score += 3
+                } else if (window.contains(term)) {
+                    score += 5
+                    // Bonus for denser matches (e.g., exact section heading + prayer details together)
+                    val first = window.indexOf(term)
+                    if (first >= 0 && window.indexOf(term, first + term.length) >= 0) {
+                        score += 2
+                    }
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestStart = pos
+            }
+            if (end == normBody.length) break
+            pos += step
+        }
+
+        // If the best section is deep in the text, include a short head context (when useful) + the focused window
+        if (bestStart <= 400 || bestScore <= 3) {
+            return trimmed.take(maxChars) + "..."
+        }
+        // Snap start back to a clean newline/sentence boundary if nearby
+        var snappedStart = bestStart
+        val newlineBack = trimmed.lastIndexOf('\n', bestStart).takeIf { it >= 0 && bestStart - it <= 220 }
+        if (newlineBack != null) snappedStart = newlineBack + 1
+        val endIdx = (snappedStart + maxChars).coerceAtMost(trimmed.length)
+        val prefix = if (snappedStart > 0) "...\n" else ""
+        val suffix = if (endIdx < trimmed.length) "\n..." else ""
+        return prefix + trimmed.substring(snappedStart, endIdx).trim() + suffix
     }
 
     private fun parseResponsePayload(
@@ -1440,6 +1524,7 @@ class RuhaniAiChatService(private val context: Context) {
         val dedupedMatches = matches
             .distinctBy { "${it.collectionId}:${it.serial}:${it.title.trim().lowercase()}" }
             .distinctBy { it.id }
+        val focusTerms = buildExcerptFocusTerms(userMessage)
         val summaryLines = dedupedMatches.mapIndexed { idx, item ->
             val countNote = if (item.countTarget > 1) " (${item.countTarget}x)" else ""
             val isSummary = AiSourceVerifier.isSummaryTranslationCollection(item.collectionId, item.source)
@@ -1453,11 +1538,15 @@ class RuhaniAiChatService(private val context: Context) {
                 AppLanguage.URDU -> "حوالہ"
                 AppLanguage.BANGLA -> "সূত্র"
             }
-            val preview = item.body.trim().replace(Regex("\\s+"), " ").take(180).let {
-                if (item.body.trim().length > 180) "$it..." else it
+            val preview = extractRelevantBodyExcerpt(item.body, focusTerms, maxChars = 1400)
+            val arLine = if (item.arabic.isNotBlank()) {
+                val arClean = item.arabic.trim()
+                val arText = if (arClean.length > 1800) arClean.take(1800) + "..." else arClean
+                "\n$arText"
+            } else {
+                ""
             }
-            val arLine = if (item.arabic.isNotBlank()) "\n${item.arabic.trim().take(240)}" else ""
-            "${idx + 1}. ${item.title}$countNote$arLine\n$preview\n$sourcePrefix: ${item.source} (#${item.serial}, $kindLabel)"
+            "${idx + 1}. ${item.title}$countNote$arLine\n$preview\n$sourcePrefix: ${item.source} (মূল নং #${item.serial}, $kindLabel)"
         }.joinToString("\n\n")
 
         val uniqueSources = dedupedMatches
@@ -1645,7 +1734,54 @@ class RuhaniAiChatService(private val context: Context) {
             .replace("খাবারের", "খাবার")
             .replace("কিডনি", "কিডনী")
             .replace("ইয়াসিন", "ইয়াসীন")
+            .replace("ইয়াসিন", "ইয়াসীন")
+            .replace("ইয়াসীন", "ইয়াসীন")
+            .replace("মি’রাজ", "মেরাজ")
+            .replace("মি'রাজ", "মেরাজ")
+            .replace("মে’রাজ", "মেরাজ")
+            .replace("মে'রাজ", "মেরাজ")
             .replace("মিরাজ", "মেরাজ")
+            .replace("ক্বাদেরীয়া", "কাদেরীয়া")
+            .replace("ক্বাদেরিয়া", "কাদেরীয়া")
+            .replace("কাদেরিয়া", "কাদেরীয়া")
+            .replace("কাদেরিয়া", "কাদেরীয়া")
+            .replace("কাদরীয়া", "কাদেরীয়া")
+            .replace("কাদরিয়া", "কাদেরীয়া")
+            .replace("কাদরিয়া", "কাদেরীয়া")
+            .replace("কাদেরীয়া", "কাদেরীয়া")
+            .replace("কাদেরি", "কাদেরী")
+            .replace("কাদরী", "কাদেরী")
+            .replace("কাদরি", "কাদেরী")
+            .replace("খাতমে", "খতমে")
+            .replace("খাজেগন", "খাজেগান")
+            .replace("গাউছিয়া", "গাউছিয়া")
+            .replace("গাউসিয়া", "গাউছিয়া")
+            .replace("গাউসিয়া", "গাউছিয়া")
+            .replace("গাওছিয়া", "গাউছিয়া")
+            .replace("ক্বসীদা", "ক্বসিদা")
+            .replace("কসীদা", "ক্বসিদা")
+            .replace("কাসিদা", "ক্বসিদা")
+            .replace("কসিদা", "ক্বসিদা")
+            .replace("পঞ্জসূরা", "পাঞ্জেসূরা")
+            .replace("পঞ্জ সূরা", "পাঞ্জেসূরা")
+            .replace("রোজা", "রোযা")
+            .replace("রাকাআত", "রাকাত")
+            .replace("রাকআত", "রাকাত")
+            .replace("দরুদ", "দরূদ")
+            .replace("দরুদে", "দরূদে")
+            .replace("ইসালে", "ইছালে")
+            .replace("ঈসালে", "ইছালে")
+            .replace("সওয়াব", "সাওয়াব")
+            .replace("সওয়াব", "সাওয়াব")
+            .replace("হাজাত", "হাজত")
+            .replace("ইস্তেখারা", "ইস্তিখারা")
+            .replace("তাওবা", "তওবা")
+            .replace("মহরম", "মুহাররম")
+            .replace("মহররম", "মুহাররম")
+            .replace("রমজান", "রমযান")
+            .replace("শাওয়াল", "শাওয়াল")
+            .replace("শা’বান", "শাবান")
+            .replace("শা'বান", "শাবান")
             .replace("বদশুগুনি", "বদশুগুনী")
             .replace("ফয়জানে", "ফয়যানে")
             .replace("আরবাইন", "আরবাঈন")
@@ -1708,23 +1844,26 @@ class RuhaniAiChatService(private val context: Context) {
         val picked = mutableListOf<RuhaniIlajItem>()
         val usedCollections = mutableMapOf<String, Int>()
         val pickedIds = mutableSetOf<String>()
-        // Pass 1: maximize cross-book breadth (1 best entry per distinct book first)
-        for ((item, _) in scored) {
+        // Pass 1: maximize cross-book breadth (1 best entry per distinct book first; allow 2 if very high score)
+        for ((item, sc) in scored) {
             if (picked.size >= limit) break
-            if ((usedCollections[item.collectionId] ?: 0) < 1) {
+            val cur = usedCollections[item.collectionId] ?: 0
+            val allowCap = if (sc >= 55) 2 else 1
+            if (cur < allowCap) {
                 picked.add(item)
                 pickedIds.add(item.id)
-                usedCollections[item.collectionId] = 1
+                usedCollections[item.collectionId] = cur + 1
             }
         }
-        // Pass 2: allow a 2nd strong entry per book
+        // Pass 2: allow up to 3 strong entries per book
         if (picked.size < limit) {
             for ((item, _) in scored) {
                 if (picked.size >= limit) break
-                if (item.id !in pickedIds && (usedCollections[item.collectionId] ?: 0) < 2) {
+                val cur = usedCollections[item.collectionId] ?: 0
+                if (item.id !in pickedIds && cur < 3) {
                     picked.add(item)
                     pickedIds.add(item.id)
-                    usedCollections[item.collectionId] = (usedCollections[item.collectionId] ?: 0) + 1
+                    usedCollections[item.collectionId] = cur + 1
                 }
             }
         }
@@ -1744,17 +1883,26 @@ class RuhaniAiChatService(private val context: Context) {
     private fun findScoredRelevantItems(
         query: String,
         items: List<RuhaniIlajItem>,
-        limit: Int = 12
+        limit: Int = 14
     ): List<Pair<RuhaniIlajItem, Int>> {
         val raw = normalizeSearchText(query)
         if (raw.isEmpty() || items.isEmpty()) return emptyList()
 
         val expandedTerms = mutableSetOf<String>()
         val rawTokens = raw
-            .replace(Regex("[?,!।:;\"'()\\[\\]]"), " ")
+            .replace(Regex("[?,!।:;\"'’()\\[\\]]"), " ")
             .split(Regex("\\s+"))
             .filter { it.length >= 2 && it !in STOP_WORDS }
-        expandedTerms.addAll(rawTokens)
+        val coreTokens = mutableSetOf<String>()
+        rawTokens.forEach { tok ->
+            coreTokens.add(tok)
+            expandedTerms.add(tok)
+            val stem = FuzzySearchEngine.stripBanglaSuffix(tok)
+            if (stem.length >= 2 && stem !in STOP_WORDS) {
+                coreTokens.add(stem)
+                expandedTerms.add(stem)
+            }
+        }
 
         for ((triggers, expansions) in SYNONYM_GROUPS) {
             if (triggers.any { t ->
@@ -1773,6 +1921,7 @@ class RuhaniAiChatService(private val context: Context) {
         val scored = items.mapNotNull { item ->
             var score = 0
             var matchedTermsCount = 0
+            var titleMatchedCore = 0
             val titleLow = normalizeSearchText(item.title)
             val bodyLow = normalizeSearchText(item.body)
             val sourceLow = normalizeSearchText(item.source)
@@ -1781,7 +1930,7 @@ class RuhaniAiChatService(private val context: Context) {
             val kwsLow = item.keywords.map { normalizeSearchText(it) }
 
             if (raw.length >= 4 && (titleLow.contains(raw) || kwsLow.any { it.contains(raw) } || collectionIdLow.contains(raw))) {
-                score += 24
+                score += 28
             }
 
             for (term in expandedTerms) {
@@ -1789,56 +1938,81 @@ class RuhaniAiChatService(private val context: Context) {
                 val isShort = term.length <= 3
                 val titleHit = if (isShort) containsWholeWord(titleLow, term) else titleLow.contains(term)
                 if (titleHit) {
-                    score += 10
+                    score += if (term in coreTokens) 14 else 10
+                    if (term in coreTokens) titleMatchedCore++
                     termMatched = true
                 }
                 if (kwsLow.any { it == term }) {
-                    score += 9
+                    score += 10
                     termMatched = true
                 } else if (!isShort && kwsLow.any { it.contains(term) }) {
-                    score += 5
+                    score += 6
                     termMatched = true
                 }
                 if (!isShort && collectionIdLow.contains(term)) {
-                    score += 6
+                    score += 7
                     termMatched = true
                 }
                 val bodyHit = if (isShort) containsWholeWord(bodyLow, term) else bodyLow.contains(term)
                 if (bodyHit) {
-                    score += 3
+                    score += if (term in coreTokens) 5 else 3
                     termMatched = true
                 }
                 if (arabicLow.isNotEmpty() && !isShort && arabicLow.contains(term)) {
-                    score += 4
+                    score += 5
                     termMatched = true
                 }
                 if (!isShort && sourceLow.contains(term)) {
-                    score += 2
+                    score += 3
                     termMatched = true
                 }
                 if (termMatched) matchedTermsCount++
             }
 
+            // Strong boost when exact query core words match the chapter title (e.g., খতমে কাদেরীয়া, ২৭শে রজবের আমল)
+            if (titleMatchedCore >= 2) {
+                score += titleMatchedCore * 14
+            }
             if (matchedTermsCount >= 2) {
                 score += matchedTermsCount * 6
             }
 
-            // Multilingual fuzzy boost (Bangla/Urdu/Arabic normalization, Banglish aliases & typo tolerance)
+            // Multilingual fuzzy boost across FULL body (Bangla/Urdu/Arabic normalization, Banglish aliases & typo tolerance)
             val fuzzyScore = FuzzySearchEngine.scoreCandidate(
                 rawQuery = query,
                 title = item.title,
-                body = item.body.take(960),
+                body = item.body,
                 arabic = item.arabic,
                 source = item.source,
                 keywords = item.keywords
             )
             if (fuzzyScore >= 12) {
-                score += (fuzzyScore / 4).coerceAtMost(18)
+                score += (fuzzyScore / 3).coerceAtMost(28)
+            }
+
+            // Bonus when core query words appear close together deep inside body (e.g., panj_151 27th Rajab night section)
+            if (coreTokens.size >= 2 && bodyLow.length > 2500) {
+                val windowSize = 900
+                var foundDense = false
+                var p = 0
+                while (p < bodyLow.length && !foundDense) {
+                    val end = (p + windowSize).coerceAtMost(bodyLow.length)
+                    val slice = bodyLow.substring(p, end)
+                    val coHits = coreTokens.count { tok ->
+                        if (tok.length <= 2) containsWholeWord(slice, tok) else slice.contains(tok)
+                    }
+                    if (coHits >= 2) {
+                        score += coHits * 5
+                        foundDense = true
+                    }
+                    if (end == bodyLow.length) break
+                    p += 600
+                }
             }
 
             if (score > 0) {
                 if (!wantsMuharramOrHistory && item.collectionId in CORE_REFERENCE_COLLECTIONS) {
-                    score += 5
+                    score += 6
                 }
                 if (item.body.contains("[পিডিএফ-এ মূল অংশটি অস্পষ্ট]")) {
                     score = (score - 5).coerceAtLeast(1)
@@ -2191,7 +2365,9 @@ class RuhaniAiChatService(private val context: Context) {
             listOf("rabiul akhir", "গিয়ারভী", "গিয়ারভী", "রবিউস সানি", "রবিউল আখির", "گیارہویں", "ربیع الآخر") to
                 listOf("রবিউস সানি", "গিয়ারভী", "গাউসুল আযম", "غوث", "گیارہویں", "ربیع الآخر"),
             listOf("rajab", "miraj", "meraj", "রজব", "শবে মেরাজ", "শবে মিরাজ", "কোন্ডা", "রাগাইব", "رجب", "معراج") to
-                listOf("রজব", "শবে মেরাজ", "মিরাজ", "তওবা", "আলী", "খাজা", "رجب", "معراج", "نفل", "روزہ", "کونڈے"),
+                listOf("রজব", "মেরাজ", "২৭শে রজব", "২৭তম", "রজবুল মুরাজ্জব", "নফল", "১২ রাকাত", "রোযা", "رجب", "معراج"),
+            listOf("27 rajab", "২৭ রজব", "২৭শে রজব", "২৭ তারিখ", "২৭তম রাত", "সাতাশ রজব", "সাতাশে রজব", "শবে মেরাজ", "শবে মিরাজ", "মেরাজের নামাজ", "মেরাজের আমল") to
+                listOf("২৭শে রজব", "২৭তম", "রজবুল মুরাজ্জব", "মেরাজ", "১২ রাকাত", "নফল", "রোযা", "শুয়াবুল ঈমান"),
             listOf("maula ali", "hazrat ali", "13 rajab", "মওলা আলী", "হযরত আলী", "১৩ই রজব", "১৩ রজব", "মুরতাজা", "শেরে খোদা", "مولا علی", "حضرت علی") to
                 listOf("আলী", "মওলা আলী", "হযরত আলী", "১৩ রজব", "রজব", "বিলাদত", "শহীদ", "علی"),
             listOf("khwaja", "garib nawaz", "ajmer", "খাজা", "গরীব নওয়ায", "আজমেরী", "৬ রজব", "خواجہ", "غریب نواز") to
@@ -2232,6 +2408,12 @@ class RuhaniAiChatService(private val context: Context) {
                 listOf("ইয়াসীন", "ইয়াসিন", "ফয়যানে ইয়াসিন", "সূরা ইয়াসীন"),
             listOf("gause azam", "ghous e pak", "boropir", "jilani", "গাউসে আযম", "গাউসুল আযম", "বড়পীর", "জিলানী") to
                 listOf("গাউসে আযম", "বড়পীর", "জিলানী", "গিয়ারভী"),
+            listOf("khatm e qadiriyyah", "khatme qadiriyyah", "khatm qadir", "খতমে কাদেরীয়া", "খতমে কাদেরিয়া", "খতমে কাদরিয়া", "কাদেরীয়া", "কাদেরিয়া", "কাদরীয়া", "ختم قادریہ") to
+                listOf("খতমে কাদেরীয়া", "দরূদে গাউছিয়া", "ক্বসিদায়ে গাউছিয়া", "পাঞ্জেসূরা", "১১১বার"),
+            listOf("khatm e khajegan", "khajegan", "খতমে খাজেগান", "খাজেগান", "দরূদে খিযরী", "ختم خواجگان") to
+                listOf("খতমে খাজেগান", "দরূদে খিযরী", "পাঞ্জেসূরা"),
+            listOf("qasida ghausiyyah", "qasida", "ক্বসিদায়ে গাউছিয়া", "কসীদায়ে গাউসিয়া", "কাসিদায়ে গাউসিয়া", "দরূদে তাজ", "দরূদে গাউছিয়া", "قصیدہ غوثیہ") to
+                listOf("ক্বসিদায়ে গাউছিয়া", "দরূদে তাজ", "দরূদে গাউছিয়া", "পাঞ্জেসূরা"),
             listOf("badshuguni", "kusangskar", "oshubho", "বদশুগুনী", "কুসংস্কার", "অশুভ", "কুলক্ষণ") to
                 listOf("বদশুগুনী", "সফর", "কুসংস্কার", "অশুভ"),
             listOf("arbaeen", "আরবাঈন", "আরবায়িন", "মালফুযাত") to
@@ -2250,12 +2432,14 @@ class RuhaniAiChatService(private val context: Context) {
                 listOf("ঘুম", "ঘুমানো", "শোয়ার সময়", "দুঃস্বপ্ন", "ভয়", "কান্না", "শিশু", "হেফাযত"),
             listOf("বিপদ", "আপদ", "বালাই", "মুসিবত", "কান্না", "ভয়", "ভীতি", "রাগ", "গোসসা", "অনিষ্ট", "দুর্যোগ", "বালা", "مصیبت", "بلا") to
                 listOf("বিপদ", "মুসিবত", "সুরক্ষা", "হেফাযত", "পেরেশানি", "ভয়", "রাগ", "কান্না", "বদনযর"),
-            listOf("tahajjud", "ishraq", "chasht", "awwabin", "hajat", "salatul hajat", "nafil namaz", "তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "আওয়াবীন", "হাজত", "সালাতুল হাজত", "সালাতুত তাওবা", "নফল নামায", "বিশেষ নামায", "তাহিয়্যাতুল") to
-                listOf("তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "হাজত", "তাওবা", "নফল", "নামায", "রাকাত"),
+            listOf("tahajjud", "ishraq", "chasht", "awwabin", "hajat", "salatul hajat", "nafil namaz", "তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "আওয়াবীন", "হাজত", "সালাতুল হাজত", "সালাতুত তাওবা", "নফল নামায", "বিশেষ নামায", "তাহিয়্যাতুল", "সালাতুল আসরার") to
+                listOf("তাহাজ্জুদ", "ইশরাক", "চাশত", "আওয়াবীন", "হাজত", "তাওবা", "সালাতুল আসরার", "নফল", "নামায", "রাকাত"),
+            listOf("nafil roza", "fasting", "নফল রোযা", "নফল রোজা", "রোযা", "রোজা", "আইয়্যামে বীয", "আইয়ামে বীয", "ছয় রোযা", "৬ রোযা", "সোমবার", "বৃহস্পতিবার", "আশুরা", "আরাফা") to
+                listOf("নফল রোযা", "রোযা", "রোযার ফযীলত", "আইয়্যামে বীয", "ছয় রোযা", "আশুরা", "আরাফা"),
             listOf("jamadi awwal", "jamadi ukhra", "জমাদিউল আউয়াল", "জমাদিউল আউয়াল", "জমাদিউস সানি", "জমাদিউল উখরা", "جمادی") to
                 listOf("জমাদিউল", "জমাদিউস", "জমাদি", "جمادی"),
-            listOf("বিশেষ দিন", "বিশেষ রাত", "তারিখের আমল", "নির্দিষ্ট তারিখ", "সোমবার", "বৃহস্পতিবার", "আইয়ামে বীয", "আইয়ামে বীয", "চাঁদের রাত", "১৩ তারিখ", "১৪ তারিখ", "১৫ তারিখ") to
-                listOf("নফল রোযা", "ফযীলত", "রাত", "তারিখ", "দরূদ", "ইস্তিগফার", "আমল")
+            listOf("বিশেষ দিন", "বিশেষ রাত", "তারিখের আমল", "নির্দিষ্ট তারিখ", "সোমবার", "বৃহস্পতিবার", "আইয়্যামে বীয", "আইয়ামে বীয", "চাঁদের রাত", "১৩ তারিখ", "১৪ তারিখ", "১৫ তারিখ") to
+                listOf("নফল রোযা", "ফযীলত", "রাত", "তারিখ", "দরূদ", "ইস্তিগফার", "আমল", "১২ রাকাত")
         )
 
         private data class LocalMemoryRule(

@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,7 @@ import com.example.ui.components.IslamicRichText
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.QuranAyahMedallion
+import com.example.ui.components.normalizeQuranSukunForFont
 import com.example.ui.theme.LocalAppFonts
 import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
@@ -319,7 +321,7 @@ fun SurahFocusOverlay(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = bismillah,
+                                        text = normalizeQuranSukunForFont(bismillah, settings.arabicFontKey),
                                         fontFamily = fonts.arabic,
                                         fontSize = settings.quranArabicFontSizeSp.coerceIn(18f, 32f).sp,
                                         lineHeight = (settings.quranArabicFontSizeSp.coerceIn(18f, 32f) * maxOf(settings.arabicLineHeightMultiplier, 1.95f)).sp,
@@ -342,12 +344,17 @@ fun SurahFocusOverlay(
                         }
                     } else if (!showTranslations && amal.ayahs.isNotEmpty()) {
                         item(key = "${amal.id}_continuous_mushaf") {
+                            val density = LocalDensity.current
                             val arSizeSp = settings.quranArabicFontSizeSp.coerceIn(18f, 34f)
-                            val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 2.02f)
+                            val arLineHeightSp = arSizeSp * maxOf(settings.arabicLineHeightMultiplier, 2.08f)
                             val medallionSizeSp = (arSizeSp * 1.36f).coerceIn(26f, 48f)
+                            val placeholderWidthSp = medallionSizeSp * 1.28f
+                            val medallionDp = remember(medallionSizeSp, density) {
+                                with(density) { (medallionSizeSp * 0.88f).sp.toDp() }
+                            }
                             val ringColor = colors.primaryAccent
                             val fillColor = colors.primaryAccent.copy(alpha = if (colors.isDark) 0.16f else 0.09f)
-                            val inlineMarkers = remember(amal.ayahs, medallionSizeSp, ringColor, fillColor, fonts.arabic) {
+                            val inlineMarkers = remember(amal.ayahs, medallionSizeSp, placeholderWidthSp, medallionDp, ringColor, fillColor) {
                                 buildMap<String, InlineTextContent> {
                                     amal.ayahs.forEach { ayah ->
                                         val key = "fc_m_${amal.id}_${ayah.number}"
@@ -355,7 +362,7 @@ fun SurahFocusOverlay(
                                             key,
                                             InlineTextContent(
                                                 placeholder = Placeholder(
-                                                    width = medallionSizeSp.sp,
+                                                    width = placeholderWidthSp.sp,
                                                     height = medallionSizeSp.sp,
                                                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                                                 )
@@ -363,11 +370,10 @@ fun SurahFocusOverlay(
                                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                     QuranAyahMedallion(
                                                         numberText = com.example.ui.components.toArabicIndicDigits(ayah.number),
-                                                        size = (medallionSizeSp * 0.96f).dp,
+                                                        size = medallionDp,
                                                         ringColor = ringColor,
                                                         fillColor = fillColor,
-                                                        textColor = ringColor,
-                                                        fontFamily = fonts.arabic
+                                                        textColor = ringColor
                                                     )
                                                 }
                                             }
@@ -375,13 +381,14 @@ fun SurahFocusOverlay(
                                     }
                                 }
                             }
-                            val annotatedArabic = remember(amal.ayahs, amal.id) {
+                            val annotatedArabic = remember(amal.ayahs, amal.id, settings.arabicFontKey) {
                                 buildAnnotatedString {
                                     amal.ayahs.forEachIndexed { idx, ayah ->
                                         if (idx > 0) append("  ")
-                                        append(ayah.arabic.trim())
-                                        append(" ")
+                                        append(normalizeQuranSukunForFont(ayah.arabic.trim(), settings.arabicFontKey))
+                                        append("\u200F\u00A0")
                                         appendInlineContent("fc_m_${amal.id}_${ayah.number}", "۝")
+                                        append("\u00A0\u200F")
                                     }
                                 }
                             }
@@ -394,7 +401,7 @@ fun SurahFocusOverlay(
                                         fontSize = arSizeSp.sp,
                                         lineHeight = arLineHeightSp.sp,
                                         color = colors.titleText,
-                                        textAlign = TextAlign.Justify,
+                                        textAlign = TextAlign.Start,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 6.dp, vertical = 10.dp)

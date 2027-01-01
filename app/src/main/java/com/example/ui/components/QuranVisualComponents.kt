@@ -20,13 +20,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -38,9 +41,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AppLanguage
 import com.example.data.model.QuranChapter
 import com.example.ui.theme.LocalAppFonts
+import com.example.ui.theme.LocalAppSettings
 import com.example.ui.theme.LocalLiquidGlassColors
 import com.example.util.MixedScriptBidiHelper
 import kotlin.math.PI
@@ -506,9 +511,13 @@ fun QuranicArabicText(
     medallionColor: Color = LocalLiquidGlassColors.current.primaryAccent,
     fontFamily: FontFamily = LocalAppFonts.current.arabic
 ) {
-    val hasAyahMarkers = remember(arabicText) { arabicText.contains('\u06DD') }
+    val settings = LocalAppSettings.current
+    val normalizedText = remember(arabicText, settings.arabicFontKey) {
+        normalizeQuranSukunForFont(arabicText, settings.arabicFontKey)
+    }
+    val hasAyahMarkers = remember(normalizedText) { normalizedText.contains('\u06DD') }
     if (!hasAyahMarkers) {
-        val clean = remember(arabicText) { sanitizeQuranicArabicText(arabicText) }
+        val clean = remember(normalizedText) { sanitizeQuranicArabicText(normalizedText) }
         Text(
             text = clean,
             fontFamily = fontFamily,
@@ -521,37 +530,40 @@ fun QuranicArabicText(
         return
     }
 
-    val parsed = remember(arabicText) {
+    val parsed = remember(normalizedText) {
         val markers = mutableListOf<Pair<String, String>>() // key -> digits
         var autoCounter = 1
         val annotated = buildAnnotatedString {
             var cursor = 0
-            for (m in AYAH_END_GLYPH_REGEX.findAll(arabicText)) {
-                val segment = sanitizeQuranicSegment(arabicText.substring(cursor, m.range.first))
+            for (m in AYAH_END_GLYPH_REGEX.findAll(normalizedText)) {
+                val segment = sanitizeQuranicSegment(normalizedText.substring(cursor, m.range.first))
                 append(segment)
                 val rawDigits = m.groupValues[1].trim()
                 val displayDigits = if (rawDigits.isNotBlank()) rawDigits else toArabicIndicDigits(autoCounter)
                 autoCounter++
                 val key = "m_${markers.size}_$displayDigits"
                 markers.add(key to displayDigits)
-                append("\u00A0")
+                append("\u200F\u00A0")
                 appendInlineContent(key, "۝")
-                append(" ")
+                append("\u00A0\u200F ")
                 cursor = m.range.last + 1
             }
-            if (cursor < arabicText.length) {
-                append(sanitizeQuranicSegment(arabicText.substring(cursor)))
+            if (cursor < normalizedText.length) {
+                append(sanitizeQuranicSegment(normalizedText.substring(cursor)))
             }
         }
         annotated to markers
     }
 
+    val density = LocalDensity.current
     val medallionSp = remember(fontSizeSp) { (fontSizeSp * 1.38f).coerceIn(28f, 52f) }
-    val inlineContent = remember(parsed.second, medallionSp, medallionColor, fontFamily) {
+    val placeholderWidthSp = remember(medallionSp) { medallionSp * 1.24f }
+    val medallionDp = remember(medallionSp, density) { with(density) { (medallionSp * 0.88f).sp.toDp() } }
+    val inlineContent = remember(parsed.second, medallionSp, placeholderWidthSp, medallionDp, medallionColor) {
         parsed.second.associate { (key, digits) ->
             key to InlineTextContent(
                 placeholder = Placeholder(
-                    width = medallionSp.sp,
+                    width = placeholderWidthSp.sp,
                     height = medallionSp.sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                 )
@@ -562,11 +574,10 @@ fun QuranicArabicText(
                 ) {
                     QuranAyahMedallion(
                         numberText = digits,
-                        size = (medallionSp * 0.96f).dp,
+                        size = medallionDp,
                         ringColor = medallionColor,
                         fillColor = medallionColor.copy(alpha = 0.13f),
-                        textColor = medallionColor,
-                        fontFamily = fontFamily
+                        textColor = medallionColor
                     )
                 }
             }
@@ -589,6 +600,34 @@ fun QuranicArabicText(
  * Circular scalloped Quranic Ayah rosette medallion (like printed Bangladeshi Hafezi Mushaf markers)
  * with the ayah number cleanly centered inside the circle.
  */
+/**
+ * Dedicated bold Arabic-Indic numeral typeface guaranteed to contain crisp glyphs for U+0660..U+0669.
+ * Indo-Pak fonts (naskh_nastaleeq_indopak, pdms_saleem_quran) leave U+0661..U+0669 empty, which caused
+ * blank ayah medallions.
+ */
+private val AyahMedallionDigitFont: FontFamily = FontFamily(
+    Font(R.font.noto_naskh_arabic_bold, weight = FontWeight.Bold)
+)
+
+/**
+ * Normalizes sukun/jazm marks so Indo-Pak comma/hook jazm renders properly even in fonts whose
+ * U+06E1 and U+0652 glyphs are inverted (naskh_nastaleeq_indopak, muhammadi_bold).
+ */
+fun normalizeQuranSukunForFont(text: String, arabicFontKey: String): String {
+    if (text.isEmpty()) return text
+    return when (arabicFontKey) {
+        "naskh_nastaleeq_indopak", "muhammadi_bold" -> text.replace('\u06E1', '\u0652')
+        else -> text
+    }
+}
+
+private fun containsArabicIndicOrExtendedDigits(text: String): Boolean {
+    for (ch in text) {
+        if (ch in '\u0660'..'\u0669' || ch in '\u06F0'..'\u06F9') return true
+    }
+    return false
+}
+
 @Composable
 fun QuranAyahMedallion(
     numberText: String,
@@ -600,13 +639,17 @@ fun QuranAyahMedallion(
     fontFamily: FontFamily = LocalAppFonts.current.arabic
 ) {
     val digitCount = numberText.length
+    val useSafeArabicDigitFont = remember(numberText) {
+        containsArabicIndicOrExtendedDigits(numberText)
+    }
+    val resolvedFontFamily = if (useSafeArabicDigitFont) AyahMedallionDigitFont else fontFamily
     val numberFontSize = remember(size, digitCount) {
         val base = size.value * when {
-            digitCount >= 3 -> 0.42f
-            digitCount == 2 -> 0.50f
-            else -> 0.58f
+            digitCount >= 3 -> 0.34f
+            digitCount == 2 -> 0.41f
+            else -> 0.48f
         }
-        base.coerceAtLeast(11f).sp
+        base.coerceAtLeast(9.5f).sp
     }
 
     Box(
@@ -618,8 +661,8 @@ fun QuranAyahMedallion(
             val h = this.size.height
             val cx = w / 2f
             val cy = h / 2f
-            val outerR = minOf(w, h) * 0.45f
-            val innerR = outerR * 0.76f
+            val outerR = minOf(w, h) * 0.46f
+            val innerR = outerR * 0.77f
             val strokeThin = (minOf(w, h) * 0.048f).coerceAtLeast(1.05f)
 
             val petals = 8
@@ -650,11 +693,16 @@ fun QuranAyahMedallion(
         }
         Text(
             text = numberText,
-            fontFamily = fontFamily,
-            fontSize = numberFontSize,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            textAlign = TextAlign.Center,
+            style = TextStyle(
+                fontFamily = resolvedFontFamily,
+                fontSize = numberFontSize,
+                lineHeight = numberFontSize,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                textDirection = TextDirection.Ltr
+            ),
             maxLines = 1,
             softWrap = false
         )
@@ -677,14 +725,16 @@ fun rememberInlineAyahMedallionContent(
     fontSizeSp: Float,
     ringColor: Color = LocalLiquidGlassColors.current.primaryAccent
 ): Map<String, InlineTextContent> {
-    val fonts = LocalAppFonts.current
+    val density = LocalDensity.current
     val digits = remember(ayahNumber) { toArabicIndicDigits(ayahNumber) }
     val sizeSp = remember(fontSizeSp) { (fontSizeSp * 1.38f).coerceIn(28f, 52f) }
-    return remember(key, digits, sizeSp, ringColor, fonts.arabic) {
+    val widthSp = remember(sizeSp) { sizeSp * 1.24f }
+    val medallionDp = remember(sizeSp, density) { with(density) { (sizeSp * 0.88f).sp.toDp() } }
+    return remember(key, digits, sizeSp, widthSp, medallionDp, ringColor) {
         mapOf(
             key to InlineTextContent(
                 placeholder = Placeholder(
-                    width = sizeSp.sp,
+                    width = widthSp.sp,
                     height = sizeSp.sp,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                 )
@@ -695,11 +745,10 @@ fun rememberInlineAyahMedallionContent(
                 ) {
                     QuranAyahMedallion(
                         numberText = digits,
-                        size = (sizeSp * 0.96f).dp,
+                        size = medallionDp,
                         ringColor = ringColor,
                         fillColor = ringColor.copy(alpha = 0.13f),
-                        textColor = ringColor,
-                        fontFamily = fonts.arabic
+                        textColor = ringColor
                     )
                 }
             }
@@ -719,7 +768,10 @@ fun ArabicAyahWithCircleMarker(
 ) {
     val colors = LocalLiquidGlassColors.current
     val fonts = LocalAppFonts.current
-    val cleanText = remember(arabicText) { sanitizeQuranicArabicText(arabicText) }
+    val settings = LocalAppSettings.current
+    val cleanText = remember(arabicText, settings.arabicFontKey) {
+        normalizeQuranSukunForFont(sanitizeQuranicArabicText(arabicText), settings.arabicFontKey)
+    }
     val inlineKey = "ayah_medallion_$ayahNumber"
     val inlineContent = rememberInlineAyahMedallionContent(
         key = inlineKey,
@@ -730,8 +782,9 @@ fun ArabicAyahWithCircleMarker(
     val annotated = remember(cleanText, inlineKey) {
         buildAnnotatedString {
             append(cleanText)
-            append("\u00A0")
+            append("\u200F\u00A0")
             appendInlineContent(inlineKey, "۝")
+            append("\u00A0\u200F")
         }
     }
     Text(

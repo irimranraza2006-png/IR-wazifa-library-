@@ -1032,7 +1032,11 @@ private fun HafeziManuscriptLine(
     val safeLineHeightSp = pageFontSp * lineHeightMultiplier.coerceAtLeast(1.90f)
     val medallionSizeSp = remember(pageFontSp) { (pageFontSp * 1.28f).coerceIn(22f, 42f) }
 
-    val inlineContent = remember(tokens, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
+    val density = LocalDensity.current
+    val settings = LocalAppSettings.current
+    val medallionWidthSp = remember(medallionSizeSp) { medallionSizeSp * 1.18f }
+    val medallionDp = remember(medallionSizeSp, density) { with(density) { (medallionSizeSp * 0.88f).sp.toDp() } }
+    val inlineContent = remember(tokens, medallionSizeSp, medallionWidthSp, medallionDp, palette.medallionRing, palette.medallionFill) {
         buildMap<String, InlineTextContent> {
             tokens.forEachIndexed { idx, tk ->
                 if (tk.isAyahEnd) {
@@ -1041,7 +1045,7 @@ private fun HafeziManuscriptLine(
                         key,
                         InlineTextContent(
                             placeholder = Placeholder(
-                                width = medallionSizeSp.sp,
+                                width = medallionWidthSp.sp,
                                 height = medallionSizeSp.sp,
                                 placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                             )
@@ -1052,11 +1056,10 @@ private fun HafeziManuscriptLine(
                             ) {
                                 QuranAyahMedallion(
                                     numberText = tk.text,
-                                    size = (medallionSizeSp * 0.96f).dp,
+                                    size = medallionDp,
                                     ringColor = palette.medallionRing,
                                     fillColor = palette.medallionFill,
-                                    textColor = palette.medallionRing,
-                                    fontFamily = fonts.arabic
+                                    textColor = palette.medallionRing
                                 )
                             }
                         }
@@ -1110,11 +1113,11 @@ private fun HafeziManuscriptLine(
                                                 linkInteractionListener = { onTapVerse(tk.verse) }
                                             )
                                         ) {
-                                            append(tk.text)
+                                            append(normalizeQuranSukunForFont(tk.text, settings.arabicFontKey))
                                         }
                                     } else {
                                         withStyle(SpanStyle(color = palette.inkColor)) {
-                                            append(tk.text)
+                                            append(normalizeQuranSukunForFont(tk.text, settings.arabicFontKey))
                                         }
                                     }
                                 }
@@ -1133,13 +1136,13 @@ private fun HafeziManuscriptLine(
                     }
                 }
             } else {
-                val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+                val annotatedLine = remember(tokens, palette.inkColor, palette.accentInk, tapToTranslateEnabled, settings.arabicFontKey) {
                     buildAnnotatedString {
                         tokens.forEachIndexed { idx, tk ->
                             if (tk.isAyahEnd) {
-                                append("\u00A0")
+                                append("\u200F\u00A0")
                                 appendInlineContent("hm_${tk.verse.verseKey}_$idx", "۝")
-                                if (idx < tokens.lastIndex) append(" ")
+                                if (idx < tokens.lastIndex) append("\u00A0\u200F ")
                             } else if (tapToTranslateEnabled) {
                                 withLink(
                                     LinkAnnotation.Clickable(
@@ -1154,14 +1157,14 @@ private fun HafeziManuscriptLine(
                                         linkInteractionListener = { onTapVerse(tk.verse) }
                                     )
                                 ) {
-                                    append(tk.text)
+                                    append(normalizeQuranSukunForFont(tk.text, settings.arabicFontKey))
                                 }
                                 if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
                                     append(" ")
                                 }
                             } else {
                                 withStyle(SpanStyle(color = palette.inkColor)) {
-                                    append(tk.text)
+                                    append(normalizeQuranSukunForFont(tk.text, settings.arabicFontKey))
                                 }
                                 if (idx < tokens.lastIndex && !tokens[idx + 1].isAyahEnd) {
                                     append(" ")
@@ -1205,13 +1208,16 @@ fun ContinuousQuranSurahCanvas(
     val fonts = LocalAppFonts.current
     val palette = rememberHafeziPalette(colors.isDark)
 
+    val density = LocalDensity.current
     val fontSizeSp = (settings.quranArabicFontSizeSp.coerceIn(16f, 34f) * fontScaleMultiplier).coerceIn(16f, 34f)
-    val lineHeightSp = fontSizeSp * settings.arabicLineHeightMultiplier.coerceAtLeast(1.85f)
+    val lineHeightSp = fontSizeSp * settings.arabicLineHeightMultiplier.coerceAtLeast(1.98f)
     val medallionSizeSp = (fontSizeSp * 1.32f).coerceIn(25f, 46f)
+    val placeholderWidthSp = medallionSizeSp * 1.26f
+    val medallionDp = remember(medallionSizeSp, density) { with(density) { (medallionSizeSp * 0.88f).sp.toDp() } }
     val startsAtAyahOne = verses.firstOrNull()?.ayahNumber == 1
     val showBismillah = startsAtAyahOne && chapter != null && chapter.hasBismillahPre && surahNumber != 1 && surahNumber != 9
 
-    val inlineContent = remember(verses, medallionSizeSp, palette.medallionRing, palette.medallionFill, fonts.arabic) {
+    val inlineContent = remember(verses, medallionSizeSp, placeholderWidthSp, medallionDp, palette.medallionRing, palette.medallionFill) {
         buildMap<String, InlineTextContent> {
             verses.forEach { v ->
                 val key = "cont_${v.verseKey}"
@@ -1219,7 +1225,7 @@ fun ContinuousQuranSurahCanvas(
                     key,
                     InlineTextContent(
                         placeholder = Placeholder(
-                            width = medallionSizeSp.sp,
+                            width = placeholderWidthSp.sp,
                             height = medallionSizeSp.sp,
                             placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
                         )
@@ -1227,11 +1233,10 @@ fun ContinuousQuranSurahCanvas(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             QuranAyahMedallion(
                                 numberText = toArabicIndicDigits(v.ayahNumber),
-                                size = (medallionSizeSp * 0.96f).dp,
+                                size = medallionDp,
                                 ringColor = palette.medallionRing,
                                 fillColor = palette.medallionFill,
-                                textColor = palette.medallionRing,
-                                fontFamily = fonts.arabic
+                                textColor = palette.medallionRing
                             )
                         }
                     }
@@ -1240,10 +1245,10 @@ fun ContinuousQuranSurahCanvas(
         }
     }
 
-    val paragraphText = remember(verses, palette.inkColor, palette.accentInk, tapToTranslateEnabled) {
+    val paragraphText = remember(verses, palette.inkColor, palette.accentInk, tapToTranslateEnabled, settings.arabicFontKey) {
         buildAnnotatedString {
             verses.forEachIndexed { idx, v ->
-                val clean = sanitizeQuranicArabicText(v.textIndoPak)
+                val clean = normalizeQuranSukunForFont(sanitizeQuranicArabicText(v.textIndoPak), settings.arabicFontKey)
                 if (tapToTranslateEnabled) {
                     withLink(
                         LinkAnnotation.Clickable(
@@ -1265,9 +1270,9 @@ fun ContinuousQuranSurahCanvas(
                         append(clean)
                     }
                 }
-                append("\u00A0")
+                append("\u200F\u00A0")
                 appendInlineContent("cont_${v.verseKey}", "۝")
-                if (idx < verses.lastIndex) append(" ")
+                if (idx < verses.lastIndex) append("\u00A0\u200F ")
             }
         }
     }
@@ -1296,7 +1301,7 @@ fun ContinuousQuranSurahCanvas(
             if (showBismillah) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
-                        text = BISMILLAH_HAFEZI,
+                        text = normalizeQuranSukunForFont(BISMILLAH_HAFEZI, settings.arabicFontKey),
                         fontFamily = fonts.arabic,
                         fontSize = (fontSizeSp * 0.92f).coerceIn(19f, 34f).sp,
                         color = palette.accentInk,
@@ -1314,7 +1319,7 @@ fun ContinuousQuranSurahCanvas(
                     fontSize = fontSizeSp.sp,
                     lineHeight = lineHeightSp.sp,
                     color = palette.inkColor,
-                    textAlign = TextAlign.Justify,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

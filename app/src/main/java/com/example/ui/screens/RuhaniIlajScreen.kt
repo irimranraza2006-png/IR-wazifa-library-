@@ -1334,8 +1334,15 @@ fun RuhaniIlajScreen(
                             onSaveLastRead = { itemId ->
                                 onSaveBookLastRead(activeBookId, itemId)
                             },
-                            onOpenBookAi = {
-                                openScopedAi(buildBookAiScope(selectedBookMeta, lang))
+                            onOpenBookAi = { activeChapter ->
+                                openScopedAi(
+                                    buildBookAiScope(
+                                        book = selectedBookMeta,
+                                        lang = lang,
+                                        activeItemId = activeChapter?.id,
+                                        activeChapterTitle = activeChapter?.title
+                                    )
+                                )
                             },
                             onTranslateChapter = onTranslateBookChapter,
                             onShowMessage = onShowMessage,

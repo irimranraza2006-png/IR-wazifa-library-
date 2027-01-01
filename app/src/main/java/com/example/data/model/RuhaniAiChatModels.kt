@@ -60,6 +60,8 @@ data class RuhaniAiScope(
     val subtitle: String = "",
     val allowedCollectionIds: Set<String> = emptySet(),
     val contextHint: String = "",
-    val starterPrompts: List<String> = emptyList()
+    val starterPrompts: List<String> = emptyList(),
+    val activeItemId: String? = null,
+    val activeChapterTitle: String? = null
 )
 

@@ -957,7 +957,12 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             val allowedCols = catalog.collections.filter { isBookAllowedForGender(it, currentGender) }
             val allowedIds = allowedCols.map { it.id }.toSet()
             val allowedItems = catalog.items.filter { it.collectionId in allowedIds }
-            catalog.copy(collections = allowedCols, items = allowedItems, totalItemCount = allowedItems.size)
+            val estimatedTotal = if (catalog.totalItemCount > 0) {
+                catalog.totalItemCount
+            } else {
+                allowedCols.sumOf { it.count }.coerceAtLeast(allowedItems.size)
+            }
+            catalog.copy(collections = allowedCols, items = allowedItems, totalItemCount = estimatedTotal)
         }
         val localExtractedMemories = if (currentSettings.aiIncludeProfileMemory) {
             RuhaniAiChatService.extractLocalMemories(text, lang)
@@ -1299,36 +1304,77 @@ class ShajrahViewModel(application: Application) : AndroidViewModel(application)
             return filterAiCandidatesForGender(ruhaniRepository.searchItemsForAi(query, extraTerms), catalog, currentGender)
         }
         val pool = LinkedHashMap<String, RuhaniIlajItem>()
+        val activeId = scope.activeItemId?.takeIf { it.isNotBlank() }
+
         if (allowed.size == 1) {
             val onlyBookId = allowed.first()
             val allBookItems = ruhaniRepository.getItemsForBook(onlyBookId)
-            val terms = (listOf(query) + extraTerms)
-                .flatMap { it.split(Regex("\\s+")) }
-                .map { it.trim().lowercase() }
+            // Always prioritize the chapter currently open in the reader so in-chapter questions see its full content
+            if (activeId != null) {
+                allBookItems.firstOrNull { it.id == activeId }?.let { pool[it.id] = it }
+            }
+            val normTerms = (listOf(query) + extraTerms)
+                .flatMap { com.example.data.repository.FuzzySearchEngine.expandQueryTokens(it) }
                 .filter { it.length >= 2 }
                 .distinct()
-            val matched = if (terms.isEmpty()) {
-                allBookItems
+            val scoredBookItems = if (normTerms.isEmpty()) {
+                allBookItems.map { it to 1 }
             } else {
-                allBookItems.filter { item ->
-                    val hay = "${item.title} ${item.body} ${item.arabic} ${item.keywords.joinToString(" ")}".lowercase()
-                    terms.any { hay.contains(it) }
+                allBookItems.mapNotNull { item ->
+                    val fuzzy = com.example.data.repository.FuzzySearchEngine.scoreCandidate(
+                        rawQuery = query,
+                        title = item.title,
+                        body = item.body,
+                        arabic = item.arabic,
+                        source = item.source,
+                        keywords = item.keywords
+                    )
+                    val normHay = com.example.data.repository.FuzzySearchEngine.normalizeForFuzzy(
+                        "${item.title} ${item.keywords.joinToString(" ")} ${item.body.take(12_000)}"
+                    )
+                    val extraHits = normTerms.count { normHay.contains(it) }
+                    val total = fuzzy + extraHits * 4
+                    if (total > 0) item to total else null
+                }.sortedByDescending { it.second }
+            }
+            scoredBookItems.forEach { (item, _) ->
+                if (pool.size < 65) pool.putIfAbsent(item.id, item)
+            }
+            // If this single book still has few direct hits, include table-of-contents / early chapters
+            if (pool.size < 16) {
+                allBookItems.take(20).forEach { pool.putIfAbsent(it.id, it) }
+            }
+            // Also supplement with top direct library matches only when the active book has weak coverage (e.g., asking 27th Rajab prayer rules inside Faizan-e-Meraj)
+            val bestScore = scoredBookItems.firstOrNull()?.second ?: 0
+            val needsCrossBook = bestScore < 42 || scoredBookItems.size < 2
+            if (needsCrossBook) {
+                val crossHits = runCatching {
+                    filterAiCandidatesForGender(
+                        ruhaniRepository.searchItemsForAi(query, extraTerms, limit = 12),
+                        catalog,
+                        currentGender
+                    )
+                }.getOrDefault(emptyList())
+                crossHits.take(10).forEach { hit ->
+                    if (pool.size < 80) pool.putIfAbsent(hit.id, hit)
                 }
             }
-            matched.forEach { pool[it.id] = it }
-            if (pool.size < 16) {
-                allBookItems.take(24).forEach { pool.putIfAbsent(it.id, it) }
-            }
-            return pool.values.take(60)
+            return pool.values.take(80)
         }
 
-        // Multi-book scope (e.g., a specific Hijri month): search directly inside all allowed books
-        return ruhaniRepository.searchItemsInCollections(
+        // Multi-book scope (e.g., a specific Hijri month): search directly inside all allowed books with variant expansion
+        if (activeId != null) {
+            runCatching { ruhaniRepository.getItemsByIds(listOf(activeId)) }
+                .getOrDefault(emptyList())
+                .forEach { pool[it.id] = it }
+        }
+        ruhaniRepository.searchItemsInCollections(
             collectionIds = allowed,
             rawQuery = query,
             extraTerms = extraTerms,
-            limit = 75
-        )
+            limit = 90
+        ).forEach { pool.putIfAbsent(it.id, it) }
+        return pool.values.take(90)
     }
 
     fun sendScopedAiMessage(rawMessage: String, scope: RuhaniAiScope) {

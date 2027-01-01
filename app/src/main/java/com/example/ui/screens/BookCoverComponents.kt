@@ -1170,7 +1170,7 @@ internal fun FullScreenBookReader(
     onSetBodySize: (Float) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onSaveLastRead: (String) -> Unit,
-    onOpenBookAi: () -> Unit,
+    onOpenBookAi: (RuhaniIlajItem?) -> Unit,
     onTranslateChapter: (suspend (String, RuhaniIlajItem, AppLanguage) -> ChapterTranslationResult)? = null,
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit,
@@ -1768,7 +1768,7 @@ internal fun FullScreenBookReader(
                                         leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = readerTheme.accent) },
                                         onClick = {
                                             showOverflowMenu = false
-                                            onOpenBookAi()
+                                            onOpenBookAi(currentChapter)
                                         },
                                         modifier = Modifier.testTag("book_reader_ai_btn")
                                     )

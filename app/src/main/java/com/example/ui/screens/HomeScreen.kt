@@ -1246,13 +1246,13 @@ fun HomeScreen(
                 }
             }
             val moonMonthKey = "${hijriDate.year}-${hijriDate.month}"
-            if (com.example.ui.components.NewMoonDuaBank.isSightingWindow(
-                    hijri = hijriDate,
-                    nowMinutes = calendarMinuteStamp,
-                    maghribMinutes = prayerTimes.maghribMinutes,
-                    hijriNewDayAtMaghrib = uiState.settings.hijriNewDayAtMaghrib
-                ) && dismissedMoonMonthKey != moonMonthKey
-            ) {
+            val showNewMoonBanner = com.example.ui.components.NewMoonDuaBank.isSightingWindow(
+                hijri = hijriDate,
+                nowMinutes = calendarMinuteStamp,
+                maghribMinutes = prayerTimes.maghribMinutes,
+                hijriNewDayAtMaghrib = uiState.settings.hijriNewDayAtMaghrib
+            ) && dismissedMoonMonthKey != moonMonthKey
+            if (showNewMoonBanner) {
                 item(key = "home_new_moon_dua_banner") {
                     com.example.ui.components.NewMoonDuaBanner(
                         hijriDate = hijriDate,
@@ -1540,22 +1540,24 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(
-                            onClick = { showNewMoonDuaDialog = true },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("home_open_new_moon_dua_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.NightsStay,
-                                contentDescription = when (language) {
-                                    AppLanguage.BANGLA -> "নতুন চাঁদ দেখার দোয়া"
-                                    AppLanguage.URDU -> "نیا چاند دیکھنے کی دعا"
-                                    AppLanguage.ENGLISH -> "New Moon sighting dua"
-                                },
-                                tint = colors.secondaryAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        if (!showNewMoonBanner) {
+                            IconButton(
+                                onClick = { showNewMoonDuaDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_open_new_moon_dua_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NightsStay,
+                                    contentDescription = when (language) {
+                                        AppLanguage.BANGLA -> "নতুন চাঁদ দেখার দোয়া"
+                                        AppLanguage.URDU -> "نیا چاند دیکھنے کی دعا"
+                                        AppLanguage.ENGLISH -> "New Moon sighting dua"
+                                    },
+                                    tint = colors.secondaryAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                         Surface(
                             shape = CircleShape,
@@ -2286,7 +2288,7 @@ fun HomeScreen(
                 }
             }
 
-            if (jummahPhaseUi != null && !isFridayPriorityTop) {
+            if (jummahPhaseUi != null && !isFridayPriorityTop && shabPhase != JummahPhase.SHAB_E_JUMMAH) {
                 item(key = "home_jummah_special_dashboard") {
                     val doneSet = uiState.settings.jummahChecklistDone
                     val phaseAccent = when (jummahPhaseUi.phase) {
@@ -2814,43 +2816,6 @@ fun HomeScreen(
             }
 
         }
-        }
-
-        // Floating Ruhani AI Orb Button (above bottom bar, easy thumb reach, never obscuring header date)
-        Surface(
-            onClick = { onOpenRuhaniAiChat("") },
-            shape = CircleShape,
-            color = colors.glassSurfaceStrong.copy(alpha = if (colors.isDark) 0.92f else 0.96f),
-            border = BorderStroke(
-                1.8.dp,
-                Brush.sweepGradient(
-                    listOf(
-                        colors.primaryAccent,
-                        colors.secondaryAccent,
-                        colors.doneAccent,
-                        colors.primaryAccent
-                    )
-                )
-            ),
-            shadowElevation = if (colors.isDark) 8.dp else 4.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 104.dp)
-                .size(52.dp)
-                .testTag("home_floating_ai_ring_btn")
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = when (language) {
-                        AppLanguage.BANGLA -> "রুহানী এআই সহকারী"
-                        AppLanguage.URDU -> "روحانی اے آئی معاون"
-                        AppLanguage.ENGLISH -> "Ruhani AI Assistant"
-                    },
-                    tint = colors.primaryAccent,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
         }
     }
 

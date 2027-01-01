@@ -62,13 +62,116 @@ object FuzzySearchEngine {
         "জ্বীন" to "জিন",
         "জ্বিন" to "জিন",
         "শিফা" to "শিফা",
-        "শেফা" to "শিফা"
+        "শেফা" to "শিফা",
+        // Meraj / Miraj / Rajab
+        "মি’রাজ" to "মেরাজ",
+        "মি'রাজ" to "মেরাজ",
+        "মে’রাজ" to "মেরাজ",
+        "মে'রাজ" to "মেরাজ",
+        "মিরাজ" to "মেরাজ",
+        "মেরাজ" to "মেরাজ",
+        "মুরাজ্জব" to "মুরাজ্জাব",
+        "রাগায়েব" to "রাগাইব",
+        "কন্ডা" to "কুন্ডা",
+        "কোন্ডা" to "কুন্ডা",
+        // Qadiriyyah / Khatm / Panj Surah / Durood / Tariqah
+        "ক্বাদেরীয়া" to "কাদেরীয়া",
+        "ক্বাদেরিয়া" to "কাদেরীয়া",
+        "কাদেরিয়া" to "কাদেরীয়া",
+        "কাদেরিয়া" to "কাদেরীয়া",
+        "কাদরীয়া" to "কাদেরীয়া",
+        "কাদরিয়া" to "কাদেরীয়া",
+        "কাদরিয়া" to "কাদেরীয়া",
+        "কাদেরীয়া" to "কাদেরীয়া",
+        "কাদেরি" to "কাদেরী",
+        "কাদরী" to "কাদেরী",
+        "কাদরি" to "কাদেরী",
+        "খাতমে" to "খতমে",
+        "খাজেগন" to "খাজেগান",
+        "গাউছিয়া" to "গাউছিয়া",
+        "গাউসিয়া" to "গাউছিয়া",
+        "গাউসিয়া" to "গাউছিয়া",
+        "গাওছিয়া" to "গাউছিয়া",
+        "গাওসিয়া" to "গাউছিয়া",
+        "ক্বসীদা" to "ক্বসিদা",
+        "কসীদা" to "ক্বসিদা",
+        "কাসিদা" to "ক্বসিদা",
+        "কসিদা" to "ক্বসিদা",
+        "পাঞ্জা সূরা" to "পাঞ্জেসূরা",
+        "পাঞ্জে সূরা" to "পাঞ্জেসূরা",
+        "পাঞ্জেসুরা" to "পাঞ্জেসূরা",
+        "পঞ্জসূরা" to "পাঞ্জেসূরা",
+        "পঞ্জ সূরা" to "পাঞ্জেসূরা",
+        "ইসালে" to "ইছালে",
+        "ঈসালে" to "ইছালে",
+        "সওয়াব" to "সাওয়াব",
+        "সওয়াব" to "সাওয়াব",
+        "দরুদ" to "দরূদ",
+        "দরুদে" to "দরূদে",
+        "ফজিলত" to "ফযীলত",
+        "ফযিলত" to "ফযীলত",
+        "ফাযায়েল" to "ফযীলত",
+        "ফাজায়েল" to "ফযীলত",
+        // Prayers / Nafil / Fasting
+        "রাকাআত" to "রাকাত",
+        "রাকআত" to "রাকাত",
+        "রাকাতের" to "রাকাত",
+        "তাহাজ্জুত" to "তাহাজ্জুদ",
+        "আওয়াবীন" to "আওয়াবীন",
+        "আওয়াবিন" to "আওয়াবীন",
+        "ইস্তেখারা" to "ইস্তিখারা",
+        "হাজাত" to "হাজত",
+        "তাওবা" to "তওবা",
+        "তাবিজ" to "তাবীয",
+        "তাবিয" to "তাবীয",
+        "তাবীজ" to "তাবীয",
+        "নকশা" to "নকশ",
+        "সেজদা" to "সিজদা",
+        "ইয়াসিন" to "ইয়াসীন",
+        "ইয়াসিন" to "ইয়াসীন",
+        "ইয়াসীন" to "ইয়াসীন",
+        // Hijri months & special nights
+        "মহরম" to "মুহাররম",
+        "মহররম" to "মুহাররম",
+        "শা’বান" to "শাবান",
+        "শা'বান" to "শাবান",
+        "শাওয়াল" to "শাওয়াল",
+        "জিলহজ্জ" to "যিলহজ",
+        "যিলহজ্জ" to "যিলহজ",
+        "জিলহজ" to "যিলহজ",
+        "জিলকদ" to "যিলকদ",
+        "যিলক্বদ" to "যিলকদ",
+        "জিলক্বদ" to "যিলকদ",
+        "আরাফাহ" to "আরাফা",
+        "আরাফাত" to "আরাফা"
     )
+
+    private val BANGLA_SUFFIXES = listOf(
+        "সম্পর্কে", "বিষয়ে", "বিষয়ে", "গুলোতে", "গুলোর", "গুলো", "সমূহের", "সমূহ",
+        "তারিখে", "তারিখ", "মাসের", "মাসে", "দিনের", "দিনে", "রাতের", "রাতে",
+        "থেকে", "দ্বারা", "দিয়ে", "দিয়ে", "জন্যে", "জন্য",
+        "দের", "য়ে", "য়ে", "এর", "তে", "কে", "শে", "তম"
+    )
+
+    fun stripBanglaSuffix(token: String): String {
+        val t = token.trim()
+        if (t.length < 4) return t
+        for (suf in BANGLA_SUFFIXES) {
+            if (t.endsWith(suf) && t.length - suf.length >= 2) {
+                return t.removeSuffix(suf)
+            }
+        }
+        if (t.length >= 5 && (t.endsWith("র") || t.endsWith("ে"))) {
+            return t.dropLast(1)
+        }
+        return t
+    }
 
     private val TRANSLITERATION_ALIASES: Map<String, List<String>> = mapOf(
         "namaz" to listOf("নামাজ", "নামায", "نماز"),
+        "namaj" to listOf("নামাজ", "নামায", "نماز"),
         "salah" to listOf("নামাজ", "নামায", "نماز"),
-        "salat" to listOf("নামাজ", "নামায", "نماز"),
+        "salat" to listOf("নামাজ", "নামায", "সালাত", "نماز"),
         "wudu" to listOf("ওজু", "অযু", "وضو"),
         "wuzu" to listOf("ওজু", "অযু", "وضو"),
         "ozu" to listOf("ওজু", "অযু", "وضو"),
@@ -95,8 +198,52 @@ object FuzzySearchEngine {
         "kapray" to listOf("কাপড়", "کپڑے"),
         "shifa" to listOf("শিফা", "শফা", "شفا"),
         "jadu" to listOf("জাদু", "যাদু", "جادو"),
-        "nazar" to listOf("নজর", "বদনজর", "نظر")
+        "nazar" to listOf("নজর", "বদনজর", "نظر"),
+        "meraj" to listOf("মেরাজ", "মিরাজ", "রজব", "معراج"),
+        "miraj" to listOf("মেরাজ", "মিরাজ", "রজব", "معراج"),
+        "rajab" to listOf("রজব", "মেরাজ", "رجب"),
+        "shaban" to listOf("শাবান", "শবে বরাত", "شعبان"),
+        "barat" to listOf("শবে বরাত", "শাবান", "برات"),
+        "shawwal" to listOf("শাওয়াল", "ছয় রোযা", "شوال"),
+        "ashura" to listOf("আশুরা", "মুহাররম", "عاشورہ"),
+        "muharram" to listOf("মুহাররম", "আশুরা", "محرم"),
+        "safar" to listOf("সফর", "صفر"),
+        "zilhajj" to listOf("যিলহজ", "কুরবানী", "আরাফা", "ذو الحجہ"),
+        "arafah" to listOf("আরাফা", "যিলহজ", "عرفہ"),
+        "qurbani" to listOf("কুরবানী", "কোরবানী", "قربانی"),
+        "khatm" to listOf("খতমে", "খতম", "ختم"),
+        "khatme" to listOf("খতমে", "খতম", "ختم"),
+        "qadir" to listOf("কাদেরীয়া", "কাদেরী", "গাউছিয়া", "قادریہ"),
+        "qadiriyyah" to listOf("খতমে কাদেরীয়া", "কাদেরীয়া", "গাউছিয়া", "ختم قادریہ"),
+        "qadiri" to listOf("কাদেরীয়া", "কাদেরী", "قادری"),
+        "ghaus" to listOf("গাউছিয়া", "গাউসুল আযম", "غوث"),
+        "ghausiyyah" to listOf("গাউছিয়া", "ক্বসিদায়ে গাউছিয়া", "غوثیہ"),
+        "khajegan" to listOf("খতমে খাজেগান", "খাজেগান", "خواجگان"),
+        "panj" to listOf("পাঞ্জেসূরা", "মাদানী পাঞ্জেসূরা", "پنج سورہ"),
+        "panjesura" to listOf("পাঞ্জেসূরা", "মাদানী পাঞ্জেসূরা", "پنج سورہ"),
+        "qasida" to listOf("ক্বসিদা", "ক্বসিদায়ে গাউছিয়া", "قصیدہ"),
+        "durood" to listOf("দরূদ", "দরূদে", "درود"),
+        "tahajjud" to listOf("তাহাজ্জুদ", "تہجد"),
+        "ishraq" to listOf("ইশরাক", "اشراق"),
+        "chasht" to listOf("চাশত", "چاشت"),
+        "awwabin" to listOf("আওয়াবীন", "اوابین"),
+        "hajat" to listOf("হাজত", "সালাতুল হাজত", "حاجت"),
+        "tasbih" to listOf("তাসবীহ", "সালাতুত তাসবীহ", "تسبیح"),
+        "istikhara" to listOf("ইস্তিখারা", "استخارہ"),
+        "nafil" to listOf("নফল", "نفل"),
+        "rakaat" to listOf("রাকাত", "رکعت"),
+        "janaza" to listOf("জানাযা", "জানাজা", "جنازہ"),
+        "tabiz" to listOf("তাবীয", "নকশ", "تعویذ"),
+        "taweez" to listOf("তাবীয", "নকশ", "تعویذ"),
+        "naqsh" to listOf("নকশ", "তাবীয", "نقش"),
+        "fever" to listOf("জ্বর", "বুখার", "بخار"),
+        "headache" to listOf("মাথা ব্যথা", "মাথা", "سر درد"),
+        "sleep" to listOf("ঘুম", "স্বপ্ন", "نیند"),
+        "debt" to listOf("ঋণ", "দেনা", "قرض"),
+        "yasin" to listOf("ইয়াসীন", "يس"),
+        "yaseen" to listOf("ইয়াসীন", "يس")
     )
+
 
     fun normalizeForFuzzy(raw: String): String {
         if (raw.isBlank()) return ""
@@ -164,17 +311,22 @@ object FuzzySearchEngine {
             .distinct()
 
     /**
-     * Expands a raw user query into normalized tokens plus English/Banglish Islamic aliases.
+     * Expands a raw user query into normalized tokens, Bangla stems, plus English/Banglish Islamic aliases.
      */
     fun expandQueryTokens(rawQuery: String): List<String> {
         val base = tokenize(rawQuery)
         val out = LinkedHashSet<String>()
         for (tok in base) {
             out.add(tok)
+            val stem = stripBanglaSuffix(tok)
+            if (stem.length >= 2) out.add(stem)
             TRANSLITERATION_ALIASES[tok]?.forEach { alias ->
                 out.add(normalizeForFuzzy(alias))
             }
-            val skel = phoneticSkeleton(tok)
+            TRANSLITERATION_ALIASES[stem]?.forEach { alias ->
+                out.add(normalizeForFuzzy(alias))
+            }
+            val skel = phoneticSkeleton(stem)
             if (skel.length >= 3) out.add(skel)
         }
         return out.toList()
@@ -215,7 +367,7 @@ object FuzzySearchEngine {
     }
 
     /**
-     * Scores how well a query matches a candidate item text (title, body, arabic, source, keywords).
+     * Scores how well a query matches a candidate item text (title, full body, arabic, source, keywords).
      * Returns 0 if no meaningful match is found.
      */
     fun scoreCandidate(
@@ -233,26 +385,29 @@ object FuzzySearchEngine {
         val normSource = normalizeForFuzzy(source)
         val normKeywords = normalizeForFuzzy(keywords.joinToString(" "))
         val normArabic = normalizeForFuzzy(arabic)
-        val normBodyHead = normalizeForFuzzy(body.take(1200))
+        val normBody = normalizeForFuzzy(if (body.length > 16_000) body.take(16_000) else body)
 
         var score = 0
         if (normTitle.contains(normQuery)) score += 90
         if (normKeywords.contains(normQuery)) score += 60
         if (normSource.contains(normQuery)) score += 45
         if (normArabic.contains(normQuery)) score += 50
-        if (normBodyHead.contains(normQuery)) score += 35
+        if (normBody.contains(normQuery)) score += 35
 
         val queryTokens = tokenize(rawQuery)
-        val aliasExtras = queryTokens.flatMap { tok ->
+        val stemmedTokens = queryTokens.map { stripBanglaSuffix(it) }.filter { it.length >= 2 }
+        val aliasExtras = (queryTokens + stemmedTokens).flatMap { tok ->
             TRANSLITERATION_ALIASES[tok].orEmpty().map { normalizeForFuzzy(it) }
         }
-        val effectiveTokens = (queryTokens + aliasExtras).distinct()
+        val effectiveTokens = (queryTokens + stemmedTokens + aliasExtras).distinct()
         if (effectiveTokens.isEmpty()) return score
 
-        val docCombined = "$normTitle $normKeywords $normSource $normArabic $normBodyHead"
-        val docPhonetic = phoneticSkeleton(docCombined)
+        val metaCombined = "$normTitle $normKeywords $normSource $normArabic"
+        val docHeadCombined = "$metaCombined ${normBody.take(2400)}"
+        val docPhonetic = phoneticSkeleton(docHeadCombined)
+        val bodyPhonetic by lazy { if (normBody.length > 2400) phoneticSkeleton(normBody.take(10_000)) else "" }
         val docWords by lazy {
-            docCombined.split(TOKEN_SPLIT_REGEX).filter { it.length >= 3 }.take(180).distinct()
+            docHeadCombined.split(TOKEN_SPLIT_REGEX).filter { it.length >= 3 }.take(220).distinct()
         }
 
         var matchedTokens = 0
@@ -270,13 +425,13 @@ object FuzzySearchEngine {
                     score += 24
                     matchedTokens++
                 }
-                normBodyHead.contains(tok) -> {
+                normBody.contains(tok) -> {
                     score += 18
                     matchedTokens++
                 }
                 else -> {
                     val tokSkel = phoneticSkeleton(tok)
-                    if (tokSkel.length >= 3 && docPhonetic.contains(tokSkel)) {
+                    if (tokSkel.length >= 3 && (docPhonetic.contains(tokSkel) || (bodyPhonetic.isNotEmpty() && bodyPhonetic.contains(tokSkel)))) {
                         score += 16
                         matchedTokens++
                     } else if (tok.length >= 4) {
@@ -295,7 +450,7 @@ object FuzzySearchEngine {
         }
 
         if (matchedTokens == 0) return 0
-        if (matchedTokens == queryTokens.size) score += 20
+        if (matchedTokens >= queryTokens.size) score += 20
         return score
     }
 }

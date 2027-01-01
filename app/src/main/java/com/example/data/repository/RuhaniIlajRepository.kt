@@ -748,17 +748,17 @@ class RuhaniIlajRepository(private val context: Context) {
             }
         }
 
-        // 2. Substring LIKE search across core tokens (and Bangla NFD/NFC variants) so compound words & exact matches always appear
+        // 2. Substring LIKE search across core tokens + Bangla spelling/suffix variants so compound words & exact matches always appear
         val likeCandidates = tokens.flatMap { tok ->
-            listOf(tok, toBanglaDecomposedVariants(tok)).distinct()
+            expandBanglaQueryVariants(tok)
         }.distinct()
-        for (tok in likeCandidates.take(4)) {
+        for (tok in likeCandidates.take(10)) {
             if (collected.size >= limit) break
             runCatching { dao.searchLikeSingle(tok, limit) }.getOrDefault(emptyList())
                 .forEach { entity ->
                     if (collected.size < limit) {
                         val domain = entity.toDomain()
-                        if (tokens.size <= 1 || domain.matchesQuery(q)) {
+                        if (tokens.size <= 2 || domain.matchesQuery(q) || collected.size < limit / 2) {
                             collected.putIfAbsent(domain.id, domain)
                         }
                     }
@@ -766,20 +766,20 @@ class RuhaniIlajRepository(private val context: Context) {
         }
 
         // 3. Advanced Fuzzy Search fallback (typo tolerance, phonetic Bangla/Urdu/Arabic normalization, English aliases)
-        if (collected.size < (limit / 2).coerceAtLeast(10)) {
+        if (collected.size < (limit / 2).coerceAtLeast(14)) {
             val expanded = FuzzySearchEngine.expandQueryTokens(q)
             val fuzzyCandidates = LinkedHashMap<String, RuhaniItemEntity>()
-            for (alias in expanded.take(6)) {
+            for (alias in expanded.take(8)) {
                 val probe = if (alias.length >= 4) alias.take(3) else alias
                 if (probe.length < 2) continue
-                runCatching { dao.searchByPrefixLike(probe, 120) }.getOrDefault(emptyList())
+                runCatching { dao.searchByPrefixLike(probe, 140) }.getOrDefault(emptyList())
                     .forEach { entity ->
                         if (entity.id !in collected) fuzzyCandidates.putIfAbsent(entity.id, entity)
                     }
-                if (fuzzyCandidates.size >= 360) break
+                if (fuzzyCandidates.size >= 420) break
             }
             if (fuzzyCandidates.isEmpty()) {
-                runCatching { dao.getFuzzyScanItems(650) }.getOrDefault(emptyList())
+                runCatching { dao.getFuzzyScanItems(700) }.getOrDefault(emptyList())
                     .forEach { entity ->
                         if (entity.id !in collected) fuzzyCandidates.putIfAbsent(entity.id, entity)
                     }
@@ -837,27 +837,86 @@ class RuhaniIlajRepository(private val context: Context) {
     }
 
     private fun detectHijriMonthPrefixes(rawText: String): List<String> {
-        val t = rawText.lowercase()
+        val t = FuzzySearchEngine.normalizeForFuzzy(rawText)
         val prefixes = mutableListOf<String>()
-        if (t.contains("মুহাররম") || t.contains("মহরম") || t.contains("মহররম") || t.contains("আশুরা") || t.contains("কারবালা") || t.contains("muharram") || t.contains("محرم")) prefixes.add("muharram_")
+        if (t.contains("মুহাররম") || t.contains("আশুরা") || t.contains("কারবালা") || t.contains("muharram") || t.contains("محرم")) prefixes.add("muharram_")
         if (t.contains("সফর") || t.contains("আলা হযরত") || t.contains("আ'লা হযরত") || t.contains("আহমদ রযা") || t.contains("বদশুগুনি") || t.contains("কুলক্ষণ") || t.contains("safar") || t.contains("صفر")) prefixes.add("safar_")
         if (t.contains("রবিউল আউয়াল") || t.contains("রবিউল আউয়াল") || t.contains("মিলাদ") || t.contains("মীলাদ") || t.contains("ঈদে মিলাদুন্নবী") || t.contains("১২ রবিউল") || t.contains("rabiul awwal") || t.contains("ربیع الاول")) prefixes.add("rabiul_awwal_")
         if (t.contains("রবিউস সানি") || t.contains("রবিউল আখির") || t.contains("গিয়ারভী") || t.contains("গিয়ারভী") || t.contains("গাউসুল আযম") || t.contains("বড়পীর") || t.contains("১১ রবিউস") || t.contains("rabiul akhir") || t.contains("ربیع الآخر")) prefixes.add("rabiul_akhir_")
         if (t.contains("জমাদিউল আউয়াল") || t.contains("জমাদিউল আউয়াল") || t.contains("জমাদি") || t.contains("jamadi awwal") || t.contains("جمادی الاول")) prefixes.add("jamadi_awwal_")
         if (t.contains("জমাদিউস সানি") || t.contains("জমাদিউল উখরা") || t.contains("জমাদি") || t.contains("jamadi ukhra") || t.contains("جمادی الآخر")) prefixes.add("jamadi_ukhra_")
-        if (t.contains("রজব") || t.contains("মিরাজ") || t.contains("মেরাজ") || t.contains("শবে মিরাজ") || t.contains("শবে মেরাজ") || t.contains("রাগাইব") || t.contains("কোন্ডা") || t.contains("খাজা") || t.contains("গরীব নওয়ায") || t.contains("মওলা আলী") || t.contains("১৩ রজব") || t.contains("২৭ রজব") || t.contains("rajab") || t.contains("رجب")) prefixes.add("rajab_")
-        if (t.contains("শাবান") || t.contains("শবে বরাত") || t.contains("বারাআত") || t.contains("নিসফে শাবান") || t.contains("১৫ শাবান") || t.contains("shaban") || t.contains("شعبان")) prefixes.add("shaban_")
-        if (t.contains("রমযান") || t.contains("রমজান") || t.contains("তারাবীহ") || t.contains("শবে কদর") || t.contains("লাইলাতুল কদর") || t.contains("ইতেকাফ") || t.contains("সেহরি") || t.contains("ইফতার") || t.contains("রোযা") || t.contains("রোজা") || t.contains("যাকাত") || t.contains("ramadan") || t.contains("رمضان")) prefixes.add("ramadan_")
-        if (t.contains("শাওয়াল") || t.contains("শাওয়াল") || t.contains("ঈদুল ফিতর") || t.contains("ছয় রোযা") || t.contains("৬ রোযা") || t.contains("shawwal") || t.contains("شوال")) prefixes.add("shawwal_")
-        if (t.contains("যিলকদ") || t.contains("জিলকদ") || t.contains("যিলক্বদ") || t.contains("zilqad") || t.contains("ذی القعدہ")) prefixes.add("zilqad_")
-        if (t.contains("যিলহজ") || t.contains("জিলহজ") || t.contains("কুরবানি") || t.contains("কোরবানি") || t.contains("ঈদুল আযহা") || t.contains("হজ") || t.contains("হজ্জ") || t.contains("আরাফা") || t.contains("তাকবীরে তাশরিক") || t.contains("zilhajj") || t.contains("ذی الحجہ")) prefixes.add("zilhajj_")
+        if (t.contains("রজব") || t.contains("মেরাজ") || t.contains("মিরাজ") || t.contains("রাগাইব") || t.contains("কুন্ডা") || t.contains("খাজা") || t.contains("গরীব নওয়ায") || t.contains("মওলা আলী") || t.contains("১৩ রজব") || t.contains("২৭ রজব") || t.contains("rajab") || t.contains("رجب")) prefixes.add("rajab_")
+        if (t.contains("শাবান") || t.contains("শবেবরাত") || t.contains("বারাআত") || t.contains("নিসফে শাবান") || t.contains("১৫ শাবান") || t.contains("shaban") || t.contains("شعبان")) prefixes.add("shaban_")
+        if (t.contains("রমজান") || t.contains("রমযান") || t.contains("তারাবীহ") || t.contains("শবে কদর") || t.contains("লাইলাতুল কদর") || t.contains("ইতেকাফ") || t.contains("সেহরি") || t.contains("ইফতার") || t.contains("রোজা") || t.contains("যাকাত") || t.contains("জাকাত") || t.contains("ramadan") || t.contains("رمضان")) prefixes.add("ramadan_")
+        if (t.contains("শাওয়াল") || t.contains("ঈদুল ফিতর") || t.contains("ছয় রোজা") || t.contains("৬ রোজা") || t.contains("shawwal") || t.contains("شوال")) prefixes.add("shawwal_")
+        if (t.contains("যিলকদ") || t.contains("জিলকদ") || t.contains("zilqad") || t.contains("ذی القعدہ")) prefixes.add("zilqad_")
+        if (t.contains("যিলহজ") || t.contains("জিলহজ") || t.contains("কুরবানি") || t.contains("ঈদুল আযহা") || t.contains("হজ") || t.contains("আরাফা") || t.contains("তাকবীরে তাশরিক") || t.contains("zilhajj") || t.contains("ذی الحجہ")) prefixes.add("zilhajj_")
         return prefixes.distinct()
+    }
+
+    private fun detectCoreTargetedCollections(rawText: String): List<String> {
+        val t = FuzzySearchEngine.normalizeForFuzzy(rawText)
+        val targets = linkedSetOf<String>()
+        if (t.contains("পাঞ্জেসূরা") || t.contains("খতমে") || t.contains("কাদেরী") || t.contains("গাউছিয়া") ||
+            t.contains("খাজেগান") || t.contains("ক্বসিদা") || t.contains("তাজ") || t.contains("পঞ্জসূরা") ||
+            t.contains("panj") || t.contains("qadir") || t.contains("khatm") || t.contains("ghaus")
+        ) {
+            targets.add("panj_surah")
+            targets.add("durood_fazail")
+        }
+        if (t.contains("মেরাজ") || t.contains("২৭") || t.contains("27") || t.contains("রজব") || t.contains("rajab")) {
+            targets.add("rajab_faizan_e_rajab")
+            targets.add("islami_mahino_fazail")
+            targets.add("panj_surah")
+            targets.add("rajab_faizan_e_meraj")
+        }
+        if (t.contains("শাবান") || t.contains("শবেবরাত") || t.contains("বরাত") || t.contains("১৫ শাবান") || t.contains("shaban")) {
+            targets.add("faislon_wali_raat")
+            targets.add("islami_mahino_fazail")
+            targets.add("panj_surah")
+        }
+        if (t.contains("মুহাররম") || t.contains("আশুরা") || t.contains("সফর") || t.contains("রমজান") ||
+            t.contains("শাওয়াল") || t.contains("যিলহজ") || t.contains("যিলকদ") || t.contains("রবিউল") ||
+            t.contains("রবিউস") || t.contains("জমাদি") || t.contains("মাস") || t.contains("তারিখ") || t.contains("চাঁদ")
+        ) {
+            targets.add("islami_mahino_fazail")
+            targets.add("panj_surah")
+        }
+        if (t.contains("রোজা") || t.contains("সেহরি") || t.contains("ইফতার") || t.contains("roza") || t.contains("fast")) {
+            targets.add("nafil_roza")
+            targets.add("panj_surah")
+            targets.add("islami_mahino_fazail")
+            targets.add("bahar_e_shariat_bn_vol1")
+        }
+        if (t.contains("নামাজ") || t.contains("সালাত") || t.contains("নফল") || t.contains("রাকাত") ||
+            t.contains("তাহাজ্জুদ") || t.contains("ইশরাক") || t.contains("চাশত") || t.contains("আওয়াবীন") ||
+            t.contains("হাজত") || t.contains("তাসবিহ") || t.contains("ইস্তিখারা") || t.contains("জানাজা") ||
+            t.contains("কাজা") || t.contains("কসর") || t.contains("ঈদ") || t.contains("বিতির") || t.contains("সিজদা")
+        ) {
+            targets.add("namaz_ahkam")
+            targets.add("panj_surah")
+            targets.add("bahar_e_shariat_bn_vol1")
+        }
+        if (t.contains("রোগ") || t.contains("ব্যথা") || t.contains("জ্বর") || t.contains("কাশি") ||
+            t.contains("সর্দি") || t.contains("মাথা") || t.contains("পেট") || t.contains("চুল") ||
+            t.contains("কিডনী") || t.contains("দাঁত") || t.contains("চোখ") || t.contains("কান") ||
+            t.contains("ঘরোয়া") || t.contains("চিকিৎসা") || t.contains("শিফা") || t.contains("অসুস্থ") ||
+            t.contains("বদনজর") || t.contains("জাদু") || t.contains("জিন") || t.contains("তাবীয") ||
+            t.contains("নকশ") || t.contains("fever") || t.contains("pain") || t.contains("disease")
+        ) {
+            targets.add("rog_chikitsa")
+            targets.add("osustho_abid")
+            targets.add("gharelu_ilaj")
+            targets.add("asma_wazaif")
+            targets.add("panj_surah")
+        }
+        return targets.toList()
     }
 
     suspend fun searchItemsForAi(
         rawQuery: String,
         extraTerms: List<String> = emptyList(),
-        limit: Int = 14
+        limit: Int = 18
     ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
         val candidatePool = LinkedHashMap<String, RuhaniIlajItem>()
         val combinedText = buildString {
@@ -868,27 +927,48 @@ class RuhaniIlajRepository(private val context: Context) {
             }
         }
         val monthPrefixes = detectHijriMonthPrefixes(combinedText)
-        // Broad topic/story + FTS4/LIKE candidates with core tokens & concurrent synonym expansions
-        val distinctExtraTerms = extraTerms.distinct().take(12)
+        val targetedCollections = detectCoreTargetedCollections(combinedText)
+        val queryTokenVariants = (tokenizeSearch(rawQuery) + extraTerms.flatMap { tokenizeSearch(it) })
+            .flatMap { expandBanglaQueryVariants(it) }
+            .distinct()
+            .take(18)
+
+        // 1. Highest priority: exact/variant SQLite searches INSIDE targeted core books (Panj Surah, Namaz Ahkam, Nafil Roza, Rog Chikitsa, Faizan-e-Rajab, etc.)
         val initialHits = coroutineScope {
-            val prefixDeferred = async {
-                if (monthPrefixes.isNotEmpty()) {
-                    val p1 = monthPrefixes[0]
-                    val p2 = monthPrefixes.getOrNull(1) ?: p1
-                    val p3 = monthPrefixes.getOrNull(2) ?: p1
-                    runCatching { dao.getItemsForPrefixes(p1, p2, p3, 45) }.getOrDefault(emptyList())
-                        .map { it.toDomain() }
+            val rawDeferred = async { searchItems(rawQuery, limit = 60) }
+            val targetedDeferred = async {
+                if (targetedCollections.isNotEmpty() && queryTokenVariants.isNotEmpty()) {
+                    val out = LinkedHashMap<String, RuhaniIlajItem>()
+                    for (tok in queryTokenVariants.take(10)) {
+                        if (out.size >= 80) break
+                        runCatching { dao.searchLikeInCollections(targetedCollections, tok, 20) }
+                            .getOrDefault(emptyList())
+                            .forEach { out.putIfAbsent(it.id, it.toDomain()) }
+                    }
+                    // Also include small high-value collections like rajab_faizan_e_rajab & nafil_roza in full
+                    for (smallCol in listOf("rajab_faizan_e_rajab", "nafil_roza")) {
+                        if (smallCol in targetedCollections) {
+                            runCatching { dao.getItemsByCollection(smallCol) }
+                                .getOrDefault(emptyList())
+                                .forEach { out.putIfAbsent(it.id, it.toDomain()) }
+                        }
+                    }
+                    out.values.toList()
                 } else {
                     emptyList()
                 }
             }
-            val rawDeferred = async { searchItems(rawQuery, limit = 45) }
-            prefixDeferred.await() + rawDeferred.await()
+            targetedDeferred.await() + rawDeferred.await()
         }
         initialHits.forEach { candidatePool.putIfAbsent(it.id, it) }
 
+        // 2. Broad variant + synonym expansion searches across the entire 352-book library
+        val distinctExtraTerms = (extraTerms + queryTokenVariants)
+            .filter { it.length >= 2 }
+            .distinct()
+            .take(20)
         for (termBatch in distinctExtraTerms.chunked(4)) {
-            if (candidatePool.size >= 150) break
+            if (candidatePool.size >= 200) break
             val batchHits = coroutineScope {
                 termBatch.map { term -> async { searchItems(term, limit = 28) } }.awaitAll()
             }
@@ -896,28 +976,44 @@ class RuhaniIlajRepository(private val context: Context) {
                 hits.forEach { candidatePool.putIfAbsent(it.id, it) }
             }
         }
+
+        // 3. Month-prefix supplement LAST so serial=1..N unrelated chapters never crowd out direct keyword hits
+        if (monthPrefixes.isNotEmpty() && candidatePool.size < 220) {
+            val p1 = monthPrefixes[0]
+            val p2 = monthPrefixes.getOrNull(1) ?: p1
+            val p3 = monthPrefixes.getOrNull(2) ?: p1
+            runCatching { dao.getItemsForPrefixes(p1, p2, p3, 30) }
+                .getOrDefault(emptyList())
+                .forEach { entity ->
+                    if (candidatePool.size < 220) {
+                        candidatePool.putIfAbsent(entity.id, entity.toDomain())
+                    }
+                }
+        }
+
         if (candidatePool.size < limit) {
             dao.getFallbackSampleItems().forEach { candidatePool.putIfAbsent(it.id, it.toDomain()) }
         }
-        candidatePool.values.take(150)
+        candidatePool.values.take(220)
     }
 
     suspend fun searchItemsInCollections(
         collectionIds: Set<String>,
         rawQuery: String,
         extraTerms: List<String> = emptyList(),
-        limit: Int = 75
+        limit: Int = 90
     ): List<RuhaniIlajItem> = withContext(Dispatchers.IO) {
         if (collectionIds.isEmpty()) return@withContext searchItemsForAi(rawQuery, extraTerms, limit)
         val idList = collectionIds.toList()
         val pool = LinkedHashMap<String, RuhaniIlajItem>()
 
         val queryTokens = (tokenizeSearch(rawQuery) + extraTerms.flatMap { tokenizeSearch(it) })
+            .flatMap { expandBanglaQueryVariants(it) }
             .distinct()
             .sortedByDescending { it.length }
-            .take(8)
+            .take(16)
 
-        // Direct SQLite search strictly within the requested books/month (no global FTS loss!)
+        // Direct SQLite search strictly within the requested books/month across all spelling/suffix variants
         for (token in queryTokens) {
             if (pool.size >= limit) break
             idList.chunked(200).forEach { chunk ->
@@ -930,7 +1026,7 @@ class RuhaniIlajRepository(private val context: Context) {
 
         // Round-robin sample across ALL books in the month/scope so every book is represented
         if (pool.size < 28) {
-            val perBookLimit = if (idList.size <= 4) 8 else if (idList.size <= 16) 4 else 2
+            val perBookLimit = if (idList.size <= 4) 10 else if (idList.size <= 16) 5 else 3
             for (colId in idList.take(24)) {
                 if (pool.size >= limit) break
                 runCatching { dao.getItemsByCollection(colId) }
@@ -951,19 +1047,56 @@ class RuhaniIlajRepository(private val context: Context) {
         pool.values.take(limit)
     }
 
-    private fun normalizeBanglaQuery(raw: String): String = raw
-        .replace("য়", "য়")
-        .replace("ড়", "ড়")
-        .replace("ঢ়", "ঢ়")
-        .replace("নামাজ", "নামায")
-        .replace("দোয়া", "দোয়া")
-        .replace("ওজু", "অযু")
-        .replace("অজু", "অযু")
-        .replace("ওযু", "অযু")
-        .replace("জানাজা", "জানাযা")
-        .replace("কাজা", "কাযা")
-        .replace("জাদু", "যাদু")
-        .replace("বদনজর", "বদনযর")
+    private fun expandBanglaQueryVariants(rawToken: String): List<String> {
+        val base = rawToken.trim()
+        if (base.length < 2) return emptyList()
+        val out = linkedSetOf<String>()
+        val stemmed = FuzzySearchEngine.stripBanglaSuffix(base)
+        for (cand in listOf(base, normalizeBanglaQuery(base), toBanglaDecomposedVariants(base), stemmed, normalizeBanglaQuery(stemmed))) {
+            if (cand.length >= 2) out.add(cand)
+        }
+        val low = normalizeBanglaQuery(stemmed).lowercase()
+        val variantGroups = listOf(
+            listOf("মেরাজ", "মিরাজ", "মি’রাজ", "মি'রাজ"),
+            listOf("কাদেরীয়া", "কাদেরিয়া", "কাদেরিয়া", "কাদেরী", "কাদেরি", "কাদরী"),
+            listOf("গাউছিয়া", "গাউছিয়া", "গাউসিয়া", "গাউসিয়া"),
+            listOf("খতমে", "খাতমে", "খতম"),
+            listOf("পাঞ্জেসূরা", "পাঞ্জা সূরা", "পঞ্জসূরা", "পাঞ্জেসুরা"),
+            listOf("ক্বসিদা", "কসীদা", "কাসিদা", "কসিদা"),
+            listOf("রোযা", "রোজা"),
+            listOf("নামায", "নামাজ", "সালাত"),
+            listOf("দোয়া", "দোয়া", "দুআ"),
+            listOf("ওযীফা", "ওজিফা", "অজিফা", "ওযিফা"),
+            listOf("দরূদ", "দরুদ"),
+            listOf("ফযীলত", "ফজিলত", "ফযিলত"),
+            listOf("তাবীয", "তাবিজ", "তাবীজ", "তাবিয"),
+            listOf("নকশ", "নকশা"),
+            listOf("মুহাররম", "মহররম", "মহরম"),
+            listOf("রমযান", "রমজান"),
+            listOf("যিলহজ", "জিলহজ", "যিলহজ্জ"),
+            listOf("যিলকদ", "জিলকদ"),
+            listOf("হাজত", "হাজাত"),
+            listOf("তাহাজ্জুদ", "তাহাজ্জুত"),
+            listOf("ইস্তিখারা", "ইস্তেখারা"),
+            listOf("ইছালে", "ঈসালে", "ইসালে"),
+            listOf("রাকাত", "রাকাআত", "রাকআত"),
+            listOf("বদনযর", "বদনজর"),
+            listOf("যাদু", "জাদু"),
+            listOf("হেফাযত", "হেফাজত", "হিফাযত", "হিফাজত"),
+            listOf("অযু", "ওজু", "ওযু", "অজু"),
+            listOf("জানাযা", "জানাজা"),
+            listOf("কাযা", "কাজা")
+        )
+        for (group in variantGroups) {
+            if (group.any { low.contains(it) || it.contains(low) && low.length >= 3 }) {
+                out.addAll(group)
+            }
+        }
+        return out.toList()
+    }
+
+    private fun normalizeBanglaQuery(raw: String): String =
+        com.example.data.model.RuhaniIlajItem.normalizeBanglaText(raw)
 
     private fun toBanglaDecomposedVariants(raw: String): String = raw
         .replace("য়", "য়")
@@ -972,7 +1105,7 @@ class RuhaniIlajRepository(private val context: Context) {
 
     private fun tokenizeSearch(raw: String): List<String> {
         val allTokens = normalizeBanglaQuery(raw)
-            .replace(Regex("[\"'`*():;?!।,\\[\\]{}—–-]+"), " ")
+            .replace(Regex("[\"'’`*():;?!।,\\[\\]{}—–-]+"), " ")
             .split(Regex("\\s+"))
             .map { it.trim() }
             .filter { it.length >= 2 }

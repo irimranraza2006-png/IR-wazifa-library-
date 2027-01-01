@@ -52,10 +52,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -230,15 +228,30 @@ fun TasbihCounterSheet(
         label = "tasbih_tap_bounce"
     )
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.glassSurfaceStrong,
-        contentColor = colors.titleText,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false,
+            dismissOnBackPress = true
+        )
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .statusBarsPadding()
+                .padding(top = 40.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = colors.glassSurfaceStrong,
+                contentColor = colors.titleText,
+                border = BorderStroke(1.dp, colors.glassBorder.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
         val currentIdx = remember(amal.id, siblingAmals) {
             siblingAmals.indexOfFirst { it.id == amal.id }
         }
@@ -269,7 +282,8 @@ fun TasbihCounterSheet(
                     } else Modifier
                 )
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp)
+                .padding(top = 14.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -389,7 +403,7 @@ fun TasbihCounterSheet(
                 ) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
-                            text = combinedArabic,
+                            text = normalizeQuranSukunForFont(combinedArabic, settings.arabicFontKey),
                             fontFamily = fonts.arabic,
                             fontSize = (settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f).sp,
                             lineHeight = ((settings.arabicFontSizeSp - 2f).coerceIn(18f, 28f) * 1.98f).sp,
@@ -711,6 +725,8 @@ fun TasbihCounterSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
         }
+            }
+        }
     }
 }
 
@@ -745,7 +761,8 @@ private fun FullScreenTasbihDialog(
         onDismissRequest = onExitFullScreen,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false
         )
     ) {
         // Always keep screen awake during eyes-closed full-screen counting

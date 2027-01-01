@@ -189,7 +189,9 @@ internal fun buildMonthAiScope(
 
 internal fun buildBookAiScope(
     book: RuhaniCollectionMeta,
-    lang: AppLanguage
+    lang: AppLanguage,
+    activeItemId: String? = null,
+    activeChapterTitle: String? = null
 ): RuhaniAiScope {
     val subtitle = when (lang) {
         AppLanguage.BANGLA -> "শুধু এই বইটি (${formatDigits(book.count, lang)}টি এন্ট্রি) ভিত্তিক"
@@ -218,13 +220,20 @@ internal fun buildBookAiScope(
     }
     val cleanTitle = cleanBookDisplayTitle(book)
     val cleanSub = cleanBookDisplaySubtitle(book)
+    val hint = buildString {
+        append("কিতাব: $cleanTitle.")
+        if (cleanSub.isNotBlank()) append(" $cleanSub.")
+        if (!activeChapterTitle.isNullOrBlank()) append(" বর্তমানে পাঠরত অধ্যায়: $activeChapterTitle.")
+    }.trim()
     return RuhaniAiScope(
         key = "book_${book.id}",
         title = cleanTitle,
         subtitle = subtitle,
         allowedCollectionIds = setOf(book.id),
-        contextHint = "কিতাব: $cleanTitle. $cleanSub".trim(),
-        starterPrompts = starters
+        contextHint = hint,
+        starterPrompts = starters,
+        activeItemId = activeItemId,
+        activeChapterTitle = activeChapterTitle
     )
 }
 
